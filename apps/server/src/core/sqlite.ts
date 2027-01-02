@@ -14,6 +14,7 @@ import { pathToFileURL } from "node:url";
 import { BoundedCache } from "./cached";
 import { clock } from "./clock";
 import { fullDiskErrorOf, hasFullDiskAccessFor } from "./file-access";
+import { errorCodeOf } from "./thrown-error";
 
 /**
  * A SQLite store opened to write, in WAL mode. The wait comes first: a reader rebuilding the WAL index just after
@@ -291,10 +292,7 @@ function openToCopy(path: string): Database {
   try {
     return openReadOnly(path);
   } catch (error) {
-    if (
-      (error as { code?: string }).code !== "SQLITE_CANTOPEN" ||
-      existsSync(`${path}-wal`)
-    ) {
+    if (errorCodeOf(error) !== "SQLITE_CANTOPEN" || existsSync(`${path}-wal`)) {
       throw error;
     }
     return new Database(

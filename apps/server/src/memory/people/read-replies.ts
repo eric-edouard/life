@@ -202,7 +202,10 @@ export const OMITTED_TRIES = 3;
  * for a reply of another shape, which answers all it was asked.
  */
 const answeredStartsOf = (reply: unknown) => {
-  const list = (reply as { exchanges?: unknown } | null)?.exchanges;
+  const list =
+    typeof reply === "object" && reply !== null && "exchanges" in reply
+      ? reply.exchanges
+      : undefined;
   return Array.isArray(list)
     ? new Set(
         checkedEntries(

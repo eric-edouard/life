@@ -184,7 +184,7 @@ export const answerRevisionOf = (d: Pick<SubmittedRequestForOwner, "voided">) =>
 
 /** A send's ids as a `Sent` line keeps them: the first, then the rest when there are more. */
 export const sentIdsOf = (ids: readonly string[]) => ({
-  eventId: ids[0] as string,
+  eventId: ids[0] ?? "",
   ...(ids.length > 1 ? { moreEventIds: ids.slice(1) } : {}),
 });
 /** Every message a send line's send made, in order: none on a `SendFailed` line that keeps no ids. */
@@ -580,7 +580,11 @@ export const shownOutcomeOf = <L extends { at: string; error?: string }>(
     ...(made === "eventId" && "popupsConfirmed" in line
       ? { popupsConfirmed: line.popupsConfirmed }
       : {}),
-    ...(made && made in line ? { [made]: line[made as keyof L] } : {}),
+    ...(made === "eventId" && "eventId" in line
+      ? { eventId: line.eventId }
+      : made === "runId" && "runId" in line
+        ? { runId: line.runId }
+        : {}),
   };
 
 /** Life's outcome as his card and app show it: its state and Life's words for it; when seen, `paid` (the card's amount, which the look matched exactly, and `seenAt`, when Life saw it); null when Life looked for nothing. */

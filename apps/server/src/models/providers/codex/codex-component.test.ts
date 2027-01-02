@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { packTar } from "modern-tar";
+import { z } from "zod";
 
 import { writeJson } from "../../../core/files";
 import { codexHostName, targetTripleOf } from "./codex-binary";
@@ -284,9 +285,11 @@ describe("codex recovery", () => {
     await expect(
       installCodex("update", { ...options, idle: offline })
     ).rejects.toThrow("offline");
-    expect(JSON.parse(await readFile(state, "utf8")).active.version).toBe(
-      version
-    );
+    expect(
+      z
+        .object({ active: z.object({ version: z.string() }) })
+        .parse(JSON.parse(await readFile(state, "utf8"))).active.version
+    ).toBe(version);
   });
   it("codex-managed-install: competing daily checks serialize and a crash leaves the previous version selected", async () => {
     await using dir = await temporary();
@@ -306,7 +309,10 @@ describe("codex recovery", () => {
     await Promise.allSettled([daily(), daily()]);
     expect(checks).toBe(1);
     expect(
-      JSON.parse(await readFile(join(root, "active.json"), "utf8")).active
+      z
+        .object({ active: z.unknown() })
+        .parse(JSON.parse(await readFile(join(root, "active.json"), "utf8")))
+        .active
     ).toStrictEqual(active);
   });
 });

@@ -11,19 +11,32 @@ import type { GateMatter, MatterOverrides } from "./matter-delivery";
 import { matterGateOf, shouldInterrupt } from "./matter-delivery";
 
 const NOW = new Date("2026-12-07T10:00:00.000Z");
-const matter = (impact: "high" | "low" | "medium", evidence = "strong") =>
-  ({
-    deadline: null,
-    delivery: "offer",
-    evidence,
-    impact,
-    materialChange: "none",
-    notified: undefined,
-    origin: "ask",
-    primary: { at: "2026-12-01T09:00:00Z", ref: "msg:gmail|test" },
-    snoozedUntil: undefined,
-    sources: [],
-  }) as unknown as Parameters<typeof matterGateOf>[0];
+const matter = (
+  impact: "high" | "low" | "medium",
+  evidence: "strong" | "uncertain" = "strong"
+): GateMatter => ({
+  control: "life",
+  deadline: null,
+  deferredAt: undefined,
+  delivered: undefined,
+  delivery: "offer",
+  evidence,
+  goal: "Test matter",
+  id: "mat_test",
+  impact,
+  lastEventAt: "2026-12-01T09:00:00Z",
+  lifecycle: "open",
+  materialChange: "none",
+  splitInto: [],
+  origin: "ask",
+  people: [],
+  primary: { at: "2026-12-01T09:00:00Z", ref: "msg:gmail|test" },
+  projects: [],
+  revision: 1,
+  snoozedUntil: undefined,
+  sources: [],
+  steps: [],
+});
 
 it("his `minInterruptImpact` sets which matters stay quiet; a low or uncertain one does at every level", () => {
   // The default, `medium`: only a low impact is quiet.
@@ -72,21 +85,20 @@ const rule = (
   kind: NonNullable<MatterOverrides[number]["effect"]>["kind"],
   about: string
 ) => ({ at: at(k), effect: { about, kind } });
-const quietOne = {
+const quietOne: GateMatter = {
   ...matter("low"),
   delivery: "private",
   id: "mat_x",
   people: ["person:kit"],
   projects: [],
-} as Parameters<typeof matterGateOf>[0];
-const live = (): GateMatter =>
-  ({
-    ...(quietOne as object),
-    control: "life",
-    deferredAt: undefined,
-    delivered: undefined,
-    lifecycle: "open",
-  }) as unknown as GateMatter;
+};
+const live = (): GateMatter => ({
+  ...quietOne,
+  control: "life",
+  deferredAt: undefined,
+  delivered: undefined,
+  lifecycle: "open",
+});
 
 afterEach(() => rmSync(INSTRUCTIONS, { force: true }));
 

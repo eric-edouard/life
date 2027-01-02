@@ -29,7 +29,7 @@ const item = {
   evidence: [],
   id: "job-1:speaker_1",
   isLikely: false,
-  kind: "known_person",
+  kind: "known_person" as const,
   likely: [DANA, KOFI],
   name: null,
   personId: DANA,
@@ -48,7 +48,10 @@ const ids = (q: { id: string }[]) => q.map((i) => i.id);
 /** The voice server's queue held open: each GET waits until `answerGet` gives it its list. */
 const held: ((list: unknown) => void)[] = [];
 const holdQueue = () => {
-  queue = () => new Promise((r) => held.push(r));
+  queue = () =>
+    new Promise((r) => {
+      held.push(r);
+    });
 };
 /** Waits, a millisecond at a time, until `f` is true: no fixed sleep. */
 const until = async (f: () => boolean | Promise<boolean>) => {
@@ -109,9 +112,9 @@ test("an answered voice leaves the kept list; a read started before the answer d
 });
 
 test("a voice's guesses: its best guess first, each once", () => {
-  expect(
-    namingQueueGuessesOf({ ...item, likely: [KOFI, DANA, KOFI] } as never)
-  ).toEqual([DANA, KOFI]);
+  expect(namingQueueGuessesOf({ ...item, likely: [KOFI, DANA, KOFI] })).toEqual(
+    [DANA, KOFI]
+  );
 });
 
 test("a job's months run from its first conversation's start to its last turn; a job not held has none", async () => {

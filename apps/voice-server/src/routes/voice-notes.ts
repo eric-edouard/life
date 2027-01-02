@@ -7,11 +7,11 @@ import {
   ApiError,
   invalidShortOgg,
   json,
+  readShortOgg,
   router,
   ShortOggBody,
   shortOggLimit,
   shortOggRefusals,
-  shortOggSecondsOf,
   TimedWords,
 } from "./common";
 
@@ -58,21 +58,20 @@ export function voiceNoteRoutes({
     }),
     async (c) => {
       const { at, key } = c.req.valid("query");
-      const bytes = new Uint8Array(await c.req.arrayBuffer());
-      const seconds = shortOggSecondsOf(bytes);
-      if (seconds === null) {
+      const ogg = await readShortOgg(c);
+      if (!ogg) {
         return c.json(invalidShortOgg, 400);
       }
-      const said = await hear(bytes, {
+      const said = await hear(ogg.bytes, {
         at,
         key,
-        seconds,
+        seconds: ogg.seconds,
         signal: c.req.raw.signal,
       });
       if ("text" in said) {
         return c.json(
           {
-            durationMs: Math.round(seconds * 1000),
+            durationMs: Math.round(ogg.seconds * 1000),
             text: said.text,
             words: said.words,
           },

@@ -191,7 +191,7 @@ export function namingOf(
   c: NamingContext,
   { hidden, shownClipsOf }: { hidden?: Set<string>; shownClipsOf: ShownClipsOf }
 ) {
-  const jobAt = (n: number) => recordingJobOf(part.keys[n] as string);
+  const jobAt = (n: number) => recordingJobOf(part.keys[n] ?? "");
   const rows = new Map(
     voices.map((v) => [voiceKey(v.jobId, v.speakerLabel), v])
   );
@@ -474,7 +474,7 @@ function isStored(part: SpokenPart, index: ReturnType<typeof readReplyIndex>) {
   return hasReplyFor(keys, VOICE_NAMING_READ, index);
 }
 
-type NamingAsked = Asked & { queued?: boolean };
+type NamingAsked = Asked<NamingInput> & { queued?: boolean };
 
 /** The parts of one conversation with a voice to name, and the calls due among them (those with no stored reply under their keys now). */
 function namingsOf(

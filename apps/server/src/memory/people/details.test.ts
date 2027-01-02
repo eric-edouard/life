@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 
+import { Organization } from "../../records/organizations";
 import type { Person } from "../../records/people-file";
 import type { Contact } from "../../sources/shared/normalize";
 import { dayLines } from "../reads/read-day";
@@ -92,7 +93,7 @@ test("details from Contacts: a record is its owner's (`requestOwnerOf`)", () => 
         contacts: [],
         resolve: (h) => (h === "+33 6 11 11 11 11" ? "person:ana" : null),
       }),
-      truth: { areas: [], people: [], projects: [] } as never,
+      truth: { people: [] },
     },
     [
       contact({ work: "Designer, Acme" }),
@@ -159,11 +160,8 @@ test("a work line opens the organization of his directory its company is; a fami
     "Atelier Test": "person:atelier",
     "Shop Test": "person:shop-test",
   };
-  const organization = (id: string, name: string, aliases: string[] = []) => ({
-    aliases,
-    id,
-    name,
-  });
+  const organization = (id: string, name: string, aliases: string[] = []) =>
+    Organization.parse({ aliases, id, name });
   const refOf = detailRefOf({
     isOrganization: (r: string) => r.startsWith("person:atelier"),
     resolve: (name: string) => known[name] ?? null,
@@ -174,7 +172,7 @@ test("a work line opens the organization of his directory its company is; a fami
         organization("atelier-uk", "Atelier Test (UK)", ["Atelier UK"]),
       ],
     },
-  } as unknown as Parameters<typeof detailRefOf>[0]);
+  });
   const refs = (...over: Partial<Contact>[]) =>
     detailsOf({ contacts: over.map((o) => contact(o)), refOf }).flatMap((l) =>
       l.kind === "work" || l.kind === "family" ? [[l.text, l.ref ?? null]] : []

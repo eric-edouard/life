@@ -1,5 +1,7 @@
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import { clock } from "../../core/clock";
 import { linesOf } from "../../core/file-lines";
 import { filesIn } from "../../core/files";
@@ -18,7 +20,6 @@ import {
 import { Observation, ObservationId } from "../../records/observation";
 import { Supersession } from "../../records/supersession";
 import { readCorrections } from "../corrections/corrections";
-import type { WhyOf } from "../corrections/deletions";
 import {
   isGone,
   isObservationDeleted,
@@ -184,6 +185,14 @@ export function pageDiffs(shas: string[]) {
  * The pages on disk, by ref, and the page lines citing each observation: not those of a frozen section, which readers
  * hide (`layoutOf`).
  */
+const PAGE_KEYS: readonly Key[] = [
+  "between_us",
+  "earlier",
+  "health",
+  "now",
+  "views",
+];
+
 function indexPages(parsedPages: Parsed[]) {
   const cites = new Map<string, { line: string; page: string }[]>();
   const pages = new Map<string, Record<Key, string[]>>();
@@ -191,9 +200,10 @@ function indexPages(parsedPages: Parsed[]) {
     const { page } = parsed.meta;
     const { frozen } = layoutOf(page);
     pages.set(page, parsed.raw);
-    for (const [key, lines] of Object.entries(parsed.raw)) {
-      for (const line of frozen.includes(key as Key) ? [] : lines) {
-        for (const id of readLine(key as Key, line).cites) {
+    for (const key of PAGE_KEYS) {
+      const lines = parsed.raw[key];
+      for (const line of frozen.includes(key) ? [] : lines) {
+        for (const id of readLine(key, line).cites) {
           cites.set(id, [...(cites.get(id) ?? []), { line, page }]);
         }
       }
@@ -297,6 +307,21 @@ const refs = (list: unknown[]) =>
   list.filter((x): x is string => typeof x === "string" && x !== "");
 
 /** The item one source line is: its record, typed by its source, with when and what it is about. */
+const PageCommitLine = z.object({
+  at: z.string(),
+  path: z.string(),
+  sha: z.string(),
+  subject: z.string().optional(),
+});
+const PageCommitRef = z.object({
+  path: z.string(),
+  sha: z.string(),
+});
+const WhyRef = z.object({
+  by: z.string().optional(),
+  observation: z.string().optional(),
+});
+
 function itemOf(
   source: string,
   line: string,
@@ -307,9 +332,9 @@ function itemOf(
     return null;
   }
   const id = `${source}#${n}`;
-  const raw = JSON.parse(line);
+  const raw: unknown = JSON.parse(line);
   if (source === "pages") {
-    const { at, ...record } = raw as { at: string; path: string; sha: string };
+    const { at, ...record } = PageCommitLine.parse(raw);
     const about = [pageRef(record.path)];
     const recordedAt = new Date(at).toISOString();
     const pageId = `page:${record.sha}:${record.path}`;
@@ -455,10 +480,15 @@ const goneCitesOf = (lines: string[], ctx: Context) =>
 
 /** The observation ids an item's why rests on. */
 const whyIdsOf = (it: Item) => {
-  const r = (it.type === "observation.superseded" ? it.record : it.status) as
-    | WhyOf
-    | undefined;
-  return [r?.by, r?.observation].filter((x): x is string => Boolean(x));
+  const parsed = WhyRef.safeParse(
+    it.type === "observation.superseded" ? it.record : it.status
+  );
+  if (!parsed.success) {
+    return [];
+  }
+  return [parsed.data.by, parsed.data.observation].filter((x): x is string =>
+    Boolean(x)
+  );
 };
 
 export interface ChangeFilter {
@@ -520,11 +550,13 @@ export async function changeFeed(f: ChangeFilter = {}) {
       return it && matchesFilter(it, f) ? it : null;
     }
   );
-  const commits = page.items.flatMap((it) =>
-    it.type === "page.changed"
-      ? [it.record as { path: string; sha: string }]
-      : []
-  );
+  const commits = page.items.flatMap((it) => {
+    if (it.type !== "page.changed") {
+      return [];
+    }
+    const parsed = PageCommitRef.safeParse(it.record);
+    return parsed.success ? [parsed.data] : [];
+  });
   const diffs = pageDiffs(commits.map((c) => c.sha));
   // His deleted words never show: not on a page line citing a deleted observation, not in the why of a supersession
   // (or a retired status) touching one, not in an inferred person's quote from a unit a deletion reached. Their ids stay.
@@ -537,9 +569,13 @@ export async function changeFeed(f: ChangeFilter = {}) {
     ],
     ctx
   );
-  const inferredPairs = page.items.flatMap((it) =>
-    it.type === "inferred_person" ? (it.record as InferredPerson).evidence : []
-  );
+  const inferredPairs = page.items.flatMap((it) => {
+    if (it.type !== "inferred_person") {
+      return [];
+    }
+    const parsed = InferredPerson.safeParse(it.record);
+    return parsed.success ? parsed.data.evidence : [];
+  });
   const d = ctx.deleted ?? NO_DELETIONS;
   const hasDeletions =
     d.refs.size > 0 || d.cuts.size > 0 || d.oldHashes.size > 0;
@@ -557,10 +593,15 @@ export async function changeFeed(f: ChangeFilter = {}) {
       : new Set<string>();
   const recordNow = (it: Item) => {
     if (it.type === "observation.superseded") {
-      return whyNow(it.record as Supersession, gone);
+      const parsed = Supersession.safeParse(it.record);
+      return parsed.success ? whyNow(parsed.data, gone) : it.record;
     }
     if (it.type === "inferred_person") {
-      const p = it.record as InferredPerson;
+      const parsed = InferredPerson.safeParse(it.record);
+      if (!parsed.success) {
+        return it.record;
+      }
+      const p = parsed.data;
       const evidence = p.evidence.map((e) =>
         deletedEvidence.has(quoteKeyOf(e.unit, e.quote))
           ? { deleted: true as const, unit: e.unit }
@@ -578,23 +619,26 @@ export async function changeFeed(f: ChangeFilter = {}) {
     count: page.items.length,
     cursor: page.cursor,
     items: page.items.map((it): Item => {
-      const c = it.record as { path?: string; sha?: string };
-      const diff = diffs.get(`${c.sha}:${c.path}`);
-      return it.type === "page.changed"
-        ? {
-            ...it,
-            ...(diff && {
-              added: withoutLinesCiting(diff.added, gone),
-              removed: withoutLinesCiting(diff.removed, gone),
-            }),
-          }
-        : {
-            ...it,
-            record: recordNow(it),
-            ...(it.status !== undefined && it.status !== null
-              ? { status: whyNow(it.status, gone) }
-              : {}),
-          };
+      if (it.type === "page.changed") {
+        const parsed = PageCommitRef.safeParse(it.record);
+        const diff = parsed.success
+          ? diffs.get(`${parsed.data.sha}:${parsed.data.path}`)
+          : undefined;
+        return {
+          ...it,
+          ...(diff && {
+            added: withoutLinesCiting(diff.added, gone),
+            removed: withoutLinesCiting(diff.removed, gone),
+          }),
+        };
+      }
+      return {
+        ...it,
+        record: recordNow(it),
+        ...(it.status !== undefined && it.status !== null
+          ? { status: whyNow(it.status, gone) }
+          : {}),
+      };
     }),
     observedAt: clock().toISOString(),
     remaining: page.remaining,
@@ -624,17 +668,27 @@ export async function readObservation(id: string) {
   const versions = [...(await readOrigins())].flatMap(([m, origins]) => {
     const ns = origins.flatMap((r) => (r.id === id ? [r.n] : []));
     const lines = ns.length > 0 ? linesOf(join(OBSERVATIONS, m)) : [];
-    return ns.map((n) => ({
-      id: `${monthName(m)}#${n}`,
-      o: Observation.parse(JSON.parse(lines[n] as string)),
-    }));
+    return ns.flatMap((n) => {
+      const raw = lines[n];
+      return raw !== undefined
+        ? [
+            {
+              id: `${monthName(m)}#${n}`,
+              o: Observation.parse(JSON.parse(raw)),
+            },
+          ]
+        : [];
+    });
   });
   if (versions.length === 0) {
     throw new Error(`no observation ${id}`);
   }
   const ctx = await readContext();
-  const o = (versions.find((v) => isCurrent(ctx, v.o)) ?? versions.at(-1))
-    ?.o as Observation;
+  const chosen = versions.find((v) => isCurrent(ctx, v.o)) ?? versions.at(-1);
+  if (!chosen) {
+    throw new Error(`no observation ${id}`);
+  }
+  const { o } = chosen;
   if (isCitedOnlyByFrozen(o, ctx)) {
     throw new Error(
       `observation ${id} is hidden while an add-on that wrote it is off`
@@ -649,15 +703,16 @@ export async function readObservation(id: string) {
   const people = await readPeople();
   const unit = await readUnit(o.unit);
   const chats = chatHandles(unit ? [unit] : []);
-  const now = aboutNow(
-    [o],
-    await readUnresolvedPeople(),
-    directoryPartiesOf(people.truth),
-    people.inferred,
-    people.contacts,
-    people,
-    chats
-  )[0] as Observation;
+  const now =
+    aboutNow(
+      [o],
+      await readUnresolvedPeople(),
+      directoryPartiesOf(people.truth),
+      people.inferred,
+      people.contacts,
+      people,
+      chats
+    )[0] ?? o;
   const inferred = latestInUseOf(people.inferred);
   const handle = o.speaker === OWNER ? "me" : (authorFrom(o, chats) ?? null);
   const chat = unit && kindOf(unit.source) === "chat";

@@ -4,6 +4,7 @@ import {
   interpretResticBackup,
   isNoResticRepository,
   listResticSnapshots,
+  matchTaggedSnapshotId,
   parseResticSnapshots,
   parseResticSummary,
   parseResticTaggedSnapshotId,
@@ -77,7 +78,7 @@ test("parseResticSummary reads trailing JSON summary and ignores trailing non-JS
     message_type: "summary",
     snapshot_id: "abc12345",
     total_bytes_processed: 42,
-  } as never);
+  });
   expect(
     parseResticSummary(
       '{"message_type":"summary","snapshot_id":"trail999","total_bytes_processed":9}\nWarning: trailing diagnostic line\n'
@@ -151,4 +152,18 @@ test("parseResticSnapshots and listResticSnapshots sort newest-first and fail cl
       () => Promise.resolve({ code: 1, stdout: "[]" })
     )
   ).toBeUndefined();
+});
+
+test("matchTaggedSnapshotId finds rewritten snapshot by original ID and ignores invalid JSON", () => {
+  expect(
+    matchTaggedSnapshotId(
+      JSON.stringify([
+        { id: "snap-other", original: "orig-other" },
+        { id: "snap-new", original: "orig-1" },
+      ]),
+      "orig-1"
+    )
+  ).toBe("snap-new");
+  expect(matchTaggedSnapshotId("[]", "orig-1")).toBeUndefined();
+  expect(matchTaggedSnapshotId("not-json", "orig-1")).toBeUndefined();
 });

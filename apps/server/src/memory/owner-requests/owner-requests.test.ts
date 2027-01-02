@@ -29,7 +29,6 @@ import type { GuessedQueueItem } from "../people/voice-guesses";
 import { locked } from "../store/memory-lock";
 import { OBSERVATIONS, UNITS } from "../store/memory-paths";
 import { ownerRequestsText } from "./owner-request-text";
-import type { RequestForOwner } from "./requests-for-owner";
 
 /** One registered agent on matter `matterId`, active unless `over` says otherwise (`heldByAgents`' facts). */
 const heldOn = (matterId: string, over: Partial<AgentHold> = {}) => [
@@ -115,11 +114,14 @@ test("a guess is asked only while an open matter rides on it; three lines on one
     `person:${DANA_ID}`,
   ]);
   expect(check?.likelyPeople).toEqual([]);
-  const printed = ownerRequestsText([check as RequestForOwner]);
+  if (!check) {
+    throw new Error("missing check");
+  }
+  const printed = ownerRequestsText([check]);
   expect(printed).toContain(
     `1. [guessed person] ${REF}: Is +33600000001 the plumber?`
   );
-  expect(printed).toContain(`version: ${check?.cardVersion}`);
+  expect(printed).toContain(`version: ${check.cardVersion}`);
   expect(printed).toContain("about: +33600000001");
 });
 
@@ -213,9 +215,7 @@ test("the list holds every guessed person, ambiguous card and unplaced name that
     inputs(lines, {
       cards: [{ card: "person:con_card", people: ["person:a", "person:b"] }],
       inferred: [ID],
-      unresolved: names.map((x, i) =>
-        nameRow(x, (nameLines[i] as { id: string }).id)
-      ),
+      unresolved: names.map((x, i) => nameRow(x, nameLines[i]?.id ?? "")),
     })
   );
   const kinds = checks.map((x) => x.ref);
@@ -543,7 +543,8 @@ test("a guessed person's check riding on an open matter through its saved line i
   );
   expect(guess?.matter).toBeNull();
   expect(guess?.ridesOn.matterIds).toEqual([m.id]);
-  expect(requestsOnMatterOf([guess as RequestForOwner], m.id)).toEqual([
-    guess as RequestForOwner,
-  ]);
+  if (!guess) {
+    throw new Error("missing guess");
+  }
+  expect(requestsOnMatterOf([guess], m.id)).toEqual([guess]);
 });

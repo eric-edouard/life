@@ -10,7 +10,7 @@ import type { Observation } from "../records/observation";
  * nothing in it is new; a chat-day that grew, or a recording transcribed again, has new lines.
  */
 export function newSince(all: Observation[], at?: string) {
-  const run = at ? runId(new Date(at)) : "";
+  const run = at !== undefined && at !== "" ? runId(new Date(at)) : "";
   const cited = new Set(
     all.flatMap((o) => (o.madeBy.run <= run ? [o.source.ref] : []))
   );

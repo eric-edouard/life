@@ -26,9 +26,9 @@ import { isWaitable, MESSAGE_RECEIVED, pollMessagesReceived } from "./events";
 function fake(
   name: "line" | "mail" | "telegram" | "whatsapp",
   list: SourceEvent[]
-) {
+): ListenedSource {
   return {
-    incoming: (from: number) => ({
+    incoming: (from = 0) => ({
       end: list.length + 1,
       rows: list
         .map((e, i) => ({ at: e.at, id: e.id, row: i + 1 }))
@@ -40,7 +40,7 @@ function fake(
     read: (since: Date) => list.filter((e) => e.at >= since.toISOString()),
     onMap: false,
     silentAfter: 0,
-  } as ListenedSource;
+  };
 }
 
 let n = 0;
@@ -524,8 +524,8 @@ test("WhatsApp call-only context cannot infer a person from the display name", a
 });
 
 test("only a picked-up call that ended is a call: a missed one and one with no end seen are not", async () => {
-  const list = [call(), call({}, 0), call({}, null), message("whatsapp")];
-  const first = list[0] as SourceEvent;
+  const first = call();
+  const list = [first, call({}, 0), call({}, null), message("whatsapp")];
   const found = readEndedCalls(
     await readPeople(),
     [fake("whatsapp", list)],

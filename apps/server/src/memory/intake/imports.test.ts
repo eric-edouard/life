@@ -12,6 +12,8 @@ import { mkdir, mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import { sha256Hex } from "../../core/hash";
 import { appendJsonl } from "../../core/jsonl";
 import { holder } from "../../core/lock";
@@ -184,10 +186,14 @@ test("keeping an export releases the archive lock when its door throws", async (
       },
       writesArchive: true as const,
     },
+    kind: "chat" as const,
     label: "Made up",
-    name: "made-up",
+    name: "whatsapp" as const,
+    onMap: false as const,
+    read: () => [],
+    silentAfter: 1,
   };
-  await expect(keepExport("/nowhere", failing as never, ctx)).rejects.toThrow(
+  await expect(keepExport("/nowhere", failing, ctx)).rejects.toThrow(
     "disk full"
   );
   expect(holder("archive")).toBeNull();
@@ -467,11 +473,12 @@ test("a newer export lands beside the older and only what changed is asked, read
   const quota = spyOn(schedule, "spareQuota").mockResolvedValue(undefined);
   const textCalls: { askOnce: (opts: AskOnceOptions) => Promise<unknown> } =
     models;
+  const Input = z.object({
+    conversations: z.array(z.object({ id: z.string() })),
+  });
   const ask = spyOn(textCalls, "askOnce").mockImplementation((opts) =>
     Promise.resolve({
-      conversations: (
-        opts.input as { conversations: { id: string }[] }
-      ).conversations.map((c) => ({
+      conversations: Input.parse(opts.input).conversations.map((c) => ({
         id: c.id,
         keep: true,
         why: "About family.",
@@ -480,9 +487,7 @@ test("a newer export lands beside the older and only what changed is asked, read
   );
   const asked = () =>
     ask.mock.calls
-      .flatMap(
-        (c) => (c[0].input as { conversations: { id: string }[] }).conversations
-      )
+      .flatMap((c) => Input.parse(c[0].input).conversations)
       .map((c) => c.id);
   try {
     setSettings({ backfillEngine: "codex" });
@@ -581,11 +586,12 @@ test("import-batches-recheck-spend: reserve reached after a batch preserves its 
   );
   const textCalls: { askOnce: (opts: AskOnceOptions) => Promise<unknown> } =
     models;
+  const Input = z.object({
+    conversations: z.array(z.object({ id: z.string() })),
+  });
   const ask = spyOn(textCalls, "askOnce").mockImplementation((opts) =>
     Promise.resolve({
-      conversations: (
-        opts.input as { conversations: { id: string }[] }
-      ).conversations.map((c) => ({
+      conversations: Input.parse(opts.input).conversations.map((c) => ({
         id: c.id,
         keep: true,
         why: "About a made-up friend.",
@@ -758,7 +764,15 @@ describe("capture-export-compatibility", () => {
     const raw = brokenBytesOf();
     await writeFile(keptPath, raw);
     const [copy] = exportCopiesOf("claude");
-    const expected = JSON.parse(raw.toString("utf8"))[0].chat_messages[0].text;
+    const parsed = z
+      .array(
+        z.object({
+          chat_messages: z.array(z.object({ text: z.string() })),
+        })
+      )
+      .parse(JSON.parse(raw.toString("utf8")));
+    const expected = parsed[0]?.chat_messages[0]?.text ?? "";
+    expect(expected).not.toBe("");
     expect(copy?.conversations[0]?.messages[0]?.text).toBe(expected);
     expect(door.paused?.({ data: OWNER_DATA_DIR })).toStrictEqual([]);
     expect(await readFetch("claude:imp1")).toContain(expected);

@@ -11,9 +11,12 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
+import { z } from "zod";
+
 import * as platform from "../core/platform";
 import { SECRETS } from "../core/secret";
 import { setSettings, settings } from "../core/settings";
+import { thrownErrorOf } from "../core/thrown-error";
 import { voiceServer } from "../test-data/store-fixtures";
 import {
   call,
@@ -44,12 +47,18 @@ test("a file others can read is refused on the Mac and read on Windows, whose mo
 
 // Voice 3 (architecture audit, 9 Dec 2026): a write passed as a read skipped the log and the measured copy's refusal.
 test("every write to the voice server is one of its contract's routes, and a write outside the list or passed as a read is refused before it is sent (case voice-writes-one-door)", async () => {
-  const contract = JSON.parse(
-    readFileSync(
-      join(import.meta.dir, "../../../voice-server/openapi.json"),
-      "utf8"
-    )
-  ) as { paths: Record<string, Record<string, unknown>> };
+  const contract = z
+    .object({
+      paths: z.record(z.string(), z.record(z.string(), z.unknown())),
+    })
+    .parse(
+      JSON.parse(
+        readFileSync(
+          join(import.meta.dir, "../../../voice-server/openapi.json"),
+          "utf8"
+        )
+      )
+    );
   for (const write of VOICE_SERVER_WRITES) {
     const [method = "", path = ""] = write.split(" ");
     expect(contract.paths[path]?.[method.toLowerCase()], write).toBeDefined();
@@ -91,6 +100,16 @@ test("voice reads bypass local proxies and reject redirects with their status", 
   }
 });
 
+function configFailure(): VoiceServerConfigError {
+  try {
+    readVoiceServerConfig();
+  } catch (error) {
+    if (error instanceof VoiceServerConfigError) return error;
+    throw error;
+  }
+  throw new Error("Expected a voice configuration error");
+}
+
 test("missing voice-server token gives plain recovery copy with operator cause, never misdiagnosing live HTTP failures", async () => {
   const prevToken = process.env.VOICE_TOKEN;
   delete process.env.VOICE_TOKEN;
@@ -99,16 +118,10 @@ test("missing voice-server token gives plain recovery copy with operator cause, 
     expect(readVoiceServerProblem()?.retry).toBe("voice");
     expect(voiceServerMissing()).not.toContain("lifeToken");
     expect(voiceServerMissing()).not.toContain("VOICE_TOKEN");
-    let caught: unknown;
-    try {
-      readVoiceServerConfig();
-    } catch (error) {
-      caught = error;
-    }
-    expect(caught).toBeInstanceOf(VoiceServerConfigError);
-    expect((caught as VoiceServerConfigError).missing).toBe("token");
-    expect((caught as Error).message).toBe(VOICE_SERVER_NOT_READY);
-    expect(((caught as Error).cause as Error).message).toContain("lifeToken");
+    const caught = configFailure();
+    expect(caught.missing).toBe("token");
+    expect(caught.message).toBe(VOICE_SERVER_NOT_READY);
+    expect(thrownErrorOf(caught.cause).message).toContain("lifeToken");
   } finally {
     if (prevToken !== undefined) {
       process.env.VOICE_TOKEN = prevToken;
@@ -121,7 +134,7 @@ test("missing voice-server token gives plain recovery copy with operator cause, 
   try {
     const err = await call("/status/live").catch((error: unknown) => error);
     expect(err).not.toBeInstanceOf(VoiceServerConfigError);
-    expect((err as Error).message).toBe("voice server GET /status/live: 500");
+    expect(thrownErrorOf(err).message).toBe("voice server GET /status/live: 500");
   } finally {
     failed.mockRestore();
     server.close();
@@ -140,16 +153,10 @@ test("blank voice.url and unreadable secrets file stay distinct from auto-mintab
     expect(voiceServerMissing()).not.toBe(VOICE_SERVER_NOT_READY);
     expect(voiceServerMissing()).not.toContain("voice.url");
     expect(readVoiceServerProblem()?.retry).toBe("none");
-    let urlErr: unknown;
-    try {
-      readVoiceServerConfig();
-    } catch (error) {
-      urlErr = error;
-    }
-    expect(urlErr).toBeInstanceOf(VoiceServerConfigError);
-    expect((urlErr as VoiceServerConfigError).missing).toBe("url");
-    expect((urlErr as Error).message).toBe(VOICE_SERVER_URL_BLANK);
-    expect(((urlErr as Error).cause as Error).message).toContain("voice.url");
+    const urlErr = configFailure();
+    expect(urlErr.missing).toBe("url");
+    expect(urlErr.message).toBe(VOICE_SERVER_URL_BLANK);
+    expect(thrownErrorOf(urlErr.cause).message).toContain("voice.url");
 
     setSettings({ voice: prevVoice ?? null });
     delete process.env.VOICE_TOKEN;
@@ -157,15 +164,9 @@ test("blank voice.url and unreadable secrets file stay distinct from auto-mintab
     writeFileSync(SECRETS.voiceSecrets, "{invalid-json", { mode: 0o600 });
     const own = spyOn(platform, "isOwnLife").mockReturnValue(true);
     try {
-      let parseErr: unknown;
-      try {
-        readVoiceServerConfig();
-      } catch (error) {
-        parseErr = error;
-      }
-      expect(parseErr).toBeInstanceOf(VoiceServerConfigError);
-      expect((parseErr as Error).cause).toBeInstanceOf(SyntaxError);
-      expect((parseErr as Error).message).toBe(VOICE_SERVER_SECRETS_UNREADABLE);
+      const parseErr = configFailure();
+      expect(parseErr.cause).toBeInstanceOf(SyntaxError);
+      expect(parseErr.message).toBe(VOICE_SERVER_SECRETS_UNREADABLE);
       expect(voiceServerMissing()).toBe(VOICE_SERVER_SECRETS_UNREADABLE);
       expect(readVoiceServerProblem()?.retry).toBe("none");
       expect(voiceServerMissing()).not.toContain(SECRETS.voiceSecrets);
@@ -178,15 +179,9 @@ test("blank voice.url and unreadable secrets file stay distinct from auto-mintab
           { mode: 0o600 }
         );
         chmodSync(SECRETS.voiceSecrets, 0o640);
-        let permsErr: unknown;
-        try {
-          readVoiceServerConfig();
-        } catch (error) {
-          permsErr = error;
-        }
-        expect(permsErr).toBeInstanceOf(VoiceServerConfigError);
-        expect((permsErr as Error).message).not.toContain("chmod");
-        expect(((permsErr as Error).cause as Error).message).toContain(
+        const permsErr = configFailure();
+        expect(permsErr.message).not.toContain("chmod");
+        expect(thrownErrorOf(permsErr.cause).message).toContain(
           "readable by others"
         );
         expect(voiceServerMissing()).toBe(VOICE_SERVER_SECRETS_UNREADABLE);

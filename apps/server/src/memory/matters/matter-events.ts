@@ -110,19 +110,28 @@ const VALID: { [K in Kind]: (m: MatterNow, e: EventOf<K>) => boolean } = {
 
 /** Whether Life's `revised` or `watch` changes a field of `m` (`nextLook` and `policyHash` count): a re-run's same event is refused, so a pass over unchanged input appends nothing; his own are never refused. */
 function isChangeOf(m: MatterNow, e: EventOf<"revised" | "watch">) {
-  const apply = APPLY[e.kind] as (
-    cur: MatterNow,
-    ev: MatterEvent,
-    del: Deletions
-  ) => MatterNow;
-  return !Bun.deepEquals(apply(m, e, NO_DELETIONS), m);
+  const next =
+    e.kind === "revised"
+      ? APPLY.revised(m, e, NO_DELETIONS)
+      : APPLY.watch(m, e, NO_DELETIONS);
+  return !Bun.deepEquals(next, m);
 }
 
+type OptionalKeyOf<T> = {
+  [K in keyof T]-?: undefined extends T[K] ? K : never;
+}[keyof T];
+
 /** `m` without the given optional keys. Pure. */
-const without = (m: MatterNow, ...keys: (keyof MatterNow)[]): MatterNow =>
-  Object.fromEntries(
-    Object.entries(m).filter(([k]) => !keys.includes(k as keyof MatterNow))
-  ) as MatterNow;
+const without = (
+  m: MatterNow,
+  ...keys: OptionalKeyOf<MatterNow>[]
+): MatterNow => {
+  const next = { ...m };
+  for (const k of keys) {
+    Reflect.deleteProperty(next, k);
+  }
+  return next;
+};
 
 const clearOnClose = [
   "closingRefs",
@@ -442,15 +451,48 @@ const isOnRaisingLineOnly = (m: MatterNow, e: MatterEvent) =>
   e.refs.every((r) => isDerivedRefOf(r.ref) || r.ref === m.primary.ref);
 
 /** Whether `e` applies to `m` (none yet: only an `opened`), given his holds on its fields. */
+function isValidForMatter(m: MatterNow, e: MatterEvent): boolean {
+  switch (e.kind) {
+    case "closed":
+      return VALID.closed(m, e);
+    case "closing":
+      return VALID.closing(m, e);
+    case "control":
+      return VALID.control(m, e);
+    case "merged_into":
+      return VALID.merged_into(m, e);
+    case "opened":
+      return VALID.opened(m, e);
+    case "owner_note":
+      return VALID.owner_note(m, e);
+    case "reopened":
+      return VALID.reopened(m, e);
+    case "revised":
+      return VALID.revised(m, e);
+    case "split":
+      return VALID.split(m, e);
+    case "step":
+      return VALID.step(m, e);
+    case "step_ended":
+      return VALID.step_ended(m, e);
+    case "step_reopened":
+      return VALID.step_reopened(m, e);
+    case "watch":
+      return VALID.watch(m, e);
+    default: {
+      const unreachable: never = e;
+      return unreachable;
+    }
+  }
+}
+
 function isAcceptedOf(
   m: MatterNow | undefined,
   e: MatterEvent,
   holds: readonly MatterEvent[],
   instants: InstantOf
 ) {
-  const isValid = m
-    ? (VALID[e.kind] as (m: MatterNow, e: MatterEvent) => boolean)(m, e)
-    : e.kind === "opened";
+  const isValid = m ? isValidForMatter(m, e) : e.kind === "opened";
   return (
     isValid &&
     (e.by === "owner" ||
@@ -498,6 +540,47 @@ export const emptyMatterFold = (): MatterFold => ({
   refused: [],
 });
 
+function applyExistingEvent(
+  m: MatterNow,
+  e: MatterEvent,
+  holds: ReadonlyMap<string, MatterEvent>,
+  instants: InstantOf,
+  d: Deletions
+): MatterNow {
+  switch (e.kind) {
+    case "closed":
+      return APPLY.closed(m, e, d);
+    case "closing":
+      return APPLY.closing(m, e, d);
+    case "control":
+      return APPLY.control(m, e, d);
+    case "merged_into":
+      return APPLY.merged_into(m, e, d);
+    case "opened":
+      return m;
+    case "owner_note":
+      return APPLY.owner_note(m, e, d);
+    case "reopened":
+      return APPLY.reopened(m, e, d);
+    case "revised":
+      return APPLY.revised(m, e, d);
+    case "split":
+      return APPLY.split(m, e, d);
+    case "step":
+      return APPLY.step(m, e, d);
+    case "step_ended":
+      return foldStepEnded(m, e, holds, instants);
+    case "step_reopened":
+      return APPLY.step_reopened(m, e, d);
+    case "watch":
+      return APPLY.watch(m, e, d);
+    default: {
+      const unreachable: never = e;
+      return unreachable;
+    }
+  }
+}
+
 function applyOneEvent(
   m: MatterNow | undefined,
   e: MatterEvent,
@@ -506,17 +589,12 @@ function applyOneEvent(
   d: Deletions
 ): MatterNow {
   if (!m) {
-    return openedOf(e as EventOf<"opened">);
+    if (e.kind !== "opened") {
+      throw new Error(`expected opened event for ${e.matterId}, got ${e.kind}`);
+    }
+    return openedOf(e);
   }
-  const apply = APPLY[e.kind as Exclude<Kind, "opened">] as (
-    cur: MatterNow,
-    ev: MatterEvent,
-    del: Deletions
-  ) => MatterNow;
-  const next =
-    e.kind === "step_ended"
-      ? foldStepEnded(m, e, holds, instants)
-      : apply(m, e, d);
+  const next = applyExistingEvent(m, e, holds, instants, d);
   // A look's own mark is no activity: a matter looked at each week still goes quiet.
   const isLookMark = e.kind === "revised" && e.lookedAt !== undefined;
   return {

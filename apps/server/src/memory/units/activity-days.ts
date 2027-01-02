@@ -144,8 +144,11 @@ function tally(photos: { video?: true }[]) {
 
 /** One line of a photo-day: photos taken together at one place, with what Photos and he say of them. */
 function photoLine(group: SourceEvent[]) {
-  const first = group[0] as SourceEvent;
-  const last = group.at(-1) as SourceEvent;
+  const [first] = group;
+  const last = group.at(-1);
+  if (!(first && last)) {
+    return "";
+  }
   const photos = group.flatMap((e) => (e.photo ? [e.photo] : []));
   const located = photos.find(
     (p) =>

@@ -44,7 +44,10 @@ test("a processing run shows a file he deleted as a tag, never its description",
     ).then((e) => e.built.map((b) => b.text).join("\n"));
   try {
     setSettings({ sources: ["whatsapp"] });
-    expect(await run()).toContain(entry.description as string);
+    if (entry.description === undefined) {
+      throw new Error("expected file description");
+    }
+    expect(await run()).toContain(entry.description);
     // His word, as his door records it: the file's ref, `file:<ref>`.
     writeFileSync(
       CORRECTIONS,
@@ -61,7 +64,7 @@ test("a processing run shows a file he deleted as a tag, never its description",
       { flag: "a" }
     );
     const after = await run();
-    expect(after).not.toContain(entry.description as string);
+    expect(after).not.toContain(entry.description);
     expect(after).toContain("[photo");
   } finally {
     setSettings({ sources: before });

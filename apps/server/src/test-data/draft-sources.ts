@@ -35,20 +35,24 @@ export const source = (
   name: string,
   events: SourceEvent[],
   opens = false,
-  refusal: SendPath["refusal"] = async () => undefined,
-  send: SendPath["send"] = async () => ["$ev"]
+  refusal: SendPath["refusal"] = () => Promise.resolve(undefined),
+  send: SendPath["send"] = () => Promise.resolve(["$ev"])
 ): Descriptor => ({
   kind: "chat",
   label: name,
   name,
   read: () => events,
   send: {
-    block: async () =>
-      name === "elsewhere" ? "elsewhere's bridge isn't on this Mac" : undefined,
+    block: () =>
+      Promise.resolve(
+        name === "elsewhere"
+          ? "elsewhere's bridge isn't on this Mac"
+          : undefined
+      ),
     holds: (chats) => chats.filter((c) => c.startsWith("!")),
     limitMs: () => 1000,
     opens: opens
-      ? async (chat) => (KIT_JID.test(chat) ? "Test Kit" : undefined)
+      ? (chat) => Promise.resolve(KIT_JID.test(chat) ? "Test Kit" : undefined)
       : undefined,
     opensHint: opens
       ? "a new person's id as <digits>@s.whatsapp.net (a group it never saw can't be opened)"
@@ -78,7 +82,7 @@ export function useSendnetBridge() {
     );
   });
   afterAll(() => {
-    provisioning.stop();
+    void provisioning.stop();
     rmSync(join(BRIDGES, "sendnet"), { force: true, recursive: true });
   });
 }

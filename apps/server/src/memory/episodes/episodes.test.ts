@@ -127,22 +127,21 @@ test("a day's reply is checked: verdicts and episodes for its own units only, pe
     },
     ctx
   );
-  expect(day.verdicts).toEqual([
-    {
-      area: "shop",
-      hash: u1.hash,
-      importance: 3,
-      madeBy,
-      reason: "r",
-      schemaVersion: 1,
-      topics: ["house"],
-      type: "to_do",
-      unit: U1,
-      when: "2026-10-22",
-    },
-    // Commits are never read in full, whatever the model said.
-    expect.objectContaining({ importance: 1, unit: U2 }),
-  ]);
+  expect(day.verdicts).toHaveLength(2);
+  expect(day.verdicts[0]).toEqual({
+    area: "shop",
+    hash: u1.hash,
+    importance: 3,
+    madeBy,
+    reason: "r",
+    schemaVersion: 1,
+    topics: ["house"],
+    type: "to_do",
+    unit: U1,
+    when: "2026-10-22",
+  });
+  // Commits are never read in full, whatever the model said.
+  expect(day.verdicts[1]).toMatchObject({ importance: 1, unit: U2 });
   // A unit he marked is read whatever the model said, but a mark keeps, it never weighs (8 Nov 2026).
   const marked = unit({ id: U3, marked: ["j:1@a"] });
   const weighed = (importance: number) =>
@@ -153,12 +152,12 @@ test("a day's reply is checked: verdicts and episodes for its own units only, pe
   expect(weighed(0)).toEqual([2]);
   expect(weighed(3)).toEqual([3]);
   // Case nothing-is-zero: a verdict of nothing weighs 0, whatever the model said.
-  expect(
-    parseDay(
-      { episodes: [], verdicts: [{ ...v, id: U1, type: "nothing" }] },
-      ctx
-    ).verdicts
-  ).toEqual([expect.objectContaining({ importance: 0, type: "nothing" })]);
+  const nothingVerdicts = parseDay(
+    { episodes: [], verdicts: [{ ...v, id: U1, type: "nothing" }] },
+    ctx
+  ).verdicts;
+  expect(nothingVerdicts).toHaveLength(1);
+  expect(nothingVerdicts[0]).toMatchObject({ importance: 0, type: "nothing" });
   expect(day.invalid).toBe(3);
   expect(day.episodes).toHaveLength(3);
   const [first, twin, again] = day.episodes;
@@ -196,18 +195,22 @@ test("a day's reply is checked: verdicts and episodes for its own units only, pe
     { ...ctx, units: new Map([...ctx.units, [U3, unit({ id: U3 })]]) }
   );
   const [trip, inTrip, lunch, coffee] = nested.episodes;
-  expect(inTrip?.within).toBe(trip?.id as string);
+  expect(inTrip?.within).toBe(trip?.id ?? "");
   expect(lunch?.within).toBe("ep_00000000000e");
   expect(coffee?.within).toBeNull();
   expect(nested.gone).toEqual(["ep_00000000000e"]);
   // An episode read again after he hid it stands on the same day, start and units: it never takes the hidden one's id,
   // unless the model reuses that id on purpose (a not-important one stays hidden).
   const readAgain = { ...said, id: "new", units: [U1] };
-  const minted = parseDay({ episodes: [readAgain] }, ctx).episodes[0]
-    ?.id as string;
+  const minted = parseDay({ episodes: [readAgain] }, ctx).episodes[0]?.id;
+  if (minted === undefined) {
+    throw new Error("expected minted episode id");
+  }
   const hidden = { ...ctx, hidden: new Set([minted]) };
-  const titled = parseDay({ episodes: [readAgain] }, hidden).episodes[0]
-    ?.id as string;
+  const titled = parseDay({ episodes: [readAgain] }, hidden).episodes[0]?.id;
+  if (titled === undefined) {
+    throw new Error("expected titled episode id");
+  }
   expect(titled).not.toBe(minted);
   // Nor when its title's id is hidden too.
   const both = { ...ctx, hidden: new Set([minted, titled]) };
@@ -510,19 +513,11 @@ const judged = (
 ) => verdict(u, { area, importance, madeBy, type });
 
 test("agreement: kept means importance 2+, code-rule drops count as skipped, labels of vanished units are only counted", () => {
-  const [ua, ub, uc, ud, ue] = [
-    "unit_00000000000a",
-    "unit_00000000000b",
-    "unit_00000000000c",
-    "unit_00000000000d",
-    "unit_00000000000e",
-  ].map((id) => unitOf(id, id.endsWith("d") ? "newsletter" : undefined)) as [
-    Unit,
-    Unit,
-    Unit,
-    Unit,
-    Unit,
-  ];
+  const ua = unitOf("unit_00000000000a");
+  const ub = unitOf("unit_00000000000b");
+  const uc = unitOf("unit_00000000000c");
+  const ud = unitOf("unit_00000000000d", "newsletter");
+  const ue = unitOf("unit_00000000000e");
   const units = new Map([ua, ub, uc, ud, ue].map((u) => [u.id, u]));
   const verdicts = ledger([
     judged(ua, "to_do", 3, AREA), // kept, matters
@@ -549,17 +544,54 @@ test("agreement: kept means importance 2+, code-rule drops count as skipped, lab
 });
 
 test("a chat's area hint is the area of the projects that list it, by network chat id and by WhatsApp id", () => {
-  const truth = {
+  const truth: Truth = {
+    areas: [],
     chats: [
-      { id: "!a:matrix.local", whatsapp: "1@g.us" },
-      { id: "!b:matrix.local" },
+      { id: "!a:matrix.local", name: "A", whatsapp: "1@g.us" },
+      { id: "!b:matrix.local", name: "B" },
     ],
+    me: { text: "" },
+    organizations: [],
+    people: [],
     projects: [
-      { area: "construction", chats: ["!a:matrix.local"] },
-      { area: "family-money", chats: ["!a:matrix.local"] },
-      { area: "shop", chats: [] },
+      {
+        area: "construction",
+        chats: ["!a:matrix.local"],
+        deadlines: [],
+        id: "construction-proj",
+        name: "Construction",
+        notes: "",
+        people: [],
+        repos: [],
+        schemaVersion: 1,
+        status: "active",
+      },
+      {
+        area: "family-money",
+        chats: ["!a:matrix.local"],
+        deadlines: [],
+        id: "family-money-proj",
+        name: "Family Money",
+        notes: "",
+        people: [],
+        repos: [],
+        schemaVersion: 1,
+        status: "active",
+      },
+      {
+        area: "shop",
+        chats: [],
+        deadlines: [],
+        id: "shop-proj",
+        name: "Shop",
+        notes: "",
+        people: [],
+        repos: [],
+        schemaVersion: 1,
+        status: "active",
+      },
     ],
-  } as unknown as Truth;
+  };
   const hints = chatAreas(truth);
   expect(hints.get("!a:matrix.local")).toEqual([
     "construction",

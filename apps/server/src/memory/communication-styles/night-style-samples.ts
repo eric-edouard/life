@@ -1,5 +1,8 @@
 import type { Database } from "bun:sqlite";
 
+import { z } from "zod";
+
+import { SourceName } from "../../core/source-name";
 import type { SourceEvent } from "../../records/source";
 import { OWNER } from "../identity/read-truth";
 import type { ChangedPeriods, PeriodDeps } from "../units/changed-periods";
@@ -29,6 +32,18 @@ import {
 // cannot tell the newest `SAMPLE` (a message of the sample deleted, fewer left than the sample holds), or the person is
 // new, or a sent draft of theirs changed, their chats are read again
 // from the newest month back, until the sample is full.
+
+const StyleSampleMessageSchema = z.object({
+  at: z.string(),
+  fromMe: z.boolean(),
+  source: SourceName,
+  text: z.string(),
+  unit: z.string(),
+});
+const StyleSampleSchema = z.object({
+  chat: z.array(StyleSampleMessageSchema),
+  mail: z.array(StyleSampleMessageSchema),
+});
 
 /** A draft key's chat (`source|chat|text`), by `chatGroups`' key. */
 const chatOfDraftKey = (key: string) => key.split("|").slice(0, 2).join("|");
@@ -223,9 +238,12 @@ export function readNightStyleSamples(
         "select ref, sample_json from style_targets"
       )
       .all()
-      .map((r) => [r.ref, JSON.parse(r.sample_json) as StyleSample])
+      .map((r): [string, StyleSample] => [
+        r.ref,
+        StyleSampleSchema.parse(JSON.parse(r.sample_json)),
+      ])
   );
-  const was = periods.state as string[] | undefined;
+  const was = z.array(z.string()).safeParse(periods.state).data;
   const wasSet = was === undefined ? undefined : new Set(was);
   const changedSent =
     wasSet === undefined
@@ -275,8 +293,12 @@ export function readNightStyleSamples(
   );
   const fresh = directChatsBy(moved.events, persons);
   for (const ref of merging) {
+    const prev = stored.get(ref);
+    if (prev === undefined) {
+      continue;
+    }
     const merged = mergedSampleOf(
-      stored.get(ref) as StyleSample,
+      prev,
       (fresh.get(ref) ?? []).filter((e) => periods.months.has(monthOf(e.at))),
       periods.months,
       o.sent

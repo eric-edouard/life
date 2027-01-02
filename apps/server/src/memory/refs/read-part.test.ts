@@ -33,7 +33,11 @@ test("a read part ref round-trips, and a malformed one says why", () => {
       ref: { before: undefined, span: undefined, ...r },
     });
   }
-  expect(readPartRefOf(refs[3] as ReadPartRef)).toBe(
+  const fourth = refs[3];
+  if (!fourth) {
+    throw new Error("missing fourth ref");
+  }
+  expect(readPartRefOf(fourth)).toBe(
     "person:inf_bo-2/evidence/2024/before/2024-03-15"
   );
   for (const bad of [
@@ -106,8 +110,9 @@ test("evidence: sized by characters, a day never cut, and it ends with the ref o
   expect(size).toBeLessThan(PART_CHARS + 1500);
   // The newest day is whole: both its observations and its episode.
   expect(out.filter((l) => l.includes(` ${day(20)}`)).length).toBe(3);
-  const next = out.at(-1) as string;
-  const before = BEFORE.exec(next)?.[1] as string;
+  const next = out.at(-1) ?? "";
+  const before = BEFORE.exec(next)?.[1] ?? "";
+  expect(before).not.toBe("");
   expect(next).toContain(`- person:ana/evidence/before/${before}:`);
   // The day the next read pages from is the last one taken, and its lines are all in this part.
   expect(out.filter((l) => l.includes(` ${before}`)).length).toBe(3);
@@ -150,13 +155,27 @@ test("next reads end a part with each read's ref and what it holds", () => {
 });
 
 test("a part read by id takes the person with that id, not whoever goes by it as a name", () => {
-  const ana = { id: "ana", name: "Ana" };
-  const bo = { aliases: ["ana"], id: "bo", name: "Bo" };
-  const meaning = {
+  const ana = {
+    aliases: [] as string[],
+    id: "ana",
+    kind: "contact" as const,
+    name: "Ana",
+    namesAndHandles: [] as string[],
+    relation: "",
+  };
+  const bo = {
+    aliases: ["ana"],
+    id: "bo",
+    kind: "contact" as const,
+    name: "Bo",
+    namesAndHandles: ["ana"],
+    relation: "",
+  };
+  const meaning: Parameters<typeof personFor>[1] = {
     all: [ana, bo],
     known: "bo",
     same: [bo],
-  } as unknown as Parameters<typeof personFor>[1];
+  };
   expect(personFor("ana", meaning, true).known).toBe("ana");
   expect(personFor("ana", meaning).known).toBe("bo");
   expect(personFor("zed", meaning, true).known).toBe("bo");
@@ -189,10 +208,10 @@ test("a person's ref: only for someone known, whose id a ref can hold", () => {
 
 test("a part ref opens its person by id: the reader gets byId, the id, the part and the span", async () => {
   const seen: unknown[][] = [];
-  const read = ((...args: unknown[]) => {
+  const read: Parameters<typeof openById>[3] = (...args) => {
     seen.push(args);
     return Promise.resolve("read");
-  }) as unknown as Parameters<typeof openById>[3];
+  };
   await openById("person:ana/evidence/2024-03", undefined, undefined, read);
   expect(seen).toEqual([
     [
@@ -213,7 +232,10 @@ test("the conversation part is his alone and takes the ref of a turn, never a ye
       subject: "person:me",
     },
   });
-  expect(readPartRefOf((parsed as { ref: ReadPartRef }).ref)).toBe(ref);
+  if (!("ref" in parsed)) {
+    throw new Error(parsed.error);
+  }
+  expect(readPartRefOf(parsed.ref)).toBe(ref);
   for (const bad of [
     "person:me/conversation",
     "person:me/conversation/2026-10",

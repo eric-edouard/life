@@ -1,5 +1,7 @@
 import type { Database } from "bun:sqlite";
 
+import { z } from "zod";
+
 import { directoryPartiesOf } from "../identity/read-truth";
 import type { People } from "../people/read-people";
 import { IN, idsOf } from "../store/projection";
@@ -36,12 +38,14 @@ export function personEntriesOf(
   );
   const entries = new Map<string, PersonEntry>();
   const add = (ref: string, names: string[], handles: string[]) => {
-    const words = (said.get(ref) ?? []).map((c) => [
-      c.kind,
-      c.nameOrHandle,
-      "inConversation" in c ? (c.inConversation ?? null) : null,
-    ]);
-    const all = [...handles, ...words.map((w) => w[1] as string)];
+    const words = (said.get(ref) ?? []).map(
+      (c): [string, string, string | null] => [
+        c.kind,
+        c.nameOrHandle,
+        "inConversation" in c ? (c.inConversation ?? null) : null,
+      ]
+    );
+    const all = [...handles, ...words.map((w) => w[1])];
     entries.set(ref, {
       digest: Bun.hash(
         JSON.stringify([
@@ -96,12 +100,17 @@ export function changedPeopleOf(
     if (was?.digest === is?.digest) {
       continue;
     }
-    const old = was
-      ? (JSON.parse(was.names) as { handles: string[]; names: string[] })
+    const prior = was
+      ? z
+          .object({
+            handles: z.array(z.string()),
+            names: z.array(z.string()),
+          })
+          .parse(JSON.parse(was.names))
       : { handles: [], names: [] };
     changed.set(ref, {
-      handles: [...old.handles, ...(is?.handles ?? [])],
-      names: [...old.names, ...(is?.names ?? [])],
+      handles: [...prior.handles, ...(is?.handles ?? [])],
+      names: [...prior.names, ...(is?.names ?? [])],
     });
   }
   return changed;

@@ -6,8 +6,11 @@ import { rereadAt } from "./corrections";
 import { hiding } from "./status-folds";
 
 test("hiding gives each correction hiding an id once, in his order, from one index per list", () => {
-  const c = (at: string, observations: string[], kind = "wrong") =>
-    ({ at, kind, observations }) as Correction;
+  const c = (
+    at: string,
+    observations: string[],
+    kind: "wrong" | "outdated" | "not-important" = "wrong"
+  ): Correction => ({ at, kind, observations, schemaVersion: 1 });
   const list = [
     c("t1", ["A", "A", "B"]),
     c("t2", ["A"], "outdated"),

@@ -1,5 +1,7 @@
 import { afterAll, expect, test } from "bun:test";
 
+import { z } from "zod";
+
 import {
   EMBEDDER_DIMENSIONS,
   embedderAt,
@@ -14,7 +16,9 @@ const inputs: string[] = [];
 let dimensions = EMBEDDER_DIMENSIONS;
 const server = Bun.serve({
   fetch: async (req) => {
-    const { input } = (await req.json()) as { input: string[] };
+    const { input } = z
+      .object({ input: z.array(z.string()) })
+      .parse(await req.json());
     inputs.push(...input);
     return Response.json({
       data: input.map((_, index) => ({

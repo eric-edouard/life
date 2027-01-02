@@ -118,18 +118,22 @@ test("his own situation may cite any standing episode: his episodes leave him ou
   ).toEqual(["He moves flats in March."]);
 });
 
-const ep = (n: number, day: string, who: string, importance = 2) =>
-  ({
-    copies: [],
-    day,
-    id: `ep_${String(n).padStart(12, "a")}`,
-    importance,
-    people: [{ ref: who, role: "with" }],
-    start: day,
-    title: `Title ${n}`,
-    units: [],
-    what: `What ${n}.`,
-  }) as unknown as Episode;
+const ep = (n: number, day: string, who: string, importance = 2): Episode => ({
+  copies: [],
+  day,
+  end: null,
+  id: `ep_${String(n).padStart(12, "a")}`,
+  importance,
+  madeBy: { engine: "claude", model: "m", prompt: "p", run: "r" },
+  people: [{ ref: who, role: "with" }],
+  place: null,
+  schemaVersion: 1,
+  start: day,
+  title: `Title ${n}`,
+  units: [],
+  what: `What ${n}.`,
+  within: null,
+});
 
 test("a situation's digest is its subject's episodes ending at their newest: the clock changes nothing, a new episode of theirs does", () => {
   const ana = "person:ana";

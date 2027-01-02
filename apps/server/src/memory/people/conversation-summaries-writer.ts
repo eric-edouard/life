@@ -73,7 +73,10 @@ export async function conversationSummaries(
   found: ConversationSummaryWork,
   cap = NIGHT_CALLS,
   where = READ_REPLIES,
-  step?: Step,
+  step?: Pick<
+    Step,
+    "ask" | "attempt" | "dir" | "end" | "keeps" | "llm" | "madeBy" | "run"
+  >,
   open = readStore,
   engine?: Engine
 ) {
@@ -99,7 +102,10 @@ export async function conversationSummaries(
     calls += work.length;
     stored += made.stored;
     for (const f of made.failed) {
-      failed.add(turnRefOf(f.call.keys[0] as string));
+      const firstKey = f.call.keys[0];
+      if (firstKey !== undefined) {
+        failed.add(turnRefOf(firstKey));
+      }
     }
     if (made.stored === 0) {
       break;

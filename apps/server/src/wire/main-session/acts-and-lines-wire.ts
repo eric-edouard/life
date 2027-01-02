@@ -115,9 +115,10 @@ export function confirmedChangesOf(acts: string) {
   return receiptOf(storedActsOf(acts))?.rows.map((r) => r.what);
 }
 
-export const MAIN_SESSION_ACT_KINDS = Object.keys(
-  ACTS
-) as MainSessionAct["kind"][];
+const isActKind = (k: string): k is MainSessionAct["kind"] =>
+  Object.hasOwn(ACTS, k);
+export const MAIN_SESSION_ACT_KINDS: MainSessionAct["kind"][] =
+  Object.keys(ACTS).filter(isActKind);
 
 /**
  * The answer: `reply`, its thread entry (`entry`; \`replyEntry\`, the one holding the answer when this one has no words of its own), its Markdown (`text`, the blocks that passed their checks left in,
@@ -189,6 +190,7 @@ const LINES: Record<MainSessionLine["kind"], true> = {
   thinking: true,
   words: true,
 };
-export const MAIN_SESSION_LINE_KINDS = Object.keys(
-  LINES
-) as MainSessionLine["kind"][];
+const isLineKind = (k: string): k is MainSessionLine["kind"] =>
+  Object.hasOwn(LINES, k);
+export const MAIN_SESSION_LINE_KINDS: MainSessionLine["kind"][] =
+  Object.keys(LINES).filter(isLineKind);

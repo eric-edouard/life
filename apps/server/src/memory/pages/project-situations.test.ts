@@ -38,25 +38,39 @@ const step = (ref: string, text = "Quote sent") => ({
 });
 const matter = (
   over: Partial<MatterView> & { projects?: string[] } = {}
-): MatterView =>
-  ({
-    lifecycle: "open",
-    name: "Boat repair",
-    openSteps: [step(S1)],
-    projects: [ID],
-    status: "moving",
-    steps: [step(S1)],
-    ...over,
-  }) as unknown as MatterView;
-const project = (status: string, notes = "") => ({
+): MatterView => ({
+  areas: [],
+  hasOwnOpenStep: false,
+  id: "matter_000000000001",
+  important: false,
+  lifecycle: "open",
+  name: "Boat repair",
+  openSteps: [step(S1)],
+  owedTo: [],
+  projects: [ID],
+  status: "moving",
+  steps: [step(S1)],
+  waitingOn: [],
+  with: [],
+  ...over,
+});
+type TruthProject = People["truth"]["projects"][number];
+const project = (status: TruthProject["status"], notes = ""): TruthProject => ({
+  area: "work",
+  chats: [],
   deadlines: [{ date: "2026-12-01", what: "Haul-out" }],
   id: ID,
   name: "Harbor",
   notes,
+  people: [],
+  repos: [],
+  schemaVersion: 1,
   status,
 });
-const people = (...projects: ReturnType<typeof project>[]) =>
-  ({ nameOf: (r: string) => r, truth: { projects } }) as unknown as People;
+const people = (...projects: TruthProject[]) => ({
+  nameOf: (r: string) => r,
+  truth: { projects },
+});
 
 const store = (prompt = promptNameOf("memory-project-situation.v3")) =>
   writeJson(projectSituationPath(ID), {
@@ -86,9 +100,7 @@ test("a situation made by another prompt variant is hidden at once", () => {
 });
 
 test("a project's steps are those of the matters showing under it, dormant or not", () => {
-  const truth = { projects: [project("active")] } as unknown as Parameters<
-    typeof projectStepRefsOf
-  >[0];
+  const truth = { projects: [project("active")] };
   const book = [
     matter(),
     matter({ status: "dormant", steps: [step(S2)] }),
@@ -204,7 +216,13 @@ test("the size a matter is packed at is what the call renders: names and statuse
   );
   const [t] = projectTargetsOf(books, people(project("active")), [], RULES);
   const rendered = JSON.stringify(
-    t?.matters.map((v) => ({ ...v, name: v.name, status: v.status }))
+    t
+      ? projectInputOf(t, [], RULES).matters.map((m, i) => ({
+          ...m,
+          name: t.matters[i]?.name,
+          status: t.matters[i]?.status,
+        }))
+      : []
   );
   expect(t?.matters.length).toBeGreaterThan(0);
   expect(t?.matters.length).toBeLessThan(200);
@@ -213,11 +231,14 @@ test("the size a matter is packed at is what the call renders: names and statuse
 
 test("an open request shows as his pending decision, not the draft next step", () => {
   const m = matter({
-    nextStep: { kind: "do", text: "Send the quote" },
-  } as Partial<MatterView>);
-  const requestsForOwner = [
-    { question: "Approve the quote?", subject: S1 },
-  ] as never;
+    nextStep: {
+      at: "2026-11-10T09:00:00Z",
+      by: "life",
+      kind: "do",
+      text: "Send the quote",
+    },
+  });
+  const requestsForOwner = [{ question: "Approve the quote?", subject: S1 }];
   expect(
     JSON.stringify(
       projectInputOf(
@@ -239,14 +260,17 @@ test("a night with nothing changed asks once: a built situation is not asked aga
   const ask = spyOn(models, "askOnce").mockResolvedValue({
     parts: [{ cites: [S1], markdown: "You sent the quote." }],
   });
-  const p = {
+  const p: Pick<People, "nameOf" | "truth"> = {
     nameOf: (r: string) => r,
     truth: {
       areas: [],
+      chats: [],
       me: { text: "" },
+      organizations: [],
+      people: [],
       projects: [{ ...project("active"), notes: "", repos: [] }],
     },
-  } as unknown as People;
+  };
   try {
     const night = {
       book: () => Promise.resolve([book]),

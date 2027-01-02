@@ -17,6 +17,7 @@ import {
   inferred,
   people as mapped,
   said,
+  unit,
 } from "../../test-data/record-fixtures";
 import { inferredId } from "../episodes/episode-people";
 import { PERSON_PICTURES_INDEX } from "../identity/party";
@@ -81,16 +82,20 @@ test("person: a misheard or misspelled name lists the names near it, never a gue
 
 test("a name means who it resolves to, listed first among those going by it; a name nothing resolves means no one", () => {
   const people = [
-    { aliases: ["Claire"], id: "claire", name: "Claire Dupont" },
-    { aliases: ["Claire"], id: "claire-friend", name: "Claire (friend)" },
-    { aliases: [], id: "ann", name: "Ann Kerr" },
+    Person.parse({ aliases: ["Claire"], id: "claire", name: "Claire Dupont" }),
+    Person.parse({
+      aliases: ["Claire"],
+      id: "claire-friend",
+      name: "Claire (friend)",
+    }),
+    Person.parse({ aliases: [], id: "ann", name: "Ann Kerr" }),
   ];
   const mean = (name: string, resolve: (s: string) => string | null) =>
     meant(name, {
       canon: (r: string) => r,
       outsideDirectory: [],
       resolve,
-      truth: { organizations: [], people } as never,
+      truth: { organizations: [], people },
     });
   const ids = (m: ReturnType<typeof mean>) => [
     m.known,
@@ -416,8 +421,20 @@ test("a lifelog person id is who the id resolves to, else who the name lifelog g
 
 test("a voice card's subject is its ref up to the first ~, whatever suggestion it carries", () => {
   const no = { names: new Map(), refOf: (r: string) => r, resolve: () => null };
-  const item = { id: "g1", voices: [{ jobId: "j1", speakerLabel: "A" }] };
-  const ref = voiceConfirmationRefOf(no, item as never);
+  const item = {
+    clips: [],
+    conversations: 1,
+    evidence: [],
+    id: "g1",
+    isLikely: false,
+    kind: "new_person" as const,
+    likely: [],
+    name: null,
+    personId: null,
+    voices: [{ conversationId: "c1", jobId: "j1", speakerLabel: "A" }],
+    words: 100,
+  };
+  const ref = voiceConfirmationRefOf(no, item);
   expect(requestSubjectOf(ref)).toBe("voice:g1");
   expect(ref.startsWith(`${requestSubjectOf(ref)}~`)).toBe(true);
   expect(requestSubjectOf("dec_1")).toBe("dec_1");
@@ -435,8 +452,12 @@ test("a line's speaker with no name set is labelled by the name of its ref, neve
 // Regression case watch-person-ref-matches: a ref is that person, folded, never read as a name.
 test("a person ref means that person by id, after folding; a name his `this-is` points elsewhere never hijacks it", () => {
   const people = [
-    { aliases: ["Claire"], id: "claire", name: "Claire Dupont" },
-    { aliases: ["Claire"], id: "claire-friend", name: "Claire (friend)" },
+    Person.parse({ aliases: ["Claire"], id: "claire", name: "Claire Dupont" }),
+    Person.parse({
+      aliases: ["Claire"],
+      id: "claire-friend",
+      name: "Claire (friend)",
+    }),
   ];
   const mean = (ref: string) =>
     meant(ref, {
@@ -444,7 +465,7 @@ test("a person ref means that person by id, after folding; a name his `this-is` 
       outsideDirectory: [],
       resolve: (s) =>
         s === "Claire" || s === "claire" ? "person:claire-friend" : null,
-      truth: { organizations: [], people } as never,
+      truth: { organizations: [], people },
     });
   expect(mean("person:claire").known).toBe("claire");
   expect(mean("person:con_old").known).toBe("claire");
@@ -521,8 +542,8 @@ test("renaming takes whole words only, any case, longest name first", () => {
 });
 
 test("a 1:1 chat's handle by unit: iMessage handles, WhatsApp numbers and lids, never groups", () => {
-  const chat = (id: string, app: string, key: string) =>
-    ({ id, key, source: app }) as Unit;
+  const chat = (id: string, app: string, key: string): Unit =>
+    unit({ id, key, source: app });
   expect([
     ...chatHandles([
       chat("unit_1", "imessage", "+33600000000"),

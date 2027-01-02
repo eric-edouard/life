@@ -71,7 +71,10 @@ const newsletter = (t: Thread) =>
 /** The mail thread-days (each its messages) `search` shows: by the rules' own terms, neither Life's own mail nor a newsletter. */
 const searchableMail = (events: SourceEvent[]) =>
   byDay(events).filter((list) => {
-    const first = list[0] as SourceEvent;
+    const [first] = list;
+    if (!first) {
+      return false;
+    }
     const t = {
       messages: list,
       unit: { source: first.source, title: unitTitle(first) },

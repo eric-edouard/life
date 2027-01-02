@@ -1,4 +1,5 @@
 import { filesIn } from "../../core/files";
+import { thrownErrorOf } from "../../core/thrown-error";
 import { UNITS } from "../store/memory-paths";
 import { dayNow, dayRanges } from "../time/zone-store";
 import type { Window } from "../time/zone-time";
@@ -56,7 +57,7 @@ export async function rebuildPassages(
       months += 1;
     } catch (error) {
       return {
-        error: (error as Error).message,
+        error: thrownErrorOf(error).message,
         failed: 1,
         messages,
         months,

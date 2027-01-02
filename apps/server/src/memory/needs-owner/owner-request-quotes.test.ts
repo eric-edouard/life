@@ -13,7 +13,7 @@ import {
   line,
   nameRow,
 } from "../../test-data/owner-requests-test-inputs";
-import type { People } from "../people/read-people";
+import { readPeople } from "../people/read-people";
 import * as files from "../units/read-units";
 import * as words from "../units/unit-lines";
 import type { RequestInputs } from "./owner-request-context";
@@ -83,25 +83,38 @@ test("a guess has no context, its message whole in `said`; a quote links only th
 
 test("a name's unit is read once, with the cards' sentences, and its quote names its speaker and links it", async () => {
   const held = line({ quote: "Dre fixed it", unit: "unit_00000000000d" });
-  const units = spyOn(files, "readUnitsFor").mockReturnValue([
-    {
-      date: "2026-10-01",
-      hash: "hd",
-      id: "unit_00000000000d",
-      key: "chat-d",
-      source: "whatsapp",
-      title: "chat-d",
-    },
-  ] as never);
-  const read = spyOn(words, "unitLines").mockResolvedValue({
-    built: {},
+  const heldUnit = {
+    date: "2026-10-01",
+    end: "2026-10-01T10:00:00.000Z",
+    hash: "hd",
+    id: "unit_00000000000d",
+    key: "chat-d",
+    people: [],
+    refs: [],
+    schemaVersion: 1 as const,
+    source: "whatsapp" as const,
+    start: "2026-10-01T09:00:00.000Z",
+    stats: { chars: 0, fromMe: 0, items: 0 },
+    title: "chat-d",
+  };
+  const units = spyOn(files, "readUnitsFor").mockReturnValue([heldUnit]);
+  const read = spyOn(words, "unitLines").mockReturnValue({
+    built: { messages: [], text: "", unit: heldUnit },
     lines: [],
-  } as never);
+  });
+  const basePeople = await readPeople();
   try {
     const { where } = await readSentences({
       lines: [],
-      names: [{ key: "dre", last: held, lines: [], names: ["Dre"] }] as never,
-      people: { inferred: [] } as unknown as People,
+      names: [
+        {
+          key: "dre",
+          last: held,
+          lines: [],
+          names: ["Dre"],
+        },
+      ],
+      people: { ...basePeople, inferred: [] },
       steps: new Set(),
     });
     expect(units.mock.calls).toEqual([[["unit_00000000000d"]]]);

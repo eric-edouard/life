@@ -87,7 +87,10 @@ export async function pickIcons(
         prompt: ICONS_PROMPT,
         reads: readsOf([{ source: "memory", unit: "icons" }]),
       });
-      const list = (reply as { icons?: unknown } | null)?.icons;
+      const list =
+        typeof reply === "object" && reply !== null && "icons" in reply
+          ? reply.icons
+          : undefined;
       const { entries } = checkedEntries(
         Array.isArray(list) ? list : [],
         Picked,

@@ -1,13 +1,13 @@
 import "./only-in-tests";
 import { afterEach, beforeEach, setSystemTime, spyOn } from "bun:test";
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 
 import { setSettings, settings } from "../core/settings";
 import { UNSENT_APPOINTMENT_PUSHES } from "../host/outputs/appointments-calendar";
 import * as google from "../host/outputs/google-calendar";
 import { readStoredAppointments } from "../memory/appointments/appointments";
 import { appointments } from "../memory/appointments/build-appointments";
-import type { People } from "../memory/people/read-people";
+import { readPeople } from "../memory/people/read-people";
 import { READS } from "../memory/people/read-replies";
 import { storeReply } from "../memory/people/store-reply";
 import {
@@ -42,7 +42,7 @@ let made = 0;
 export const noReads = {
   book: () => Promise.resolve([]),
   message: () => null,
-  people: () => Promise.resolve({} as People),
+  people: () => readPeople(),
 };
 /** The fields Life wrote, as Google gives them back. */
 const asGoogleKeeps = (e: {
@@ -82,13 +82,14 @@ function fakeEvent(
       }
     : null;
 }
+const readFake = (id: string) => Promise.resolve(fakeEvent(id));
+const removeFake = (id: string) => {
+  events.delete(id);
+  return Promise.resolve();
+};
 export const fake = {
   create: (
-    f: {
-      allDay: boolean;
-      busy: boolean;
-      from: string;
-      to: string;
+    f: Omit<Parameters<google.GoogleCalendar["create"]>[0], "summary"> & {
       summary?: string;
     },
     props: Record<string, string>
@@ -102,22 +103,33 @@ export const fake = {
     });
     return Promise.resolve(id);
   },
-  read: (id: string) => Promise.resolve(fakeEvent(id)),
-  remove: (id: string) => {
-    events.delete(id);
+  list: () => Promise.resolve([]),
+  read: readFake,
+  remove: removeFake,
+  removeOwned: (
+    id: string,
+    expected: Parameters<google.GoogleCalendar["removeOwned"]>[1]
+  ) =>
+    google
+      .googleCalendar("", "")
+      .removeOwned.call({ read: readFake, remove: removeFake }, id, expected),
+  retag: (id: string, props: Record<string, string>) => {
+    const existing = events.get(id);
+    if (existing) {
+      events.set(id, { ...existing, props });
+    }
     return Promise.resolve();
   },
-  removeOwned: google.googleCalendar("", "").removeOwned,
   update: (
     id: string,
-    f: { allDay: boolean; busy: boolean; description: string },
+    f: Parameters<google.GoogleCalendar["update"]>[1],
     props: Record<string, string>
   ) => {
     events.set(id, { ...f, props });
     updates.push({ id, ...f });
     return Promise.resolve();
   },
-};
+} satisfies google.GoogleCalendar;
 const was = settings().appointmentsCalendar;
 const nightFile = existsSync(APPOINTMENTS)
   ? readFileSync(APPOINTMENTS, "utf-8")
@@ -198,19 +210,23 @@ export function useAppointmentCalendar() {
     setSettings({
       appointmentsCalendar: { account: "a@example.com", calendar: "cal" },
     });
-    calendar = spyOn(google, "googleCalendar").mockReturnValue(
-      fake as unknown as google.GoogleCalendar
-    );
+    calendar = spyOn(google, "googleCalendar").mockReturnValue(fake);
     listing = spyOn(sourceCalendar, "readCalendarEvents").mockImplementation(
-      async (_calendar, _account, from, to) =>
-        [...events].flatMap(([id, e]) => {
-          const event = fakeEvent(id);
-          return event &&
-            (!e.from || Date.parse(e.from) < Date.parse(to)) &&
-            (!e.to || Date.parse(e.to) > Date.parse(from))
-            ? [event]
-            : [];
-        })
+      (_calendar, _account, from, to) =>
+        Promise.resolve(
+          [...events].flatMap(([id, e]) => {
+            const event = fakeEvent(id);
+            return event &&
+              (e.from === undefined ||
+                e.from === "" ||
+                Date.parse(e.from) < Date.parse(to)) &&
+              (e.to === undefined ||
+                e.to === "" ||
+                Date.parse(e.to) > Date.parse(from))
+              ? [event]
+              : [];
+          })
+        )
     );
     byId = spyOn(sourceCalendar, "readCalendarEvent").mockImplementation(
       (_calendar, _account, id) => fake.read(id)
@@ -225,7 +241,7 @@ export function useAppointmentCalendar() {
     setSettings({ appointmentsCalendar: was });
     clean();
     if (nightFile !== null) {
-      Bun.write(APPOINTMENTS, nightFile);
+      writeFileSync(APPOINTMENTS, nightFile);
     }
   });
 }
@@ -243,7 +259,8 @@ export async function readNightAppointments(
   const unit = "unit_0000000000aa";
   const who = await import("../memory/people/read-people");
   const reads = await import("../memory/index/memory-reads");
-  const people = spyOn(who, "readPeople").mockResolvedValue({} as People);
+  const basePeople = await readPeople();
+  const people = spyOn(who, "readPeople").mockResolvedValue(basePeople);
   const facts = spyOn(reads, "readObservationsAhead").mockResolvedValue({
     all: [],
     byUnit: new Map(),

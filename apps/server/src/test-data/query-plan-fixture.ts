@@ -1,6 +1,8 @@
 import "./only-in-tests";
 import { Database } from "bun:sqlite";
 
+import { z } from "zod";
+
 export interface ExplainedQuery {
   name?: string;
   plan: string[];
@@ -81,6 +83,8 @@ const restoreProto = (): void => {
   entryOfStatement = new WeakMap();
 };
 
+const PlanRowSchema = z.object({ detail: z.string() });
+
 /** Intercept synchronous fixture readers only; always restore the global SQLite prototype, including on a throw. */
 export function explainedOf(
   run: () => Promise<unknown>,
@@ -99,7 +103,7 @@ export function explainedOf(
     }
     const statement = original.prepare.call(db, `explain query plan ${sql}`);
     try {
-      const plan = statement.all() as { detail: string }[];
+      const plan = z.array(PlanRowSchema).parse(statement.all());
       const entry = { name, plan: plan.map((r) => r.detail), runs, sql };
       explained.push(entry);
       return [entry];
@@ -140,7 +144,11 @@ export function planProblemsOf(
   const tableOf = new Map<string, string>();
   for (const [, table = "", alias] of aliases) {
     tableOf.set(table.toLowerCase(), table.toLowerCase());
-    if (alias && !SQL_KEYWORDS.has(alias.toLowerCase())) {
+    if (
+      alias !== undefined &&
+      alias !== "" &&
+      !SQL_KEYWORDS.has(alias.toLowerCase())
+    ) {
       tableOf.set(alias.toLowerCase(), table.toLowerCase());
     }
   }
@@ -152,7 +160,7 @@ export function planProblemsOf(
     return (
       name !== undefined &&
       big.has(tableOf.get(name) ?? name) &&
-      (options.flagIndexScans || !INDEXED.test(line))
+      ((options.flagIndexScans ?? false) || !INDEXED.test(line))
     );
   });
 }
@@ -186,15 +194,15 @@ export function queryReads() {
   return {
     queries,
     read<T>(name: string, run: () => T): T {
-      let result: T | undefined;
+      let box: [T] | undefined;
       const explained = explainedOf(() => {
-        result = run();
+        box = [run()];
       }, name);
-      if (explained.length === 0) {
+      if (explained.length === 0 || box === undefined) {
         throw new Error(`${name} explained no statement`);
       }
       queries.push(...explained);
-      return result as T;
+      return box[0];
     },
   };
 }

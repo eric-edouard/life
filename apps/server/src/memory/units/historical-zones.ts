@@ -169,7 +169,11 @@ export function historicalZonesOf(
   let next = 0;
   for (let day = window.from; day <= window.to; day = daysBefore(day, -1)) {
     const verdict = verdictOf(day);
-    while (next < known.length && (known[next] as Known).day <= day) {
+    while (next < known.length) {
+      const k = known[next];
+      if (!k || k.day > day) {
+        break;
+      }
       next += 1;
     }
     const [before, after] = [known[next - 1], known[next]];
@@ -238,7 +242,10 @@ export function readHistoricalZones(
   read = readEvidence,
   era = derivedEraEnd()
 ) {
-  const to = [window.to, era.lastDay ?? window.to].sort()[0] as string;
+  const to =
+    era.lastDay !== undefined && era.lastDay < window.to
+      ? era.lastDay
+      : window.to;
   return historicalZonesOf(read(), { from: window.from, to }, era.from);
 }
 
@@ -314,7 +321,7 @@ export function supersedingRuns(
 ) {
   const runs = derived.map((r) => ({ ...r, at: Date.parse(r.from) }));
   const storedAt = (t: number) => stored.findLast((z) => z.from <= t);
-  const storedTz = (t: number) => (storedAt(t) ?? stored[0])?.tz as string;
+  const storedTz = (t: number) => (storedAt(t) ?? stored[0])?.tz ?? "";
   const isSettled = (t: number) =>
     settled.has(wall(new Date(t).toISOString(), storedTz(t)).day);
   const edges = [...settled].flatMap((day) =>
@@ -335,7 +342,10 @@ export function supersedingRuns(
     .sort((a, b) => a - b);
   const lines: { at: number; source?: Run["source"]; tz: string }[] = [];
   for (const t of boundaries) {
-    const run = runs.findLast((r) => r.at <= t) as (typeof runs)[number];
+    const run = runs.findLast((r) => r.at <= t);
+    if (!run) {
+      continue;
+    }
     const want = isSettled(t) ? (storedAt(t) ?? stored[0] ?? run) : run;
     const last = lines.at(-1);
     const was =

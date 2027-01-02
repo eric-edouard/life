@@ -10,6 +10,7 @@ import {
 import { BoundedCache } from "./cached";
 import type { FileStamp } from "./file-stamp";
 import { isSameFile, isSameNode, seenOf } from "./file-stamp";
+import { errorCodeOf } from "./thrown-error";
 
 /**
  * A file's complete lines (none when it is missing): a line still being appended, with no newline yet, waits for the
@@ -26,7 +27,7 @@ export function openIfThere(path: string, flags = "r") {
   try {
     return openSync(path, flags);
   } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === "ENOENT") {
+    if (errorCodeOf(e) === "ENOENT") {
       return undefined;
     }
     throw e;

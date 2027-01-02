@@ -88,11 +88,10 @@ test("request-closure-lid-and-phone-jid-same-chat: a chat's cards join by the ca
   );
   const mapped = new Map<string, string>();
   const fold = {
-    ...CARD_FOLD,
     cardOf: () => ({ acts: [], isSettled: false }),
     chatKeyOf: (channel: string, chat: string) =>
       `${channel} ${mapped.get(chat) ?? chat}`,
-    schema: z.object({}).loose() as unknown as typeof CARD_FOLD.schema,
+    schema: z.record(z.string(), z.unknown()),
   };
   expect(
     readRequestClosureEvents(["dec_000000000001"], fold).orderedIds

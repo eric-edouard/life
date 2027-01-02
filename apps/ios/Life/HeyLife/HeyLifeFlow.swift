@@ -738,7 +738,7 @@ import Timeline
 
 /// The turns his computer turned down for their voice, to ask him about.
 struct LiveMissedWakeTurns: MissedWakeTurnsSource {
-    let api: any LifeAPI
+    let api: any HeyLifeReadAPI
 
     func readMissedWakeTurns() async throws -> [OwnerVoiceTurnInput] {
         try await api.readHeyLifeReadiness().missedWakeTurns.map {

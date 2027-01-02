@@ -1,7 +1,9 @@
 import { sha256Hex } from "@life/server/src/core/hash";
+import { localHttp } from "@life/server/src/core/local-http";
 import type { Db } from "@voice/db";
 import { z } from "zod";
 
+import { EMBEDDING_DIMENSIONS } from "../shared/index";
 import {
   inTransaction,
   readOwnerEvidence,
@@ -19,7 +21,7 @@ export type IdentityModel = z.infer<typeof Model>;
 
 const Embedding = z
   .array(z.number())
-  .length(192)
+  .length(EMBEDDING_DIMENSIONS)
   .refine((v) => Math.abs(Math.hypot(...v) - 1) < 0.001);
 export const isValidEmbedding = (value: unknown): boolean =>
   Embedding.safeParse(value).success;
@@ -66,7 +68,7 @@ function status(
 
 function identityTargetOf(
   config: OwnerVoiceIdentityConfig
-): { secret: string; url: URL } | null {
+): { http: ReturnType<typeof localHttp>; secret: string; url: URL } | null {
   const { IDENTITY_SECRET: secret, IDENTITY_URL: base } = config;
   if (
     base === undefined ||
@@ -77,15 +79,13 @@ function identityTargetOf(
   ) {
     return null;
   }
-  const url = new URL("/owner-voice", base);
-  // Setup audio may only reach the host's own speech worker. Never use a proxy or follow a redirect.
-  if (
-    url.protocol !== "http:" ||
-    !["127.0.0.1", "[::1]"].includes(url.hostname)
-  ) {
+  try {
+    const url = new URL("/owner-voice", base);
+    // Setup audio may only reach the host's own speech worker. Never use a proxy or follow a redirect.
+    return { http: localHttp(url), secret, url };
+  } catch {
     return null;
   }
-  return { secret, url };
 }
 
 export async function readIdentityModel(
@@ -98,9 +98,8 @@ export async function readIdentityModel(
   }
   try {
     const info = await fetch(target.url, {
+      ...target.http,
       headers: { "X-Identity-Secret": target.secret },
-      proxy: false,
-      redirect: "error",
       signal: AbortSignal.any([caller, AbortSignal.timeout(3000)]),
     });
     if (!info.ok) {
@@ -218,9 +217,8 @@ export function ownerVoiceSetup(
       AbortSignal.timeout(audio ? 30_000 : 3000),
     ]);
     const options = {
+      ...target.http,
       headers: { "X-Identity-Secret": target.secret },
-      proxy: false,
-      redirect: "error",
       signal,
     } as const;
     try {

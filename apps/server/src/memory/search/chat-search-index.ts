@@ -328,7 +328,9 @@ export function indexChatsOnce(
           "select cursor from cursors where source = ?"
         )
         .get(s.name);
-      const from: ChangeCursor = stored ? JSON.parse(stored.cursor) : {};
+      const from: ChangeCursor = stored
+        ? z.record(z.string(), z.number()).parse(JSON.parse(stored.cursor))
+        : {};
       const next = s.messaging.changed(from);
       const changed = next.messages.map((x) => ({
         id: x.id,

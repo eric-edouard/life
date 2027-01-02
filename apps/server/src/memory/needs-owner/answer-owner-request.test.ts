@@ -35,14 +35,44 @@ const requestOf = (
   ref: string,
   group: RequestForOwnerGroup,
   about: string[] = []
-) =>
-  ({
-    about,
-    cardVersion: versionOf(ref, group),
-    group,
-    kind: group,
-    ref,
-  }) as unknown as OpenRequestForOwner;
+): OpenRequestForOwner => ({
+  about,
+  asker: "life",
+  at: null,
+  cardVersion: versionOf(ref, group),
+  clips: [],
+  confirm: [],
+  context: null,
+  deadline: null,
+  draft: null,
+  goal: null,
+  group,
+  isWaitingOnOwner: true,
+  kind:
+    group === "agent question" ||
+    group === "ending" ||
+    group === "fix" ||
+    group === "voice" ||
+    group === "your move"
+      ? group
+      : "person",
+  lifeLinks: [],
+  likelyPeople: [],
+  links: [],
+  matter: null,
+  notSent: null,
+  onMatters: [],
+  onSilence: null,
+  options: [],
+  pushId: `push:${ref}`,
+  question: ref,
+  ref,
+  ridesOn: { matterIds: [], matters: 0, observations: 0, pages: 0 },
+  said: null,
+  since: null,
+  subject: null,
+  title: ref,
+});
 const guess = requestOf("person:inf_kit", "guessed person", [
   "Kit",
   "+33600000001",
@@ -112,7 +142,10 @@ test("a name reads as the person he names, each way it was written; a card becom
 });
 
 test("his app may name the person as he typed it: only one person his truth/ or Contacts name, never a guess or a shared name", async () => {
-  const readings: Record<string, object> = {
+  type Reading = ReturnType<
+    Awaited<ReturnType<typeof readPeopleModule.readPeople>>["readingNow"]
+  >;
+  const readings: Record<string, Reading> = {
     // Only Life's guess goes by "Kit": refused.
     Kit: { by: "guess", isShared: false, ref: "person:inf_kit" },
     // A unique name in truth/: recorded, and his result shows who.
@@ -120,10 +153,12 @@ test("his app may name the person as he typed it: only one person his truth/ or 
     // Two people in truth/ or his Contacts share "Sam": refused.
     Sam: { by: "contacts", isShared: true, ref: "person:con_sam" },
   };
+  const basePeople = await readPeopleModule.readPeople();
   const people = spyOn(readPeopleModule, "readPeople").mockResolvedValue({
+    ...basePeople,
     nameOf: (r: string) => (r === "person:kit" ? "Kit Moreau" : r),
     readingNow: (n: string) => readings[n] ?? null,
-  } as never);
+  });
   try {
     const answered = await answerRequest(card, {
       options: ["same-person"],
@@ -148,7 +183,10 @@ test("his app may name the person as he typed it: only one person his truth/ or 
 });
 
 test("a new person he names on a name check is the one person his truth/ or Contacts holds by that name, else added to his directory, once (life#721)", async () => {
-  const readings: Record<string, object> = {
+  type Reading = ReturnType<
+    Awaited<ReturnType<typeof readPeopleModule.readPeople>>["readingNow"]
+  >;
+  const readings: Record<string, Reading> = {
     // An organization of his: never his new person, nor a second party by that name.
     "Atelier Morel": { by: "truth", isShared: false, ref: "person:atelier" },
     // A unique name in truth/: that person, nobody added.
@@ -158,11 +196,13 @@ test("a new person he names on a name check is the one person his truth/ or Cont
     // Two people go by "Sam": his "New person" is a third.
     Sam: { by: "contacts", isShared: true, ref: "person:con_sam" },
   };
+  const basePeople = await readPeopleModule.readPeople();
   const people = spyOn(readPeopleModule, "readPeople").mockResolvedValue({
+    ...basePeople,
     isOrganization: (r: string) => r === "person:atelier",
     nameOf: (r: string) => r,
     readingNow: (n: string) => readings[n] ?? null,
-  } as never);
+  });
   const added: string[] = [];
   const relations: (string | undefined)[] = [];
   const addDirectoryEntry = (
@@ -216,16 +256,21 @@ test("a new person he names on a name check is the one person his truth/ or Cont
 });
 
 test("Organization on a name check adds it to his directory by his name for it (the card's by default) with his words as what it is, and every way it was written reads as it", async () => {
-  const readings: Record<string, object> = {
+  type Reading = ReturnType<
+    Awaited<ReturnType<typeof readPeopleModule.readPeople>>["readingNow"]
+  >;
+  const readings: Record<string, Reading> = {
     // A person he knows: never made an organization, nor a second party by that name.
     "Kit Moreau": { by: "truth", isShared: false, ref: "person:kit-moreau" },
     // Already his directory's: that organization, nothing added.
     "Test Bakery": { by: "truth", isShared: false, ref: "person:test-bakery" },
   };
+  const basePeople = await readPeopleModule.readPeople();
   const people = spyOn(readPeopleModule, "readPeople").mockResolvedValue({
+    ...basePeople,
     isOrganization: (r: string) => r !== "person:kit-moreau",
     readingNow: (n: string) => readings[n] ?? null,
-  } as never);
+  });
   const added: unknown[] = [];
   const answer = (a: Omit<OwnerAnswer, "options">) =>
     answerWith(
@@ -396,9 +441,12 @@ test("voice answers given at once are read and answered one at a time, and all l
       return now;
     }
   );
+  const basePeople = await readPeopleModule.readPeople();
   const people = spyOn(readPeopleModule, "readPeople").mockResolvedValue({
+    ...basePeople,
     ...whoOf(resolve),
-  } as never);
+    truth: { ...basePeople.truth, people: [] },
+  });
   const send = spyOn(speakers, "answerNamingQueue").mockImplementation(
     async ([v]) => {
       // The first answer is slow and fails: the next still waits for it, then lands.
@@ -447,14 +495,17 @@ test("voice answers given at once are read and answered one at a time, and all l
 test("a voice answer naming someone by a typed name reads his people once", async () => {
   const voice = voiceRequest();
   const queue = spyOn(speakers, "readNamingQueueNow").mockResolvedValue([item]);
+  const basePeople = await readPeopleModule.readPeople();
   const people = spyOn(readPeopleModule, "readPeople").mockResolvedValue({
+    ...basePeople,
+    ...whoOf(resolveDana),
     nameOf: () => "Dana",
     readingNow: (typed: string) =>
       typed === "Dana"
         ? { by: "his word", isShared: false, ref: "person:dana" }
-        : undefined,
-    ...whoOf(resolveDana),
-  } as never);
+        : null,
+    truth: { ...basePeople.truth, people: [] },
+  });
   const send = spyOn(speakers, "answerNamingQueue").mockResolvedValue({
     personId: "p",
   });
@@ -477,10 +528,13 @@ test("a voice answer naming someone by a typed name reads his people once", asyn
 test("a voice's answer goes to lifelog for every turn of it: a known person is assigned, an unknown one confirmed by name, nothing is written", async () => {
   const voice = voiceRequest();
   const queue = spyOn(speakers, "readNamingQueueNow").mockResolvedValue([item]);
+  const basePeople = await readPeopleModule.readPeople();
   const people = spyOn(readPeopleModule, "readPeople").mockResolvedValue({
-    nameOf: (r: string) => (r === "person:dana" ? "Dana" : "Kofi"),
+    ...basePeople,
     ...whoOf(resolveDana),
-  } as never);
+    nameOf: (r: string) => (r === "person:dana" ? "Dana" : "Kofi"),
+    truth: { ...basePeople.truth, people: [] },
+  });
   const send = spyOn(speakers, "answerNamingQueue").mockResolvedValue({
     personId: "p",
   });
@@ -589,26 +643,48 @@ test("a voice's answer goes to lifelog for every turn of it: a known person is a
 
 test("your move: Mark step done closes the matter only after the last open step, Not yet keeps the step open without deferring the matter, Later holds the matter whole, Hand to an agent only while offered", async () => {
   const steps: [string, string] = ["obs_000000000081", "obs_000000000082"];
-  const move = {
+  const move: OpenRequestForOwner = {
     ...requestOf("move:matter_000000000081/obs_000000000081", "your move"),
     goal: "The garden fence is painted",
     matter: { id: "matter_000000000081", name: "Garden fence" },
-    options: [{ id: "done" }, { id: "start" }, { id: "not-yet" }],
+    options: [
+      { id: "done", label: "Done", takes: null },
+      { id: "start", label: "Start", takes: null },
+      { id: "not-yet", label: "Not yet", takes: null },
+    ],
     subject: steps[0],
-  } as unknown as OpenRequestForOwner;
+  };
+  const basePeople = await readPeopleModule.readPeople();
   const people = spyOn(readPeopleModule, "readPeople").mockResolvedValue(
-    {} as never
+    basePeople
   );
   const book = spyOn(
     await import("../matters/matters"),
     "readMatterBook"
   ).mockResolvedValue([
     {
+      areas: [],
+      hasOwnOpenStep: false,
       id: "matter_000000000081",
+      important: false,
       lifecycle: "open",
-      steps: steps.map((ref) => ({ ref })),
+      name: "Garden fence",
+      openSteps: [],
+      owedTo: [],
+      projects: [],
+      status: "moving",
+      steps: steps.map((ref) => ({
+        at: "2026-10-01T09:00:00.000Z",
+        day: "2026-10-01",
+        kind: "to_do" as const,
+        quote: "",
+        ref,
+        text: "",
+      })),
+      waitingOn: [],
+      with: [],
     },
-  ] as never);
+  ]);
   const ended: string[] = [];
   try {
     const { done } = await answerWith(
@@ -669,9 +745,12 @@ test("your move: Mark step done closes the matter only after the last open step,
     });
     expect(started).toEqual(["", "Focus on the gate first"]);
     await expect(
-      answerRequest({ ...move, options: [{ id: "done" }] } as never, {
-        options: ["start"],
-      })
+      answerRequest(
+        { ...move, options: [{ id: "done", label: "Done", takes: null }] },
+        {
+          options: ["start"],
+        }
+      )
     ).rejects.toThrow("while the request offers it");
   } finally {
     book.mockRestore();
@@ -681,7 +760,16 @@ test("your move: Mark step done closes the matter only after the last open step,
 
 test("Later on any request is one deferred correction by its ref: it holds until its time, the latest for a ref wins, and it writes nothing else", async () => {
   const { done } = await answerRequest(ending, { options: [LATER] });
-  const { until } = done[0] as { until: string };
+  const first = done[0];
+  const until =
+    first !== undefined &&
+    typeof first === "object" &&
+    first !== null &&
+    "until" in first &&
+    typeof first.until === "string"
+      ? first.until
+      : "";
+  expect(until).not.toBe("");
   expect(said()).toEqual([{ kind: "deferred", ref: ending.ref, until }]);
   expect(laterUntilOf(ending.ref)).toBe(until);
   expect(laterUntilOf(ending.ref, new Date(Date.parse(until) + 1))).toBe(

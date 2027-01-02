@@ -1,6 +1,13 @@
 import { describe, expect, it } from "bun:test";
 
-import { needsShownOf, parseAmount, RequestNeed } from "./needs";
+import { z } from "zod";
+
+import {
+  MAX_CHECKOUT_URL_CHARS,
+  needsShownOf,
+  parseAmount,
+  RequestNeed,
+} from "./needs";
 
 describe("owner request needs", (): void => {
   it("a place need takes only https links, and its line names it with its address", (): void => {
@@ -119,5 +126,63 @@ describe("owner request needs", (): void => {
     expect(read("invoice 12, 88 EUR, paid 88 EUR")).toBe(88);
     expect(read("40 EUR or 50 EUR")).toBeUndefined();
     expect(read("100 PDF pages")).toBeUndefined();
+  });
+
+  it("a browser need accepts a strict https checkoutUrl only on mode page, never on captcha", (): void => {
+    const base = {
+      browser: "web_0123456789abcdef",
+      kind: "browser" as const,
+      site: "www.allbirds.com",
+    };
+    const checkoutUrl = "https://www.allbirds.com/cart/43455728681040:1";
+
+    const pageWithUrl = RequestNeed.safeParse({
+      ...base,
+      checkoutUrl,
+      mode: "page",
+    });
+    expect(pageWithUrl.success).toBe(true);
+    expect(needsShownOf([RequestNeed.parse(pageWithUrl.data)])[0]).toEqual({
+      ...base,
+      checkoutUrl,
+      line: "Page on www.allbirds.com",
+      mode: "page",
+    });
+
+    // `mode: "page"` without `checkoutUrl` remains valid (fallback-only).
+    expect(RequestNeed.safeParse({ ...base, mode: "page" }).success).toBe(true);
+    // `mode: "captcha"` without `checkoutUrl` remains valid.
+    expect(RequestNeed.safeParse({ ...base, mode: "captcha" }).success).toBe(
+      true
+    );
+    // `checkoutUrl` is strictly refused on `mode: "captcha"`.
+    expect(
+      RequestNeed.safeParse({ ...base, checkoutUrl, mode: "captcha" }).success
+    ).toBe(false);
+
+    // Unsafe `checkoutUrl` values are refused on `mode: "page"`.
+    for (const bad of [
+      "http://www.allbirds.com/cart/1:1",
+      ["javascript", "alert(1)"].join(":"),
+      "data:text/html,hi",
+      "file:///etc/passwd",
+      "https://user:pass@www.allbirds.com/cart/1:1",
+      "https://127.0.0.1/cart/1:1",
+      "https://192.168.1.5/cart/1:1",
+      "https://169.254.169.254/latest",
+      "https://shop.local/cart/1:1",
+      `https://shop.example.com/${"a".repeat(MAX_CHECKOUT_URL_CHARS)}`,
+    ]) {
+      expect(
+        RequestNeed.safeParse({ ...base, checkoutUrl: bad, mode: "page" })
+          .success,
+        bad
+      ).toBe(false);
+    }
+
+    // JSON schema export used by MCP tools continues to succeed with the refined BrowserNeed.
+    expect(
+      z.toJSONSchema(RequestNeed, { io: "input", unrepresentable: "any" })
+    ).toBeTruthy();
   });
 });

@@ -1,6 +1,8 @@
 import "../only-in-tests";
 import { randomBytes } from "node:crypto";
 
+import { z } from "zod";
+
 import { sha256Hasher } from "../../core/hash";
 import { connector } from "../../host/connector/connector-http";
 import { pair } from "../../host/connector/oauth";
@@ -23,12 +25,14 @@ export const pairedAccessTokenOf = async (
   kind: "phone" | "satellite" | "external" | "agent" | "macApp" = "external"
 ): Promise<string> => {
   const callback = "https://claude.ai/api/mcp/auth_callback";
-  const { client_id } = (await (
-    await at("/auth/oauth2/register", {
-      body: JSON.stringify({ redirect_uris: [callback] }),
-      method: "POST",
-    })
-  ).json()) as { client_id: string };
+  const { client_id } = z.object({ client_id: z.string() }).parse(
+    await (
+      await at("/auth/oauth2/register", {
+        body: JSON.stringify({ redirect_uris: [callback] }),
+        method: "POST",
+      })
+    ).json()
+  );
   const proof = randomBytes(32).toString("base64url");
   const phone = kind === "phone" ? proof : undefined;
   const satellite = kind === "satellite" ? proof : undefined;
@@ -58,17 +62,19 @@ export const pairedAccessTokenOf = async (
   const code = new URL(back.headers.get("location") ?? "").searchParams.get(
     "code"
   );
-  const { access_token } = (await (
-    await at(
-      "/auth/oauth2/token",
-      formOf({
-        client_id,
-        code: code ?? "",
-        code_verifier: verifier,
-        grant_type: "authorization_code",
-        redirect_uri: callback,
-      })
-    )
-  ).json()) as { access_token: string };
+  const { access_token } = z.object({ access_token: z.string() }).parse(
+    await (
+      await at(
+        "/auth/oauth2/token",
+        formOf({
+          client_id,
+          code: code ?? "",
+          code_verifier: verifier,
+          grant_type: "authorization_code",
+          redirect_uri: callback,
+        })
+      )
+    ).json()
+  );
   return access_token;
 };

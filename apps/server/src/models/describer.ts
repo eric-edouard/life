@@ -99,11 +99,13 @@ export async function startDescriber() {
   if (typeof server !== "string" || server === "") {
     throw new Error("llama-server is not installed (LIFE_LLAMA_SERVER)");
   }
-  const [model, projector] = await Promise.all(
-    [FILES.model, FILES.projector].map((f) =>
-      download(f, join(MACHINE_DIR, "models", f.name))
-    )
-  );
+  const [model, projector] = await Promise.all([
+    download(FILES.model, join(MACHINE_DIR, "models", FILES.model.name)),
+    download(
+      FILES.projector,
+      join(MACHINE_DIR, "models", FILES.projector.name)
+    ),
+  ]);
   // A server already on the port is a leftover (it holds the model's memory): fail loudly, never reuse it.
   if (await isUp()) {
     throw new Error(`something already answers on port ${PORT}`);
@@ -115,9 +117,9 @@ export async function startDescriber() {
       "-b",
       server,
       "-m",
-      model as string,
+      model,
       "--mmproj",
-      projector as string,
+      projector,
       "--host",
       "127.0.0.1",
       "--port",

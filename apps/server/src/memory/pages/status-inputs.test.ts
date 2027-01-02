@@ -100,8 +100,19 @@ const fact = (id: string): Observation => ({
   when: null,
 });
 
-const o = (id: string) =>
-  ({ id, madeBy: { run: "r", unitHash: "h" }, unit: "unit_1" }) as Observation;
+const o = (id: string): Observation => ({
+  ...fact(id),
+  madeBy: { ...fact(id).madeBy, run: "r", unitHash: "h" },
+  unit: "unit_1",
+});
+
+const mustParse = (text: string): NonNullable<ReturnType<typeof parsePage>> => {
+  const parsed = parsePage(text);
+  if (!parsed) {
+    throw new Error("expected parsed page");
+  }
+  return parsed;
+};
 const inputs = (frozenOnly: Set<string>) => ({
   corrections: [],
   frozenOnly,
@@ -119,9 +130,7 @@ test("relationships off: a Between us line and what only it cites show nowhere, 
     expect(shown).not.toContain("Between us");
     expect(shown).not.toContain("money apart");
     expect(shownBody(text)).not.toContain("keys");
-    const only = frozenOnlyOf([
-      parsePage(text) as NonNullable<ReturnType<typeof parsePage>>,
-    ]);
+    const only = frozenOnlyOf([mustParse(text)]);
     expect([...only]).toEqual([A]);
     const status = inputs(only);
     // The steps that compute still see it as active; only the readers hide it.
@@ -160,10 +169,10 @@ test("relationships on: everything shows as before", async () => {
 
 const parsedSections = (text: string) => ({
   ...perSection<PageLine>(),
-  ...generated(parsePage(text) as NonNullable<ReturnType<typeof parsePage>>),
+  ...generated(mustParse(text)),
 });
 
-test("settle and assemble keep a frozen section's lines whatever they cite; the page shows them again when the add-on is on", () => {
+test("settle and assemble keep a frozen section's lines whatever they cite; the page shows them again when the add-on is on", async () => {
   const frozenLine = {
     cites: ["obs_cccccccccccc"],
     text: "Ana keeps her word.",
@@ -178,7 +187,18 @@ test("settle and assemble keep a frozen section's lines whatever they cite; the 
     const settled = settle(from, known, layout.frozen);
     const sections = assemble(
       settled.sections,
-      checkReply({}, { current: new Map() } as never),
+      checkReply(
+        {},
+        {
+          changed: new Set(),
+          covered: new Set(),
+          current: new Map(),
+          fresh: new Set(),
+          known,
+          layout,
+          owner: [],
+        }
+      ),
       known,
       {
         fixed: 0,
@@ -207,9 +227,11 @@ test("settle and assemble keep a frozen section's lines whatever they cite; the 
   expect(shownBody(off)).not.toContain("keeps her word");
   // Turned back on, the page rebuilt from that file shows it (its observation known again).
   known.byId.set("obs_cccccccccccc", o("obs_cccccccccccc"));
-  expect(shownBody(build(true, parsedSections(off)))).toContain(
-    "keeps her word"
-  );
+  await withAddOns({ relationships: {} }, () => {
+    expect(shownBody(build(true, parsedSections(off)))).toContain(
+      "keeps her word"
+    );
+  });
 });
 
 test("read_observation shows no Between us line and no frozen observation while relationships is off", async () => {
@@ -257,9 +279,7 @@ test("the index leaves out an observation only a frozen section cites", () => {
 });
 
 test("a rebuild starts the live sections over and keeps the frozen lines", () => {
-  const prev = parsePage(pageText()) as NonNullable<
-    ReturnType<typeof parsePage>
-  >;
+  const prev = mustParse(pageText());
   const old = previousSections(prev, true, ["between_us"]);
   expect(old.between_us.map((l) => l.text)).toEqual([
     "Ana and Jean keep money apart.",

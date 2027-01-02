@@ -11,8 +11,12 @@ export const recordCorrections = (list: Correction[], file = CORRECTIONS) =>
 /** Stamps and checks what the owner said (the CLI's `correct` and the connector's) and appends it; throws when invalid. */
 export function recordCorrection(said: unknown) {
   return Promise.try(() => {
+    const fields =
+      typeof said === "object" && said !== null && !Array.isArray(said)
+        ? Object.fromEntries<unknown>(Object.entries(said))
+        : {};
     const correction = WritableCorrection.parse({
-      ...(said as object),
+      ...fields,
       at: clock().toISOString(),
       schemaVersion: 1,
     });

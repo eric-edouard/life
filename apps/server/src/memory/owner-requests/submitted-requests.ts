@@ -152,21 +152,21 @@ function settleCards(
   now: Date
 ) {
   const own = Array.from<SubmittedRequestForOwner>({ length: stored.length });
-  const moving: number[] = [];
-  for (let i = 0; i < stored.length; i += 1) {
-    const kept = settledReads.get(stored[i] as object);
+  const moving: { d: Omit<SubmittedRequestForOwner, "state">; i: number }[] =
+    [];
+  for (const [i, item] of stored.entries()) {
+    const kept = settledReads.get(item);
     if (kept) {
       own[i] = kept;
     } else {
-      moving.push(i);
+      moving.push({ d: item, i });
     }
   }
   const aheads = sendsAheadEndOf(
     stored,
-    moving.map((i) => stored[i] as Omit<SubmittedRequestForOwner, "state">)
+    moving.map((m) => m.d)
   );
-  for (const i of moving) {
-    const d = stored[i] as Omit<SubmittedRequestForOwner, "state">;
+  for (const { d, i } of moving) {
     own[i] = ownReadOf(d, matterNow, now, aheads.get(d.id));
   }
   const mergers = new Map(

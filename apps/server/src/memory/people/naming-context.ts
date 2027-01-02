@@ -396,11 +396,9 @@ export function isHeardAround(
   begin: string,
   end: string
 ) {
-  const [t, from, to] = [heardAt, begin, end].map((s) => Date.parse(s)) as [
-    number,
-    number,
-    number,
-  ];
+  const t = Date.parse(heardAt);
+  const from = Date.parse(begin);
+  const to = Date.parse(end);
   return (
     ((t < from && t >= from - HEARD_WITHIN) ||
       (t > to && t <= to + HEARD_WITHIN)) &&
@@ -453,7 +451,7 @@ export function calendarGuestsOf(
   events: readonly DayEvent[],
   from: string,
   to: string,
-  people: Pick<People, "resolve" | "truth">
+  people: Pick<People, "resolve"> & { truth: Pick<Truth, "organizations"> }
 ) {
   const brought = new Map<string, string>();
   const [start, end] = [
@@ -763,5 +761,10 @@ export function excerptPartOf(
     }
     picked.add(idx);
   }
-  return [...picked].sort((a, b) => a - b).map((i) => lines[i] as string);
+  return [...picked]
+    .sort((a, b) => a - b)
+    .flatMap((i) => {
+      const line = lines[i];
+      return line !== undefined ? [line] : [];
+    });
 }

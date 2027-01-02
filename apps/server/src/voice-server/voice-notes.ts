@@ -96,7 +96,13 @@ export async function readVoiceNoteTranscript(
       )
     );
   } catch (error) {
-    const { status } = error as { status?: number };
+    const status =
+      typeof error === "object" &&
+      error !== null &&
+      "status" in error &&
+      typeof error.status === "number"
+        ? error.status
+        : undefined;
     if (status === 400 || status === 413) {
       return { durationMs: undefined, text: "", words: [] };
     }

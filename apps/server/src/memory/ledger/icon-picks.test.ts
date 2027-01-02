@@ -1,8 +1,11 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 
+import { z } from "zod";
+
+import type { AskOnceOptions } from "../../models/contract/model-call";
 import * as models from "../../models/llm";
-import type { MatterView } from "../matters/matters";
+import type { LocalPhotoCall } from "../../models/providers/local-photo";
 import {
   askItemsOf,
   ICON_PICKS,
@@ -19,33 +22,50 @@ import { ICON_CALLS_A_DAY, pickIcons, pickIconsOnArrival } from "./pick-icons";
 
 afterEach(() => rmSync(ICON_PICKS, { force: true }));
 
-const view = (name: string, more: Partial<MatterView> = {}) =>
-  ({ id: `matter_${name.length}`, name, ...more }) as MatterView;
+type NamedMatter = Parameters<typeof matterItemOf>[0] & { id: string };
+
+const view = (name: string, more: Partial<NamedMatter> = {}): NamedMatter => ({
+  id: `matter_${name.length}`,
+  name,
+  ...more,
+});
+
+const IconInput = z.object({
+  items: z.array(
+    z.object({
+      ask: z.string().optional(),
+      id: z.string(),
+      matter: z.string().optional(),
+      wantsLine: z.literal(true).optional(),
+    })
+  ),
+});
 
 /** A made-up model: one pick per item shown, from its text; the asks recorded. */
 function fakeModel() {
-  return spyOn(models, "askOnce").mockImplementation(((o: {
-    input: {
-      items: { ask?: string; id: string; matter?: string; wantsLine?: true }[];
-    };
-  }) =>
-    Promise.resolve({
-      icons: o.input.items.map((i) => ({
+  function answer(o: LocalPhotoCall): Promise<string>;
+  function answer(o: AskOnceOptions, retried?: boolean): Promise<unknown>;
+  function answer(o: AskOnceOptions | LocalPhotoCall): Promise<unknown> {
+    const { items } = IconInput.parse(o.input);
+    return Promise.resolve({
+      icons: items.map((i) => ({
         icon: (i.matter ?? i.ask ?? "").split(": ")[1] ?? null,
         item: i.id,
         ...(i.wantsLine ? { line: `Line: ${i.ask}` } : {}),
       })),
-    })) as never);
+    });
+  }
+  return spyOn(models, "askOnce").mockImplementation(answer);
 }
 
 /** The matters' items, as the night and the watcher give them. */
-const itemsOf = (views: MatterView[]) => views.map(matterItemOf);
+const itemsOf = (views: NamedMatter[]) => views.map(matterItemOf);
 
 test("a matter's text is asked once: picks and nones are stored and read back", async () => {
   const ask = fakeModel();
   try {
     const lease = view("Matter 1: key", {
-      goal: { at: "", by: "life", text: "A new lease" },
+      goal: { text: "A new lease" },
     });
     const vague = view("Follow up");
     const twin = { ...lease, id: "matter_twin" };
@@ -156,11 +176,13 @@ test("an ask gets its own icon; a your move card also its line as its title, a d
   try {
     const checks = [
       {
+        draft: undefined,
         group: "your move",
         question: "Book the flu jab this week: health",
         title: "Book the flu jab",
       },
       {
+        draft: undefined,
         group: "agent question",
         question: "Which one: car",
         title: "Pick a hire car",
@@ -171,14 +193,19 @@ test("an ask gets its own icon; a your move card also its line as its title, a d
         question: "Send this?",
         title: "Ask: key",
       },
-      { group: "same person", question: "Same person?", title: "Ask: key" },
-    ] as never[];
+      {
+        draft: undefined,
+        group: "same person",
+        question: "Same person?",
+        title: "Ask: key",
+      },
+    ];
     expect(askItemsOf(checks)).toHaveLength(2);
     expect((await pickIcons(askItemsOf(checks))).picked).toBe(2);
     // Only the step is asked for a line.
     expect(JSON.stringify(ask.mock.calls[0])).toContain('"wantsLine":true');
     const [step, question, draft, life] = withIconPicks(
-      checks as { group: string; question: string; title: string }[] as never,
+      checks,
       readIconPicks()
     );
     expect(step).toMatchObject({

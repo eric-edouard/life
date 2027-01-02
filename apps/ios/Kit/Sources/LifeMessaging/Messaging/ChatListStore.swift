@@ -86,7 +86,7 @@ public final class ChatListStore {
     @ObservationIgnored var didRead: () -> Void = {}
     /// A change of his chat filters was recorded: the other lists (the archived one, a filter's) are read again too.
     @ObservationIgnored var didChangeFilters: (() async -> Void)?
-    @ObservationIgnored let api: any LifeAPI
+    @ObservationIgnored let api: any LifeMessagingAPI & OwnerRequestAnswerLifeAPI
     @ObservationIgnored let actions: LifeActions
     /// His calendar, in his zone: a week's mute ends at this hour 7 days on.
     @ObservationIgnored let calendar: Calendar
@@ -99,7 +99,8 @@ public final class ChatListStore {
     static let typingLasts: Duration = .seconds(15)
 
     init(
-        isArchived: Bool, rows: MessagingRows, api: any LifeAPI, reads: LatestRead, calendar: Calendar,
+        isArchived: Bool, rows: MessagingRows, api: any LifeMessagingAPI & OwnerRequestAnswerLifeAPI,
+        reads: LatestRead, calendar: Calendar,
         sleep: @escaping @Sendable (Duration) async throws -> Void, cache: ReadCache? = nil,
         marks: ChatMarksStore? = nil, filterId: String? = nil
     ) {

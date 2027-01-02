@@ -130,7 +130,7 @@ describe("observer timing on revisions", () => {
     );
   });
   it("matter-deadline-default-look: clearing a look still leaves the deadline's day-before look", () => {
-    const cleared: Partial<ObserverAction> = JSON.parse('{"nextLook":null}');
+    const cleared: Partial<ObserverAction> = { nextLook: null };
     expect(nextLook(cleared, existing)).toBe("2026-12-04T10:00:00.000Z");
     expect(
       nextLook({ ...cleared, deadline: "2026-12-02T10:05:00Z" }, existing)

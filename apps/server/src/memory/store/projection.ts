@@ -424,6 +424,9 @@ export const idsOf = (db: Database, sql: string, ...args: SQLQueryBindings[]) =>
     .all(...args)
     .map((r) => r.id);
 
+/** Parse a single stored `raw_json` column on the hot-path SQLite index read. */
+export const rawRowOf = <T>(raw: string): T => JSON.parse(raw) as T;
+
 /** The `raw_json` column of `sql`'s rows, each line as it was mirrored. */
 export const rawRowsOf = <T>(
   db: Database,
@@ -433,4 +436,4 @@ export const rawRowsOf = <T>(
   db
     .query<{ raw_json: string }, SQLQueryBindings[]>(sql)
     .all(...args)
-    .map((r) => JSON.parse(r.raw_json) as T);
+    .map((r) => rawRowOf<T>(r.raw_json));

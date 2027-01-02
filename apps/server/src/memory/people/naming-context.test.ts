@@ -1,6 +1,9 @@
 import { expect, test } from "bun:test";
 
 import { DAY, MIN } from "../../core/clock";
+import { Organization } from "../../records/organizations";
+import { Person } from "../../records/people-file";
+import { Project } from "../../records/project";
 import type { SourceEvent } from "../../records/source";
 import {
   BRIEF_CHARS,
@@ -232,17 +235,22 @@ test("each sign alone makes a person possible; callers come first, then his answ
 test("an event of his calendar overlapping the part brings its guests, a guest's organization its people", () => {
   const truth = {
     organizations: [
-      {
+      Organization.parse({
         id: "acme",
+        name: "Acme",
         people: [
           { id: "ana", role: "CEO" },
           { id: "cto", role: "CTO" },
           { id: "old", role: "sales", until: 2025 },
         ],
-      },
-      { id: "shop", people: [{ id: "clerk", role: "clerk" }] },
+      }),
+      Organization.parse({
+        id: "shop",
+        name: "Shop",
+        people: [{ id: "clerk", role: "clerk" }],
+      }),
     ],
-  } as unknown as Parameters<typeof calendarGuestsOf>[3]["truth"];
+  };
   const known: Record<string, string> = {
     "ana@acme.test": "person:ana",
     "orders@shop.test": "person:shop",
@@ -325,28 +333,34 @@ test("a plan for that day is offered before the people heard in the 90 days, who
 
 // His report of 22 Nov: a client meeting set by an invitation was planned with the client's project, not its guests.
 test("a plan's project or organization brings its people, an organization's past members left out", () => {
-  const party = (id: string, projects: string[] = []) => ({
-    aliases: [],
-    handles: {},
-    id,
-    name: id,
-    projects,
-  });
   const truth = {
     chats: [],
     organizations: [
-      {
-        ...party("acme", ["site"]),
-        domains: [],
+      Organization.parse({
+        id: "acme",
+        name: "acme",
         people: [
           { id: "ceo", role: "CEO" },
           { id: "old", role: "sales", until: 2025 },
         ],
+        projects: ["site"],
+      }),
+    ],
+    people: [Person.parse({ id: "dev", name: "dev", projects: ["site"] })],
+    projects: [
+      {
+        ...Project.parse({
+          area: "work",
+          id: "site",
+          name: "site",
+          people: ["lead"],
+          schemaVersion: 1,
+          status: "active",
+        }),
+        notes: "",
       },
     ],
-    people: [party("dev", ["site"])],
-    projects: [{ chats: [], id: "site", people: ["lead"] }],
-  } as unknown as Parameters<typeof plannedPeopleOf>[1];
+  };
   expect(plannedPeopleOf("project:site", truth)).toEqual([
     "person:dev",
     "person:ceo",
@@ -472,11 +486,15 @@ test("a voice group is one V across recordings; a voice in no group is its own; 
 });
 
 test("a guess's why is its most telling signal: his calendar, the plan, then the message before with its app and time, then the rest", () => {
-  const message = {
+  const message: SourceEvent = {
     at: "2026-10-30T09:30:00.000Z",
+    chat: "ig-1",
+    fromMe: false,
+    id: "m1",
+    sender: "ana",
     source: "instagram",
     text: "On my way",
-  } as SourceEvent;
+  };
   const quiet = { named: false, onCall: false, sounds: false };
   expect(
     whyOf({ ...quiet, calendar: "Calendar: Kickoff, 15:00", plan: "lunch" })

@@ -221,10 +221,17 @@ export async function readClaudeAuthStatus(
       env: claudeEnvOf(configDir),
       timeout: 5000,
     });
-    const { email, loggedIn, authMethod } = JSON.parse(stdout);
-    if (typeof loggedIn !== "boolean" || (loggedIn && code !== 0)) {
+    const parsed = z
+      .object({
+        authMethod: z.unknown().optional(),
+        email: z.unknown().optional(),
+        loggedIn: z.boolean(),
+      })
+      .safeParse(JSON.parse(stdout));
+    if (!parsed.success || (parsed.data.loggedIn && code !== 0)) {
       return { isUnread: true, loggedIn: false };
     }
+    const { authMethod, email, loggedIn } = parsed.data;
     return {
       email: typeof email === "string" ? email : undefined,
       loggedIn: loggedIn && (!WINDOWS || authMethod === "claude.ai"),

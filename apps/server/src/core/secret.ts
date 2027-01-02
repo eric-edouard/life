@@ -15,6 +15,8 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 
+import { z } from "zod";
+
 import { sameSecret } from "./hash";
 import { LIFE_STATE_DIR } from "./paths";
 import { APP_MACHINE_DIR, MACHINE_DIR } from "./platform";
@@ -196,13 +198,17 @@ function readWinner(
 /** The keys the sign-in command made, by name: `{}` without the file or when it doesn't parse. */
 export function readSignInKeys(): Record<string, string> {
   try {
-    const keys = JSON.parse(readFileSync(SECRETS.signInKeys, "utf8")) as Record<
-      string,
-      unknown
-    >;
+    const parsed = z
+      .record(z.string(), z.unknown())
+      .safeParse(JSON.parse(readFileSync(SECRETS.signInKeys, "utf8")));
+    if (!parsed.success) {
+      return {};
+    }
     return Object.fromEntries(
-      Object.entries(keys).filter(([, v]) => typeof v === "string" && v !== "")
-    ) as Record<string, string>;
+      Object.entries(parsed.data).flatMap(([k, v]): [string, string][] =>
+        typeof v === "string" && v !== "" ? [[k, v]] : []
+      )
+    );
   } catch {
     return {};
   }

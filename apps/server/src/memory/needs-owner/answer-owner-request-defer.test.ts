@@ -42,18 +42,42 @@ const matter = (id: string): MatterSeed => ({
   primary: { at: clock().toISOString(), ref: "msg:gmail|a1" },
   title: "Data agreement",
 });
-const moveOf = (id: string, due?: string, askAgainAt?: string) =>
-  ({
-    ...(askAgainAt === undefined ? {} : { askAgainAt }),
-    cardVersion: "0000000000000000",
-    group: "your move",
-    kind: "your move",
-    ref: `move:${id}/obs_000000000091`,
-    ...(typeof due === "string" && due !== "" ? { deadline: due } : {}),
-    matter: { id, name: "Data agreement" },
-    options: [{ id: "not-yet" }],
-    subject: "obs_000000000091",
-  }) as unknown as OpenRequestForOwner;
+const moveOf = (
+  id: string,
+  due?: string,
+  askAgainAt?: string
+): OpenRequestForOwner => ({
+  about: [],
+  ...(askAgainAt === undefined ? {} : { askAgainAt }),
+  asker: "life",
+  at: null,
+  cardVersion: "0000000000000000",
+  clips: [],
+  confirm: [],
+  context: null,
+  deadline: typeof due === "string" && due !== "" ? due : null,
+  draft: null,
+  goal: null,
+  group: "your move",
+  isWaitingOnOwner: true,
+  kind: "your move",
+  lifeLinks: [],
+  likelyPeople: [],
+  links: [],
+  matter: { id, name: "Data agreement" },
+  notSent: null,
+  onMatters: [],
+  onSilence: null,
+  options: [{ id: "not-yet", label: "Not yet", takes: null }],
+  pushId: `push:${id}`,
+  question: "Data agreement?",
+  ref: `move:${id}/obs_000000000091`,
+  ridesOn: { matterIds: [id], matters: 1, observations: 0, pages: 0 },
+  said: null,
+  since: null,
+  subject: "obs_000000000091",
+  title: "Data agreement",
+});
 
 test("Later with no time of its own defers the matter (no lapse brings it back) and holds the card to its private recheck; with a deadline or askAgainAt it snoozes", async () => {
   seedMatterEvents([matter("matter_000000000091")]);
@@ -120,12 +144,12 @@ test("Later with no time of its own defers the matter (no lapse brings it back) 
   expect(await liftLaterOf(mine.ref)).toBeUndefined();
   // A request's Later holds its matter too: its Undo lifts the matter its `deferred` line named, not its ref.
   seedMatterEvents([matter("matter_000000000094")]);
-  const ownerRequest = {
+  const ownerRequest: OpenRequestForOwner = {
     ...moveOf("matter_000000000094"),
     group: "agent question",
     kind: "agent question",
     ref: "dec_000000000094",
-  } as unknown as OpenRequestForOwner;
+  };
   await answerRequestForOwner(
     ownerRequest,
     { options: ["later"], until: his },
@@ -181,12 +205,12 @@ test("later-undo-folded-matter: Undo of a Later on a matter folded since lifts t
     matter("matter_000000000096"),
   ]);
   const his = new Date(clock().getTime() + 3_600_000).toISOString();
-  const ownerRequest = {
+  const ownerRequest: OpenRequestForOwner = {
     ...moveOf("matter_000000000095"),
     group: "agent question",
     kind: "agent question",
     ref: "dec_000000000095",
-  } as unknown as OpenRequestForOwner;
+  };
   await answerRequestForOwner(
     ownerRequest,
     { options: ["later"], until: his },

@@ -1,6 +1,6 @@
 import type { Verdicts } from "../memory/units/unit-verdicts";
 import { verdictKey } from "../memory/units/unit-verdicts";
-import type { Correction } from "../records/correction";
+import { Correction } from "../records/correction";
 import type { InferredPerson } from "../records/inferred-person";
 import type { LedgerEntry } from "../records/ledger-entry";
 import { Person } from "../records/people-file";
@@ -111,7 +111,7 @@ export const inferred = (
 
 /** A correction of his. */
 export const said = (c: Record<string, unknown>) =>
-  ({ at: "2026-10-14T00:00:00.000Z", schemaVersion: 1, ...c }) as Correction;
+  Correction.parse({ at: "2026-10-14T00:00:00.000Z", schemaVersion: 1, ...c });
 
 /** His father and him as `units.test.ts` and `unit-rules.test.ts` read chats with (WhatsApp numbers, an email). */
 export const unitPeople = [

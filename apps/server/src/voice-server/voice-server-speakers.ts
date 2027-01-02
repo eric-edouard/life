@@ -98,7 +98,7 @@ export function ownAnswerOf(row?: VoiceRow) {
   if (row?.basis !== "owner") {
     return null;
   }
-  if (row.status === "person" && row.personId) {
+  if (row.status === "person" && row.personId !== null && row.personId !== "") {
     return { kind: "person", personId: row.personId } as const;
   }
   if (row.status === "not_relevant" || row.status === "unknown") {
@@ -165,7 +165,7 @@ export function voiceNamesOf(
 ) {
   const newest = new Map<string, { at: string; name: string }>();
   for (const { at, id, name } of rows) {
-    if (name && at >= (newest.get(id)?.at ?? "")) {
+    if (name !== null && name !== "" && at >= (newest.get(id)?.at ?? "")) {
       newest.set(id, { at, name });
     }
   }
@@ -198,7 +198,7 @@ export async function readVoiceNames(
     return Object.fromEntries(
       [...all].flatMap((id) => {
         const name = newest.get(id)?.name;
-        return name ? [[id, name]] : [];
+        return name !== undefined && name !== "" ? [[id, name]] : [];
       })
     );
   });
@@ -431,7 +431,11 @@ export const readNamingQueue = async (
 
 /** The voice server's people a queue item's voice may be, its best guess first: the card offers them, his answer assigns to one. */
 export const namingQueueGuessesOf = (item: NamingQueueItem) => [
-  ...new Set([item.personId, ...item.likely].filter((x): x is string => !!x)),
+  ...new Set(
+    [item.personId, ...item.likely].filter(
+      (x): x is string => x !== null && x !== ""
+    )
+  ),
 ];
 
 /** The owner's answer to a queue item's voices (`POST /naming-queue/answer`): who they are, or that they are not worth naming. */
@@ -487,10 +491,21 @@ export const readJobMonths = (jobIds: readonly string[], open = openStore) =>
       ...new Set(
         jobIds.flatMap((job) => {
           const { from, to } = span.get(job) ?? {};
+          if (
+            from === undefined ||
+            from === null ||
+            from === "" ||
+            to === undefined ||
+            to === null ||
+            to === ""
+          ) {
+            return [];
+          }
+          const endMonth = to.slice(0, 7);
           const months: string[] = [];
-          for (let m = from?.slice(0, 7); m && to && m <= to.slice(0, 7);) {
+          for (let m = from.slice(0, 7); m <= endMonth;) {
             months.push(m);
-            const [y, mo] = m.split("-").map(Number) as [number, number];
+            const [y = 0, mo = 0] = m.split("-").map(Number);
             m =
               mo === 12
                 ? `${y + 1}-01`

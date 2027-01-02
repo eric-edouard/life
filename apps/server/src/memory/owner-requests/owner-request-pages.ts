@@ -47,7 +47,7 @@ export const TOOL_RECIPIENT_RULE = RECIPIENT_RULE.replace(
 ).replace("ask him", "ask {{owner}}");
 
 /** The pages `fetch("ask/<name>")` opens (`prompts/ask-pages.v13.md`, one `## <name>` heading each: `draft`, `options`, `payment`, `plan`, `visual`; and `push`, its own prompt). */
-const PAGES: Record<string, string> = Object.fromEntries([
+const PAGES: Record<string, string> = Object.fromEntries<string>([
   ...briefText("ask-pages.v13", [], {
     answerIcons: ANSWER_ICONS.filter((i) => !isLifeActIcon(i)).join(", "),
     lifeActIcons: LIFE_ACT_ICONS.join(", "),
@@ -56,7 +56,7 @@ const PAGES: Record<string, string> = Object.fromEntries([
   })
     .split(/^## /m)
     .slice(1)
-    .map((page) => {
+    .map((page): [string, string] => {
       const [name = "", ...text] = page.split("\n");
       return [name, text.join("\n").trim()];
     }),

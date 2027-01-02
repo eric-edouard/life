@@ -54,9 +54,9 @@ const DIRECTORY = "";
 /** His deletions as every source read applies them (`deletionsNow`), as a digest: a new one moves what the sources read. */
 const deletionsStampOf = () =>
   Bun.hash(JSON.stringify(deletionsNow(), setsAsLists)).toString(16);
-const setsAsLists = (_key: string, v: unknown) => {
+const setsAsLists = (_key: string, v: unknown): unknown => {
   if (v instanceof Set) {
-    return [...v].toSorted((a, b) => {
+    return Array.from<unknown>(v).toSorted((a, b) => {
       const sa = String(a);
       const sb = String(b);
       return sa < sb ? -1 : sa > sb ? 1 : 0;
@@ -103,7 +103,9 @@ function chatIdentityOf(
   if (!first) {
     return was;
   }
-  const senders = new Set<string>(was ? JSON.parse(was.senders) : []);
+  const senders = new Set<string>(
+    was ? z.array(z.string()).parse(JSON.parse(was.senders)) : []
+  );
   for (const e of list.filter((x) => !x.fromMe)) {
     senders.add(e.sender);
   }
@@ -198,12 +200,13 @@ const writeCursor = (
     JSON.stringify(value),
   ]);
 
-interface SourceCursor {
+const SourceCursorSchema = z.object({
   /** `messaging.changed`'s cursor, or `incoming`'s next row. */
-  at?: unknown;
+  at: z.union([z.number(), z.record(z.string(), z.number())]).optional(),
   /** A source with neither: its store's stamp, read again whole when it moves; a chat source: its stores' stamp. */
-  stamp?: string;
-}
+  stamp: z.string().optional(),
+});
+type SourceCursor = z.infer<typeof SourceCursorSchema>;
 
 const stampOf = (s: PeriodSource) =>
   `${readChangeStamp([archiveDb(s.name)])}|${JSON.stringify(s.holding?.() ?? null)}`;
@@ -226,22 +229,22 @@ function sourceMoves(s: PeriodSource, was: SourceCursor | undefined) {
   if (s.messaging) {
     // While none of its stores moved, `changed` finds nothing (a stamp of this process only: another reads it again).
     const stamp = s.messaging.changeStores?.map(readStoreStamp).join("|");
-    if (!was) {
+    if (!was || typeof was.at !== "object") {
       return { months, next: { at: s.messaging.end(), stamp }, whole: true };
     }
     if (typeof stamp === "string" && stamp !== "" && stamp === was.stamp) {
       return { months, next: was, whole: false };
     }
-    const delta = s.messaging.changed(was.at as Record<string, number>);
+    const delta = s.messaging.changed(was.at);
     const whole = !delta.messages.every((m) => place(m.id));
     return { months, next: { at: delta.to, stamp }, whole };
   }
   if (s.incoming) {
-    if (!was) {
+    if (!was || typeof was.at !== "number") {
       // No row is read without `from`: only where the store ends now.
       return { months, next: { at: s.incoming().end }, whole: true };
     }
-    const got = s.incoming(was.at as number);
+    const got = s.incoming(was.at);
     for (const r of got.rows) {
       months.add(monthOf(r.at));
     }
@@ -260,14 +263,14 @@ function refreshDirectory(db: Database, deps: PeriodDeps) {
   const failed: string[] = [];
   const deletions = deletionsStampOf();
   const isDeleted =
-    readPeriodCursor<string>(db, DIRECTORY, "deletions") !== deletions;
+    readPeriodCursor(db, DIRECTORY, "deletions", z.string()) !== deletions;
   const seq =
     (db
       .query<{ s: number | null }, []>("select max(seq) as s from chat_months")
       .get()?.s ?? 0) + 1;
   const work: (() => void)[] = [];
   for (const s of deps.sources()) {
-    const was = readPeriodCursor<SourceCursor>(db, DIRECTORY, s.name);
+    const was = readPeriodCursor(db, DIRECTORY, s.name, SourceCursorSchema);
     try {
       const moved = sourceMoves(s, was);
       const isWhole = moved.whole || isDeleted;

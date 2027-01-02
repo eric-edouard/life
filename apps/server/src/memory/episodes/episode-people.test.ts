@@ -13,33 +13,47 @@ import {
 
 const SUFFIXED = /^inf_plumber-[0-9a-f]{6}$/;
 
-const chat = (unit: string, sender: string, texts: string[]) =>
-  ({
-    messages: texts.map((text, i) => ({
-      at: `2026-10-01T0${i}:00:00.000Z`,
-      fromMe: i === 0,
-      id: `${unit}-${i}`,
-      sender: i === 0 ? "me" : sender,
-      text,
-    })),
-    text: `Shop plumbing\n${texts.map((t, i) => `0${i}:00 ${i === 0 ? "me" : sender}: ${t}`).join("\n")}`,
-    unit: {
-      id: unit,
-      people: [`unknown:${sender}`, "unknown:Cédric", "unknown:speaker_2"],
-      source: "whatsapp",
-    },
-  }) as unknown as Built;
+const unitOf = (id: string, source: "whatsapp" | "mail", sender: string) => ({
+  date: "2026-10-01",
+  end: "2026-10-01T01:00:00.000Z",
+  hash: "0123456789abcdef",
+  id,
+  key: sender,
+  people: [`unknown:${sender}`, "unknown:Cédric", "unknown:speaker_2"],
+  refs: [],
+  schemaVersion: 1 as const,
+  source,
+  start: "2026-10-01T00:00:00.000Z",
+  stats: { chars: 10, fromMe: 0, items: 1 },
+  title: "Shop plumbing",
+});
+const chat = (unit: string, sender: string, texts: string[]): Built => ({
+  messages: texts.map((text, i) => ({
+    at: `2026-10-01T0${i}:00:00.000Z`,
+    chat: sender,
+    fromMe: i === 0,
+    id: `${unit}-${i}`,
+    sender: i === 0 ? "me" : sender,
+    source: "whatsapp",
+    text,
+  })),
+  text: `Shop plumbing\n${texts.map((t, i) => `0${i}:00 ${i === 0 ? "me" : sender}: ${t}`).join("\n")}`,
+  unit: unitOf(unit, "whatsapp", sender),
+});
 
 test("a day's unknown people: chat senders no handle maps, names lifelog gave and a mail's sender writing in person, never a known one, a list's mail or a numbered voice", () => {
   const a = chat("unit_1", "+33600000001", ["Ok ?", "Je passe demain"]);
   const b = chat("unit_2", "+33600000002", ["Merci", "De rien"]);
-  const mailOf = (unit: string, sender: string, bulk: boolean) => {
+  const mailOf = (unit: string, sender: string, bulk: boolean): Built => {
     const c = chat(unit, sender, ["Hi", "Invoice"]);
     return {
       ...c,
-      messages: c.messages.map((m) => ({ ...m, bulk })),
-      unit: { id: unit, people: [`unknown:${sender}`], source: "mail" },
-    } as unknown as Built;
+      messages: c.messages.map((m) => ({ ...m, bulk, source: "mail" })),
+      unit: {
+        ...unitOf(unit, "mail", sender),
+        people: [`unknown:${sender}`],
+      },
+    };
   };
   // A notary writing in person is someone to place by her address (case parity-notary-mail-sender).
   const notary = mailOf("unit_3", "anna.notary@office.example", false);
@@ -228,8 +242,23 @@ test("a name the call volunteers is kept only with a quote in the day's units th
 });
 
 test("a name or handle is asked about until it reads as someone in truth/ or as a guess judged against the directory", () => {
-  const guess = (nameOrHandle: string, isOrganization?: boolean) =>
-    ({ isOrganization, namesAndHandles: [nameOrHandle] }) as InferredPerson;
+  const guess = (
+    nameOrHandle: string,
+    isOrganization?: boolean
+  ): InferredPerson => ({
+    area: null,
+    at: "2026-10-01T00:00:00.000Z",
+    confidence: 0.7,
+    evidence: [{ quote: "q", unit: "unit_000000000001" }],
+    id: `inf_${nameOrHandle.toLowerCase()}`,
+    ...(isOrganization !== undefined ? { isOrganization } : {}),
+    madeBy: { engine: "codex", model: "m", prompt: "p", run: "r" },
+    name: nameOrHandle,
+    namesAndHandles: [nameOrHandle],
+    project: null,
+    relation: "contact",
+    schemaVersion: 1,
+  });
   const reads: Record<string, string> = {
     Bob: "person:inf_bob",
     Claire: "person:claire",
@@ -255,40 +284,47 @@ test("a name or handle is asked about until it reads as someone in truth/ or as 
 test("an older guess whose evidence is in the day's units is asked again with them, until a v9 call judges its name", () => {
   const seen = chat("unit_1", "+33600000001", ["Ok ?", "Miss Dana pays"]);
   const other = chat("unit_2", "+33600000002", ["Hi"]);
-  const old = (
+  const prior = (
     id: string,
     key: string,
     unit: string,
     isOrganization?: boolean
-  ) =>
-    ({
-      evidence: [{ quote: "q", unit }],
-      id,
-      isOrganization,
-      namesAndHandles: [key],
-    }) as InferredPerson;
+  ): InferredPerson => ({
+    area: null,
+    at: "2026-10-01T00:00:00.000Z",
+    confidence: 0.7,
+    evidence: [{ quote: "q", unit }],
+    id,
+    ...(isOrganization !== undefined ? { isOrganization } : {}),
+    madeBy: { engine: "codex", model: "m", prompt: "p", run: "r" },
+    name: key,
+    namesAndHandles: [key],
+    project: null,
+    relation: "contact",
+    schemaVersion: 1,
+  });
   let resolve = (_: string): string | null => null;
   const asked = (inferred: InferredPerson[]) =>
     [...oldGuessesIn([seen, other], inferred, resolve)].map(([k, b]) => [
       k,
       b.map((x) => x.unit.id),
     ]);
-  expect(asked([old("inf_a", "Miss Dana", "unit_1")])).toEqual([
+  expect(asked([prior("inf_a", "Miss Dana", "unit_1")])).toEqual([
     ["Miss Dana", ["unit_1"]],
   ]);
   // Judged since (by this key), or evidence on another day: not asked.
   expect(
     asked([
-      old("inf_a", "Miss Dana", "unit_1"),
-      old("inf_b", "Miss Dana", "unit_1", false),
+      prior("inf_a", "Miss Dana", "unit_1"),
+      prior("inf_b", "Miss Dana", "unit_1", false),
     ])
   ).toEqual([]);
-  expect(asked([old("inf_c", "Eve", "unit_9")])).toEqual([]);
+  expect(asked([prior("inf_c", "Eve", "unit_9")])).toEqual([]);
   // A name that now reads as someone who is not a guess is not asked; one that reads as a guess is.
   resolve = () => "person:claire";
-  expect(asked([old("inf_a", "Miss Dana", "unit_1")])).toEqual([]);
+  expect(asked([prior("inf_a", "Miss Dana", "unit_1")])).toEqual([]);
   resolve = () => "person:inf_a";
-  expect(asked([old("inf_a", "Miss Dana", "unit_1")])).toHaveLength(1);
+  expect(asked([prior("inf_a", "Miss Dana", "unit_1")])).toHaveLength(1);
 });
 
 test("the earlier guess a key reads as is shown to the call; truth/ and nothing are not", () => {

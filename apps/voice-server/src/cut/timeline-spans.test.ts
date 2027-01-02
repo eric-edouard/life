@@ -73,4 +73,12 @@ test("recorded: a Pendant's stretches over a range, pauses under a minute joined
     stretches: [second],
   });
   expect((await get(0, 32 * DAY)).status).toBe(400);
+  expect((await get(2000, 700)).status).toBe(400);
+  expect(
+    (
+      await app.request(`/spending?from=${iso(2000)}&to=${iso(700)}`, {
+        headers: { Authorization: `Bearer ${OWNER_TOKEN}` },
+      })
+    ).status
+  ).toBe(400);
 });

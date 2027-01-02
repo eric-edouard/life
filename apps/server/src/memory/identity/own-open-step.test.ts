@@ -8,21 +8,28 @@ import { OWNER } from "./read-truth";
 // `hasOwnOpenStep`: an open step he said himself. Made-up people and matters.
 
 const STRANGER = "unknown:stranger@example.test";
-const said = (n: number, speaker: string) =>
-  ({
-    area: null,
-    at: "2026-10-10T10:00:00.000Z",
-    date: "2026-10-10",
-    id: `obs_${String(n).padStart(12, "0")}`,
-    importance: 3,
-    quote: "q",
-    speaker,
-    subjects: [speaker],
-    text: "t",
-    type: "to_do",
-    unit: `unit_${String(n).padStart(12, "0")}`,
-    when: null,
-  }) as Observation;
+const said = (n: number, speaker: string): Observation => ({
+  area: null,
+  at: "2026-10-10T10:00:00.000Z",
+  confidence: 1,
+  date: "2026-10-10",
+  id: `obs_${String(n).padStart(12, "0")}`,
+  importance: 3,
+  madeBy: { engine: "codex", model: "m", prompt: "p", run: "r", unitHash: "h" },
+  modality: "plan",
+  quote: "q",
+  schemaVersion: 1,
+  source: { channel: "whatsapp", ref: `m${n}` },
+  speaker,
+  subjects: [speaker],
+  text: "t",
+  type: "to_do",
+  tz: "UTC",
+  unit: `unit_${String(n).padStart(12, "0")}`,
+  validFrom: null,
+  validTo: null,
+  when: null,
+});
 
 const hasOwnOpenStep = (...list: Observation[]) =>
   matterReadingsOf(

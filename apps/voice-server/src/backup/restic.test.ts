@@ -306,13 +306,35 @@ test("voice-restic-round-trip: a snapshot a day, the repository made once, Sunda
   await mkdir(machineDir, { recursive: true });
   process.env.LIFE_MACHINE_DIR = machineDir;
   try {
+    // Malformed active-host.json without required ActiveHostLease fields is ignored.
     await writeFile(
       join(dir, "active-host.json"),
       JSON.stringify({ hostId: "other-host", state: "active" })
     );
+    await writeFile(join(machineDir, "host-id"), "this-host-12345678\n");
+    await rm(join(dir, "tag-no-change"), { force: true });
+    expect(await restic.daily(new Date(2026, 10, 11, 12))).toBe(true);
+    await calls();
+
+    // Valid ActiveHostLease owned by another host refuses before running restic.
+    await writeFile(
+      join(dir, "active-host.json"),
+      JSON.stringify({
+        hostId: "other-host-12345678",
+        platform: "darwin",
+        state: "active",
+        updatedAt: "2026-11-09T11:00:00.000Z",
+        version: 1,
+      })
+    );
     expect(await restic.daily(new Date(2026, 10, 9, 12))).toBe(false);
     expect(await calls()).toEqual([]);
     expect(restic.status().lastError).toContain("Another computer took over");
+
+    // Corrupt/invalid host-id (failing HOST_ID_RE) while an active lease exists refuses too.
+    await writeFile(join(machineDir, "host-id"), "bad id!\n");
+    expect(await restic.daily(new Date(2026, 10, 12, 12))).toBe(false);
+    expect(await calls()).toEqual([]);
     await rm(join(dir, "active-host.json"), { force: true });
 
     await writeFile(join(machineDir, "move-parked.json"), "{}");

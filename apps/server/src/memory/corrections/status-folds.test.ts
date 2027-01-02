@@ -9,15 +9,24 @@ import {
 
 // His yes of 22 Nov 2026: his Reopen of a closed matter lifts the `outdated` before it; a later `outdated` wins again.
 test("a matter-reopened after an outdated lifts its retirement, and a later outdated retires it again", () => {
-  const line = (kind: string, at: string) =>
-    ({
-      at,
-      kind,
-      schemaVersion: 1,
-      ...(kind === "outdated"
-        ? { observations: ["obs_000000000001"] }
-        : { matter: "matter_000000000001", steps: ["obs_000000000001"] }),
-    }) as Correction;
+  const line = (
+    kind: "outdated" | "matter-reopened",
+    at: string
+  ): Correction =>
+    kind === "outdated"
+      ? {
+          at,
+          kind,
+          observations: ["obs_000000000001"],
+          schemaVersion: 1,
+        }
+      : {
+          at,
+          kind,
+          matter: "matter_000000000001",
+          schemaVersion: 1,
+          steps: ["obs_000000000001"],
+        };
   const done = line("outdated", "2026-11-20T10:00:00.000Z");
   const reopened = line("matter-reopened", "2026-11-21T10:00:00.000Z");
   expect(outdatedBy([done])).toHaveLength(1);

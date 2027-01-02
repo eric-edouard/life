@@ -121,11 +121,13 @@ export const CORRECTION_NON_REF_FIELDS: ReadonlySet<string> = new Set([
   "withSources",
 ]);
 
+const itemsOf = (v: unknown): unknown[] => (Array.isArray(v) ? v : [v]);
+
 /** The refs and ids a correction is about, by the values of its fields (its words aside), a deletion's cut refs with them. */
 export const refsOfCorrection = (c: Correction) => [
   ...Object.entries(c)
     .filter(([k]) => !CORRECTION_NON_REF_FIELDS.has(k))
-    .flatMap(([, v]) => [v].flat())
+    .flatMap(([, v]) => itemsOf(v))
     .filter((v): v is string => typeof v === "string"),
   ...(c.kind === "deleted" ? c.cuts.map((cut) => cut.ref) : []),
 ];

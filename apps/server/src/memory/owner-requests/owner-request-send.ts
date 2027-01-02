@@ -9,6 +9,7 @@ import { appendJsonl } from "../../core/jsonl";
 import { oneAtATimePer } from "../../core/lock";
 import { cardMoved, notSent, Refused } from "../../core/refused";
 import { refuseOutwardInCopy } from "../../core/replay";
+import { thrownErrorOf } from "../../core/thrown-error";
 import type { Cursor, SentFrom, StoredDraft } from "../asks/draft";
 import {
   bubblesOf,
@@ -272,7 +273,7 @@ async function sendInTurn(
         : latestCursorOf([sinceOf(d), cursorAt(scheduledAt)]);
     ownIds = ownIdsOf(readCards(), d, since);
   } catch (e) {
-    return await notSentIfStanding(d, (e as Error).message);
+    return await notSentIfStanding(d, thrownErrorOf(e).message);
   }
   if (d.reviewFiles !== undefined && d.reviewFiles.length > 0) {
     const required = d.reviewFiles.filter(
@@ -527,5 +528,9 @@ export async function sendOnAnswer(d: AnsweredSend, options: SendOptions) {
     }
   }
   await turn;
-  return (await sending) as Send;
+  const result = await sending;
+  if (!result) {
+    throw new Error("send did not produce an outcome");
+  }
+  return result;
 }

@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 import { DAY } from "../core/clock";
 import type { Store } from "./voice-store";
 import { dbOf } from "./voice-store-db";
@@ -73,6 +75,10 @@ export function latestLiveConversationBefore(
  * The live conversations (`c`) matching `rest` (a `where` tail and `order by`), each with the names of the people other
  * than the owner who spoke in it, as the directory names them (`byId`, `voiceNames`) else as the voice server does.
  */
+const ConversationPeopleSchema = z.array(
+  z.object({ id: z.string().nullable(), name: z.string().nullable() })
+);
+
 function conversationRows(
   store: Store,
   byId: Map<string, string>,
@@ -91,9 +97,9 @@ function conversationRows(
     .all(...args)
     .map((r) => ({
       id: r.id,
-      names: (
-        JSON.parse(r.people) as { id: string | null; name: string | null }[]
-      ).flatMap((p) => nameOf(p.id, p.name, byId) ?? []),
+      names: ConversationPeopleSchema.parse(JSON.parse(r.people)).flatMap(
+        (p) => nameOf(p.id, p.name, byId) ?? []
+      ),
       start_at: r.start_at,
     }));
 }

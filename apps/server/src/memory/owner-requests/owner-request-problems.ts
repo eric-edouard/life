@@ -64,11 +64,21 @@ const PAGE_OF_FIELD: Record<string, string> = {
 /** Where to read about the first field `error` refused: its ask page (`fetch("ask/<name>")`), a need's by its kind. */
 export function pageHintOf(request: { needs?: unknown }, error: z.ZodError) {
   const [field, i] = error.issues[0]?.path ?? [];
-  const kind =
+  const item: unknown =
     field === "needs" && Array.isArray(request.needs)
-      ? request.needs[Number(i)]?.kind
+      ? request.needs[Number(i)]
       : undefined;
-  const page = NEED_KINDS.includes(kind) ? kind : PAGE_OF_FIELD[String(field)];
+  const kind =
+    item !== null &&
+    typeof item === "object" &&
+    "kind" in item &&
+    typeof item.kind === "string"
+      ? item.kind
+      : undefined;
+  const page =
+    kind !== undefined && NEED_KINDS.some((k) => k === kind)
+      ? kind
+      : PAGE_OF_FIELD[String(field)];
   return typeof page === "string" && page !== ""
     ? ` Read fetch("ask/${page}").`
     : "";

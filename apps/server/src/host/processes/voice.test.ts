@@ -24,6 +24,7 @@ import {
   call,
   readVoiceSecrets,
   VOICE_SERVER_NOT_READY,
+  VOICE_SERVER_SECRETS_UNREADABLE,
   VoiceServerConfigError,
 } from "../../voice-server/voice-server-call";
 import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
@@ -710,22 +711,22 @@ it("only his own Life's helper reads voice's secrets: a checkout or a second Lif
         (error: unknown) => error
       );
       expect(missingErr).toBeInstanceOf(VoiceServerConfigError);
-      expect((missingErr as VoiceServerConfigError).missing).toBe("token");
-      expect((missingErr as Error).message).toBe(VOICE_SERVER_NOT_READY);
-      expect((missingErr as Error).message).not.toContain("lifeToken");
-      expect(((missingErr as Error).cause as Error).message).toContain(
-        "lifeToken"
-      );
+      expect(missingErr).toMatchObject({
+        cause: { message: expect.stringContaining("lifeToken") },
+        message: VOICE_SERVER_NOT_READY,
+        missing: "token",
+      });
       process.env.VOICE_TOKEN = "env-token";
       chmodSync(VOICE_SECRETS, 0o640);
       const permsErr = await call("/status/live").catch(
         (error: unknown) => error
       );
       expect(permsErr).toBeInstanceOf(VoiceServerConfigError);
-      expect((permsErr as Error).message).not.toContain("chmod");
-      expect(((permsErr as Error).cause as Error).message).toContain(
-        "readable by others"
-      );
+      expect(permsErr).toMatchObject({
+        cause: { message: expect.stringContaining("readable by others") },
+        message: VOICE_SERVER_SECRETS_UNREADABLE,
+        missing: "secrets",
+      });
     } finally {
       own.mockRestore();
     }

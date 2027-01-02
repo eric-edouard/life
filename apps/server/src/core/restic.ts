@@ -1,8 +1,8 @@
-// Shared restic exit-code interpretation, snapshot qualification and retention arguments for Life and Voice.
-
 import { z } from "zod";
 
 import { HOUR } from "./clock";
+
+// Shared restic exit-code interpretation, snapshot qualification and retention arguments for Life and Voice.
 
 // An older restic's words for a repository that isn't there; 0.17 on answers exit 10.
 const NO_REPOSITORY = /repository does not exist|unable to open config file/i;
@@ -132,12 +132,15 @@ export function interpretResticBackup(
   };
 }
 
-export interface ResticSummary {
-  backup_end?: string;
-  data_added?: number;
-  snapshot_id: string;
-  total_bytes_processed?: number;
-}
+const ResticSummarySchema = z.looseObject({
+  backup_end: z.string().optional(),
+  data_added: z.number().optional(),
+  message_type: z.string().optional(),
+  snapshot_id: z.string().min(1),
+  total_bytes_processed: z.number().optional(),
+});
+
+export type ResticSummary = z.infer<typeof ResticSummarySchema>;
 
 /** Scans stdout lines from the end for the last JSON summary object carrying a non-empty `snapshot_id`. */
 export function parseResticSummary(stdout: string): ResticSummary | undefined {
@@ -148,9 +151,9 @@ export function parseResticSummary(stdout: string): ResticSummary | undefined {
       continue;
     }
     try {
-      const parsed = JSON.parse(line) as Partial<ResticSummary>;
-      if (typeof parsed.snapshot_id === "string" && parsed.snapshot_id) {
-        return parsed as ResticSummary;
+      const parsed = ResticSummarySchema.safeParse(JSON.parse(line));
+      if (parsed.success) {
+        return parsed.data;
       }
     } catch {
       // Ignore trailing non-JSON diagnostics and continue scanning upward.
@@ -239,4 +242,13 @@ export function parseResticTaggedSnapshotId(
     }
   }
   return originalId;
+}
+
+/** Matches a rewritten snapshot record in `restic snapshots --json` by its `original` ID. */
+export function matchTaggedSnapshotId(
+  stdout: string,
+  originalId: string
+): string | undefined {
+  return parseResticSnapshots(stdout)?.find((s) => s.original === originalId)
+    ?.id;
 }

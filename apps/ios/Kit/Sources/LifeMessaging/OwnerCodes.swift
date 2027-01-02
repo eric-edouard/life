@@ -69,7 +69,7 @@ public final class OwnerCodes {
     private weak var messaging: MessagingStore?
     private var vault: MessageVault?
     private var pairing: PairedLife?
-    private var api: (any LifeAPI)?
+    private var api: (any LifeVaultAPI & LifeMessagingAPI)?
     private var expiry: Task<Void, Never>?
     private var generation = UUID()
     private var saved: [Item] = []
@@ -120,7 +120,9 @@ public final class OwnerCodes {
     }
 
     @discardableResult
-    public func pair(_ life: PairedLife?, messaging: MessagingStore, api: any LifeAPI, forget: Bool = false) -> Task<
+    public func pair(
+        _ life: PairedLife?, messaging: MessagingStore, api: any LifeVaultAPI & LifeMessagingAPI, forget: Bool = false
+    ) -> Task<
         Void, Never
     > {
         lock()
@@ -239,7 +241,7 @@ public final class OwnerCodes {
 
     private func run(
         fresh: Bool, presenter: UUID? = nil,
-        _ work: (MessageVault, any LifeAPI, PairingTarget, UUID) async throws -> Void
+        _ work: (MessageVault, any LifeVaultAPI & LifeMessagingAPI, PairingTarget, UUID) async throws -> Void
     ) async {
         guard !busy, let vault, let api, let target = pairing?.target else { return }
         busy = true
@@ -432,7 +434,7 @@ public final class OwnerCodes {
 
     private func useCopies(
         _ item: Item?, save: Bool, code: String?, acknowledged: Bool,
-        vault: MessageVault, api: any LifeAPI, target: PairingTarget, token: UUID
+        vault: MessageVault, api: any LifeVaultAPI & LifeMessagingAPI, target: PairingTarget, token: UUID
     ) async throws {
         let local = copies.appendingPathComponent("records")
         let manager = FileManager.default

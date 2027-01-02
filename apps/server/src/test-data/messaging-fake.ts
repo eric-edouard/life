@@ -233,9 +233,11 @@ export function fakePeople(
   return {
     isGuess: (ref: string): boolean => people[ref]?.isGuess ?? false,
     partyOf: (ref: string): Party => ({
-      kind: people[ref]?.isOrganization ? "organization" : "person",
+      kind: people[ref]?.isOrganization === true ? "organization" : "person",
       name: people[ref]?.name ?? ref,
-      ...(people[ref]?.picture ? { picture: { id: people[ref].picture } } : {}),
+      ...(people[ref]?.picture !== undefined && people[ref].picture !== ""
+        ? { picture: { id: people[ref].picture } }
+        : {}),
       ref,
     }),
     resolve: (handle: string) => handles[handle] ?? null,

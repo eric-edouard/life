@@ -109,8 +109,9 @@ const callAppsOf = () =>
     .filter((s) => s.kind === "chat" && isWaitable(s))
     .map((s) => s.name);
 
-const callArgumentsOf = (apps: string[]) =>
-  EventFilter.pick({
+const callArgumentsOf = (apps: string[]) => {
+  const [first, ...rest] = apps;
+  return EventFilter.pick({
     after: true,
     before: true,
     chat: true,
@@ -119,15 +120,17 @@ const callArgumentsOf = (apps: string[]) =>
   })
     .extend({
       channels: z
-        .array(apps.length ? z.enum(apps as [string, ...string[]]) : z.never())
+        .array(first !== undefined ? z.enum([first, ...rest]) : z.never())
         .optional()
         .describe("Only these apps; every one by default"),
     })
     .strict();
+};
 
 /** An event channel's arguments: its words, a window, its quantities, a place when its events hold one, a person when they say who was on them. */
-const channelArgumentsOf = (c: EventChannel) =>
-  EventFilter.pick({
+const channelArgumentsOf = (c: EventChannel) => {
+  const [firstQuantity, ...restQuantities] = c.quantities;
+  return EventFilter.pick({
     after: true,
     before: true,
     text_matches: true,
@@ -136,10 +139,10 @@ const channelArgumentsOf = (c: EventChannel) =>
     ...(c.hasPoint ? { latitude: true, longitude: true, radius_m: true } : {}),
   })
     .extend(
-      c.quantities.length
+      firstQuantity !== undefined
         ? {
             quantity: z
-              .enum(c.quantities as [string, ...string[]])
+              .enum([firstQuantity, ...restQuantities])
               .optional()
               .describe(
                 "A quantity it holds, compared with `above` and `below`"
@@ -148,6 +151,7 @@ const channelArgumentsOf = (c: EventChannel) =>
         : {}
     )
     .strict();
+};
 
 const CHANNEL_ABOUT: Record<string, string> = {
   [CONVERSATION_RECORDED]:
@@ -310,7 +314,7 @@ export async function pollChannelEvents(
   return answer(
     Object.fromEntries([
       ...kept,
-      ...(cursor ? handed : matching).map((e) => [
+      ...(cursor ? handed : matching).map((e): [string, string] => [
         e.eventId,
         e.at ?? e.day ?? iso(now),
       ]),
