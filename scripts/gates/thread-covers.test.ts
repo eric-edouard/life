@@ -429,3 +429,14 @@ test("modal navigation uses the model path, never a local path with a familiar n
   ).toBe(true);
   expect(MODEL_PATH.test("NavigationStack(path: $settingsPath)")).toBe(false);
 });
+
+test("OutsideThread.isReconnect matches the grouped settings reachComputer route", () => {
+  const transition = code("Root/OutsideThreadTransition.swift").join("\n");
+  expect(transition).toContain(
+    "var isReconnect: Bool { if case .settings(.reachComputer) = self { true } else { false } }"
+  );
+  const routes = code("Root/OutsideThreadRoutes.swift").join("\n");
+  expect(routes).toMatch(/enum SettingsRoute \{[\s\S]*?\bcase reachComputer\b/);
+  const sheets = code("Root/OutsideThreadSheets.swift").join("\n");
+  expect(sheets).toContain("case .reachComputer: ReachSheet");
+});
