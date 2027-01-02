@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { transcriptionJobs } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
 
-import { seedTranscript, testDb } from "../test-support/testing";
+import { seedTranscript, testDb } from "../../test-support/testing";
 import { back, retry } from "./job-sends";
 
 test("voice-paid-work-maybe-billed-refused: durable billed proof defeats a stale unbilled caller", () => {
@@ -51,7 +51,9 @@ test("voice-paid-work-maybe-billed-refused: durable billed proof defeats a stale
 test("voice-claim-unattempted-first: bounded reconciliation advances past unanswered sends and wraps", async () => {
   const fixture = testDb();
   const { reconcile } = await import("./job-results");
-  const cursor: { after: import("../store/jobs").SubmittedPosition | null } = {
+  const cursor: {
+    after: import("../store/jobs/jobs").SubmittedPosition | null;
+  } = {
     after: null,
   };
   try {

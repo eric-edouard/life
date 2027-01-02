@@ -11,16 +11,16 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
-import { createApp } from "../app";
-import { pendantOggOpus } from "../cut/audio";
-import { services } from "../services";
-import { memoryAudioStore } from "../store/audio-store";
 import {
   OWNER_TOKEN,
   oggOpus,
   testConfig,
   testDb,
-} from "../test-support/testing";
+} from "../../test-support/testing";
+import { createApp } from "../app";
+import { pendantOggOpus } from "../cut/audio";
+import { services } from "../services";
+import { memoryAudioStore } from "../store/audio/audio-store";
 import {
   readWakeSeedStatus,
   saveWakeSeed,

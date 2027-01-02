@@ -34,13 +34,13 @@ code:
   - apps/voice-server/src/naming/excerpts.ts
   - apps/voice-server/src/routes/field-dictation.ts
   - apps/voice-server/src/speakers/recognize.ts
-  - apps/voice-server/src/store/audio-store.ts
-  - apps/voice-server/src/store/backups.ts
-  - apps/voice-server/src/store/grouping.ts
-  - apps/voice-server/src/store/jobs.ts
-  - apps/voice-server/src/store/quiet-ranges.ts
-  - apps/voice-server/src/store/tiering.ts
-  - apps/voice-server/src/store/vocabulary.ts
+  - apps/voice-server/src/store/audio/audio-store.ts
+  - apps/voice-server/src/store/audio/quiet-ranges.ts
+  - apps/voice-server/src/store/conversations/grouping.ts
+  - apps/voice-server/src/store/housekeeping/backups.ts
+  - apps/voice-server/src/store/housekeeping/tiering.ts
+  - apps/voice-server/src/store/jobs/jobs.ts
+  - apps/voice-server/src/store/people/vocabulary.ts
   - apps/voice-server/src/transcribe/config.ts
   - apps/voice-server/src/transcribe/field-dictation.ts
   - apps/voice-server/src/transcribe/hear-routed.ts

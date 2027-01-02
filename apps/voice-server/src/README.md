@@ -26,7 +26,6 @@ only the folders above it.
 | `wake/`         | Learns to hear "Hey Life" better.                                                    |
 | `reads/`        | What Life and the phone ask for: what is new, how things stand, what it cost.        |
 | `routes/`       | One file per subject of the API. It checks a request and passes it on, nothing more. |
-| `test-support/` | Made-up phones and sounds for the tests.                                             |
 
 The files at the root put it together: `services.ts` builds the parts, `app.ts` is the API, `index.ts` starts it, and
 `worker-urls.ts` names the files that run in their own thread.

@@ -9,8 +9,8 @@ import { join } from "node:path";
 
 import { $ } from "bun";
 
+import { testConfig, testDb } from "../../test-support/testing";
 import { resticKeptOn } from "../store/index";
-import { testConfig, testDb } from "../test-support/testing";
 import { ARCHIVE_COPY_WORKER_URL } from "../worker-urls";
 import { resticFor } from "./restic";
 

@@ -4,10 +4,10 @@ import { randomUUID } from "node:crypto";
 import type { PageRanges } from "@voice/db/schema";
 import { speechFragments, transcriptionJobs } from "@voice/db/schema";
 
+import { OWNER_TOKEN, testConfig, testDb } from "../../test-support/testing";
 import { createApp } from "../app";
 import { services } from "../services";
-import { memoryAudioStore } from "../store/audio-store";
-import { OWNER_TOKEN, testConfig, testDb } from "../test-support/testing";
+import { memoryAudioStore } from "../store/audio/audio-store";
 
 let env: ReturnType<typeof testDb>;
 beforeAll(() => {

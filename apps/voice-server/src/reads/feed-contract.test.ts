@@ -12,6 +12,13 @@ import {
 } from "@voice/db/schema";
 import { sql } from "drizzle-orm";
 
+import {
+  OWNER_TOKEN,
+  seedConversation,
+  storedResult,
+  testConfig,
+  testDb,
+} from "../../test-support/testing";
 import { createApp } from "../app";
 import {
   LAST_SUMMARY_VERSION,
@@ -20,15 +27,8 @@ import {
 import { storeHistory } from "../phone/location";
 import { services } from "../services";
 import { assign } from "../speakers/owner-actions";
-import { latestSeq, logChange } from "../store/change-log";
-import { addQuietRange } from "../store/quiet-ranges";
-import {
-  OWNER_TOKEN,
-  seedConversation,
-  storedResult,
-  testConfig,
-  testDb,
-} from "../test-support/testing";
+import { addQuietRange } from "../store/audio/quiet-ranges";
+import { latestSeq, logChange } from "../store/housekeeping/change-log";
 import { feed, parseCursor } from "./feed";
 
 let env: Awaited<ReturnType<typeof testDb>>;

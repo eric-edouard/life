@@ -12,9 +12,7 @@ import {
 } from "@voice/db/schema";
 import { eq, sql } from "drizzle-orm";
 
-import { expireVoiceSamples } from "../store/assignments";
-import { holdingConversations } from "../store/samples";
-import type { Person, Row } from "../test-support/recognize-fixture";
+import type { Person, Row } from "../../test-support/recognize-fixture";
 import {
   app,
   assignSpeaker,
@@ -32,8 +30,10 @@ import {
   turn,
   upload,
   v,
-} from "../test-support/recognize-fixture";
-import { mapJob } from "../test-support/testing";
+} from "../../test-support/recognize-fixture";
+import { mapJob } from "../../test-support/testing";
+import { expireVoiceSamples } from "../store/people/assignments";
+import { holdingConversations } from "../store/people/samples";
 import { centroid } from "./decide";
 import { assign as answerSpeaker, merge } from "./owner-actions";
 import { weighProfiles } from "./profiles";

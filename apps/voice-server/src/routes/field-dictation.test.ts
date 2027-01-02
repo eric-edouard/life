@@ -8,8 +8,6 @@ import {
   test,
 } from "bun:test";
 
-import { createApp } from "../app";
-import { loadSwitches, setSwitches } from "../store/switches";
 import {
   fakeMai,
   fakeSpeechService,
@@ -23,7 +21,9 @@ import {
   spokenPhrase,
   spokenWord,
   testDb,
-} from "../test-support/testing";
+} from "../../test-support/testing";
+import { createApp } from "../app";
+import { loadSwitches, setSwitches } from "../store/housekeeping/switches";
 
 const mai = fakeMai();
 const speech = fakeSpeechService();

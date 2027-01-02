@@ -2,12 +2,12 @@ import { afterAll, beforeEach, expect, setSystemTime, test } from "bun:test";
 
 import type { LifeActivityPush } from "@life/push-relay/push";
 
+import { testDb } from "../../test-support/testing";
 import {
   pendingHeyLifeAskIds,
   pruneHeyLifeAsks,
   readHeyLifeAsk,
 } from "../store/index";
-import { testDb } from "../test-support/testing";
 import { heyLifeActivities } from "./hey-life-activity";
 import type { ClientPairStatus } from "./life-activity";
 import type { ActivitySender } from "./protected-activity";

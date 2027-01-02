@@ -264,7 +264,7 @@ apps/server/src/core/sqlite.ts apps/server/src/core/trace.ts apps/server/src/cor
   [
     "voice-tests",
     words(
-      "apps/voice-server/**/*.test.ts packages/voice-db/**/*.test.ts apps/voice-server/**/fixtures/** apps/voice-server/src/test-support/**"
+      "apps/voice-server/**/*.test.ts packages/voice-db/**/*.test.ts apps/voice-server/**/fixtures/** apps/voice-server/test-support/**"
     ),
     words(
       "core-pure core-clock core-io push-relay voice-server voice-backup voice-cut voice-db voice-entry voice-intelligence voice-mac voice-keeping voice-naming voice-phone voice-push voice-reads voice-search voice-shared voice-speakers voice-store voice-thin-phone voice-transcribe voice-wake voice-wiring voice-workers"
@@ -399,7 +399,11 @@ apps/server/src/core/sqlite.ts apps/server/src/core/trace.ts apps/server/src/cor
       "core-pure core-clock core-io push-relay voice-backup voice-cut voice-db voice-intelligence voice-mac voice-naming voice-phone voice-push voice-reads voice-shared voice-speakers voice-store voice-thin-phone voice-transcribe voice-voices voice-wake voice-wiring"
     ),
   ],
-  ["voice-voices", words("apps/voice-server/src/voices/**"), words("")],
+  [
+    "voice-voices",
+    words("apps/voice-server/src/voices/** apps/voice-server/assets/**"),
+    words(""),
+  ],
   ["design", words("apps/design/**"), words("")],
 ];
 

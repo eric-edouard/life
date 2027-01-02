@@ -4,8 +4,8 @@ import { dotOf } from "@life/server/src/core/embedder";
 import { exec } from "@life/server/src/core/proc";
 import { speakerAssignments, voiceSamples } from "@voice/db/schema";
 
+import { seedTranscript, testDb } from "../../test-support/testing";
 import type { Vector } from "../shared/voice-vectors";
-import { seedTranscript, testDb } from "../test-support/testing";
 import { assign } from "./owner-actions";
 import { regroup } from "./upkeep";
 import { averageLinkage, averageLinkageSync } from "./voice-linkage";

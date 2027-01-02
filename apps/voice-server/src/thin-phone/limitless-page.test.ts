@@ -14,9 +14,9 @@ import {
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 
+import { testDb } from "../../test-support/testing";
 import { oggOpusSeconds } from "../cut/audio";
-import { memoryAudioStore } from "../store/audio-store";
-import { testDb } from "../test-support/testing";
+import { memoryAudioStore } from "../store/audio/audio-store";
 import { VAD_WORKER_URL } from "../worker-urls";
 import { limitlessPage } from "./limitless-page";
 import type { VadWorker } from "./page-audio";

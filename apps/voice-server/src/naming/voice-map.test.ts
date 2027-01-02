@@ -12,17 +12,17 @@ import {
 import { eq } from "drizzle-orm";
 
 import { mintToken } from "../../scripts/mint-token";
-import { createApp } from "../app";
-import { services } from "../services";
-import { centroid, rankPeople } from "../speakers/decide";
-import { readProfiles } from "../speakers/profiles";
-import { RECOGNITION } from "../speakers/recognition";
 import {
   seedConversation,
   seedTranscript,
   testConfig,
   testDb,
-} from "../test-support/testing";
+} from "../../test-support/testing";
+import { createApp } from "../app";
+import { services } from "../services";
+import { centroid, rankPeople } from "../speakers/decide";
+import { readProfiles } from "../speakers/profiles";
+import { RECOGNITION } from "../speakers/recognition";
 import { loadTurns } from "../transcribe/transcript";
 import type { NamingCard } from "./naming-card";
 import { clipOf } from "./naming-clips";

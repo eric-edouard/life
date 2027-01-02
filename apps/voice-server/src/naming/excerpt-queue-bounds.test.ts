@@ -10,16 +10,6 @@ import {
 } from "@voice/db/schema";
 import { and, eq, isNull } from "drizzle-orm";
 
-import { assign } from "../speakers/owner-actions";
-import { memoryAudioStore } from "../store/audio-store";
-import { recordJobWake } from "../store/jobs";
-import {
-  jobsSharingLiveConversation,
-  readExcerptJob,
-  readFollowingSampledPeers,
-  readPrecedingWakePeers,
-} from "../store/recognition";
-import { keepServerSamples } from "../store/samples";
 import {
   fakeSpeechService,
   mapJob,
@@ -27,7 +17,17 @@ import {
   seedTranscript,
   testConfig,
   testDb,
-} from "../test-support/testing";
+} from "../../test-support/testing";
+import { assign } from "../speakers/owner-actions";
+import { memoryAudioStore } from "../store/audio/audio-store";
+import { recordJobWake } from "../store/jobs/jobs";
+import {
+  jobsSharingLiveConversation,
+  readExcerptJob,
+  readFollowingSampledPeers,
+  readPrecedingWakePeers,
+} from "../store/people/recognition";
+import { keepServerSamples } from "../store/people/samples";
 import { excerptQueue } from "./excerpt-queue";
 import type { CutOutcome, ExcerptPriority } from "./excerpt-queue";
 import { excerptSampler } from "./excerpts";

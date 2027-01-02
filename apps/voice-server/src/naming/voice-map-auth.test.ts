@@ -4,14 +4,14 @@ import { randomUUID } from "node:crypto";
 import { sha256Hex } from "@life/server/src/core/hash";
 
 import { mintToken } from "../../scripts/mint-token";
-import { createApp, openApiDocument, READS } from "../app";
-import { loadConfig, services } from "../services";
 import {
   OWNER_TOKEN,
   seedTranscript,
   testConfig,
   testDb,
-} from "../test-support/testing";
+} from "../../test-support/testing";
+import { createApp, openApiDocument, READS } from "../app";
+import { loadConfig, services } from "../services";
 import { namingQueue } from "./naming-queue";
 
 let env: ReturnType<typeof testDb>;

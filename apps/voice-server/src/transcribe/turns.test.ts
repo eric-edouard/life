@@ -15,7 +15,7 @@ import {
   seedConversation,
   seedTranscript,
   testDb,
-} from "../test-support/testing";
+} from "../../test-support/testing";
 import { rebuildTurns } from "./turns";
 
 let env: Awaited<ReturnType<typeof testDb>>;

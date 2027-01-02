@@ -6,14 +6,14 @@ import { join } from "node:path";
 import { sha256Hex } from "@life/server/src/core/hash";
 import { rawPages } from "@voice/db/schema";
 
+import { OWNER_TOKEN, testConfig, testDb } from "../../test-support/testing";
 import { createApp } from "../app";
 import { services } from "../services";
 import {
   diskAudioStore,
   memoryAudioStore,
   pagesKey,
-} from "../store/audio-store";
-import { OWNER_TOKEN, testConfig, testDb } from "../test-support/testing";
+} from "../store/audio/audio-store";
 
 let env: ReturnType<typeof testDb>;
 beforeAll(() => {

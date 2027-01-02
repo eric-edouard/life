@@ -1,8 +1,8 @@
 import { expect, spyOn, test } from "bun:test";
 
-import { listEvents } from "../store/events";
-import { setSwitches } from "../store/switches";
-import { jobBench } from "../test-support/job-bench";
+import { jobBench } from "../../test-support/job-bench";
+import { listEvents } from "../store/housekeeping/events";
+import { setSwitches } from "../store/housekeeping/switches";
 
 const { admitFragment, appWith, audio, env, fake, withMai } = jobBench();
 

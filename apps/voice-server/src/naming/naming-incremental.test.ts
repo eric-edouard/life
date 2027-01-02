@@ -7,13 +7,13 @@ import {
   voiceSamples,
 } from "@voice/db/schema";
 
-import { expireVoiceSamples } from "../store/assignments";
-import { latestSeq, logChange } from "../store/change-log";
 import {
   seedConversation,
   seedTranscript,
   testDb,
-} from "../test-support/testing";
+} from "../../test-support/testing";
+import { latestSeq, logChange } from "../store/housekeeping/change-log";
+import { expireVoiceSamples } from "../store/people/assignments";
 import { cardsForJobs } from "./naming-cache";
 import { namingQueue } from "./naming-queue";
 
@@ -89,7 +89,7 @@ test("voice-claim-unattempted-first: one changed conversation rebuilds only its 
     });
     queue.items();
     sampled = 0;
-    const evidence = await import("../store/profiles");
+    const evidence = await import("../store/people/profiles");
     const reads = spyOn(evidence, "evidenceRows");
     try {
       logChange(env.db, "job", normal.jobId);

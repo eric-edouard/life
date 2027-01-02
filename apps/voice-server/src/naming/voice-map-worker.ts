@@ -5,8 +5,8 @@
 import { tendHeap } from "@life/server/src/core/log";
 import { connect } from "@voice/db";
 
-import { closeArchive } from "../store/archive";
-import { readNamingSnapshot } from "../store/naming-rows";
+import { closeArchive } from "../store/housekeeping/archive";
+import { readNamingSnapshot } from "../store/people/naming-rows";
 import { namingQueue } from "./naming-queue";
 import { readRecentLikeness } from "./sounds-like";
 

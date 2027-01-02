@@ -16,17 +16,17 @@ import { heldPages, rawPages } from "@voice/db/schema";
 import { SQLiteSyncDialect } from "drizzle-orm/sqlite-core";
 import { z } from "zod";
 
-import { readReferencedAudioKeys } from "../store/archive";
+import { pageProcessingBench } from "../../test-support/page-processing-bench";
+import { loadRecordingChoices } from "../store/audio/recording-choices";
+import { ingestState } from "../store/conversations/pages";
+import { readReferencedAudioKeys } from "../store/housekeeping/archive";
 import {
   doneFilesSql,
   doneRawFiles,
   letGoOfRawPages,
-} from "../store/held-raw-pages";
-import { recoverHolding, settleHeld } from "../store/holding";
-import { withHeldAudio } from "../store/holding-sweep";
-import { ingestState } from "../store/pages";
-import { loadRecordingChoices } from "../store/recording-choices";
-import { pageProcessingBench } from "../test-support/page-processing-bench";
+} from "../store/jobs/held-raw-pages";
+import { recoverHolding, settleHeld } from "../store/jobs/holding";
+import { withHeldAudio } from "../store/jobs/holding-sweep";
 import { pageBytes } from "./page-labels";
 import { omiRecord } from "./page-rules";
 import { storePages } from "./pages";

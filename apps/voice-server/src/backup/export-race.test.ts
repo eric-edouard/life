@@ -10,8 +10,8 @@ import { join } from "node:path";
 import { speechFragments, transcriptionJobs } from "@voice/db/schema";
 import { eq, sql } from "drizzle-orm";
 
+import { seedTranscript, testDb } from "../../test-support/testing";
 import { readReferencedAudioKeys } from "../store/index";
-import { seedTranscript, testDb } from "../test-support/testing";
 import { ARCHIVE_COPY_WORKER_URL } from "../worker-urls";
 import { exportArchive } from "./export";
 

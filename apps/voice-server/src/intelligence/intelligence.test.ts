@@ -13,12 +13,6 @@ import {
 } from "@voice/db/schema";
 import { eq, sql } from "drizzle-orm";
 
-import { createApp } from "../app";
-import type { MacModel } from "../mac/providers";
-import { feed } from "../reads/feed";
-import { services } from "../services";
-import { latestSeq, touchedSince } from "../store/change-log";
-import { setSwitches } from "../store/switches";
 import {
   fakeAnswer,
   fakeModel,
@@ -34,7 +28,13 @@ import {
   storedResult,
   testConfig,
   testDb,
-} from "../test-support/testing";
+} from "../../test-support/testing";
+import { createApp } from "../app";
+import type { MacModel } from "../mac/providers";
+import { feed } from "../reads/feed";
+import { services } from "../services";
+import { latestSeq, touchedSince } from "../store/housekeeping/change-log";
+import { setSwitches } from "../store/housekeeping/switches";
 import { loadTurns } from "../transcribe/index";
 import { requestRoll } from "./intelligence";
 import type { Rolling } from "./rolling";

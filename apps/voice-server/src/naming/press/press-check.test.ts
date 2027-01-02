@@ -4,19 +4,19 @@ import { events } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 
-import type { ProfilesByModel } from "../../speakers/index";
-import {
-  addQuietRange,
-  loadRecordingChoices,
-  setSwitches,
-} from "../../store/index";
 import {
   fakeSpeechService,
   pendantOgg,
   spokenWord,
   testConfig,
   testDb,
-} from "../../test-support/testing";
+} from "../../../test-support/testing";
+import type { ProfilesByModel } from "../../speakers/index";
+import {
+  addQuietRange,
+  loadRecordingChoices,
+  setSwitches,
+} from "../../store/index";
 import type { Heard } from "../../transcribe/index";
 import { hearPress, pressCandidatesOf, pressTurnsOf } from "./press-check";
 

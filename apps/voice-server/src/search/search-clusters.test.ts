@@ -2,8 +2,11 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 
 import { searchPassages } from "@voice/db/schema";
 
-import { meaningCandidates, trainClustersIfDue } from "../store/passages";
-import { testDb } from "../test-support/testing";
+import { testDb } from "../../test-support/testing";
+import {
+  meaningCandidates,
+  trainClustersIfDue,
+} from "../store/conversations/passages";
 import { searchFor } from "./search";
 
 let env: Awaited<ReturnType<typeof testDb>>;

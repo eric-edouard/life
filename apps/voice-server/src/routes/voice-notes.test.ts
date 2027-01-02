@@ -12,8 +12,6 @@ import { sha256Hex } from "@life/server/src/core/hash";
 import { voiceNoteHearings } from "@voice/db/schema/voice-note-hearings";
 import { eq } from "drizzle-orm";
 
-import { createApp } from "../app";
-import { loadSwitches, setSwitches } from "../store/switches";
 import {
   fakeMai,
   fakeSpeechService,
@@ -26,7 +24,9 @@ import {
   spokenTurn,
   spokenWord,
   testDb,
-} from "../test-support/testing";
+} from "../../test-support/testing";
+import { createApp } from "../app";
+import { loadSwitches, setSwitches } from "../store/housekeeping/switches";
 
 const mai = fakeMai();
 const speech = fakeSpeechService();

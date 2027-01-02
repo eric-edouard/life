@@ -8,9 +8,9 @@ import {
   test,
 } from "bun:test";
 
+import { OWNER_TOKEN, testConfig, testDb } from "../../test-support/testing";
 import { createApp } from "../app";
 import { services } from "../services";
-import { OWNER_TOKEN, testConfig, testDb } from "../test-support/testing";
 import type { Point } from "./location";
 import {
   locate,

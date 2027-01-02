@@ -4,6 +4,7 @@ import { sha256Hex } from "@life/server/src/core/hash";
 import { recordingChoices } from "@voice/db/schema";
 import { z } from "zod";
 
+import { testConfig, testDb } from "../../test-support/testing";
 import { createApp } from "../app";
 import { loadConfig, services } from "../services";
 import {
@@ -12,7 +13,6 @@ import {
   loadRecordingChoices,
   stretchesKeptLess,
 } from "../store/index";
-import { testConfig, testDb } from "../test-support/testing";
 
 const env = testDb();
 const clear = () => {

@@ -43,7 +43,7 @@ const CAPS: Record<string, number> = {
   "apps/server/src/models/prompt-metadata.test.ts": 1,
   "apps/server/src/test-data/only-in-tests.test.ts": 1,
   "apps/voice-server/scripts/host-archive-roundtrip.test.ts": 2,
-  "apps/voice-server/src/store/custody-crash.test.ts": 1,
+  "apps/voice-server/src/store/jobs/custody-crash.test.ts": 1,
 };
 
 const scanFile = async (

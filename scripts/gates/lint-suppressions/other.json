@@ -906,22 +906,12 @@
       "count": 1
     }
   },
-  "apps/voice-server/src/store/apple-health.ts": {
+  "apps/voice-server/src/store/audio/apple-health.ts": {
     "typescript/no-unsafe-type-assertion": {
       "count": 1
     }
   },
-  "apps/voice-server/src/store/archive.ts": {
-    "typescript/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
-  "apps/voice-server/src/store/assignments.ts": {
-    "typescript/strict-boolean-expressions": {
-      "count": 1
-    }
-  },
-  "apps/voice-server/src/store/audio-durability.test.ts": {
+  "apps/voice-server/src/store/audio/audio-durability.test.ts": {
     "bun:test/no-conditional-expect": {
       "count": 1
     },
@@ -929,7 +919,7 @@
       "count": 1
     }
   },
-  "apps/voice-server/src/store/audio-store.ts": {
+  "apps/voice-server/src/store/audio/audio-store.ts": {
     "no-console": {
       "count": 1
     },
@@ -937,85 +927,30 @@
       "count": 3
     }
   },
-  "apps/voice-server/src/store/conversation-reads.ts": {
-    "typescript/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
-  "apps/voice-server/src/store/diagnostics.test.ts": {
-    "no-console": {
-      "count": 3
-    },
-    "typescript/no-unsafe-assignment": {
-      "count": 3
-    },
-    "typescript/no-unsafe-member-access": {
-      "count": 11
-    },
-    "typescript/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
-  "apps/voice-server/src/store/diagnostics.ts": {
+  "apps/voice-server/src/store/audio/presses.ts": {
     "typescript/no-unnecessary-condition": {
-      "count": 3
-    }
-  },
-  "apps/voice-server/src/store/error-reporting.ts": {
-    "no-console": {
       "count": 2
     },
-    "typescript/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
-  "apps/voice-server/src/store/events.ts": {
-    "no-console": {
-      "count": 2
-    },
-    "typescript/no-unsafe-type-assertion": {
+    "typescript/strict-boolean-expressions": {
       "count": 2
     }
   },
-  "apps/voice-server/src/store/heartbeats.ts": {
+  "apps/voice-server/src/store/audio/quiet-ranges.test.ts": {
     "typescript/no-unsafe-type-assertion": {
       "count": 1
     }
   },
-  "apps/voice-server/src/store/held-jobs.test.ts": {
-    "typescript/unbound-method": {
-      "count": 1
-    }
-  },
-  "apps/voice-server/src/store/job-status.ts": {
+  "apps/voice-server/src/store/conversations/conversation-reads.ts": {
     "typescript/no-unsafe-type-assertion": {
       "count": 1
     }
   },
-  "apps/voice-server/src/store/jobs.ts": {
-    "typescript/no-unnecessary-condition": {
-      "count": 1
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 3
-    }
-  },
-  "apps/voice-server/src/store/naming-rows.ts": {
-    "typescript/no-unnecessary-condition": {
-      "count": 1
-    }
-  },
-  "apps/voice-server/src/store/old-chapters.ts": {
+  "apps/voice-server/src/store/conversations/old-chapters.ts": {
     "typescript/strict-boolean-expressions": {
       "count": 1
     }
   },
-  "apps/voice-server/src/store/owner-clock.ts": {
-    "typescript/strict-boolean-expressions": {
-      "count": 1
-    }
-  },
-  "apps/voice-server/src/store/passages.ts": {
+  "apps/voice-server/src/store/conversations/passages.ts": {
     "no-loop-func": {
       "count": 1
     },
@@ -1038,33 +973,7 @@
       "count": 1
     }
   },
-  "apps/voice-server/src/store/presses.ts": {
-    "typescript/no-unnecessary-condition": {
-      "count": 2
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 2
-    }
-  },
-  "apps/voice-server/src/store/queue-bounds.test.ts": {
-    "typescript/no-unsafe-assignment": {
-      "count": 2
-    },
-    "typescript/no-unsafe-member-access": {
-      "count": 2
-    }
-  },
-  "apps/voice-server/src/store/quiet-ranges.test.ts": {
-    "typescript/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
-  "apps/voice-server/src/store/samples.ts": {
-    "typescript/strict-boolean-expressions": {
-      "count": 1
-    }
-  },
-  "apps/voice-server/src/store/timeline-spans.ts": {
+  "apps/voice-server/src/store/conversations/timeline-spans.ts": {
     "typescript/no-unnecessary-condition": {
       "count": 1
     },
@@ -1072,79 +981,100 @@
       "count": 3
     }
   },
-  "apps/voice-server/src/store/vocabulary.ts": {
-    "typescript/strict-boolean-expressions": {
+  "apps/voice-server/src/store/housekeeping/archive.ts": {
+    "typescript/no-unsafe-type-assertion": {
       "count": 1
     }
   },
-  "apps/voice-server/src/test-support/custody-crash.ts": {
-    "typescript/no-base-to-string": {
-      "count": 1
+  "apps/voice-server/src/store/housekeeping/diagnostics.test.ts": {
+    "no-console": {
+      "count": 3
+    },
+    "typescript/no-unsafe-assignment": {
+      "count": 3
+    },
+    "typescript/no-unsafe-member-access": {
+      "count": 11
     },
     "typescript/no-unsafe-type-assertion": {
       "count": 1
     }
   },
-  "apps/voice-server/src/test-support/job-bench.ts": {
-    "typescript/no-floating-promises": {
-      "count": 2
-    },
-    "typescript/strict-boolean-expressions": {
+  "apps/voice-server/src/store/housekeeping/diagnostics.ts": {
+    "typescript/no-unnecessary-condition": {
       "count": 3
     }
   },
-  "apps/voice-server/src/test-support/page-processing-bench.ts": {
-    "typescript/no-unsafe-argument": {
+  "apps/voice-server/src/store/housekeeping/error-reporting.ts": {
+    "no-console": {
       "count": 2
-    },
-    "typescript/no-unsafe-assignment": {
-      "count": 4
-    },
-    "typescript/no-unsafe-call": {
-      "count": 2
-    },
-    "typescript/no-unsafe-member-access": {
-      "count": 7
-    },
-    "typescript/no-unsafe-return": {
-      "count": 1
     },
     "typescript/no-unsafe-type-assertion": {
       "count": 1
+    }
+  },
+  "apps/voice-server/src/store/housekeeping/events.ts": {
+    "no-console": {
+      "count": 2
     },
-    "typescript/require-array-sort-compare": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    }
+  },
+  "apps/voice-server/src/store/housekeeping/heartbeats.ts": {
+    "typescript/no-unsafe-type-assertion": {
       "count": 1
-    },
+    }
+  },
+  "apps/voice-server/src/store/housekeeping/owner-clock.ts": {
+    "typescript/strict-boolean-expressions": {
+      "count": 1
+    }
+  },
+  "apps/voice-server/src/store/jobs/held-jobs.test.ts": {
     "typescript/unbound-method": {
       "count": 1
     }
   },
-  "apps/voice-server/src/test-support/recognize-fixture.ts": {
+  "apps/voice-server/src/store/jobs/job-status.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/voice-server/src/store/jobs/jobs.ts": {
+    "typescript/no-unnecessary-condition": {
+      "count": 1
+    },
     "typescript/strict-boolean-expressions": {
       "count": 3
     }
   },
-  "apps/voice-server/src/test-support/testing.ts": {
-    "typescript/no-unnecessary-condition": {
-      "count": 1
-    },
-    "typescript/no-unsafe-argument": {
-      "count": 1
-    },
+  "apps/voice-server/src/store/jobs/queue-bounds.test.ts": {
     "typescript/no-unsafe-assignment": {
-      "count": 3
-    },
-    "typescript/no-unsafe-call": {
-      "count": 1
+      "count": 2
     },
     "typescript/no-unsafe-member-access": {
-      "count": 1
-    },
-    "typescript/no-unsafe-type-assertion": {
-      "count": 1
-    },
-    "typescript/strict-boolean-expressions": {
       "count": 2
+    }
+  },
+  "apps/voice-server/src/store/people/assignments.ts": {
+    "typescript/strict-boolean-expressions": {
+      "count": 1
+    }
+  },
+  "apps/voice-server/src/store/people/naming-rows.ts": {
+    "typescript/no-unnecessary-condition": {
+      "count": 1
+    }
+  },
+  "apps/voice-server/src/store/people/samples.ts": {
+    "typescript/strict-boolean-expressions": {
+      "count": 1
+    }
+  },
+  "apps/voice-server/src/store/people/vocabulary.ts": {
+    "typescript/strict-boolean-expressions": {
+      "count": 1
     }
   },
   "apps/voice-server/src/thin-phone/late-page-replay.test.ts": {
@@ -1509,6 +1439,76 @@
     },
     "typescript/strict-boolean-expressions": {
       "count": 1
+    }
+  },
+  "apps/voice-server/test-support/custody-crash.ts": {
+    "typescript/no-base-to-string": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/voice-server/test-support/job-bench.ts": {
+    "typescript/no-floating-promises": {
+      "count": 2
+    },
+    "typescript/strict-boolean-expressions": {
+      "count": 3
+    }
+  },
+  "apps/voice-server/test-support/page-processing-bench.ts": {
+    "typescript/no-unsafe-argument": {
+      "count": 2
+    },
+    "typescript/no-unsafe-assignment": {
+      "count": 4
+    },
+    "typescript/no-unsafe-call": {
+      "count": 2
+    },
+    "typescript/no-unsafe-member-access": {
+      "count": 7
+    },
+    "typescript/no-unsafe-return": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    },
+    "typescript/require-array-sort-compare": {
+      "count": 1
+    },
+    "typescript/unbound-method": {
+      "count": 1
+    }
+  },
+  "apps/voice-server/test-support/recognize-fixture.ts": {
+    "typescript/strict-boolean-expressions": {
+      "count": 3
+    }
+  },
+  "apps/voice-server/test-support/testing.ts": {
+    "typescript/no-unnecessary-condition": {
+      "count": 1
+    },
+    "typescript/no-unsafe-argument": {
+      "count": 1
+    },
+    "typescript/no-unsafe-assignment": {
+      "count": 3
+    },
+    "typescript/no-unsafe-call": {
+      "count": 1
+    },
+    "typescript/no-unsafe-member-access": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    },
+    "typescript/strict-boolean-expressions": {
+      "count": 2
     }
   }
 }

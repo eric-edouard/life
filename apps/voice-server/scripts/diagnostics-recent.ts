@@ -16,7 +16,7 @@ import {
   listDiagnostics,
   problemLines,
   topFrames,
-} from "../src/store/diagnostics";
+} from "../src/store/housekeeping/diagnostics";
 
 const url = process.env.DATABASE_PATH;
 if (!url) {

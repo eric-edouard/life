@@ -6,11 +6,6 @@ import { sha256Hex } from "@life/server/src/core/hash";
 import { speechFragments, transcriptionJobs } from "@voice/db/schema";
 import { z } from "zod";
 
-import { createApp } from "./app";
-import { oggOpusSeconds } from "./cut/audio";
-import { services } from "./services";
-import { memoryAudioStore } from "./store/audio-store";
-import { setSwitches } from "./store/switches";
 import {
   fakeMai,
   maiTranscript,
@@ -18,7 +13,12 @@ import {
   seedConversation,
   testConfig,
   testDb,
-} from "./test-support/testing";
+} from "../test-support/testing";
+import { createApp } from "./app";
+import { oggOpusSeconds } from "./cut/audio";
+import { services } from "./services";
+import { memoryAudioStore } from "./store/audio/audio-store";
+import { setSwitches } from "./store/housekeeping/switches";
 
 // M2c end-to-end synthetic phone-to-voice-server-to-words handoff proof:
 //   1. Queued synthetic Omi speech uploaded after hosted-address selection reaches the voice server,
