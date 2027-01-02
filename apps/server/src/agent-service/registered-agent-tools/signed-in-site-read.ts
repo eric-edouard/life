@@ -24,6 +24,7 @@ type TurnOf = Pick<TurnRow, "agent_id" | "assignment_id"> | null | undefined;
 
 /** What the worker asked: read its card's page as it is, `open` a page or `save` a file of the site; with no card, of a site he is kept signed in to. */
 interface SiteReadArgs {
+  checkKept?: string | undefined;
   account?: string | undefined;
   open?: string | undefined;
   requestId?: string | undefined;
@@ -100,11 +101,19 @@ const readSignedInSiteInTurn = async (
   { db }: AgentService,
   s: AssignmentRow,
   turn: TurnOf,
-  { account, open, requestId, save }: SiteReadArgs,
+  { account, checkKept, open, requestId, save }: SiteReadArgs,
   call: (
     use: Parameters<typeof callSignedInSite>[0]
   ) => Promise<Record<string, unknown>> = callSignedInSite
 ): Promise<Record<string, unknown>> => {
+  if (
+    checkKept !== undefined &&
+    (requestId !== undefined ||
+      account !== undefined ||
+      open !== undefined ||
+      save !== undefined)
+  )
+    throw notDone("Give checkKept alone.");
   if (open !== undefined && save !== undefined) {
     throw notDone("open or save, not both.");
   }
@@ -113,6 +122,8 @@ const readSignedInSiteInTurn = async (
     if (problem !== undefined) {
       throw notDone(problem);
     }
+    if (checkKept !== undefined)
+      return await call({ assignment: s.id, checkKept });
     if (open === undefined && save === undefined) {
       throw notDone("without `requestId`, give `open` or `save`.");
     }

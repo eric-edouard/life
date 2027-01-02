@@ -6,9 +6,8 @@ import { HEADERS, text } from "../connector/connector-http";
 import type { OpRunner } from "../site-sign-in/one-password-op";
 import { defaultOpRunner } from "../site-sign-in/one-password-op";
 import { connectOnePasswordByHisWord } from "../site-sign-in/sign-in-by-his-word";
-import type { Admitted } from "./auth";
+import { type Admitted, requireOwnerRoute } from "./auth";
 import {
-  isOwnersApp,
   signInBodyLimit,
   signInJsonOf,
   signInRefusalOf,
@@ -19,7 +18,6 @@ import {
 // from every error.
 
 const BAD_REQUEST = 400;
-const FORBIDDEN = 403;
 const MAX_TOKEN = 4096;
 
 const ConnectBody = z
@@ -30,14 +28,13 @@ const ConnectBody = z
 
 /** `POST /vault/1password/connect`, his phone or Mac app only (his ruling D4). */
 const vaultConnectRoute = (op: OpRunner = defaultOpRunner): Hono<Admitted> => {
+  const owner = requireOwnerRoute("phoneOrMac");
   const limit = signInBodyLimit();
   return new Hono<Admitted>().post(
     "/vault/1password/connect",
+    owner,
     limit,
     async (c: Context<Admitted>) => {
-      if (!isOwnersApp(c)) {
-        return text("his phone or Mac app only", FORBIDDEN);
-      }
       const body = ConnectBody.safeParse(await signInJsonOf(c));
       if (!body.success) {
         return text("not a 1Password token", BAD_REQUEST);

@@ -7,14 +7,19 @@ import Security
 import Synchronization
 import Testing
 
-private let recovery = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"
+private let recoveryV1 = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"
 
 private func sharedVault() throws -> CodeSaves {
     try JSONDecoder().decode(CodeSaves.self, from: Data(contentsOf: fixtures.appending(path: "vault-sync.json")))
 }
 
+private func sharedVaultV2() throws -> CodeSaves {
+    try JSONDecoder().decode(CodeSaves.self, from: Data(contentsOf: fixtures.appending(path: "vault-sync-v2.json")))
+}
+
 @Test func vaultItemsCrossClientFixtureAndAuthenticatedDeletions() throws {
-    let key = try VaultItemsKey(recovery)
+    let key = try VaultItemsKey(recoveryV1)
+    #expect(key.version == .v1)
     var host = try sharedVault()
     #expect(key.vault == host.vault)
     let opened = try key.open(host)
@@ -26,8 +31,8 @@ private func sharedVault() throws -> CodeSaves {
     #expect(login.origin.text == "example.test" && login.account == "demo@example.test")
     #expect(login.password == "fictional-secret")
     #expect(card.face.lastFour == "4242")
-    #expect(throws: (any Error).self) { try VaultItemsKey(recovery + "=") }
-    #expect(throws: (any Error).self) { try VaultItemsKey().open(host) }
+    #expect(throws: (any Error).self) { try VaultItemsKey(recoveryV1 + "=") }
+    #expect(throws: (any Error).self) { try VaultItemsKey(version: .v1).open(host) }
     var combined = host
     combined.records.append(try key.seal(.deleted(try #require(host.deleted.first))))
     #expect(try key.open(combined).count == 2)
@@ -43,6 +48,36 @@ private func sharedVault() throws -> CodeSaves {
     let second = try key.seal(.login(login))
     #expect(first.id != second.id && first.sealed != second.sealed)
     #expect(first.sealed.range(of: Data(login.password.utf8)) == nil)
+}
+
+@Test func vaultItemsV2CrossClientFixtureAndStrictParsing() throws {
+    let key = try VaultItemsKey(version: .v2, data: Data(0..<32))
+    #expect(key.version == .v2)
+    #expect(key.recovery.hasPrefix("LV2."))
+    let groups = key.recovery.dropFirst(4).split(separator: ".", omittingEmptySubsequences: false)
+    #expect(groups.count == 6 && groups.allSatisfy { $0.utf8.count == 8 })
+    let parsed = try VaultItemsKey(key.recovery)
+    #expect(parsed.version == .v2 && parsed.vault == key.vault)
+    let host = try sharedVaultV2()
+    #expect(key.vault == host.vault)
+    let opened = try key.open(host)
+    try #require(opened.count == 2)
+    guard case .login(let login) = opened[0].item, case .card(let card) = opened[1].item else {
+        Issue.record("Expected a v2 login and card")
+        return
+    }
+    #expect(login.origin.text == "example.test" && login.account == "demo@example.test")
+    #expect(login.password == "fictional-secret")
+    #expect(card.face.lastFour == "4242")
+    // Never infer v2 from v1 or v1 from v2.
+    #expect(throws: (any Error).self) { try VaultItemsKey(recoveryV1).open(host) }
+    #expect(throws: (any Error).self) { try key.open(sharedVault()) }
+    // Corrupted checksum, wrong grouping, padding must all fail.
+    var bad = Array(key.recovery)
+    bad[bad.count - 1] = bad[bad.count - 1] == "A" ? "B" : "A"
+    #expect(throws: (any Error).self) { try VaultItemsKey(String(bad)) }
+    #expect(throws: (any Error).self) { try VaultItemsKey(key.recovery + "=") }
+    #expect(throws: (any Error).self) { try VaultItemsKey(key.recovery.replacingOccurrences(of: ".", with: "")) }
 }
 
 private final class LoginItems: SavedLoginItems {
@@ -86,43 +121,90 @@ private final class LoginItems: SavedLoginItems {
     }
 }
 
+private final class FakeKeyItems: SavedLoginItems {
+    let stored = Mutex<[String: (data: Data, faces: Data?)]>([:])
+    let faces = Mutex<Data?>(Data([1, 2, 3]))
+    let readStatus = Mutex<OSStatus?>(nil)
+    let deletes = Mutex<[String]>([])
+
+    func add(_ item: [String: Any]) -> OSStatus {
+        guard let account = item[kSecAttrAccount as String] as? String else { return errSecParam }
+        guard let data = item[kSecValueData as String] as? Data else { return errSecParam }
+        let digest = item[kSecAttrGeneric as String] as? Data
+        return stored.withLock { map in
+            map[account] = (data, digest)
+            return errSecSuccess
+        }
+    }
+
+    func update(_ query: [String: Any], with changes: [String: Any]) -> OSStatus { errSecUnimplemented }
+
+    func delete(_ query: [String: Any]) -> OSStatus {
+        if let account = query[kSecAttrAccount as String] as? String {
+            deletes.withLock { $0.append(account) }
+            _ = stored.withLock { $0.removeValue(forKey: account) }
+        } else {
+            stored.withLock { $0.removeAll() }
+        }
+        return errSecSuccess
+    }
+
+    func copyMatching(_ query: [String: Any]) -> (OSStatus, AnyObject?) {
+        if query[kSecReturnData as String] as? Bool == true {
+            if let override = readStatus.withLock({ $0 }) { return (override, nil) }
+            guard let account = query[kSecAttrAccount as String] as? String,
+                let data = stored.withLock({ $0[account]?.data })
+            else { return (errSecItemNotFound, nil) }
+            return (errSecSuccess, data as NSData)
+        }
+        let rows = stored.withLock { $0 }.map { account, record in
+            var attributes: [String: Any] = [kSecAttrAccount as String: account]
+            attributes[kSecAttrGeneric as String] = record.faces
+            return attributes
+        }
+        return rows.isEmpty ? (errSecItemNotFound, nil) : (errSecSuccess, rows as NSArray)
+    }
+}
+
 @MainActor private final class Visit {
     let api = FakeLife()
     let items = LoginItems()
-    let sync = VaultSync(authenticate: { _ in true })
+    let keyItems = FakeKeyItems()
+    let keyStore: VaultSyncKeyStore
+    let sync: VaultSync
     nonisolated let host = Mutex<CodeSaves?>(nil)
     var generation = 1
 
     init() {
+        let facesRef = keyItems
+        keyStore = VaultSyncKeyStore(
+            items: keyItems, hasBiometry: { true }, faces: { facesRef.faces.withLock { $0 } })
+        sync = VaultSync(keyStore: keyStore, authenticate: { _ in true })
         api.itemRead = { [weak self] in
             guard let self else { throw CancellationError() }
             return self.host.withLock { $0 }
         }
-        api.itemWrite = { [weak self] change in
+        api.itemReplace = { [weak self] replace in
             guard let self else { throw CancellationError() }
             try self.host.withLock { snapshot in
-                var next = snapshot ?? CodeSaves(vault: change.vault, records: [], deleted: [])
-                guard let save = change.save, change.vault == next.vault else { throw VaultSyncError.stale }
-                if let old = change.remove {
-                    guard let index = next.records.firstIndex(where: { $0.id == old }) else {
-                        throw VaultSyncError.stale
-                    }
-                    next.records.remove(at: index)
-                    next.deleted.append(old)
-                }
-                next.records.append(save)
-                snapshot = next
+                guard snapshot == replace.expected else { throw VaultSyncError.stale }
+                guard replace.replacement.deleted.isEmpty else { throw VaultSyncError.corrupt }
+                snapshot = replace.replacement
             }
         }
     }
 
-    func run(_ action: VaultSync.Action? = nil, entry: String? = nil, cards: SavedCards? = nil) async {
+    var paired: PairedLife {
+        PairedLife(origin: testURL("https://computer.test"), clientID: "client", generation: generation)
+    }
+
+    func run(
+        _ action: VaultSync.Action? = nil, entry: String? = nil, cards: SavedCards? = nil,
+        useRemembered: Bool = false
+    ) async {
         await sync.run(
             api: api, logins: SavedLogins(items: items, hasPasscode: { true }), cards: cards,
-            current: {
-                PairedLife(origin: testURL("https://computer.test"), clientID: "client", generation: generation)
-            },
-            entry: entry, action: action)
+            current: { self.paired }, entry: entry, action: action, useRemembered: useRemembered)
     }
 }
 
@@ -130,36 +212,89 @@ private final class LoginItems: SavedLoginItems {
     let visit = Visit()
     await visit.run()
     let code = try #require(visit.sync.recovery)
-    await visit.run(entry: recovery)
+    #expect(code.hasPrefix("LV2."))
+    await visit.run(entry: recoveryV1)
     #expect(visit.sync.rows == nil)
     await visit.run(entry: code)
     #expect(visit.sync.rows?.first?.state == .local)
     #expect(visit.host.withLock { $0 == nil })
-    let save = visit.api.itemWrite
-    visit.api.itemWrite = { change in
-        try save(change); throw VaultSyncError.offline
+    let replace = visit.api.itemReplace
+    visit.api.itemReplace = { req in
+        try replace(req); throw VaultSyncError.offline
     }
     await visit.run(.newItems)
     #expect(visit.sync.failure != nil)
-    visit.api.itemWrite = save
-    await visit.run()
+    #expect(visit.sync.pendingResolution == .checking)
+    visit.api.itemReplace = replace
+    // Reread proves exact replacement landed and authenticates it.
+    await visit.sync.resolvePending(
+        api: visit.api, logins: SavedLogins(items: visit.items, hasPasscode: { true }), cards: nil,
+        current: { visit.paired })
+    #expect(visit.sync.pendingResolution == nil)
     let row = try #require(visit.sync.rows?.first)
     #expect(row.state == .synced)
     await visit.run(.delete(row.id))
     #expect(visit.sync.rows?.first?.state == .local)
     let host = try #require(visit.host.withLock { $0 })
-    #expect(host.deleted.count == 1 && host.records.count == 1)
+    #expect(host.deleted.isEmpty && host.records.isEmpty)
     #expect(try VaultItemsKey(code).open(host).isEmpty)
     #expect(visit.items.writes.withLock { $0 } == 0)
     visit.sync.close()
     #expect(visit.sync.rows == nil && visit.sync.recovery == nil)
 }
 
+@MainActor @Test func vaultLostReplyRetryAndDivergedReload() async throws {
+    let visit = Visit()
+    await visit.run()
+    let code = try #require(visit.sync.recovery)
+    await visit.run(entry: code)
+    let replace = visit.api.itemReplace
+    // Simulate lost write that did not land (exact old state remains).
+    visit.api.itemReplace = { _ in throw VaultSyncError.offline }
+    await visit.run(.newItems)
+    #expect(visit.sync.pendingResolution == .checking)
+    await visit.sync.resolvePending(
+        api: visit.api, logins: SavedLogins(items: visit.items, hasPasscode: { true }), cards: nil,
+        current: { visit.paired }, retryIfUnchanged: false)
+    #expect(visit.sync.pendingResolution == .retryable)
+    visit.api.itemReplace = replace
+    await visit.sync.resolvePending(
+        api: visit.api, logins: SavedLogins(items: visit.items, hasPasscode: { true }), cards: nil,
+        current: { visit.paired }, retryIfUnchanged: true)
+    #expect(visit.sync.pendingResolution == nil)
+    #expect(visit.sync.rows?.first?.state == .synced)
+
+    // Diverged state requires reload and preserves keys until dismissed.
+    let key = try VaultItemsKey(code)
+    let current = try #require(visit.host.withLock { $0 })
+    visit.api.itemReplace = { _ in throw VaultSyncError.offline }
+    let row = try #require(visit.sync.rows?.first)
+    await visit.run(.delete(row.id))
+    #expect(visit.sync.pendingResolution == .checking)
+    visit.host.withLock {
+        $0 = CodeSaves(
+            vault: current.vault,
+            records: current.records + [
+                try! key.seal(
+                    .login(
+                        .init(
+                            origin: SavedLogins.Origin(URL(string: "https://other.test"))!,
+                            account: "other", password: "pw")))
+            ],
+            deleted: [])
+    }
+    await visit.sync.resolvePending(
+        api: visit.api, logins: SavedLogins(items: visit.items, hasPasscode: { true }), cards: nil,
+        current: { visit.paired })
+    #expect(visit.sync.pendingResolution == .needsReload)
+    #expect(visit.sync.previousRecoveryKey == code)
+}
+
 @MainActor @Test func vaultConflictsAreExplicitAndBoundToBothCopies() async throws {
     let visit = Visit()
     let original = try sharedVault()
     visit.host.withLock { $0 = original }
-    await visit.run(entry: recovery)
+    await visit.run(entry: recoveryV1)
     #expect(visit.sync.rows?.count == 1)
     #expect(visit.sync.rows?.first?.state == .conflict)
     await visit.run(.newItems)
@@ -169,7 +304,7 @@ private final class LoginItems: SavedLoginItems {
     #expect(visit.sync.failure != nil && visit.items.writes.withLock { $0 } == 0)
     await visit.run()
     let edited = try #require(visit.sync.rows?.first)
-    let key = try VaultItemsKey(recovery)
+    let key = try VaultItemsKey(recoveryV1)
     let revision = try key.seal(key.open(original)[0].item)
     visit.host.withLock { $0?.records[0] = revision }
     await visit.run(.upload(edited.id))
@@ -182,6 +317,98 @@ private final class LoginItems: SavedLoginItems {
     #expect(visit.host.withLock { $0?.records[1] == original.records[1] })
 }
 
+@MainActor @Test func vaultUnsupportedRemoteCardAndExpiredCardArePreservedVerbatim() async throws {
+    let visit = Visit()
+    let original = try sharedVault()
+    visit.host.withLock { $0 = original }
+    // On Mac (cards: nil), only the login shows, but uploading it must keep the card's exact record untouched!
+    await visit.run(entry: recoveryV1, cards: nil)
+    #expect(visit.sync.rows?.count == 1)
+    let row = try #require(visit.sync.rows?.first)
+    await visit.run(.upload(row.id), cards: nil)
+    let after = try #require(visit.host.withLock { $0 })
+    #expect(after.deleted.isEmpty)
+    #expect(after.records.contains(original.records[1]))
+    #expect(after.records.count == 2)
+}
+
+@MainActor @Test func vaultRotationResealsAllLiveRecordsToV2AndForgetsOldRememberedKey() async throws {
+    let visit = Visit()
+    let original = try sharedVault()
+    visit.host.withLock { $0 = original }
+    visit.sync.setRememberKey(true, current: { visit.paired })
+    await visit.run(entry: recoveryV1, cards: nil)
+    #expect(visit.keyStore.presence(for: visit.paired.target, vault: original.vault) == true)
+    visit.sync.beginRotation()
+    let newCode = try #require(visit.sync.nextRecovery)
+    #expect(newCode.hasPrefix("LV2."))
+    #expect(visit.sync.previousRecoveryKey == recoveryV1)
+    // Wrong confirmation refused, both keys remain.
+    await visit.sync.confirmRotation(
+        api: visit.api, logins: SavedLogins(items: visit.items, hasPasscode: { true }), cards: nil,
+        current: { visit.paired }, entry: "wrong")
+    #expect(visit.sync.isRotating && visit.sync.nextRecovery == newCode)
+    await visit.sync.confirmRotation(
+        api: visit.api, logins: SavedLogins(items: visit.items, hasPasscode: { true }), cards: nil,
+        current: { visit.paired }, entry: newCode)
+    #expect(!visit.sync.isRotating && visit.sync.keyVersion == "v2")
+    let rotated = try #require(visit.host.withLock { $0 })
+    let newKey = try VaultItemsKey(newCode)
+    #expect(rotated.vault == newKey.vault && rotated.deleted.isEmpty)
+    // Both login and unsupported card survived rotation!
+    #expect(try newKey.open(rotated).count == 2)
+    #expect(visit.keyStore.presence(for: visit.paired.target, vault: original.vault) == false)
+    #expect(visit.keyStore.presence(for: visit.paired.target, vault: newKey.vault) == true)
+}
+
+@MainActor @Test func vaultResetRequiresSnapshotBindingAndNeverResetsLocalItems() async throws {
+    let visit = Visit()
+    let original = try sharedVault()
+    visit.host.withLock { $0 = original }
+    await visit.run()
+    #expect(visit.sync.needsKey && visit.sync.canReset)
+    visit.sync.beginReset()
+    let newCode = try #require(visit.sync.nextRecovery)
+    // Stale snapshot blocks reset.
+    visit.host.withLock { $0?.deleted = [] }
+    await visit.sync.confirmReset(
+        api: visit.api, logins: SavedLogins(items: visit.items, hasPasscode: { true }), cards: nil,
+        current: { visit.paired }, entry: newCode)
+    #expect(visit.sync.failure != nil && visit.sync.isResetting)
+    // Restore original snapshot so reset succeeds.
+    visit.host.withLock { $0 = original }
+    await visit.sync.confirmReset(
+        api: visit.api, logins: SavedLogins(items: visit.items, hasPasscode: { true }), cards: nil,
+        current: { visit.paired }, entry: newCode)
+    #expect(!visit.sync.isResetting && visit.sync.keyVersion == "v2")
+    let after = try #require(visit.host.withLock { $0 })
+    #expect(after.records.isEmpty && after.deleted.isEmpty)
+    #expect(visit.items.password.withLock { $0 } == "local")
+    #expect(visit.items.writes.withLock { $0 } == 0)
+}
+
+@MainActor @Test func vaultRememberedKeyInvalidationAndUnpairCleanup() async throws {
+    let visit = Visit()
+    let original = try sharedVaultV2()
+    let v2 = try VaultItemsKey(version: .v2, data: Data(0..<32))
+    visit.host.withLock { $0 = original }
+    #expect(visit.keyStore.save(v2, for: visit.paired.target))
+    // Failed look (faces unchanged) keeps the key.
+    visit.keyItems.readStatus.withLock { $0 = errSecAuthFailed }
+    let cancelled = await visit.keyStore.read(for: visit.paired.target, vault: v2.vault, reason: "Open")
+    guard case .cancelled = cancelled else { Issue.record("Expected cancelled"); return }
+    #expect(visit.keyStore.presence(for: visit.paired.target, vault: v2.vault) == true)
+    // Biometry change invalidates and deletes ONLY the remembered key.
+    visit.keyItems.faces.withLock { $0 = Data([9, 9, 9]) }
+    let gone = await visit.keyStore.read(for: visit.paired.target, vault: v2.vault, reason: "Open")
+    guard case .gone = gone else { Issue.record("Expected gone"); return }
+    #expect(visit.keyStore.presence(for: visit.paired.target, vault: v2.vault) == false)
+    // Unpair clears all remembered keys.
+    #expect(visit.keyStore.save(v2, for: visit.paired.target))
+    #expect(visit.keyStore.clearAll())
+    #expect(visit.keyStore.presence(for: visit.paired.target, vault: v2.vault) == false)
+}
+
 @MainActor @Test func vaultFreshDeviceImportRequiresOwnerAndCurrentPairing() async throws {
     let visit = Visit()
     let original = try sharedVault()
@@ -190,16 +417,16 @@ private final class LoginItems: SavedLoginItems {
     let denied = VaultSync(authenticate: { _ in false })
     await denied.run(
         api: visit.api, logins: SavedLogins(items: visit.items), cards: nil,
-        current: { PairedLife(origin: testURL("https://computer.test"), generation: 1) }, entry: recovery)
+        current: { PairedLife(origin: testURL("https://computer.test"), generation: 1) }, entry: recoveryV1)
     #expect(denied.failure != nil && denied.rows == nil)
     await visit.run()
     #expect(visit.sync.needsKey && visit.sync.recovery == nil)
-    await visit.run(entry: recovery)
+    await visit.run(entry: recoveryV1)
     #expect(visit.sync.rows?.first?.state == .computer)
     visit.generation += 1
     await visit.run(.newItems)
     #expect(visit.sync.failure != nil && visit.items.writes.withLock { $0 } == 0)
-    await visit.run(entry: recovery)
+    await visit.run(entry: recoveryV1)
     await visit.run(.newItems)
     #expect(visit.sync.rows?.first?.state == .synced && visit.items.writes.withLock { $0 } == 1)
 }
@@ -207,12 +434,12 @@ private final class LoginItems: SavedLoginItems {
 @MainActor @Test func vaultDuplicateComputerRevisionsStayOutOfBulkSync() async throws {
     let visit = Visit()
     var host = try sharedVault()
-    let key = try VaultItemsKey(recovery)
+    let key = try VaultItemsKey(recoveryV1)
     let login = try key.open(host)[0].item
     host.records.append(try key.seal(login))
     visit.host.withLock { $0 = host }
     visit.items.password.withLock { $0 = nil }
-    await visit.run(entry: recovery)
+    await visit.run(entry: recoveryV1)
     #expect(visit.sync.rows?.map(\.state) == [.duplicate, .duplicate])
     await visit.run(.newItems)
     #expect(visit.items.writes.withLock { $0 } == 0)
@@ -227,7 +454,7 @@ private final class LoginItems: SavedLoginItems {
     var host = try sharedVault()
     host.records.removeFirst()
     visit.host.withLock { $0 = host }
-    await visit.run(entry: recovery)
+    await visit.run(entry: recoveryV1)
     let local = try #require(visit.sync.rows?.first)
     visit.host.withLock { $0 = nil }
     await visit.run(.upload(local.id))
@@ -244,12 +471,13 @@ private final class LoginItems: SavedLoginItems {
     await visit.run()
     #expect(visit.sync.failure != nil && visit.sync.recovery == nil)
     visit.api.itemRead = read
-    await visit.run(entry: recovery)
+    await visit.run(entry: recoveryV1)
     let row = try #require(visit.sync.rows?.first)
     await visit.run(.upload(row.id))
     #expect(visit.sync.rows?.first?.state == .synced)
     let after = try #require(visit.host.withLock { $0 })
-    #expect(after.deleted.contains(host.records[0].id))
+    #expect(after.deleted.isEmpty)
+    #expect(!after.records.contains(host.records[0]))
     #expect(after.records.contains(host.records[1]))
     #expect(visit.items.writes.withLock { $0 } == 0)
 }

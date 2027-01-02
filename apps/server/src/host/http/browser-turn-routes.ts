@@ -4,20 +4,18 @@ import { z } from "zod";
 
 import { HEADERS, text } from "../connector/connector-http";
 import { handleBrowserTurn } from "../site-sign-in/owner-browser-turns";
-import type { Admitted } from "./auth";
+import { type Admitted, requireOwnerRoute } from "./auth";
 import {
-  isOwnersApp,
   signInBodyLimit,
   signInJsonOf,
   signInRefusalOf,
 } from "./sign-in-routes";
 
 // Unified route for every moment the owner acts directly in a browser of Life's (`POST /browser-turn`), his phone or
-// Mac app only (`isOwnersApp`). Replaces `POST /sign-in/captcha`; no agent, connector tool, satellite, or local key
+// Mac app only (`requireOwnerRoute`). Replaces `POST /sign-in/captcha`; no agent, connector tool, satellite, or local key
 // can reach it.
 
 const BAD_REQUEST = 400;
-const FORBIDDEN = 403;
 const MAX_FIELD = 512;
 
 const FiniteCoord = z.number().finite();
@@ -53,14 +51,13 @@ const BrowserTurnBody = z
 
 /** `POST /browser-turn`: one owner-app-only route for all browser turns (sign-in CAPTCHA and public page CAPTCHA). */
 export const browserTurnRoutes = (): Hono<Admitted> => {
+  const owner = requireOwnerRoute("phoneOrMac");
   const limit = signInBodyLimit();
   return new Hono<Admitted>().post(
     "/browser-turn",
+    owner,
     limit,
     async (c: Context<Admitted>) => {
-      if (!isOwnersApp(c)) {
-        return text("his phone or Mac app only", FORBIDDEN);
-      }
       const body = BrowserTurnBody.safeParse(await signInJsonOf(c));
       if (!body.success) {
         return text("not a browser turn", BAD_REQUEST);

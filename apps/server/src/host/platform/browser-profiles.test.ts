@@ -143,3 +143,20 @@ test.skipIf(!isMac)("Time Machine leaves kept sign-ins out", async () => {
     await rm(baseDir, { force: true, recursive: true });
   }
 });
+
+test("a failed profile directory check never strands a lease", async () => {
+  const baseDir = await mkdtemp(join(tmpdir(), "life-lease-"));
+  try {
+    const store = new BrowserProfileStore({ baseDir });
+    const profile = await store.enroll("https://portal.example", "example");
+    const path = store.profileDir(profile.id);
+    await rm(path, { recursive: true });
+    await writeFile(path, "not a directory");
+    await expect(store.acquireLease(profile.id)).rejects.toThrow();
+    await rm(path);
+    const lease = await store.acquireLease(profile.id);
+    await lease.release();
+  } finally {
+    await rm(baseDir, { recursive: true, force: true });
+  }
+});

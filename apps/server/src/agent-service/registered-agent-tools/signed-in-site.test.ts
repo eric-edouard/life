@@ -25,6 +25,7 @@ import { undoAnswer } from "../../host/owner-requests/answer-undo";
 import {
   keptProfiles,
   listRetainedSessions,
+  checkKeptSite,
   readKeptSite,
   revokeRetainedSession,
 } from "../../host/site-sign-in/kept-sign-ins";
@@ -651,7 +652,12 @@ describe("a sign-in he chose to keep", () => {
   /** The worker's read with no card, through the gateway's own checks. */
   const readKept = (
     { agentService, worker }: Asked,
-    more: { account?: string; open?: string; save?: string },
+    more: {
+      checkKept?: string;
+      account?: string;
+      open?: string;
+      save?: string;
+    },
     waitMs = 0
   ): Promise<unknown> =>
     withMatters(VIEWS, () =>
@@ -664,6 +670,7 @@ describe("a sign-in he chose to keep", () => {
           if ("ref" in u) {
             throw new Error("a card was named");
           }
+          if ("checkKept" in u) return checkKeptSite(u);
           return { ...(await readKeptSite(u, { waitMs })) };
         }
       )
@@ -688,6 +695,17 @@ describe("a sign-in he chose to keep", () => {
       origin: SITE,
       state: "active",
     });
+    expect(await readKept(asked, { checkKept: SITE })).toEqual({ kept: true });
+    expect(
+      await readKept(asked, { checkKept: "https://another.example/" })
+    ).toEqual({ kept: false });
+    expect(
+      await refusalOf(readKept(asked, { checkKept: SITE, open: SITE }))
+    ).toContain("alone");
+    expect(
+      await refusalOf(readKept(asked, { checkKept: "http://example.org" }))
+    ).toContain("HTTPS");
+    expect(closed).toHaveLength(before + 1);
     // Its own card's read opens where the sign-in landed.
     expect(await use(asked, turnOn(asked.worker))).toMatchObject({
       url: `${SITE}/home`,
@@ -831,6 +849,9 @@ describe("a sign-in he chose to keep", () => {
     const count = keptOpened.length;
 
     gatewaySees(asked.agentService, false);
+    expect(await refusalOf(readKept(asked, { checkKept: open }))).toContain(
+      "no phone or Mac app is paired"
+    );
     expect(await refusalOf(readKept(asked, { open }))).toContain(
       "no phone or Mac app is paired"
     );
@@ -845,12 +866,18 @@ describe("a sign-in he chose to keep", () => {
       );
     });
     gatewaySees(declined.agentService);
+    expect(await refusalOf(readKept(declined, { checkKept: open }))).toContain(
+      "he declined signing in"
+    );
     expect(await refusalOf(readKept(declined, { open }))).toContain(
       "he declined signing in"
     );
 
     const stranger = await askedSignIn("stranger", "agent_service");
     gatewaySees(stranger.agentService);
+    expect(await refusalOf(readKept(stranger, { checkKept: open }))).toContain(
+      "read-only"
+    );
     expect(await refusalOf(readKept(stranger, { open }))).toContain(
       "read-only"
     );

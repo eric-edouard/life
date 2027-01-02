@@ -1070,6 +1070,7 @@ final class LifeStore {
     func forgetPairing() {
         tokens.clear()
         unlock.paired(nil)
+        VaultSyncKeyStore().clearAll()
         messaging.codes.pair(nil, messaging: messaging, api: api, forget: true)
         guard pairedOrigin != nil else { return }
         reachability.setPairing(origin: nil, clientID: nil)

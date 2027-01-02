@@ -153,6 +153,8 @@ import com.ericedouard.life.settings.ai.SpendingModel
 import com.ericedouard.life.share.SharedInbox
 import com.ericedouard.life.signin.AdminRuns
 import com.ericedouard.life.signin.KeystoreLoginKey
+import com.ericedouard.life.signin.KeystoreRememberedVaultKey
+import com.ericedouard.life.signin.VaultKeyRetention
 import com.ericedouard.life.signin.KeystoreMacPasswordKey
 import com.ericedouard.life.signin.MacPassword
 import com.ericedouard.life.signin.PhoneBiometry
@@ -1394,6 +1396,11 @@ class Store(private val context: Context) {
     val savedLogins by lazy {
         val lock = context.getSystemService(KeyguardManager::class.java)
         SavedLogins(prefs, KeystoreLoginKey(), { lock.isDeviceSecure }, scope) { reason, cipher -> ownerPrompt.check(reason, cipher) }
+    }
+
+    /** Optional device-authenticated retention of the Vault sync recovery key, scoped to pairing and vault. */
+    internal val vaultKeyRetention by lazy {
+        VaultKeyRetention(prefs, KeystoreRememberedVaultKey()) { reason, cipher -> ownerPrompt.check(reason, cipher) }
     }
 
     /** His sign-ins on cards, in memory alone. */
