@@ -458,7 +458,7 @@ export function readerOf(auth?: AuthInfo): Reader {
  * Strips Zod's generated leap-year `pattern` from `format: "date-time"` and `"date"` nodes in the JSON schema shown to
  * models, keeping `format` and `description` intact. Runtime Zod validation is untouched. Pure.
  */
-export function withoutDatePatternOf(
+function withoutDatePatternOf(
   schema: Record<string, unknown>
 ): Record<string, unknown> {
   const isDate = schema.format === "date-time" || schema.format === "date";
