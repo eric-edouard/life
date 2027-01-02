@@ -8,6 +8,7 @@ public enum CameraAccess: Sendable {
 /// The camera behind one Scan button. A tap asks at most once; refused, the next tap opens Settings, and coming back
 /// from there to the same page scans once if he allowed it. It lives with its screen alone, so nothing resumes after the
 /// screen goes or the app is closed (iOS closes it when he changes the camera).
+@preconcurrency
 @MainActor @Observable
 public final class ScannerCamera {
     /// Why the last tap did not scan.
@@ -22,6 +23,7 @@ public final class ScannerCamera {
     private let openSettings: @MainActor () -> Void
 
     /// `ask` shows the system's question when it was never asked, then reads again.
+    @preconcurrency
     public init(
         read: @escaping @MainActor () -> CameraAccess, ask: @escaping @MainActor () async -> CameraAccess,
         openSettings: @escaping @MainActor () -> Void
@@ -29,6 +31,7 @@ public final class ScannerCamera {
         (self.read, self.ask, self.openSettings) = (read, ask, openSettings)
     }
 
+    @preconcurrency
     public func tap(start: @escaping @MainActor () -> Void) {
         if problem == .denied, read() == .denied {
             leftFrom = front()
@@ -49,6 +52,7 @@ public final class ScannerCamera {
     }
 
     /// The app is in front again: reads, never asks.
+    @preconcurrency
     public func returned(start: @MainActor () -> Void) {
         guard problem != nil else { return }
         let resumes = leftFrom == front()
