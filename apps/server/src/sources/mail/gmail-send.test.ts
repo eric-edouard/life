@@ -81,6 +81,7 @@ test("a new mail: exact argv, never reply-all, quote, signature or tracking", as
     "gog",
     "gmail",
     "send",
+    "--verbose=true",
     "--to=ana@example.com",
     "--cc=bo@example.com",
     `--from=${ME}`,
@@ -164,6 +165,9 @@ test("refused: an address that isn't his, a bad address, a search miss, an accou
   });
 });
 
+const diagnostics =
+  'level=DEBUG msg="creating client options with custom scopes" serviceLabel=gmail';
+const retried = `${diagnostics}\nlevel=DEBUG msg="server error, retrying" status=500 attempt=1`;
 const scopeRefusal = {
   code: 6,
   stdout: JSON.stringify({
@@ -182,8 +186,8 @@ test("only an unavailable executable or a confirmed Gmail refusal proves it did 
     "not sent: Life couldn't start Gmail sending on your computer"
   );
   for (const reply of [
-    { code: 4, stderr: "oauth2: invalid_grant" },
-    scopeRefusal,
+    { code: 4, stderr: diagnostics },
+    { ...scopeRefusal, stderr: diagnostics },
   ]) {
     const g = gog(FOUND, reply);
     const failure = await g.path.send(mail, "t").catch((e: unknown) => e);
@@ -198,6 +202,10 @@ test("only an unavailable executable or a confirmed Gmail refusal proves it did 
 
 test("an ambiguous submission never invites another send or sign-in, even with auth words", async () => {
   for (const reply of [
+    { code: 4, stderr: retried },
+    { ...scopeRefusal, stderr: retried },
+    { code: 4, stderr: "" },
+    scopeRefusal,
     { code: 1, stderr: "boom" },
     { code: 1, stderr: "token request to oauth.example.test failed" },
     { code: 8, stderr: "insufficient disk permission after upload" },

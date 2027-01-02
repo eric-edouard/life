@@ -13,7 +13,7 @@ import {
 import { exec } from "../../core/proc";
 import { notSent, refusalDetailOf, refusalOfWords } from "../../core/refused";
 import type { Options } from "./gmail-send";
-import { answerOf, reauthorize, SIGN_IN_AGAIN } from "./gmail-send";
+import { answerOf, GMAIL_SEND, reauthorize, SIGN_IN_AGAIN } from "./gmail-send";
 import { isNightlySubject } from "./mail-nightly-report";
 
 // The nightly report by email: from his own Google account to that same address, while he has it on
@@ -73,7 +73,7 @@ export async function mailNightlyReport(
     await writeFile(body, report.text, { mode: 0o600 });
     await writeFile(html, report.html, { mode: 0o600 });
     const [cmd, { env }] = gogCall("gmail", account, [
-      "send",
+      ...GMAIL_SEND,
       `--to=${account}`,
       `--from=${account}`,
       `--subject=${report.subject}`,

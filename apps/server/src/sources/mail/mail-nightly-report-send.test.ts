@@ -54,6 +54,7 @@ test("nightly-report-by-email: one mail, from his account to itself, the page at
     `--to=${ADA}`,
     `--from=${ADA}`,
   ]);
+  expect(args).toContain("--verbose=true");
   expect(args).toContain(`--subject=${REPORT.subject}`);
   expect(readdirSync(staging)).toEqual([]);
   expect(existsSync(staging)).toBe(true);
@@ -75,9 +76,17 @@ test("nightly-report-by-email: any other subject, an account gone, without sendi
 });
 
 test("nightly-report-by-email: a refused sign-in is his to mend; an answer that never came may have gone", async () => {
+  const diagnostics =
+    'level=DEBUG msg="creating client options with custom scopes" serviceLabel=gmail';
+  const afterRetry = await sendWith({
+    code: 4,
+    stderr: `${diagnostics}\nlevel=DEBUG msg="server error, retrying" status=500 attempt=1`,
+  }).sent.catch(String);
+  expect(afterRetry).toContain("may have gone");
+  expect(needsGoogleSignIn(afterRetry)).toBe(false);
   const refused = await sendWith({
     code: 4,
-    stderr: "oauth2: invalid_grant",
+    stderr: diagnostics,
   }).sent.catch((e: unknown) => (e instanceof Error ? e.message : String(e)));
   expect(refused).toContain("not sent");
   expect(needsGoogleSignIn(refused)).toBe(true);

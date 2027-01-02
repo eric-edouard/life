@@ -112,6 +112,15 @@ const lookupFailed = (r: Run, from: string) =>
   accountRefusal(r, from) ??
   notSent(`Life couldn't check ${from}'s Gmail. Try again`);
 
+// gog 0.48 retries a POST after a server error (internal/googleapi/transport.go).
+// Only its last response reaches --json. Capture the full diagnostic stream privately,
+// never log it, and fail closed if the pinned transport's diagnostics are missing.
+export const GMAIL_SEND = ["send", "--verbose=true"] as const;
+const hasSingleOutcome = (r: Run) =>
+  r.stderr.includes(
+    'level=DEBUG msg="creating client options with custom scopes"'
+  ) && !r.stderr.includes("server error, retrying");
+
 /** gog's answer to the send: the sent id, or `not sent` (gog didn't start, or can't act for the account) or `may have gone`. */
 export function answerOf(r: Run, from: string) {
   if (!wasKilled(r) && r.code === -1) {
@@ -119,7 +128,7 @@ export function answerOf(r: Run, from: string) {
   }
   if (wasKilled(r) || r.code !== 0) {
     throw (
-      accountRefusal(r, from) ??
+      (hasSingleOutcome(r) ? accountRefusal(r, from) : undefined) ??
       mayHaveGone("Gmail didn't confirm this was sent. Check Sent in Gmail")
     );
   }
@@ -271,7 +280,7 @@ export function gmailSend({
         const r = await gog(
           from,
           [
-            "send",
+            ...GMAIL_SEND,
             `--to=${d.to}`,
             ...(d.cc ? [`--cc=${d.cc}`] : []),
             `--from=${from}`,
