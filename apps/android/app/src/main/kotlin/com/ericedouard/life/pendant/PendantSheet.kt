@@ -58,11 +58,11 @@ private fun PendantHead(words: String, isOn: Boolean, isSquare: Boolean) =
         )
     }
 
-/** What is known of it, in the room of three lines, then the one thing to do in a room of its own: neither moves what is below as it changes. */
+/** What is known of it, in the room of its `lines`, then the one thing to do in a room of its own: neither moves what is below as it changes. */
 @Composable
-private fun FactsAndAction(facts: @Composable () -> Unit, action: (@Composable () -> Unit)?) {
+private fun FactsAndAction(lines: Int = 3, facts: @Composable () -> Unit, action: (@Composable () -> Unit)?) {
     Box(Modifier.fillMaxWidth(), Alignment.TopCenter) {
-        Column(Modifier.clearAndSetSemantics {}, Arrangement.spacedBy(4.dp)) { repeat(3) { Fact("") } }
+        Column(Modifier.clearAndSetSemantics {}, Arrangement.spacedBy(4.dp)) { repeat(lines) { Fact("") } }
         Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) { facts() }
     }
     action?.let { Box(Modifier.fillMaxWidth().heightIn(min = ACTION_ROOM), Alignment.Center) { it() } }
@@ -139,6 +139,8 @@ fun PendantSheet(
     val asksForSwitch = hasSwitch && problem is PendantProblem.RecordingUnconfirmed
     val batterySteps = remember(status.omi.batteryAt) { store.batterySteps }
     FactsAndAction(
+        // An Omi's light takes one more to explain.
+        lines = if (store.kind == PendantKind.Omi) 4 else 3,
         facts = {
             val catchUp = status.catchUp
             if (problem != null) {

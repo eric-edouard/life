@@ -82,8 +82,9 @@ that safe.
    The pendant has one page on iPhone, Mac and Android, whichever door he takes (its button, Settings → Pendant, a link, a
    notification): the pendant drawn with its state as the large words, the one thing to do, its settings, then what was just
    heard (the owner, 1 Jan 2027). On the Mac it holds what the Mac can change and says the rest is on the phone.
-   What is known of it keeps the room of three lines, and the one thing to do a room of its own, so a change of state moves nothing
-   below. One row, Change phone or pendant, leads to a new phone's code, another pendant and, on Android, forgetting this one.
+   What is known of it keeps the room of three lines (four for an Omi), and the one thing to do a room of its own, so an ordinary
+   change of state moves nothing below; a second problem, a longer message or an Omi's firmware update can.
+   One row, Change phone or pendant, leads to a new phone's code, another pendant and, on Android, forgetting this one.
    A pendant another phone holds is moved here by a guide, in the pairing sheet and in setup (`PendantFreeing`, both phones): save its
    recordings on that phone first, or say it is gone; then, for a Limitless, what its reset erases, and only then how to do it.
    Life can’t tell how much is still on it, and says so. An Omi needs no reset.
