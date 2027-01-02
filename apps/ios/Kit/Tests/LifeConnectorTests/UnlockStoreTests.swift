@@ -282,6 +282,8 @@ private func view(isOn: Bool = true, isLocked: Bool? = true) throws -> SettingsV
     items.blocksMetadata.withLock { $0 = true }
     store.paired(nil)
     #expect(items.password != nil)
+    store.paired(link)
+    #expect(await store.save("replacement") { nil } == .notKept)
     items.blocksDeletion.withLock { $0 = false }
     store.retryPasswordCleanup()
     #expect(items.password == nil)

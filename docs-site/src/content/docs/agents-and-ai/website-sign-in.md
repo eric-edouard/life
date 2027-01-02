@@ -50,9 +50,9 @@ Manage logins and payment cards in **Settings**, **Security**, **Your Vault**:
 
 ## Sync through your computer
 
-Open **Your Vault** on a paired device. Start sync and keep the recovery key somewhere safe outside Life. Use the same key on another paired device. This key is separate from the one for **Codes and passwords**.
+Open **Your Vault** on a paired device. Start sync. Write down the recovery key or save it on another device before leaving the screen. Enter it each time you open sync, including on another paired device. This key is separate from the one for **Codes and passwords**.
 
-Choose the logins or cards you want to copy. If two versions differ, check which one you want to keep. Your computer stores encrypted copies. Agents can’t browse them. Your computer password stays on your phone.
+Sync runs only when you start it. Choose individual logins or cards, or use **Sync new items** to copy items found on just one side in both directions. This can bring back an item you deleted on only one device. If two versions differ, check which one you want to keep. Your computer stores encrypted copies. Agents can’t browse them. Your computer password stays on your phone.
 
 You can use saved items offline. Sync needs your computer to be reachable. Deleting the computer copy leaves copies on other devices and in earlier backups. If you lose the recovery key, your computer cannot recover those encrypted items for you.
 

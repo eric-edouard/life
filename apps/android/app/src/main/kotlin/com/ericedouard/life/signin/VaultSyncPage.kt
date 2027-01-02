@@ -192,6 +192,8 @@ internal fun VaultSyncRow(row: VaultRow, position: Int, act: (Action) -> Unit) {
         is VaultItem.Deleted -> return
     }
     val status = when {
+        row.unavailable -> "Expired or unsupported date. This card won’t sync."
+        row.duplicate && row.synced -> "Multiple computer copies. This one matches your phone."
         row.duplicate -> "Multiple computer copies"
         row.synced -> "Synced"
         row.phone == null -> "Only on your computer"
@@ -199,7 +201,7 @@ internal fun VaultSyncRow(row: VaultRow, position: Int, act: (Action) -> Unit) {
         else -> "Copies differ"
     }
     PlainRow("$position. $name", status, isFlagged = row.duplicate || !row.synced && !row.isNew)
-    if (!row.synced) {
+    if (!row.synced && !row.unavailable) {
         if (row.phone != null) {
             if (row.computer == null) SettingsRow("Copy to computer") { act(Action.Upload) }
             else SettingsRow("Use phone copy") { confirm = Action.Upload }

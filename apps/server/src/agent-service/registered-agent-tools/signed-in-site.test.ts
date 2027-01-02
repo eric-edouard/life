@@ -223,6 +223,7 @@ const VIEWS = [
   "keeps",
   "again",
   "declines",
+  "withdrawn",
   "stranger",
   "codes",
 ].map((k: string): unknown => matterView(`mat_site_${k}`, [`obs_site_${k}`]));
@@ -349,6 +350,19 @@ const refusalOf = (p: Promise<unknown>): Promise<string> =>
   );
 
 describe("the worker's use of his signed-in site", () => {
+  test("a withdrawn sign-in ends the wait", async () => {
+    const asked = await askedSignIn("withdrawn");
+    await withMatters(VIEWS, () =>
+      submitAgentRequest(asked.agentService, asked.worker, {
+        why: "The bill arrived by mail",
+        withdraw: asked.id,
+      })
+    );
+    expect(await refusalOf(use(asked, turnOn(asked.worker)))).toContain(
+      "Stop waiting"
+    );
+  });
+
   test("reads, opens and saves on the card's own site, inside its own turn only", async () => {
     const asked = await askedSignIn("one");
     const before = await refusalOf(use(asked, turnOn(asked.worker)));
@@ -697,7 +711,8 @@ describe("a sign-in he chose to keep", () => {
     const elsewhere = await refusalOf(
       readKept(other, { open: "https://other.example.net/x" })
     );
-    expect(elsewhere).toContain(`Kept now: ${SITE} (rowan@example.com)`);
+    expect(elsewhere).not.toContain(SITE);
+    expect(elsewhere).not.toContain("rowan@example.com");
     expect(
       await refusalOf(
         readKept(other, { account: "sam@example.com", open: `${SITE}/bills` })
@@ -715,7 +730,7 @@ describe("a sign-in he chose to keep", () => {
     expect(existsSync(saved.path)).toBe(false);
     expect(
       await refusalOf(readKept(other, { open: `${SITE}/bills` }))
-    ).toContain("Kept now: none");
+    ).toContain("no sign-in is kept");
   });
 
   test("a file its page links elsewhere is saved by name, until he signs out", async () => {

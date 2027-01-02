@@ -28,6 +28,9 @@ private func sharedVault() throws -> CodeSaves {
     #expect(card.face.lastFour == "4242")
     #expect(throws: (any Error).self) { try VaultItemsKey(recovery + "=") }
     #expect(throws: (any Error).self) { try VaultItemsKey().open(host) }
+    var combined = host
+    combined.records.append(try key.seal(.deleted(try #require(host.deleted.first))))
+    #expect(try key.open(combined).count == 2)
     let marker = host.records.removeLast()
     host.records.append(.init(id: String(repeating: "a", count: 32), sealed: marker.sealed))
     #expect(throws: (any Error).self) { try key.open(host) }
@@ -209,6 +212,22 @@ private final class LoginItems: SavedLoginItems {
     await visit.run(.newItems)
     #expect(visit.items.writes.withLock { $0 } == 0)
     #expect(visit.host.withLock { $0 == host })
+    let row = try #require(visit.sync.rows?.first)
+    await visit.run(.download(row.id))
+    #expect(visit.sync.rows?.map(\.state) == [.duplicateMatch, .duplicateMatch])
+}
+
+@MainActor @Test func vaultFailedReadAfterComputerCopyDisappears() async throws {
+    let visit = Visit()
+    var host = try sharedVault()
+    host.records.removeFirst()
+    visit.host.withLock { $0 = host }
+    await visit.run(entry: recovery)
+    let local = try #require(visit.sync.rows?.first)
+    visit.host.withLock { $0 = nil }
+    await visit.run(.upload(local.id))
+    #expect(visit.sync.failure != nil)
+    #expect(visit.host.withLock { $0 == nil })
 }
 
 @MainActor @Test func vaultFailedReadKeepsTheHostAndRequiresFreshReview() async throws {

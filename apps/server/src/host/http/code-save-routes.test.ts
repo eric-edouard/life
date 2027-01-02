@@ -148,7 +148,13 @@ test("Vault items use a separate owner-only collection and require a sealed repl
     for (const body of [undefined, { vault, save }])
       expect([401, 403]).toContain((await items(token, body)).status);
   }
-  expect((await items("phone", { vault, save })).status).toBe(200);
+  expect((await items("phone", { vault, save })).status).toBe(409);
+  expect((await items("phone", { vault, save, create: true })).status).toBe(
+    200
+  );
+  expect((await items("phone", { vault, save, create: true })).status).toBe(
+    409
+  );
   expect(readCodeSaves()).toBeNull();
   expect((await items("macApp", { vault, remove: save.id })).status).toBe(409);
   expect((await items("phone", { vault: "b".repeat(64), save })).status).toBe(

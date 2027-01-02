@@ -45,6 +45,7 @@ import Security
     private let faces: @Sendable () -> Data?
     /// Grows at each unpairing or pairing (`sweep`): a password sent before it is never kept after it.
     private var sweeps = 0
+    private var cleanupPending = false
 
     @preconcurrency public init(
         items: any SavedLoginItems = SystemSavedLoginItems(),
@@ -78,7 +79,7 @@ import Security
     public var canKeep: Bool { hasBiometry() }
 
     /// Whether this phone keeps the password of the computer with this link id: attributes alone, no Face ID.
-    public func presence(for link: String) -> Bool? { links()?.contains(link) }
+    public func presence(for link: String) -> Bool? { cleanupPending ? false : links()?.contains(link) }
 
     public func isKept(for link: String) -> Bool { presence(for: link) == true }
 
@@ -111,7 +112,8 @@ import Security
 
     /// The kept password behind Face ID, on a fresh context.
     public func kept(for link: String, reason: String) async -> Kept {
-        await Self.read(items, link: link, reason: reason, faces: faces)
+        guard !cleanupPending else { return .gone }
+        return await Self.read(items, link: link, reason: reason, faces: faces)
     }
 
     @discardableResult public func forget(_ link: String) -> Bool {
@@ -129,7 +131,8 @@ import Security
             let status = items.delete([
                 kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: Self.service,
             ])
-            return status == errSecSuccess || status == errSecItemNotFound
+            cleanupPending = status != errSecSuccess && status != errSecItemNotFound
+            return !cleanupPending
         }
         guard let accounts = links() else { return false }
         var removed = true
@@ -139,12 +142,11 @@ import Security
         return removed
     }
 
-    /// Whether this phone keeps any: Saved logins shows its one row.
-    public var isKeptAny: Bool { links()?.isEmpty == false }
-
     /// Replaces what is kept for `link`. False where it couldn't be kept behind Face ID.
     public func keep(_ password: String, for link: String) -> Bool {
-        guard hasBiometry(), let item = Self.newItem(link, password: password, faces: faces()) else { return false }
+        guard !cleanupPending, hasBiometry(), let item = Self.newItem(link, password: password, faces: faces()) else {
+            return false
+        }
         forget(link)
         return items.add(item) == errSecSuccess
     }

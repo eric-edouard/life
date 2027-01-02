@@ -1645,7 +1645,7 @@ describe("restoreFromMove", () => {
         sourceMachine
       );
       changeCodeSaves(
-        { vault: "e".repeat(64), save },
+        { vault: "e".repeat(64), save, create: true },
         undefined,
         sourceMachine,
         "items"
@@ -1701,7 +1701,12 @@ describe("restoreFromMove", () => {
       deleted: [],
     });
     const itemsOnly = fresh();
-    changeCodeSaves({ vault, save }, itemsOnly.state, sourceMachine, "items");
+    changeCodeSaves(
+      { vault, save, create: true },
+      itemsOnly.state,
+      sourceMachine,
+      "items"
+    );
     await expect(restore(older, itemsOnly)).rejects.toThrow(
       "holds another file"
     );

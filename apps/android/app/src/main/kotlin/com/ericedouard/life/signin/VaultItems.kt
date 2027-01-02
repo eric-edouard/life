@@ -83,7 +83,7 @@ internal class VaultItemsKey private constructor(private val bytes: ByteArray) {
         if (saves.vault != vault) throw VaultProblem("That key doesn’t match this computer’s Vault. Check your recovery key.")
         val ids = saves.deleted + saves.records.map { it.id }
         require(ids.all { idPattern.matches(it) } && ids.toSet().size == ids.size)
-        val removed = saves.deleted.toMutableSet()
+        val removed = saves.deleted.toSet()
         return buildMap {
             for ((id, sealed) in saves.records) {
                 require(sealed.length in 40..87384)
@@ -98,7 +98,7 @@ internal class VaultItemsKey private constructor(private val bytes: ByteArray) {
                 } finally {
                     clear.fill(0)
                 }
-                if (item is VaultItem.Deleted) require(removed.remove(item.previous)) else put(id, item)
+                if (item is VaultItem.Deleted) require(item.previous in removed) else put(id, item)
             }
         }
     }

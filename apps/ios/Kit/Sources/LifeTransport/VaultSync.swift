@@ -7,7 +7,7 @@ import Observation
 /// Keep only labels in SwiftUI. The reviewed values and the recovery key die with this visit.
 @MainActor @Observable public final class VaultSync {
     public struct Row: Identifiable {
-        public enum State { case local, computer, synced, conflict, duplicate, expired }
+        public enum State { case local, computer, synced, conflict, duplicate, duplicateMatch, expired }
         public let id: UUID
         public let title: String
         public let state: State
@@ -50,10 +50,10 @@ import Observation
             for (id, item) in remote {
                 let match = held[item.identity]
                 let state: Row.State
-                if groups[item.identity]?.count != 1 {
-                    state = .duplicate
-                } else if case .card(let card) = item, card.expiry.isPast(Date()) {
+                if case .card(let card) = item, card.expiry.isPast(Date()) {
                     state = .expired
+                } else if groups[item.identity]?.count != 1 {
+                    state = match?.item == item ? .duplicateMatch : .duplicate
                 } else if let match {
                     state = match.item == item ? .synced : .conflict
                 } else {
@@ -72,6 +72,7 @@ import Observation
     public private(set) var rows: [Row]?
     @ObservationIgnored private var reviewed: [UUID: Entry] = [:]
     @ObservationIgnored private var key: VaultItemsKey?
+    @ObservationIgnored private var hasComputerCopy = false
     @ObservationIgnored private var pairing: PairedLife?
     @ObservationIgnored private var active: LAContext?
     @ObservationIgnored private let authenticate: @MainActor (LAContext) async throws -> Bool
@@ -88,6 +89,7 @@ import Observation
         active?.invalidate()
         active = nil
         busy = false
+        hasComputerCopy = false
         pairing = nil
         key = nil
         needsKey = false
@@ -123,7 +125,12 @@ import Observation
         }
         @MainActor func readHost() async throws -> CodeSaves? {
             try check()
-            do { return try await api.readVaultItems(for: paired.target) } catch { throw VaultSyncError.offline }
+            let snapshot: CodeSaves?
+            do { snapshot = try await api.readVaultItems(for: paired.target) } catch { throw VaultSyncError.offline }
+            try check()
+            if snapshot == nil && hasComputerCopy { throw VaultSyncError.stale }
+            if snapshot != nil { hasComputerCopy = true }
+            return snapshot
         }
         var attemptedWrite = false
         do {
@@ -180,11 +187,15 @@ import Observation
                         try await Self.checkUpload(local, logins, cards, context)
                         try check()
                     }
-                    let change = CodeSaves.Change(vault: key.vault, save: try key.seal(value), remove: item.revision)
+                    let change = CodeSaves.Change(
+                        vault: key.vault, save: try key.seal(value), remove: item.revision,
+                        create: hasComputerCopy ? nil : true)
                     attemptedWrite = true
                     do { try await api.changeVaultItems(change, for: paired.target) } catch {
                         throw VaultSyncError.unconfirmed
                     }
+                    try check()
+                    hasComputerCopy = true
                 case .newItems: throw VaultSyncError.stale
                 }
             }
@@ -256,7 +267,7 @@ import Observation
             let item = try checked(id)
             switch action {
             case .upload where item.state == .local || item.state == .conflict,
-                .download where item.state == .computer || item.state == .conflict,
+                .download where item.state == .computer || item.state == .conflict || item.state == .duplicate,
                 .delete where item.revision != nil:
                 return [(action, item)]
             default: throw VaultSyncError.stale

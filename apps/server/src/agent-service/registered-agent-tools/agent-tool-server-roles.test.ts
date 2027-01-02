@@ -149,14 +149,6 @@ const NAMED_FOR_ANOTHER_ROLE = [
   "worker: read_pending_owner_requests names answer_request_for_owner",
 ];
 
-// `act_on_signed_in_site` and `read_signed_in_site` are offered (and thus in `lifeTools`) only once Life can sign in on this Mac.
-const SIGN_IN_NAMED_FOR_ANOTHER_ROLE = [
-  "main: ask/signin names act_on_signed_in_site",
-  "main: ask/signin names read_signed_in_site",
-  "reader: ask/signin names act_on_signed_in_site",
-  "reader: ask/signin names read_signed_in_site",
-];
-
 test("each role opens every tool page it is pointed to and is told to call only its own tools", async () => {
   const own = spyOn(platform, "isOwnLife").mockReturnValue(true);
   const todoList = spyOn(outputs, "isOn").mockReturnValue(true);
@@ -243,13 +235,8 @@ test("each role opens every tool page it is pointed to and is told to call only 
       }
     }
     expect(missing).toEqual([]);
-    const expected = canSignInNow()
-      ? [...NAMED_FOR_ANOTHER_ROLE, ...SIGN_IN_NAMED_FOR_ANOTHER_ROLE].toSorted(
-          (a, b) => a.localeCompare(b)
-        )
-      : NAMED_FOR_ANOTHER_ROLE;
     expect([...new Set(named)].toSorted((a, b) => a.localeCompare(b))).toEqual(
-      expected
+      NAMED_FOR_ANOTHER_ROLE
     );
   } finally {
     own.mockRestore();

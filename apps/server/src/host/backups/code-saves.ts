@@ -51,7 +51,14 @@ export function changeCodeSaves(
     lock(machine),
     () => {
       const { save, remove, vault } = change;
-      const current: CodeSaves = readCodeSaves(state, collection) ?? {
+      const stored = readCodeSaves(state, collection);
+      if (
+        collection === "items"
+          ? (stored === null) !== Boolean(change.create)
+          : change.create
+      )
+        throw conflict();
+      const current: CodeSaves = stored ?? {
         vault,
         records: [],
         deleted: [],

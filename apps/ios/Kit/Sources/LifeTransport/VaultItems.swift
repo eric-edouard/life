@@ -138,14 +138,14 @@ struct VaultItemsKey {
         guard Set(ids).count == ids.count, ids.allSatisfy({ $0.wholeMatch(of: /[0-9a-f]{32}/) != nil }) else {
             throw VaultSyncError.corrupt
         }
-        var removed = Set(host.deleted)
+        let removed = Set(host.deleted)
         return try host.records.compactMap { record in
             guard (28...65536).contains(record.sealed.count) else { throw VaultSyncError.corrupt }
             let clear = try AES.GCM.open(
                 AES.GCM.SealedBox(combined: record.sealed), using: key, authenticating: aad(record.id))
             let item = try JSONDecoder().decode(VaultItem.Payload.self, from: clear).validated()
             if case .deleted(let previous) = item {
-                guard removed.remove(previous) != nil else { throw VaultSyncError.corrupt }
+                guard removed.contains(previous) else { throw VaultSyncError.corrupt }
                 return nil
             }
             return (record.id, item)

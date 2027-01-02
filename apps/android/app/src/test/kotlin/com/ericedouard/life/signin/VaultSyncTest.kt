@@ -64,6 +64,15 @@ class VaultSyncTest {
         }
     }
 
+    @Test fun unsupportedDatesNeverBlockOtherUploads() {
+        for (year in listOf(2001, 2100)) {
+            val item = VaultItem.Card(card.number, card.holder, 4, year)
+            val row = VaultRow(item, null, null, false)
+            assertTrue(row.unavailable)
+            assertFalse(row.isNew)
+        }
+    }
+
     @Test fun sharedFixtureOpensThroughThePairedRoute() = runBlocking {
         val body = File("../../../fixtures/vault-sync.json").readText()
         val recovery = VaultItemsKey.parse("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8")
@@ -85,6 +94,8 @@ class VaultSyncTest {
             assertTrue(items.first().matches(VaultItem.Login("example.test", "demo@example.test", "fictional-secret")))
             assertEquals("4242", (items.last() as VaultItem.Card).payment().face.lastFour)
             refuses { key.open(saves) }
+            val another = recovery.seal(VaultItem.Deleted(saves.deleted.single()))
+            assertEquals(2, recovery.open(CodeSaves(saves.vault, saves.records + another, saves.deleted)).size)
             val marker = saves.records.last()
             val damaged = marker.copy(sealed = "B" + marker.sealed.drop(1))
             refuses { recovery.open(CodeSaves(saves.vault, saves.records.dropLast(1) + damaged, saves.deleted)) }

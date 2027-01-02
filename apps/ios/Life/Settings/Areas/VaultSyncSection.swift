@@ -21,7 +21,7 @@ struct VaultSyncSection: View {
                 if let recovery = sync.recovery {
                     SettingsNoteLine(
                         text:
-                            "Save this key in your password manager. You’ll need it each time you sync. Life can’t recover it."
+                            "Write down this key or save it on another device. Leaving this screen cancels setup. You’ll need the key each time you sync."
                     )
                     Text(verbatim: recovery).font(.body.monospaced()).textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
@@ -73,7 +73,8 @@ struct VaultSyncSection: View {
         case .synced: "Synced"
         case .conflict: "The copies differ. Choose which one to keep."
         case .expired: "Expired. This card won’t sync."
-        case .duplicate: "Multiple computer copies. Remove extras before syncing this item."
+        case .duplicate: "Multiple computer copies. Choose one to save here."
+        case .duplicateMatch: "Multiple computer copies. This one matches this device."
         }
     }
 
@@ -89,7 +90,8 @@ struct VaultSyncSection: View {
             case .conflict:
                 Button("Keep this \(DestinationCopy.device)’s copy") { confirming = .upload(row.id) }
                 Button("Keep computer copy") { confirming = .download(row.id) }
-            case .synced, .duplicate, .expired: EmptyView()
+            case .duplicate: Button("Use this copy") { confirming = .download(row.id) }
+            case .synced, .duplicateMatch, .expired: EmptyView()
             }
             if row.state != .local {
                 Button("Delete computer copy", role: .destructive) { confirming = .delete(row.id) }

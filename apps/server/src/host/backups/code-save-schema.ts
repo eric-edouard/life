@@ -35,6 +35,7 @@ export const CodeChange = z
     vault,
     save: record.optional(),
     remove: id.optional(),
+    create: z.literal(true).optional(),
     unlessCommitted: z.literal(true).optional(),
   })
   .refine(({ save, remove, unlessCommitted }) =>

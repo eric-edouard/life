@@ -1,6 +1,7 @@
 package com.ericedouard.life.signin
 
 import com.ericedouard.life.messaging.CodeSaves
+import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -14,7 +15,9 @@ internal class VaultRow(
 ) {
     val item = requireNotNull(phone ?: computer)
     val synced = phone != null && computer != null && phone.matches(computer)
-    val isNew = !duplicate && (phone == null || computer == null)
+    val unavailable = item is VaultItem.Card && (item.year !in 2000..2099 ||
+        PaymentCard.of(item.number, item.holder, item.payment().expiry.toString(), item.code, Instant.now()) == null)
+    val isNew = !unavailable && !duplicate && (phone == null || computer == null)
 }
 
 /** One foreground comparison. The encrypted local entries and remote revisions are the action preconditions. */
@@ -84,6 +87,7 @@ internal class VaultSync(
     suspend fun apply(shown: Comparison, action: Action, row: VaultRow? = null): Comparison {
         val selected = if (action == Action.SyncNew) shown.rows.filter { it.isNew } else listOf(requireNotNull(row))
         require(selected.isNotEmpty() && if (action == Action.SyncNew) row == null else row != null && row in shown.rows)
+        require(action == Action.Delete || selected.none { it.unavailable })
         verify(shown)
         val imports = when (action) {
             Action.SyncNew -> selected.mapNotNull { it.computer }
@@ -110,7 +114,7 @@ internal class VaultSync(
             val item = if (action == Action.Delete) VaultItem.Deleted(requireNotNull(entry.revision)) else requireNotNull(entry.phone)
             val record = key.seal(item)
             verifyPhone(local)
-            change(CodeSaves.Change(key.vault, record, entry.revision))
+            change(CodeSaves.Change(key.vault, record, entry.revision, create = true.takeUnless { hasComputerCopy }))
             hasComputerCopy = true
         }
         return compare(local, opened)

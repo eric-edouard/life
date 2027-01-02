@@ -22,6 +22,7 @@ internal class CodeSaves(val vault: String, val records: List<Record>, val delet
         val save: Record? = null,
         val remove: String? = null,
         val unlessCommitted: Boolean? = null,
+        val create: Boolean? = null,
     )
 }
 
