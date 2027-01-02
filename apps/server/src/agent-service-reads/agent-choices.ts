@@ -351,6 +351,54 @@ export function withReasoningOf<
 }
 
 /**
+ * Selection `s` with its model's reasoning option (`role: "reasoning"`) stepped down in-place to `value` when `s`
+ * already carries a concrete value strictly above `value` in T3's catalog (leaving `"default"`, unset, lower, or
+ * equal values untouched and preserving all other options); else `s` as it is.
+ */
+export function withCappedReasoningOf<
+  S extends {
+    instanceId: string;
+    model: string | null;
+    options?: SelectionOption[];
+  },
+>(s: S, value: string, choices = readAgentChoices()): S {
+  const models =
+    choices?.instances.find((i) => i.instanceId === s.instanceId)?.models ?? [];
+  const model =
+    s.model === null
+      ? (models.find((m) => m.isDefault === true) ?? models[0])
+      : models.find((m) => m.id === s.model);
+  const reasoning = model?.options.find((o) => o.role === "reasoning");
+  if (reasoning?.type !== "select" || reasoning.values === undefined) {
+    return s;
+  }
+  const capIndex = reasoning.values.findIndex((v) => v.id === value);
+  if (capIndex === -1) {
+    return s;
+  }
+  const current = s.options?.find((o) => o.id === reasoning.id);
+  if (
+    current === undefined ||
+    typeof current.value !== "string" ||
+    current.value === "default"
+  ) {
+    return s;
+  }
+  const currentIndex = reasoning.values.findIndex(
+    (v) => v.id === current.value
+  );
+  if (currentIndex <= capIndex) {
+    return s;
+  }
+  return {
+    ...s,
+    options: s.options?.map((o) =>
+      o.id === reasoning.id ? { ...o, value } : o
+    ),
+  };
+}
+
+/**
  * His defaults (his words of 19 and 23 Dec 2026), in order, for what he set none of: Claude on Sonnet 5.6 at medium effort
  * (on Opus 5.5 while an account doesn't list it), Codex on GPT-6.3-Astra at medium, Pi on DeepSeek V4.1 (1214). Each names T3's driver, so every account of that provider
  * ("Codex 2" too) has it, and counts only while T3's catalog lists that model and those options on the instance

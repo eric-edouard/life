@@ -1,3 +1,4 @@
+import { withCappedReasoningOf } from "../../agent-service-reads/agent-choices";
 import {
   agentNameOf,
   heldMattersOf,
@@ -140,6 +141,7 @@ interface SessionStart {
   assignmentId?: string;
   at?: string;
   cause?: string;
+  isLiveVoice?: boolean;
   session: string | null;
   turnId?: number;
 }
@@ -169,7 +171,11 @@ export function sessionAgentFor(
       ? assignmentOf(db, start.assignmentId)?.matter_id
       : undefined
   );
-  const selection = runSelectionOf(a, scope, { db, id: a.id });
+  const baseSelection = runSelectionOf(a, scope, { db, id: a.id });
+  const selection =
+    a.role === "main" && start.isLiveVoice === true
+      ? withCappedReasoningOf(baseSelection, "low")
+      : baseSelection;
   const since = requestedWorkSince();
   const isOtherWork =
     since !== undefined &&

@@ -218,6 +218,7 @@ test("each role opens every tool page it is pointed to and is told to call only 
           "change_registered_agent",
           "search",
           "fetch",
+          "read_day",
           "read_people_and_organizations",
           "read_chat_history",
           "read_matter",
@@ -811,6 +812,42 @@ test("ask/answer_blocks discovery: main gets the full single guide, host_update 
     expect(pluginChatPage).not.toContain(blockGuideOf("visual", BLOCKS.visual));
     await pluginChatServer.mcp.close();
   } finally {
+    own.mockRestore();
+  }
+});
+
+test("read_calendar loads at start for main alone when appointmentsCalendar is configured", async () => {
+  const own = spyOn(platform, "isOwnLife").mockReturnValue(true);
+  const wasCalendar = settings().appointmentsCalendar;
+  setSettings({
+    appointmentsCalendar: { account: "a@example.com", calendar: "cal" },
+  });
+  try {
+    const main =
+      agentInRole(service.db, "main")?.id ??
+      (() => {
+        const id = agent("Test brief: a made-up main");
+        seeding(service.db).run("update agent set role = 'main' where id = ?", [
+          id,
+        ]);
+        return id;
+      })();
+    const worker = agent();
+    const hasAlwaysLoad = async (id: string, power: "full" | "reads") => {
+      const cal = (await readsListOf(id, power)).find(
+        (t) => t.name === "read_calendar"
+      );
+      return (
+        cal !== undefined &&
+        "_meta" in cal &&
+        Bun.deepEquals(cal._meta, { "anthropic/alwaysLoad": true })
+      );
+    };
+    expect(await hasAlwaysLoad(main, "full")).toBe(true);
+    expect(await hasAlwaysLoad(worker, "full")).toBe(false);
+    expect(await hasAlwaysLoad(worker, "reads")).toBe(false);
+  } finally {
+    setSettings({ appointmentsCalendar: wasCalendar });
     own.mockRestore();
   }
 });
