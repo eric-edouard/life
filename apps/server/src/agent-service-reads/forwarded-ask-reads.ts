@@ -1,22 +1,18 @@
 import type { Database } from "bun:sqlite";
 
-import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
-import { askFilePathOf, askFilesOf } from "../../agent-service-reads/ask-files";
-import { isQuestionAskKey } from "../../agent-service-reads/open-questions";
-import {
-  currentSubjectOf,
-  subjectCursorOf,
-} from "../../agent-service-reads/requested-work";
-import { shownEntryOf } from "../../agent-service-reads/thread-reads";
-import { notDone, Refused } from "../../core/refused";
-import { ownerWorkSince } from "../../core/settings";
-import { ASK_TOLD } from "../../events/events";
-import { hasDeletedSince } from "../../memory/corrections/corrections";
-import { readLedgerAskById } from "../../memory/ledger/ledger-store";
-import type { LedgerEntry } from "../../records/ledger-entry";
-import { isSpokenOrForwardedOwnerAsk } from "../../records/ledger-entry";
-import { MainSessionScreen } from "../../wire/main-session-wire";
-import type { AgentService } from "./agent-service-writes";
+import { notDone, Refused } from "../core/refused";
+import { ownerWorkSince } from "../core/settings";
+import { ASK_TOLD } from "../events/events";
+import { hasDeletedSince } from "../memory/corrections/corrections";
+import { readLedgerAskById } from "../memory/ledger/ledger-store";
+import type { LedgerEntry } from "../records/ledger-entry";
+import { isSpokenOrForwardedOwnerAsk } from "../records/ledger-entry";
+import { MainSessionScreen } from "../wire/main-session-wire";
+import type { AssignmentRow } from "./agent-service-read";
+import { askFilePathOf, askFilesOf } from "./ask-files";
+import { isQuestionAskKey } from "./open-questions";
+import { currentSubjectOf, subjectCursorOf } from "./requested-work";
+import { shownEntryOf } from "./thread-reads";
 
 // A told ask as the assignment that received it may read it (`assignments/forwarded-ask.ts` hands its words to a turn).
 
@@ -123,7 +119,7 @@ export const toldToOf = (a: LedgerEntry) =>
 // A superseded ask remains on its original subject in the ledger. It is not an
 // orphan to send to another worker, even when the intake is replayed.
 export const isSuperseded = (
-  db: AgentService["db"],
+  db: Database,
   to: string,
   a: LedgerEntry
 ): boolean =>
@@ -135,7 +131,7 @@ export const isSuperseded = (
  * His thread entry told ask `a` came from: `after.entry`, else, for an ask told before it was kept (28 Nov 2026), the
  * work `forwardOwnerAskToAgent` handed at the ask's own instant. ponytail: drop the second once no such ask stays open (from 2027).
  */
-const entryOfAsk = (db: AgentService["db"], a: LedgerEntry) =>
+const entryOfAsk = (db: Database, a: LedgerEntry) =>
   typeof a.after.entry === "number"
     ? a.after.entry
     : handedEntryOfAsk(db, String(a.after.to), a.at);
@@ -147,7 +143,7 @@ const entryOfAsk = (db: AgentService["db"], a: LedgerEntry) =>
  * the files he attached there (`files`, by path) and what Life added when it handed them on (`context`, its words, not his).
  */
 export function readForwardedOwnerAsk(
-  { db }: Pick<AgentService, "db">,
+  { db }: { db: Database },
   s: Pick<AssignmentRow, "id">,
   ask: string
 ) {

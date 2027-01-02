@@ -1,5 +1,9 @@
 import { firstThreadEntryOfTurn } from "../../agent-service-reads/agent-reads";
 import { turnOf } from "../../agent-service-reads/agent-service-read";
+import {
+  isAssistantEntry,
+  screenOf,
+} from "../../agent-service-reads/forwarded-ask-reads";
 import { isQuestionAskKey } from "../../agent-service-reads/open-questions";
 import { recentOwnerAsksBefore } from "../../agent-service-reads/thread-reads";
 import { digest } from "../../core/hash";
@@ -22,7 +26,6 @@ import type {
 } from "../../wire/main-session-wire";
 import { hisOwnWordsOf } from "../../wire/main-session-wire";
 import type { AgentService } from "../store/agent-service-writes";
-import { isAssistantEntry, screenOf } from "../store/forwarded-ask-reads";
 import { keepThreadEntryAct } from "../store/thread-writes";
 import { askEntryOf, react, requestSendHoldOf } from "./thread-entries";
 

@@ -12,6 +12,13 @@ import {
   turnOf,
 } from "../../agent-service-reads/agent-service-read";
 import { readAssignmentPower } from "../../agent-service-reads/assignment-power";
+import {
+  askIdsReceivedBy,
+  forwardedOwnerAskOrNone,
+  isAssistantEntry,
+  isPressEntry,
+  isTappedEntry,
+} from "../../agent-service-reads/forwarded-ask-reads";
 import { shortNameOf } from "../../agent-service-reads/move-read";
 import { clock } from "../../core/clock";
 import { AGENT_SERVICE_ID, OWNER_ASKER } from "../../core/life-names";
@@ -53,13 +60,6 @@ import { submitAgentRequest } from "../owner-requests/owner-request-asks";
 import { resolveReviewFilesForTurn } from "../owner-requests/owner-request-review-files";
 import { activeTurnCredentialOf } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
-import {
-  askIdsReceivedBy,
-  forwardedOwnerAskOrNone,
-  isAssistantEntry,
-  isPressEntry,
-  isTappedEntry,
-} from "../store/forwarded-ask-reads";
 import { maybeAutoSignInAfterSubmit } from "./auto-sign-in-turn";
 import {
   agentToolCapabilitiesOf,

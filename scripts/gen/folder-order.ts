@@ -76,6 +76,7 @@ export const HOST_FOLDERS = [
   "health",
   "open-requests",
   "connector",
+  "remote-control",
   "updates",
   "processes",
   "outputs",

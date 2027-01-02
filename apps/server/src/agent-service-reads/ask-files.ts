@@ -1,39 +1,18 @@
 import type { Database } from "bun:sqlite";
-import { randomUUID } from "node:crypto";
-import {
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  renameSync,
-  rmSync,
-  statSync,
-  utimesSync,
-} from "node:fs";
-import type { FileHandle } from "node:fs/promises";
-import { open } from "node:fs/promises";
-import { join } from "node:path";
+import { existsSync, statSync } from "node:fs";
 
 import { z } from "zod";
 
-import { clock, DAY } from "../core/clock";
-import { readFileStamp } from "../core/file-stamp";
-import { sha256Hasher } from "../core/hash";
 import {
-  ASK_FILES_DIR,
   askFilePathOf,
   isAskFileId,
   readImageType,
 } from "../memory/asks/needs";
-import {
-  deletionsNow,
-  readCorrections,
-} from "../memory/corrections/corrections";
-import { OWNER_REQUESTS } from "../memory/owner-requests/submitted-request-events";
+import { deletionsNow } from "../memory/corrections/corrections";
 import {
   isHiddenByDeletion,
   readAll,
 } from "../memory/owner-requests/submitted-request-state";
-import { CORRECTIONS } from "../memory/store/memory-paths";
 import type { AskFile } from "../wire/main-session-wire";
 import { readCursor } from "./agent-service-read";
 
@@ -152,14 +131,6 @@ export function isKeptFileOwnedBy(
   return false;
 }
 
-/** How long an upload may send nothing before it is given up: it may last as long as its bytes keep coming. */
-const UPLOAD_IDLE_MS = 60_000;
-
-/** How long bytes no ask holds are kept: his phone uploads while he writes, then asks. */
-const UNCLAIMED_FOR = DAY;
-
-const HEX = /^[0-9a-f]{64}$/;
-
 /** The names a made file is served under: his phone saves a picture as `picture`, any other under its block's name. */
 const MADE_PICTURE_NAME = "picture";
 const MADE_FILE_NAME = "file";
@@ -178,114 +149,6 @@ export const readKeptPictureSize = (id: string) =>
       format === "heic" ? undefined : { height, width },
     () => undefined
   );
-
-/** Whether a write failed because the disk, or his share of it, is full. */
-export const isDiskFull = (error: unknown) =>
-  error instanceof Error &&
-  "code" in error &&
-  (error.code === "ENOSPC" || error.code === "EDQUOT");
-
-/** Why an upload was not kept: only these, never its size. */
-export type UploadRefusal = "cut" | "disk full" | "empty" | "stalled";
-
-/**
- * Keeps an upload's bytes once by their sha256, written as they come and never held whole: their id and size. The same
- * bytes again keep the file and renew its upload time. Refused, or failed in any way, it leaves nothing: `length` is
- * what its sender said it holds.
- */
-export async function storeAskFile(
-  body: ReadableStream<Uint8Array> | null,
-  {
-    idleMs = UPLOAD_IDLE_MS,
-    length,
-  }: { idleMs?: number; length?: number | undefined } = {}
-): Promise<{ id: string; size: number } | { refused: UploadRefusal }> {
-  if (!body) {
-    return { refused: "empty" };
-  }
-  // Its own part per write: two uploads of the same bytes at once never share one.
-  const part = join(ASK_FILES_DIR, `${randomUUID()}.part`);
-  try {
-    mkdirSync(ASK_FILES_DIR, { mode: 0o700, recursive: true });
-    const file = await open(part, "wx", 0o600);
-    let written: Awaited<ReturnType<typeof writeUpload>>;
-    try {
-      written = await writeUpload(body, file, idleMs);
-    } finally {
-      await file.close();
-    }
-    if ("refused" in written) {
-      return written;
-    }
-    const { hex, size } = written;
-    if (size === 0) {
-      return { refused: "empty" };
-    }
-    if (length !== undefined && size !== length) {
-      return { refused: "cut" };
-    }
-    const id = `file_${hex}`;
-    const path = askFilePathOf(id);
-    if (existsSync(path)) {
-      // Uploaded again: its unclaimed day starts now, and a deletion before now frees it no more.
-      const now = clock();
-      utimesSync(path, now, now);
-    } else {
-      renameSync(part, path);
-    }
-    return { id, size };
-  } catch (error) {
-    if (isDiskFull(error)) {
-      return { refused: "disk full" };
-    }
-    throw error;
-  } finally {
-    rmSync(part, { force: true });
-  }
-}
-
-/** Writes `body` to `file` as it comes, hashing it; its reader is let go however it ends. */
-export async function writeUpload(
-  body: ReadableStream<Uint8Array>,
-  file: FileHandle,
-  idleMs = UPLOAD_IDLE_MS
-): Promise<{ hex: string; size: number } | { refused: UploadRefusal }> {
-  const hasher = sha256Hasher();
-  const reader = body.getReader();
-  // Never waited on (a stalled sender would hold it), and nothing to do if it fails.
-  const letGo = () => Promise.allSettled([reader.cancel()]);
-  const sender = { isStalled: false };
-  // It ends the read under way. Never a race against one lasting promise: that would hold every chunk read.
-  const timer = setTimeout(() => {
-    sender.isStalled = true;
-    void letGo();
-  }, idleMs);
-  let size = 0;
-  try {
-    for (;;) {
-      timer.refresh();
-      // It fails when the sender goes away mid-body.
-      const read = await reader.read().catch(() => "cut" as const);
-      if (sender.isStalled) {
-        return { refused: "stalled" };
-      }
-      if (read === "cut") {
-        return { refused: read };
-      }
-      if (read.done) {
-        return { hex: hasher.digest("hex"), size };
-      }
-      hasher.update(read.value);
-      for (let at = 0; at < read.value.byteLength;) {
-        at += (await file.write(read.value, at)).bytesWritten;
-      }
-      size += read.value.byteLength;
-    }
-  } finally {
-    clearTimeout(timer);
-    void letGo();
-  }
-}
 
 /** Whether every file's bytes are here: what an ask must hold before it is asked. */
 export const hasAskFiles = (files: AskFile[]) =>
@@ -366,161 +229,6 @@ export function liveAskFileOf(
     return;
   }
   return { ...found, path, size: statSync(path).size };
-}
-
-/** Per store, what its last sweep saw (deletions, kept-file ownership cursors, the folder's last change, and request/correction stamps while any card holds reviewFiles or kept-file owners exist) and when bytes it kept unclaimed come due. */
-const lastSweeps = new WeakMap<
-  Database,
-  { dueAt: number; requestSeen: string; seen: string; watchRequests: boolean }
->();
-
-/** Whether any `kept-file:` ownership cursor exists in `db` (0 file stats; PK range seek). */
-const hasKeptFileOwners = (db: Database) =>
-  db
-    .query<{ one: number }, []>(
-      "select 1 as one from cursor where name >= 'kept-file:' and name < 'kept-file;' limit 1"
-    )
-    .get() !== null;
-
-/** What a sweep can act on without reading files: deleted thread entries, kept-file ownership cursors, and folder changes. */
-function sweepSeenOf(db: Database, hasKept = hasKeptFileOwners(db)) {
-  const d = db
-    .query<{ last: string | null; n: number }, []>(
-      "select count(*) as n, max(deleted_at) as last from thread_entry where deleted_at is not null"
-    )
-    .get();
-  return `${d?.n} ${d?.last} ${hasKept ? 1 : 0} ${statSync(ASK_FILES_DIR).mtimeMs}`;
-}
-
-/** Request/correction file stamps, checked while the last sweep saw active cards holding `reviewFiles` or `kept-file:` ownership cursors. */
-const requestSeenOf = () =>
-  `${JSON.stringify(readFileStamp(OWNER_REQUESTS))} ${JSON.stringify(readFileStamp(CORRECTIONS))}`;
-
-/** Kept file ids held by live owner requests, plus deletion timestamps for files whose cards were deleted. */
-function reviewFilesStateOfRequests(): {
-  deletedAt: Map<string, number>;
-  held: Set<string>;
-} {
-  const gone = deletionsNow().refs;
-  const deletions = readCorrections().filter((c) => c.kind === "deleted");
-  const held = new Set<string>();
-  const deletedAt = new Map<string, number>();
-  for (const card of readAll().values()) {
-    if (card.reviewFiles === undefined || card.reviewFiles.length === 0) {
-      continue;
-    }
-    if (isHiddenByDeletion(gone, card)) {
-      const at = Math.max(
-        Date.parse(card.at),
-        ...deletions
-          .filter(
-            (c) =>
-              c.refs.includes(card.id) ||
-              (card.matter !== undefined && c.refs.includes(card.matter)) ||
-              (card.subject !== undefined && c.refs.includes(card.subject))
-          )
-          .map((c) => Date.parse(c.at))
-      );
-      for (const f of card.reviewFiles) {
-        deletedAt.set(f.id, Math.max(deletedAt.get(f.id) ?? 0, at));
-      }
-      continue;
-    }
-    if (card.withdrawn !== undefined) {
-      continue;
-    }
-    for (const f of card.reviewFiles) {
-      held.add(f.id);
-    }
-  }
-  return { deletedAt, held };
-}
-
-/**
- * Pictures a work result names: on a card, or on the assignment it reports to. A result already delivered keeps its
- * words, so it holds only a picture no deleted entry names (`isDeleted`): the reply that showed it may be gone.
- */
-const waitingPicturesOf = (db: Database, isDeleted: (id: string) => boolean) =>
-  new Set(
-    db
-      .query<{ deliveredAt: string | null; value: string }, []>(
-        "select value, json_extract(value, '$.deliveredAt') as deliveredAt from cursor where name >= 'work:' and name < 'work;' and value like '%file:file_%'"
-      )
-      .all()
-      .flatMap(({ deliveredAt, value }) => {
-        const ids = value.match(/file_[0-9a-f]{64}/g) ?? [];
-        return deliveredAt === null ? ids : ids.filter((id) => !isDeleted(id));
-      })
-  );
-
-/**
- * Removes the bytes no live entry and no waiting result holds: once his deletion blanked every entry that held them (unless uploaded again
- * since), or a day after their last upload; and a torn upload's part. Reads nothing more when no entry was deleted, no
- * upload came and no kept bytes came due since its last sweep.
- */
-export function sweepAskFiles(db: Database) {
-  if (!existsSync(ASK_FILES_DIR)) {
-    return 0;
-  }
-  const now = clock().getTime();
-  const last = lastSweeps.get(db);
-  if (
-    last &&
-    now < last.dueAt &&
-    last.seen === sweepSeenOf(db) &&
-    (!last.watchRequests || last.requestSeen === requestSeenOf())
-  ) {
-    return 0;
-  }
-  // His files by their rows, made pictures by the `file:<id>` an answer's `refs` keep (never blanked).
-  const rows = db
-    .query<{ deletedAt: string | null; id: string; isLive: number }, []>(
-      "select id, max(isLive) as isLive, max(deletedAt) as deletedAt from (select f.file_id as id, e.deleted_at is null as isLive, e.deleted_at as deletedAt from thread_entry_file f join thread_entry e on e.id = f.entry_id union all select substr(r.value, 6), e.deleted_at is null, e.deleted_at from thread_entry e, json_each(e.refs) r where r.value glob 'file:file_*') group by id"
-    )
-    .all();
-  const held = new Map(rows.map((r) => [r.id, r]));
-  const waiting = waitingPicturesOf(
-    db,
-    (id) => typeof held.get(id)?.deletedAt === "string"
-  );
-  const requestFiles = reviewFilesStateOfRequests();
-  const before = now - UNCLAIMED_FOR;
-  let removed = 0;
-  let dueAt = Number.POSITIVE_INFINITY;
-  for (const name of readdirSync(ASK_FILES_DIR)) {
-    const path = join(ASK_FILES_DIR, name);
-    const id = `file_${name}`;
-    const h = HEX.test(name) ? held.get(id) : undefined;
-    const uploadedAt = statSync(path, { throwIfNoEntry: false })?.mtimeMs;
-    // Gone while it looked: an upload's part, kept or refused since.
-    if (uploadedAt === undefined) {
-      continue;
-    }
-    if (h?.isLive === 1 || waiting.has(id) || requestFiles.held.has(id)) {
-      // A turn that fails lets go with no deletion and no upload: look again in a day.
-      dueAt = Math.min(dueAt, now + UNCLAIMED_FOR);
-      continue;
-    }
-    const deletedMs = Math.max(
-      Date.parse(h?.deletedAt ?? "") || 0,
-      requestFiles.deletedAt.get(id) ?? 0
-    );
-    if (uploadedAt < before || uploadedAt <= deletedMs) {
-      rmSync(path, { force: true });
-      removed += 1;
-    } else {
-      dueAt = Math.min(dueAt, uploadedAt + UNCLAIMED_FOR);
-    }
-  }
-  const hasKept = hasKeptFileOwners(db);
-  const watchRequests = requestFiles.held.size > 0 || hasKept;
-  lastSweeps.set(db, {
-    dueAt,
-    requestSeen: watchRequests ? requestSeenOf() : "",
-    seen: sweepSeenOf(db, hasKept),
-    watchRequests,
-  });
-  return removed;
 }
 
 /**

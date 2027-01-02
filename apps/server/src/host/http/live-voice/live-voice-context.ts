@@ -1,22 +1,22 @@
-import { readAgentServiceStore } from "../../agent-service-reads/agent-service-read";
-import { newestEntryStampsOf } from "../../agent-service-reads/thread-reads";
-import { sliceWellFormedOf } from "../../core/clip-words";
-import { clock } from "../../core/clock";
-import { log } from "../../core/log";
-import { errorOf } from "../../core/log-line";
-import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-requests";
-import { namesOnFileHeardAs } from "../../memory/people/people-reads";
-import { readPeople } from "../../memory/people/read-people";
+import { readAgentServiceStore } from "../../../agent-service-reads/agent-service-read";
+import { newestEntryStampsOf } from "../../../agent-service-reads/thread-reads";
+import { sliceWellFormedOf } from "../../../core/clip-words";
+import { clock } from "../../../core/clock";
+import { log } from "../../../core/log";
+import { errorOf } from "../../../core/log-line";
+import { readSubmittedRequestById } from "../../../memory/owner-requests/submitted-requests";
+import { namesOnFileHeardAs } from "../../../memory/people/people-reads";
+import { readPeople } from "../../../memory/people/read-people";
 import {
   hiddenSubjectsOf,
   isPersonHidden,
   readChatMarksFileNow,
-} from "../../memory/reads/hidden-visibility";
-import { localTime } from "../../memory/time/zone-store";
-import { briefText } from "../../models/prompt-parts";
-import { blockSplitter } from "../../wire/answer-blocks";
-import type { MainSessionAct } from "../../wire/main-session-wire";
-import { readLifeConversation } from "../life-thread/life-thread";
+} from "../../../memory/reads/hidden-visibility";
+import { localTime } from "../../../memory/time/zone-store";
+import { briefText } from "../../../models/prompt-parts";
+import { blockSplitter } from "../../../wire/answer-blocks";
+import type { MainSessionAct } from "../../../wire/main-session-wire";
+import { readLifeConversation } from "../../life-thread/life-thread";
 
 // What a live voice is told of him: at the start (`readLiveVoiceContext`) and while he talks (`liveVoiceNewsReader`).
 // It leaves for the voice's provider (SECURITY.md): nothing here but his prompt, his recent chat with

@@ -22,8 +22,6 @@ import { dirname, join } from "node:path";
 import {
   ASK_FILES_DIR,
   askFilePathOf,
-  storeAskFile,
-  sweepAskFiles,
 } from "../../agent-service-reads/ask-files";
 import { clock, DAY } from "../../core/clock";
 import { digest } from "../../core/hash";
@@ -32,6 +30,7 @@ import { AGENT_SERVICE_STORE } from "../../core/paths";
 import { setSettings } from "../../core/settings";
 import { askFileRoutes } from "../../host/http/ask-files-routes";
 import { admittedPort } from "../../host/http/auth";
+import { storeAskFile } from "../../host/owner-requests/ask-file-writes";
 import {
   OWNER_REQUESTS,
   OWNER_REQUESTS_VERSION,
@@ -46,6 +45,7 @@ import {
   openAgentServiceStore,
   recordKeptFileOwner,
 } from "../store/agent-service-writes";
+import { sweepAskFiles } from "../store/ask-file-sweep";
 import { seeding } from "../test-support/test-agent-service";
 import { carriedOf } from "./main-session-fresh";
 import { messageOf } from "./main-session-prompt";

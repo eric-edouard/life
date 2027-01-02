@@ -9,9 +9,7 @@ import {
   askFilePathOf,
   isAskFileId,
   liveAskFileOf,
-  storeAskFile,
 } from "../../agent-service-reads/ask-files";
-import type { UploadRefusal } from "../../agent-service-reads/ask-files";
 import { isReviewFileIntact } from "../../memory/asks/needs";
 import { chatOfRef } from "../../memory/communication-styles/communication-style-read";
 import { deletionsNow } from "../../memory/corrections/corrections";
@@ -23,7 +21,9 @@ import {
 import { SubmittedRequestId } from "../../memory/refs/refs";
 import { enabledSources } from "../../memory/units/sources";
 import { liftIdleLimit, text } from "../connector/connector-http";
+import type { UploadRefusal } from "../connector/upload-stream";
 import { isGoneOf } from "../life-thread/life-thread";
+import { storeAskFile } from "../owner-requests/ask-file-writes";
 import type { Admitted } from "./auth";
 import { chatFilesDepsNow, posterInto } from "./chat-files-routes";
 

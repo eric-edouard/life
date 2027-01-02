@@ -2,6 +2,12 @@ import {
   assignmentOf,
   currentAssignmentOf,
 } from "../../agent-service-reads/agent-service-read";
+import {
+  isSuperseded,
+  forwardedAskReceiptOf,
+  openTakerOf,
+  toldToOf,
+} from "../../agent-service-reads/forwarded-ask-reads";
 import { reportToDeveloper } from "../../core/developer-reporting";
 import { readLines } from "../../core/file-lines";
 import { log } from "../../core/log";
@@ -31,12 +37,6 @@ import {
   recordToldWork,
   saveSpokenAndForwardedOwnerAsksCursor,
 } from "../store/agent-service-writes";
-import {
-  isSuperseded,
-  forwardedAskReceiptOf,
-  openTakerOf,
-  toldToOf,
-} from "../store/forwarded-ask-reads";
 import { moveHandedWork } from "../store/handed-results";
 import { postLiveActivities, trackLiveActivity } from "./live-activities";
 import { askLife, isAsking, wakeDismissalLineOf } from "./main-session";

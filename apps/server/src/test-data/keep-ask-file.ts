@@ -1,5 +1,5 @@
 import "./only-in-tests";
-import { storeAskFile } from "../agent-service-reads/ask-files";
+import { storeAskFile } from "../host/owner-requests/ask-file-writes";
 
 /** Made-up `bytes` kept as his phone's upload keeps them. */
 export async function keepAskFile(bytes: string) {

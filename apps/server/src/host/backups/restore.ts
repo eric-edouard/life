@@ -12,7 +12,6 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 
-import { rehomeRestoredAgentServiceNotes } from "../../agent-service-reads/store-copies";
 import { readJson, stageBeside, whileBusy } from "../../core/files";
 import { sha256Hasher, sha256Of } from "../../core/hash";
 import {
@@ -45,6 +44,7 @@ import {
   readDataHead,
   rowsIn,
 } from "./export";
+import { rehomeRestoredAgentServiceNotes } from "./store-copies";
 
 // A Life export (`stage`, export.ts) put back: a new install's data, state and archive, and the agent service's notes files at the
 // paths its store names (refused over a different file there). All or nothing: refused at

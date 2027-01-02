@@ -2,13 +2,13 @@ import { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
-import { clock } from "../core/clock";
 import {
   hasTable,
   isOldShape,
   STORE_VERSION,
   storeVersionOf,
-} from "./agent-service-shape";
+} from "../../agent-service-reads/agent-service-shape";
+import { clock } from "../../core/clock";
 
 // Prior exports stored absolute paths. Only a complete internal root is portable.
 const internal =

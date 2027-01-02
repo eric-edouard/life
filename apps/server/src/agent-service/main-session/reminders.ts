@@ -24,7 +24,6 @@ import {
 import {
   alarmStandingOf,
   phonesHolding,
-  recordRung,
 } from "../../agent-service-reads/reminder-ringing";
 import {
   dueRingOf,
@@ -37,6 +36,7 @@ import {
 } from "../../agent-service-reads/reminder-schedule";
 import { clock, MIN, SECOND } from "../../core/clock";
 import { log } from "../../core/log";
+import { recordRung } from "../../host/connector/reminder-ringing-writes";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import { isReminderRef } from "../../memory/refs/refs";
 import {

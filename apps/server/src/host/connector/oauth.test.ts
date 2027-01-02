@@ -15,11 +15,7 @@ import type { Context, Next } from "hono";
 import { SignJWT } from "jose";
 import { z } from "zod";
 
-import {
-  forgetRingingPhone,
-  isPhoneRinging,
-  recordRinging,
-} from "../../agent-service-reads/reminder-ringing";
+import { isPhoneRinging } from "../../agent-service-reads/reminder-ringing";
 import { clock, DAY, MIN } from "../../core/clock";
 import { takeOwned, releasePath } from "../../core/lock";
 import { LOG_DIR } from "../../core/log";
@@ -75,6 +71,7 @@ import {
   revokePairedApp,
   updateOAuthState,
 } from "./oauth-store";
+import { forgetRingingPhone, recordRinging } from "./reminder-ringing-writes";
 
 const PHONE_PROOF = "p".repeat(43);
 const provePairing = (code: string, ids: string[], now?: () => number) =>

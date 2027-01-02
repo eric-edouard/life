@@ -6,7 +6,7 @@ import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 
 import { HEADERS, liftIdleLimit, text } from "../connector/connector-http";
-import { createUnlockSession } from "../connector/unlock-session";
+import { createUnlockSession } from "../remote-control/unlock-session";
 import type { Admitted } from "./auth";
 import { requireOwnerRoute } from "./auth";
 import { signInJsonOf } from "./sign-in-routes";

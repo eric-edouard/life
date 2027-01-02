@@ -11,7 +11,7 @@ HTTP gateway server, MCP connector endpoints, SSE/long-poll events, status reads
 | Events & streaming | `event-poll.ts`, `event-stream.ts`. |
 | Status & overview routes | `status-reads.ts`, `status-reads-paired.ts`, `mac-overview-routes.ts`, `phone-reporting-route.ts`. |
 | Pairing, updates & multi-Mac | `new-phone-routes.ts`, `mac-pairing-socket.ts`, `second-mac-routes.ts`, `satellite-routes.ts`, `host-update-routes.ts`, `unlock-routes.ts`, `admin-routes.ts`. |
-| Voice, audio & notifications | `live-voice/` (live voice helpers), `live-voice-context.ts`, `live-voice-routes.ts`, `voice-forward.ts`, `live-activity-routes.ts`, `notification-sound-routes.ts`, `prove-notifications-route.ts`. |
+| Voice, audio & notifications | `live-voice/` (live voice helpers & context), `live-voice-routes.ts`, `voice-forward.ts`, `live-activity-routes.ts`, `notification-sound-routes.ts`, `prove-notifications-route.ts`. |
 | Files, artifacts, backup & storage | `artifact-routes.ts`, `ask-files-routes.ts`, `chat-files-routes.ts`, `backup-routes.ts`, `storage-routes.ts`, `code-save-routes.ts`. |
 | Sign-in, vault, plugins & web address | `sign-in-routes.ts`, `computer-sign-in-routes.ts`, `computer-screen-routes.ts`, `google-accounts-routes.ts`, `vault-routes.ts`, `vault-connect-route.ts`, `plugin-action-route.ts`, `plugin-chat-route.ts`, `web-address.ts`, `web-address-acme.ts`, `web-address-rules.ts`. |
 

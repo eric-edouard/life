@@ -33,13 +33,13 @@ import {
   startChild,
   stopChild,
 } from "../platform/children";
-import {
-  isRootAlreadyEncrypted,
-  storageEncryptionEligibilityOf,
-} from "../platform/host-platform";
 import { supervisorJob } from "../platform/job-object";
 import { liftNeverSleep } from "../platform/never-sleep";
 import { letGoOfScreenOnWindows } from "../platform/screen-windows";
+import {
+  isRootAlreadyEncrypted,
+  storageEncryptionEligibilityOf,
+} from "../platform/storage-encryption-windows";
 import { readEmbedderModelStatus } from "../processes/embedder-model";
 import { readVoiceFingerprint } from "../processes/voice";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";

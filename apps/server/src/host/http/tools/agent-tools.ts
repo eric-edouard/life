@@ -2,7 +2,6 @@ import { z } from "zod";
 
 import { hasAskFiles } from "../../../agent-service-reads/ask-files";
 import type { ShownReminder } from "../../../agent-service-reads/reminder-reads";
-import { ringingAnswerOf } from "../../../agent-service-reads/reminder-ringing";
 import { clock } from "../../../core/clock";
 import { reportToDeveloper } from "../../../core/developer-reporting";
 import { linesFrom } from "../../../core/line-stream";
@@ -39,6 +38,7 @@ import {
   MAIN_SESSION_PATH,
 } from "../../connector/connector-http";
 import { localKey } from "../../connector/local-key";
+import { ringingAnswerOf } from "../../connector/reminder-ringing-writes";
 import { isOwnersApp } from "../../connector/tool-call";
 import {
   hasAnyHidden,

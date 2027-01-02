@@ -9,7 +9,7 @@ const server = [
   "agent-service-reads/agent-service-schema.ts",
   "agent-service-reads/agent-service-shape.ts",
   "agent-service-reads/reminder-schedule.ts",
-  "agent-service-reads/store-copies.ts",
+  "host/backups/store-copies.ts",
   "agent-service/store/*.ts",
   "core/{agent-role,developer-reporting,engine,model-selection,preferences,settings,settings-schema,source-name,sqlite}.ts",
   "records/*.ts",

@@ -101,35 +101,6 @@ export const filesIn = (paths: string[], folder: string) =>
 
 export const urlOf = (path: string) => `/${ROOT}${path}`;
 
-/** One design state of a shown kind's entry (docs/design/shown-kinds.json): an App v4 scene, or another page. */
-export interface ShownKindState {
-  name: string;
-  /** Another design page to draw instead of the prototype, its state in the hash when it takes one. */
-  page?: string;
-  /** The part of the phone it draws, the latest match; none: the whole phone. */
-  part?: string;
-  /** Not yet in the app, and what it waits on: "next" (the next batch), "waiting on <who>". */
-  planned?: string;
-  scene?: string[];
-  /** Drawn across the whole row (a page wider than the phone). */
-  wide?: boolean;
-}
-
-/** A shown kind's entry: the design component that draws it (its Swift name) and its design states. */
-export interface ShownKindEntry {
-  component?: string;
-  states?: ShownKindState[];
-}
-
-/** docs/design/shown-kinds.json: each shown kind's entry by its name, the states that draw a whole screen, and the
- *  side-panel scenes no state draws with why. */
-export interface ShownKinds {
-  about: string;
-  entries: Record<string, ShownKindEntry>;
-  leftOut: Record<string, string>;
-  scenes: ShownKindState[];
-}
-
 /** Each file's newest commit, from `git log --format=%x00%ct --name-only`: [repo path, unix seconds], newest first. */
 export const newestCommitsOf = (log: string): [string, number][] => {
   const newest = new Map<string, number>();

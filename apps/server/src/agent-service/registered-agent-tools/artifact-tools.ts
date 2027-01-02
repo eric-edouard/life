@@ -2,6 +2,10 @@ import { z } from "zod";
 
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
 import { agentOf } from "../../agent-service-reads/agent-service-read";
+import {
+  isTappedEntry,
+  readForwardedOwnerAsk,
+} from "../../agent-service-reads/forwarded-ask-reads";
 import { lifeSkillFileOf } from "../../core/paths";
 import { notDone } from "../../core/refused";
 import {
@@ -29,10 +33,6 @@ import {
 import { turnsIn } from "../main-session/main-session-turn-state";
 import { activeTurnCredentialOf } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
-import {
-  isTappedEntry,
-  readForwardedOwnerAsk,
-} from "../store/forwarded-ask-reads";
 import type { RegisteredAgentTool } from "./registered-agent-tool";
 import {
   agentToolCapabilitiesOf,

@@ -7,6 +7,7 @@ import {
   turnOf,
 } from "../../agent-service-reads/agent-service-read";
 import { askFilePathOf } from "../../agent-service-reads/ask-files";
+import { readForwardedOwnerAsk } from "../../agent-service-reads/forwarded-ask-reads";
 import { undeliveredWork } from "../../agent-service-reads/handed-work-reads";
 import { questionAskKeyOf } from "../../agent-service-reads/open-questions";
 import { threadEntriesAskedIn } from "../../agent-service-reads/thread-reads";
@@ -36,7 +37,6 @@ import {
   saveSpokenAndForwardedOwnerAsksCursor,
 } from "../store/agent-service-writes";
 import { stopAgent } from "../store/agent-session-writes";
-import { readForwardedOwnerAsk } from "../store/forwarded-ask-reads";
 import type { TestAgentService } from "../test-support/test-agent-service";
 import {
   ANA,

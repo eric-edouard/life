@@ -23,18 +23,18 @@ import * as macLink from "../connector/mac-link";
 import * as lifeThread from "../life-thread/life-thread";
 import { isLiveVoiceRunning } from "../status/live-voice-running";
 import type { Admitted } from "./auth";
+import { liveVoiceRoutes } from "./live-voice-routes";
+import type {
+  LiveVoiceIO,
+  LiveVoiceSessionParams,
+} from "./live-voice/contract";
 import {
   liveVoiceNewsReader,
   lookUpNameForVoice,
   readThreadForVoice,
   readLiveVoiceContext,
   speechWordsOf,
-} from "./live-voice-context";
-import { liveVoiceRoutes } from "./live-voice-routes";
-import type {
-  LiveVoiceIO,
-  LiveVoiceSessionParams,
-} from "./live-voice/contract";
+} from "./live-voice/live-voice-context";
 import { createLiveVoiceManager } from "./live-voice/live-voice-conversation";
 import type { LiveVoiceDeps } from "./live-voice/live-voice-conversation";
 
