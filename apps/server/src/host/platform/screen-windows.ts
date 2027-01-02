@@ -190,7 +190,7 @@ export function parseWindowsOcrStatus({
   stdout: string;
   timedOut?: boolean;
 }): { language?: string; ok: boolean } | undefined {
-  if (code !== 0 || timedOut) return undefined;
+  if (code !== 0 || timedOut === true) return undefined;
   try {
     const parsed = OcrStatusOutput.parse(JSON.parse(stdout.trim()));
     const language =
