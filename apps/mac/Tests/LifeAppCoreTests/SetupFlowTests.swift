@@ -4,6 +4,7 @@ import LifeAppWire
 import LifeWire
 import Testing
 import Wire
+import os
 
 @testable import LifeAppCore
 
@@ -259,15 +260,15 @@ private final class SlowFirstWebAddressGateway: WebAddressGateway {
         let setup = replay.setup(step: .pair)
         defer { replay.supervisor.stop(); setup.pause() }
         await setup.refresh()
-        setup.enterPair()
-        try await eventually { setup.pairingCode == "ABC123" }
+        setup.pairing.enter()
+        try await eventually { setup.pairing.code == "ABC123" }
         replay.info = try answer(paired: true, wanted: [])
         await setup.refresh()
-        #expect(setup.pairMode == .paired && setup.closingState == .connected && setup.pairingCode.isEmpty)
+        #expect(setup.pairing.mode == .paired && setup.closingState == .connected && setup.pairing.code.isEmpty)
 
         setup.openPage("pair")
-        #expect(setup.step == .pair && setup.pairMode == .app && setup.closingState == nil)
-        try await eventually { setup.pairingCode == "ABC123" }
+        #expect(setup.step == .pair && setup.pairing.mode == .app && setup.closingState == nil)
+        try await eventually { setup.pairing.code == "ABC123" }
     }
 
     @Test("setup-backup-key-hung: a key read that hangs is ended at its limit, said, and asked for again")
@@ -398,8 +399,8 @@ private final class SlowFirstWebAddressGateway: WebAddressGateway {
         defer { replay.supervisor.stop(); setup.pause() }
         await setup.refresh()
         #expect(setup.step == .pair && !setup.live.contains(.unlock))
-        setup.enterPair()
-        try await eventually { setup.pairingCode == "ABC123" }
+        setup.pairing.enter()
+        try await eventually { setup.pairing.code == "ABC123" }
         let fixture = URL(filePath: #filePath).deletingLastPathComponent()
             .appending(path: "../../../../fixtures/wire/life/life_app.json").standardized
         var object = try #require(
@@ -409,7 +410,7 @@ private final class SlowFirstWebAddressGateway: WebAddressGateway {
         object["unlockFromPhone"] = false
         replay.info = try JSONDecoder().decode(Info.self, from: JSONSerialization.data(withJSONObject: object))
         await setup.refresh()
-        #expect(setup.paired && setup.step == .unlock && setup.closingState == nil && !setup.canGoBack)
+        #expect(setup.pairing.isPaired && setup.step == .unlock && setup.closingState == nil && !setup.canGoBack)
         await setup.leaveUnlockOff()
         #expect(setup.closingState == .connected)
     }
@@ -431,14 +432,14 @@ private final class SlowFirstWebAddressGateway: WebAddressGateway {
                     canChange: isReachable
                 ))
             await replay.supervisor.refresh()
-            setup.enterPair()
-            try await eventually { setup.pairingCode == "ABC123" }
-            #expect(setup.qr != nil && !setup.pairedAtEntry)
+            setup.pairing.enter()
+            try await eventually { setup.pairing.code == "ABC123" }
+            #expect(setup.pairing.qr != nil && !setup.pairing.pairedAtEntry)
             replay.info = try answer(paired: true, wanted: [])
             await setup.refresh()
             // Pairing confirms immediately into `.connected`, hides QR, clears keptStep, and NEVER auto-closes.
-            #expect(setup.paired && setup.closingState == .connected && !setup.canGoBack)
-            #expect(setup.qr == nil && replay.closed == 0)
+            #expect(setup.pairing.isPaired && setup.closingState == .connected && !setup.canGoBack)
+            #expect(setup.pairing.qr == nil && replay.closed == 0)
             #expect(replay.defaults.string(forKey: Setup.keptStep) == nil)
             #expect(replay.defaults.stringArray(forKey: Setup.keptTicked) == nil)
             // Uncertified address must never claim remote-ready.
@@ -452,10 +453,10 @@ private final class SlowFirstWebAddressGateway: WebAddressGateway {
         replay.replies["pair --link"] = (0, "https://example.test/pair?code=ABC123\n", "")
         let setup = replay.setup(step: .pair)
         await replay.supervisor.refresh()
-        setup.enterPair()
-        try await eventually { setup.pairingCode == "ABC123" }
+        setup.pairing.enter()
+        try await eventually { setup.pairing.code == "ABC123" }
         setup.pairLater()
-        #expect(!setup.paired && setup.closingState == .pairLater && setup.qr == nil)
+        #expect(!setup.pairing.isPaired && setup.closingState == .pairLater && setup.pairing.qr == nil)
         #expect(replay.defaults.string(forKey: Setup.keptStep) == "pair")
         #expect(replay.closed == 0)
         // Reopening resumes at .pair.
@@ -575,13 +576,14 @@ private final class SlowFirstWebAddressGateway: WebAddressGateway {
         await replay.supervisor.refresh()
         defer { replay.supervisor.stop() }
 
-        var gateway = SetupReplayGateway(
-            name: nil,
-            currentAddress: "https://sam-notes.hostedbyme.app",
-            expires: "2027-01-01T00:00:00Z",
-            canChange: false
-        )
-        let picker = WebAddressPicker(supervisor: replay.supervisor) { gateway }
+        let gateway = OSAllocatedUnfairLock(
+            initialState: SetupReplayGateway(
+                name: nil,
+                currentAddress: "https://sam-notes.hostedbyme.app",
+                expires: "2027-01-01T00:00:00Z",
+                canChange: false
+            ))
+        let picker = WebAddressPicker(supervisor: replay.supervisor) { gateway.withLock { $0 } }
         await picker.read()
         #expect(picker.currentAddress == "https://sam-notes.hostedbyme.app")
         #expect(picker.readyAddress == nil)
@@ -594,7 +596,7 @@ private final class SlowFirstWebAddressGateway: WebAddressGateway {
         #expect(picker.readyAddress == nil && picker.isExpired && picker.phase == .picking)
 
         // Once Life renews the certificate in the background, rechecking enters `.ready`.
-        gateway.expires = "2027-03-09T00:00:00.000Z"
+        gateway.withLock { $0.expires = "2027-03-09T00:00:00.000Z" }
         await picker.read()
         #expect(picker.readyAddress == "https://sam-notes.hostedbyme.app")
         #expect(!picker.isExpired)
@@ -602,14 +604,15 @@ private final class SlowFirstWebAddressGateway: WebAddressGateway {
 
         // Random address with expired cert stays out of `.ready` on keep or failed rename, honors waiting/refusal,
         // and clears expiry on successful rename unless a subsequent fresh poll reports an expired cert.
-        var randomGateway = SetupReplayGateway(
-            name: nil,
-            changeLines: [.error("gateway timeout")],
-            currentAddress: "https://k3f9q2m7xa.hostedbyme.app",
-            expires: "2027-01-01T00:00:00Z",
-            canChange: true
-        )
-        let randomPicker = WebAddressPicker(supervisor: replay.supervisor) { randomGateway }
+        let randomGateway = OSAllocatedUnfairLock(
+            initialState: SetupReplayGateway(
+                name: nil,
+                changeLines: [.error("gateway timeout")],
+                currentAddress: "https://k3f9q2m7xa.hostedbyme.app",
+                expires: "2027-01-01T00:00:00Z",
+                canChange: true
+            ))
+        let randomPicker = WebAddressPicker(supervisor: replay.supervisor) { randomGateway.withLock { $0 } }
         await randomPicker.read()
         #expect(randomPicker.isExpired && randomPicker.readyAddress == nil && randomPicker.canChange)
         await randomPicker.pick()
@@ -620,30 +623,32 @@ private final class SlowFirstWebAddressGateway: WebAddressGateway {
         await randomPicker.pick()
         #expect(randomPicker.phase == .later && randomPicker.isExpired && randomPicker.readyAddress == nil)
 
-        randomGateway.changeLines = [.waiting]
+        randomGateway.withLock { $0.changeLines = [.waiting] }
         randomPicker.phase = .picking
         randomPicker.pickOwn()
         randomPicker.name = "garden"
         await randomPicker.pick()
         #expect(randomPicker.phase == .waiting)
 
-        randomGateway.changeLines = [.refused(why: "name not free")]
+        randomGateway.withLock { $0.changeLines = [.refused(why: "name not free")] }
         randomPicker.phase = .picking
         randomPicker.pickOwn()
         randomPicker.name = "garden"
         await randomPicker.pick()
         #expect(randomPicker.phase == .picking && randomPicker.refused == "name not free")
 
-        randomGateway.changeLines = [.done(address: "https://garden.hostedbyme.app")]
+        randomGateway.withLock { $0.changeLines = [.done(address: "https://garden.hostedbyme.app")] }
         await randomPicker.pick()
         #expect(
             randomPicker.phase == .ready(address: "https://garden.hostedbyme.app")
                 && !randomPicker.isExpired && randomPicker.readyAddress == "https://garden.hostedbyme.app")
 
         // A fresh poll returning an expired cert after `.done` leaves `.ready`.
-        randomGateway.currentAddress = "https://garden.hostedbyme.app"
-        randomGateway.canChange = false
-        randomGateway.expires = "2027-01-01T00:00:00Z"
+        randomGateway.withLock {
+            $0.currentAddress = "https://garden.hostedbyme.app"
+            $0.canChange = false
+            $0.expires = "2027-01-01T00:00:00Z"
+        }
         await randomPicker.read()
         #expect(randomPicker.isExpired && randomPicker.readyAddress == nil && randomPicker.phase == .picking)
 
@@ -664,7 +669,7 @@ private final class SlowFirstWebAddressGateway: WebAddressGateway {
         try await eventually { slowGateway.reads == 1 }
         await racingPicker.read()
         gate.yield(expiredPayload)
-        await staleRead.value
+        _ = await staleRead.value
         #expect(
             racingPicker.phase == .ready(address: "https://sam-notes.hostedbyme.app")
                 && !racingPicker.isExpired && !racingPicker.isReading)
@@ -701,7 +706,7 @@ private final class SlowFirstWebAddressGateway: WebAddressGateway {
         defer { setup.pause() }
         await setup.refresh()
         setup.ai = .claude
-        await setup.readAgents()
+        await setup.agentAccounts.read()
         #expect(setup.aiReadiness?.agents == .notReady("Agents are turned off"))
     }
 
@@ -710,9 +715,9 @@ private final class SlowFirstWebAddressGateway: WebAddressGateway {
         let replay = try Replay(paired: true)
         let setup = replay.setup(step: .pair)
         await replay.supervisor.refresh()
-        setup.enterPair()
+        setup.pairing.enter()
         await setup.refresh()
-        #expect(setup.pairedAtEntry && !setup.paired && replay.closed == 0)
+        #expect(setup.pairing.pairedAtEntry && !setup.pairing.isPaired && replay.closed == 0)
     }
 
     @Test("web-address-phases: a pick ends ready, waiting, refused back at picking, or finishes later")
@@ -960,8 +965,8 @@ func replayEverySetupPage() async throws {
     #expect(setup.step == .backup)
     setup.advance()
     #expect(setup.step == .pair)
-    setup.enterPair()
-    try await eventually { setup.pairingCode == "fixture-code" }
+    setup.pairing.enter()
+    try await eventually { setup.pairing.code == "fixture-code" }
     replay.info = try answer(started: true, paired: true, wanted: [])
     await setup.refresh()
     #expect(setup.closingState == .connected && replay.closed == 0)
@@ -1262,15 +1267,15 @@ internal func retryModelLogin() async throws {
     await setup.refresh()
     setup.configuredEngine = "codex"
     replay.replies["sign-in codex models"] = (1, "", "Sign in to Codex to refresh models.\n")
-    await setup.loadCodexModels()
-    #expect(setup.lastFailedCodexAction == .signingIn)
+    await setup.codex.loadModels()
+    #expect(setup.codex.lastFailedAction == .signingIn)
     replay.replies["sign-in codex models"] = (0, #"[{"id":"model-a","name":"model-a"}]"#, "")
-    await setup.retryCodexAction()
+    await setup.codex.retry()
     #expect(replay.streamed == [["sign-in", "codex"]])
-    #expect(setup.codexModels.map(\.id) == ["model-a"] && setup.codexWhy == nil)
+    #expect(setup.codex.models.map(\.id) == ["model-a"] && setup.codex.why == nil)
     replay.replies["sign-in codex models"] = (1, "", "private-key")
-    await setup.loadCodexModels()
-    #expect(setup.codexWhy == "Couldn’t load models.")
+    await setup.codex.loadModels()
+    #expect(setup.codex.why == "Couldn’t load models.")
 }
 
 @MainActor @Test("codex-setup-installed: Codex needs only its own sign-in")
@@ -1355,8 +1360,8 @@ internal func codexInstallCancelAndRetry() async throws {
     #expect(seenWaits == ["Installing Codex…", "Installing Codex…", "Waiting for sign-in…"])
     #expect(setup.aiAnswer == "Continue" && setup.showsCodexControls)
     #expect(!replay.ran.contains(["sign-in", "codex", "models"]))
-    await setup.loadCodexModels()
-    #expect(setup.codexModels.map(\.id) == ["gpt-6.1-sol", "gpt-6.3-astra"])
+    await setup.codex.loadModels()
+    #expect(setup.codex.models.map(\.id) == ["gpt-6.1-sol", "gpt-6.3-astra"])
 }
 
 @MainActor @Test("claude-sign-in-cancel: a Claude sign-in keeps its page to open again, and Cancel frees the cards")
@@ -1560,27 +1565,27 @@ internal func codexUpdateRemoveAndModels() async throws {
     replay.replies["sign-in codex model gpt-6.1-sol"] = (1, "", "Model unavailable")
 
     await setup.pick(.codexCLI)
-    await setup.selectCodexModel("gpt-6.3-astra")
-    #expect(setup.selectedCodexModel == "gpt-6.3-astra")
-    await setup.selectCodexModel("gpt-6.1-sol")
-    #expect(setup.selectedCodexModel == "gpt-6.3-astra" && setup.codexWhy == "Model unavailable")
-    #expect(setup.lastFailedCodexAction == .selectingModel("gpt-6.1-sol"))
+    await setup.codex.selectModel("gpt-6.3-astra")
+    #expect(setup.codex.selectedModel == "gpt-6.3-astra")
+    await setup.codex.selectModel("gpt-6.1-sol")
+    #expect(setup.codex.selectedModel == "gpt-6.3-astra" && setup.codex.why == "Model unavailable")
+    #expect(setup.codex.lastFailedAction == .selectingModel("gpt-6.1-sol"))
 
     let refreshed = """
         [{"id":"gpt-6.3-astra","name":"gpt-6.3-astra · High list price"},
          {"id":"gpt-6.4-next","name":"gpt-6.4-next"}]
         """
     replay.replies["sign-in codex models"] = (0, refreshed, "")
-    await setup.updateCodex()
-    #expect(setup.codexStatus == "Updated Codex to 0.52.0.")
-    #expect(setup.codexModels.first?.name == "gpt-6.3-astra · High list price")
-    #expect(setup.codexModels.map(\.id) == ["gpt-6.3-astra", "gpt-6.4-next"])
-    #expect(setup.selectedCodexModel == "gpt-6.3-astra")
+    await setup.codex.update()
+    #expect(setup.codex.status == "Updated Codex to 0.52.0.")
+    #expect(setup.codex.models.first?.name == "gpt-6.3-astra · High list price")
+    #expect(setup.codex.models.map(\.id) == ["gpt-6.3-astra", "gpt-6.4-next"])
+    #expect(setup.codex.selectedModel == "gpt-6.3-astra")
 
-    await setup.removeCodex()
-    #expect(setup.codexModels.isEmpty && setup.selectedCodexModel == nil)
+    await setup.codex.remove()
+    #expect(setup.codex.models.isEmpty && setup.codex.selectedModel == nil)
     #expect(setup.flows["ai"] == nil && setup.aiAnswer == nil)
-    #expect(setup.codexStatus?.contains("kept") == true)
+    #expect(setup.codex.status?.contains("kept") == true)
 }
 
 /// The made-up fixture's integration `id`, as setup reads it, with `changes` applied over it.
@@ -1750,13 +1755,13 @@ internal func agentsPollNeverOverwritesAChange() async throws {
     await replay.supervisor.refresh()
     let setup: Setup = replay.setup()
     defer { release.finish(); replay.supervisor.stop(); setup.pause() }
-    let poll: Task<Void, Never> = Task { await setup.readAgents(isPoll: true) }
+    let poll: Task<Void, Never> = Task { await setup.agentAccounts.read(isPoll: true) }
     try await eventually { runs == 1 }
-    await setup.removeAgentAccount("codex_1")
-    #expect(setup.agents?.map(\.instanceId) == ["codex"])
+    await setup.agentAccounts.removeAccount("codex_1")
+    #expect(setup.agentAccounts.accounts?.map(\.instanceId) == ["codex"])
     release.finish()
     await poll.value
-    #expect(setup.agents?.map(\.instanceId) == ["codex"])
+    #expect(setup.agentAccounts.accounts?.map(\.instanceId) == ["codex"])
 }
 
 @MainActor
@@ -1775,33 +1780,33 @@ internal func preventOverlappingAIAndAgentEdits() async throws {
     await setup.refresh()
     setup.configuredEngine = "codex"
 
-    let updateTask: Task<Void, Never> = Task { await setup.updateCodex() }
-    try await eventually { setup.codexAction == .updating }
+    let updateTask: Task<Void, Never> = Task { await setup.codex.update() }
+    try await eventually { setup.codex.action == .updating }
     #expect(setup.isAIBusy)
     await setup.pick(.claude)
-    await setup.turnAgent("codex", on: false)
-    await setup.signOutAgent("codex")
+    await setup.agentAccounts.turn("codex", on: false)
+    await setup.agentAccounts.signOut("codex")
     #expect(!replay.ran.contains { $0.first == "ai" })
     #expect(!replay.ran.contains { $0 == ["agent-service", "providers"] })
 
-    setup.cancelCodexAction()
+    setup.codex.cancel()
     release.finish()
     await updateTask.value
-    #expect(setup.codexWhy == "Cancelled." && !setup.isAIBusy)
+    #expect(setup.codex.why == "Cancelled." && !setup.isAIBusy)
 
     replay.replies["agent-service providers"] = (
         0, #"{"phase":"waiting","flowId":"f1","url":"https://example.test/auth"}"#, ""
     )
-    await setup.signInAgent("codex")
-    #expect(setup.agentSignIn?.instanceId == "codex")
+    await setup.agentAccounts.signIn("codex")
+    #expect(setup.agentAccounts.signIn?.instanceId == "codex")
     let runsBefore = replay.ran.count
     await setup.pick(.claude)
-    await setup.updateCodex()
-    await setup.turnAgent("claude", on: false)
+    await setup.codex.update()
+    await setup.agentAccounts.turn("claude", on: false)
     #expect(replay.ran.count == runsBefore)
     replay.replies["agent-service providers"] = (0, #"{"phase":"cancelled"}"#, "")
-    await setup.cancelAgentSignIn()
-    #expect(setup.agentSignIn == nil)
+    await setup.agentAccounts.cancelSignIn()
+    #expect(setup.agentAccounts.signIn == nil)
 }
 
 @MainActor
@@ -1828,9 +1833,9 @@ internal func primaryCodexAccountMatching() async throws {
         {"instanceId":"claude","label":"Claude","enabled":true,"ready":true,"signedIn":true,\
         "canAddAccount":true,"canInstall":false,"canRemove":false,"canSignIn":false,"canSignOut":true,"canUpdate":false}
         """)
-    #expect(setup.isPrimaryCodex(primary))
-    #expect(!setup.isPrimaryCodex(added))
-    #expect(!setup.isPrimaryCodex(claude))
+    #expect(setup.agentAccounts.isPrimaryCodex(primary))
+    #expect(!setup.agentAccounts.isPrimaryCodex(added))
+    #expect(!setup.agentAccounts.isPrimaryCodex(claude))
 }
 
 @MainActor
@@ -1875,8 +1880,8 @@ internal func agentLimitSummaryAndBackupControls() async throws {
     let setup: Setup = replay.setup(step: .agents)
     defer { replay.supervisor.stop(); setup.pause() }
     replay.replies["agent-service providers"] = (0, "[]", "")
-    let saved = await setup.setAgentBackup(instanceId: "claudeAgent", model: "claude-opus-5-5")
-    let cleared = await setup.clearAgentBackup()
+    let saved = await setup.agentAccounts.setBackup(instanceId: "claudeAgent", model: "claude-opus-5-5")
+    let cleared = await setup.agentAccounts.clearBackup()
     #expect(saved && cleared)
     #expect(replay.ran.filter { $0 == ["agent-service", "providers"] }.count == 4)
 }
@@ -1918,7 +1923,7 @@ internal func d4AICapabilityProof() async throws {
 
     // 2. Opening AI accounts from AIStep returns cleanly back to .ai on Done (and refreshes readiness).
     setup.openAgentsFromAI()
-    #expect(setup.step == .agents && setup.returnFromAgents == .ai)
+    #expect(setup.step == .agents && setup.agentAccounts.returnTo == .ai)
     replay.replies["agent-service providers"] = (
         0,
         """
@@ -1928,7 +1933,7 @@ internal func d4AICapabilityProof() async throws {
         ""
     )
     setup.closeAgents()
-    #expect(setup.step == .ai && setup.returnFromAgents == nil)
+    #expect(setup.step == .ai && setup.agentAccounts.returnTo == nil)
     try await eventually {
         if case .ready = setup.aiReadiness?.agents { return true }
         return false
@@ -1974,7 +1979,7 @@ internal func d4AICapabilityProof() async throws {
     await setup.refresh()
     setup.ai = .openrouter
     setup.flows["ai"] = Flow(lines: [], cancellable: true)
-    await setup.readAgents()
+    await setup.agentAccounts.read()
     if case .ready = setup.aiReadiness?.memory, case .memoryOnly(let note) = setup.aiReadiness?.agents {
         #expect(note.contains("OpenRouter is set for memory only"))
     } else {
@@ -2011,7 +2016,7 @@ internal func d4AICapabilityProof() async throws {
     await setup.refresh()
     setup.ai = .claude
     setup.flows["ai"] = Flow(lines: [], cancellable: true)
-    await setup.readAgents()
+    await setup.agentAccounts.read()
     #expect(setup.aiReadiness?.agents == .ready("Codex"))
 }
 
@@ -2042,8 +2047,8 @@ internal func unreadAgentAccountIsChecking() async throws {
                     "addressSuffix":".hostedbyme.app","automationActs":[]}}
                     """.utf8))
         }
-        setup.agents = nil
-        setup.agentsWhy = nil
+        setup.agentAccounts.accounts = nil
+        setup.agentAccounts.why = nil
         setup.ai = .claude
         replay.info = try info(choicesAt: "")
         await setup.supervisor.refresh()
@@ -2062,17 +2067,17 @@ internal func unreadAgentAccountIsChecking() async throws {
         await setup.supervisor.refresh()
         #expect(setup.aiReadiness?.agents == .checking("Checking agent account…"))
         replay.replies["agent-service providers"] = (1, "", "Life could not reach your agents.")
-        await setup.readAgents()
+        await setup.agentAccounts.read()
         #expect(setup.aiReadiness?.agents == .notReady("Life could not reach your agents."))
 
         replay.replies["agent-service providers"] = (0, signedOut, "")
-        await setup.readAgents()
+        await setup.agentAccounts.read()
         #expect(setup.aiReadiness?.agents == .notReady("Sign in to Claude in AI accounts so Ask Life can run."))
 
         // The same row with no sign-in to offer: unread, never called signed out.
         let unread: String = signedOut.replacingOccurrences(of: #""canSignIn":true"#, with: #""canSignIn":false"#)
         replay.replies["agent-service providers"] = (0, unread, "")
-        await setup.readAgents()
+        await setup.agentAccounts.read()
         #expect(
             setup.aiReadiness?.agents
                 == .notReady("Life couldn’t confirm Claude is ready. Check it in AI accounts."))

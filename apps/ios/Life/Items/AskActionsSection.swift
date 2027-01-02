@@ -60,6 +60,7 @@ struct AskActionsSection: View {
     let cancelQueued: () -> Void
     let undo: () -> Void
     @Environment(LifeStore.self) private var life
+    @Environment(VaultStore.self) private var vault
     @Environment(ThreadRequests.self) private var cards
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(ReadStore<SettingsView>.self) private var settings: ReadStore<SettingsView>?
@@ -151,15 +152,15 @@ struct AskActionsSection: View {
                             guard ask.isAnswerable,
                                 let need = requestForOwner.needs?.first(where: { $0.kind == .signin })
                             else { return }
-                            inProgress.savedLogins = life.savedLogins.matching(need.signInURL)
+                            inProgress.savedLogins = vault.savedLogins.matching(need.signInURL)
                             await loadSignInMatches(for: requestForOwner, refresh: false)
                         }
                         // He brought it from his password app: it is offered on this card at once.
-                        .onChange(of: life.vaultAdditions) {
+                        .onChange(of: vault.additions) {
                             guard ask.isAnswerable,
                                 let need = requestForOwner.needs?.first(where: { $0.kind == .signin })
                             else { return }
-                            inProgress.savedLogins = life.savedLogins.matching(need.signInURL)
+                            inProgress.savedLogins = vault.savedLogins.matching(need.signInURL)
                         }
                 }
             }
@@ -542,7 +543,7 @@ struct AskActionsSection: View {
                     return
                 }
                 if id == AppPillID.signInHere, let signInNetwork {
-                    door?.open(.settings(.reconnectNetwork(signInNetwork)), zoom: .system)
+                    door?.open(.settings(.root(.reconnectNetwork(signInNetwork))), zoom: .system)
                     return
                 }
                 if id == AppPillID.chooseCalendar {
@@ -555,13 +556,14 @@ struct AskActionsSection: View {
                     return answerPicks(tickedInOrder)
                 }
                 if requestForOwner.asker == "life", id == "open_encryption" {
-                    door?.open(.computerEncryption, zoom: .system)
+                    door?.open(.computer(.encryption), zoom: .system)
                     return
                 }
                 // See my computer opens its screen and answers nothing: the card is still here when he is back.
                 if requestForOwner.options.contains(where: { $0.id == id && $0.showsComputer == true }) {
                     door?.open(
-                        .computerScreen(ComputerScreenPresentation(card: requestForOwner, option: id)), zoom: .system)
+                        .computer(.screen(ComputerScreenPresentation(card: requestForOwner, option: id))), zoom: .system
+                    )
                     return
                 }
                 // A sign-in card's Sign in opens its form: only the site, signed in, answers it.

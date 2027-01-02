@@ -287,7 +287,7 @@ private typealias Flag = Box<Bool>
     while entry.asked.isEmpty { await Task.yield() }
     await entry.end(.answered(ref: "dec_1", notSent()))
     await first.value
-    clock.value.addTimeInterval(ChatSends.lapse)
+    clock.value.addTimeInterval(ChatSendRules.lapse)
     let id = try #require(sends.outgoing.first?.id)
     let again = Task { await sends.tryAgain(id) }
     while entry.asked.count < 2 { await Task.yield() }
@@ -608,7 +608,7 @@ private func agentDraft(
     await entry.end(.answered(ref: remainder, notSent()))
     await again.value
     #expect(sends.outgoing.first?.card.words == ["Two", "Three"])
-    clock.value.addTimeInterval(ChatSends.lapse)
+    clock.value.addTimeInterval(ChatSendRules.lapse)
     let anew = Task { await sends.tryAgain(id) }
     while entry.asked.count < 3 { await Task.yield() }
     #expect(entry.typed.last?.draft.bubbles == ["Two", "Three"])
@@ -1170,22 +1170,23 @@ private func agentDraft(
 }
 
 @Test @MainActor func humanizeRefusalMapsSchemaJargonAndClearsCleanly() async {
-    let seen = ChatSends.humanizeRefusal(
+    let seen = ChatSendRules.humanizeRefusal(
         "Not asked: no `seenUpTo`: a new message names the newest one his phone showed.", recipient: "Ben")
     #expect(seen.title == "Couldn’t send to Ben")
     #expect(seen.subtitle == "Chat wasn’t synced yet. Your text is kept.")
 
-    let moved = ChatSends.humanizeRefusal("Not asked: that message changed since you previewed it.", recipient: "Ben")
+    let moved = ChatSendRules.humanizeRefusal(
+        "Not asked: that message changed since you previewed it.", recipient: "Ben")
     #expect(moved.title == "Draft updated")
 
-    let deleted = ChatSends.humanizeRefusal("Not asked: that message was deleted.", recipient: nil)
+    let deleted = ChatSendRules.humanizeRefusal("Not asked: that message was deleted.", recipient: nil)
     #expect(deleted.title == "Message was deleted")
 
-    let generic = ChatSends.humanizeRefusal("Not asked: `typed` comes alone.", recipient: "Ben")
+    let generic = ChatSendRules.humanizeRefusal("Not asked: `typed` comes alone.", recipient: "Ben")
     #expect(generic.title == "Couldn’t send to Ben")
     #expect(!generic.title.contains("`"))
 
-    let clean = ChatSends.humanizeRefusal("Your change wasn’t kept. Nothing was sent.", recipient: "Ben")
+    let clean = ChatSendRules.humanizeRefusal("Your change wasn’t kept. Nothing was sent.", recipient: "Ben")
     #expect(clean.title == "Your change wasn’t kept. Nothing was sent.")
     #expect(clean.subtitle == nil)
 

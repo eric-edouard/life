@@ -32,10 +32,10 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
 import com.ericedouard.life.answers.*
+import com.ericedouard.life.browserturn.BrowserTurnCardPart
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.screen.BrowserTurnLaunch
-import com.ericedouard.life.screen.ComputerScreen
 import com.ericedouard.life.screen.parts
 import com.ericedouard.life.signin.*
 import com.ericedouard.life.ui.Brand
@@ -54,7 +54,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
-@Serializable private class Approval(val ref: String, val cardVersion: String, val parts: List<ComputerScreen.CardPart>)
+@Serializable private class Approval(val ref: String, val cardVersion: String, val parts: List<BrowserTurnCardPart>)
 
 internal suspend fun LifeAPI.pay(card: RequestForOwner, value: PaymentCard): PurchaseStep {
     val body = wireJson.encodeToString(Approval(card.ref, card.cardVersion, value.parts))
@@ -217,7 +217,7 @@ internal fun PurchaseView(
         }
         when (step) {
             PurchaseStep.Paid, PurchaseStep.Bank, PurchaseStep.Unknown -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (step == PurchaseStep.Unknown) Pill("Check my order", true, Modifier.fillMaxWidth(), check)
+                if (step == PurchaseStep.Unknown) Pill("Check my order", true, Modifier.fillMaxWidth(), onClick = check)
                 else PurchaseProgress("Pay ${purchase.total}", paid = step == PurchaseStep.Paid)
                 PurchaseCaption(when (step) {
                     PurchaseStep.Paid -> receipt
@@ -225,7 +225,7 @@ internal fun PurchaseView(
                     else -> "Look in your bank's app too."
                 })
             }
-            PurchaseStep.Hand -> Pill("See my computer", true, Modifier.fillMaxWidth(), openComputer)
+            PurchaseStep.Hand -> Pill("See my computer", true, Modifier.fillMaxWidth(), onClick = openComputer)
             PurchaseStep.Closed, PurchaseStep.Changed, PurchaseStep.Refused -> Unit
             null, PurchaseStep.Checking, PurchaseStep.Paying -> {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -253,16 +253,16 @@ internal fun PurchaseView(
                 }
                 if (ready || working) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (working) PurchaseProgress("Pay ${purchase.total}")
-                    else if (name == null) Pill("Bring my card", true, Modifier.fillMaxWidth(), bring)
-                    else Pill("Pay ${purchase.total}", true, Modifier.fillMaxWidth(), pay)
+                    else if (name == null) Pill("Bring my card", true, Modifier.fillMaxWidth(), onClick = bring)
+                    else Pill("Pay ${purchase.total}", true, Modifier.fillMaxWidth(), onClick = pay)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (working) {
                             InactiveChoice("Later", Modifier.weight(1f))
                             InactiveChoice("Drop it", Modifier.weight(1f))
                         } else {
-                            if (name == null) Pill("Type it", false, Modifier.weight(1f), type)
-                            else Pill("Later", false, Modifier.weight(1f), later)
-                            Pill("Drop it", false, Modifier.weight(1f), drop)
+                            if (name == null) Pill("Type it", false, Modifier.weight(1f), onClick = type)
+                            else Pill("Later", false, Modifier.weight(1f), onClick = later)
+                            Pill("Drop it", false, Modifier.weight(1f), onClick = drop)
                         }
                     }
                     PurchaseCaption(when {

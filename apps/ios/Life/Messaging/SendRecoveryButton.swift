@@ -20,16 +20,18 @@ struct SendRecoveryButton: View {
         Button(title) {
             switch recovery {
             case .pair where isOverSheet, .showPIN where isOverSheet:
-                door.open(.sendRecovery(recovery), zoom: .from(source))
+                door.open(.messaging(.sendRecovery(recovery)), zoom: .from(source))
             case .pair: door.openSettings(.phone(.pair), zoom: .from(source))
-            case .reconnect(let place): door.open(.settings(place), zoom: .from(source))
+            case .reconnect(let place): door.open(.settings(.root(place)), zoom: .from(source))
             case .showPIN(let ref): door.openAsk(.ref(ref), zoom: .from(source))
             case .signInToGoogle(let address):
                 door.open(
-                    .setupStep(.init(id: "google", googleAddress: address, isForDraft: true)), zoom: .from(source))
+                    .settings(.setupStep(.init(id: "google", googleAddress: address, isForDraft: true))),
+                    zoom: .from(source))
             case .allowAutomation(let target):
                 door.open(
-                    .setupStep(.init(id: ComputerStepStage.automation, automationTarget: target, isForDraft: true)),
+                    .settings(
+                        .setupStep(.init(id: ComputerStepStage.automation, automationTarget: target, isForDraft: true))),
                     zoom: .from(source))
             }
         }

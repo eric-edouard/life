@@ -37,6 +37,27 @@ class PhoneThenComputerTest {
         assertEquals(Dictation.Written("Bonjour"), phone("fr-FR" to french).words(pcm) { error("never asked") })
     }
 
+    @Test fun anUnsureComputerNeverReplacesFullerPhoneWordsOrPreemptsOtherLanguage() = runBlocking {
+        val fuller = PhoneHearing.Words("First sentence and second sentence here", isUnsure = true, confidence = 0.65f)
+        val kept = phone("en-US" to fuller).words(pcm) {
+            Dictation.Written("second sentence", isUnsure = true, isFromHost = true)
+        }
+        assertEquals(Dictation.Written(fuller.text, isUnsure = true), kept)
+
+        val arriving = PhoneThenComputer(
+            languages = { listOf("en-US", "fr-FR") },
+            hear = { _, language ->
+                if (language == "en-US") PhoneHearing.Words("bone jaw", isUnsure = true, confidence = 0.3f)
+                else { delay(40L); french }
+            },
+            fetchModel = {},
+        )
+        assertEquals(
+            Dictation.Written("Bonjour"),
+            arriving.words(pcm) { Dictation.Written("garbled", isUnsure = true, isFromHost = true) },
+        )
+    }
+
     @Test fun aKeyboardsLanguageWritesItWithoutTheComputer() = runBlocking {
         val english = PhoneHearing.Words("bone jaw", isUnsure = true, confidence = 0.3f)
         for (computer in listOf(null, away, suspend { awaitCancellation() })) {

@@ -16,7 +16,8 @@ struct GoogleAccountsPage: View {
             shown: shown, failure: failure, retry: retry,
             signIn: { address, source in
                 door.open(
-                    .setupStep(.init(id: "google", asksAgain: true, googleAddress: address)), zoom: .from(source))
+                    .settings(.setupStep(.init(id: "google", asksAgain: true, googleAddress: address))),
+                    zoom: .from(source))
             },
             open: { account, source in door.openSettings(.privacy(.googleAccount(account)), zoom: .from(source)) }
         )
@@ -127,7 +128,8 @@ struct GoogleAccountPage: View {
                         let source = zoomID(zoomScope, "signIn")
                         Button("Sign in") {
                             door.open(
-                                .setupStep(.init(id: "google", asksAgain: true, googleAddress: account.address)),
+                                .settings(
+                                    .setupStep(.init(id: "google", asksAgain: true, googleAddress: account.address))),
                                 zoom: .from(source))
                         }
                         .buttonStyle(.pill(.filled))

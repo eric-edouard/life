@@ -46,7 +46,7 @@ struct OpenCheckout: View {
 
     private func open(_ url: URL) {
         if PhoneServices.opensCheckoutOverCard {
-            door?.open(.checkoutPage(url), zoom: .system)
+            door?.open(.computer(.checkoutPage(url)), zoom: .system)
         } else {
             Task { if await !UIApplication.shared.open(url) { openTurn(startsInApp: false) } }
         }
@@ -54,7 +54,8 @@ struct OpenCheckout: View {
 
     private func openTurn(startsInApp: Bool) {
         door?.open(
-            .browserTurn(BrowserTurnPresentation(card: requestForOwner, site: site, startsInApp: startsInApp)),
+            .computer(
+                .browserTurn(BrowserTurnPresentation(card: requestForOwner, site: site, startsInApp: startsInApp))),
             zoom: .system)
     }
 }

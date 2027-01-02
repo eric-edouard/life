@@ -149,15 +149,16 @@ extension OutsideThreadDoor {
     /// Logins arrived: their page takes the place of the guide that brought them.
     func openLoginImport(_ origin: LoginImportRun.Origin) {
         closeLoginPages()
-        self.open(.loginImport(LoginImportRun(origin)), zoom: .system)
+        self.open(.vault(.loginImport(LoginImportRun(origin))), zoom: .system)
     }
 
     func chooseLoginFile() {
         self.open(
-            .filesPicker(types: [.commaSeparatedText]) { result in
-                guard case .success(let urls) = result, let url = urls.first else { return }
-                // After the picker has closed itself.
-                Task { self.openLoginImport(.file(url)) }
-            }, zoom: .system)
+            .mediaPicker(
+                .files(types: [.commaSeparatedText]) { result in
+                    guard case .success(let urls) = result, let url = urls.first else { return }
+                    // After the picker has closed itself.
+                    Task { self.openLoginImport(.file(url)) }
+                }), zoom: .system)
     }
 }

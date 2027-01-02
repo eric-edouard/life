@@ -127,7 +127,7 @@ extension LifeStore {
             await self.refreshSettings()
         }
         // Whether or not the settings could be read again after it.
-        if refusal == nil, key == HiddenSources.key { forgetSearch() }
+        if refusal == nil, key == HiddenSources.key { searchHistory.forgetAll() }
         return refusal
     }
 
@@ -277,7 +277,7 @@ extension LifeStore {
     /// His Delete of an instruction, `said` the line's own words. Nil when done, else why not.
     func deleteInstruction(_ id: String, said: String) async -> String? {
         await write({ try await $0.deleteInstruction(id, said: said) }) {
-            self.forgetSearch()
+            self.searchHistory.forgetAll()
             await self.refreshInstructions()
         }
     }
@@ -314,7 +314,7 @@ extension LifeStore {
         guard whyOutOfReach == nil else { return false }
         do {
             try await api.forgetScreen(from: from, to: to, said: said)
-            forgetSearch()
+            searchHistory.forgetAll()
             return true
         } catch {
             return false

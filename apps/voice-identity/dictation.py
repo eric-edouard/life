@@ -132,7 +132,9 @@ def dictate(
         with state.parakeet_lock:
             if gone():
                 return None
-            before = settled_for(samples) if resumable or not preview else Settled()
+            # Only previews reuse settled prefix words; a final always hears the whole recording so a
+            # partial preview that dropped an earlier sentence can never truncate the final transcript.
+            before = settled_for(samples) if preview and resumable else Settled()
             origin = max(0, before.samples - int(state.SETTLE_CONTEXT_SECONDS * state.SAMPLE_RATE))
             tokens = models.parakeet.tokens(samples[origin:])
             model_mod._touch(models, "parakeet")

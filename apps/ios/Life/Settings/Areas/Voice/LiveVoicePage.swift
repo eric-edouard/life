@@ -69,7 +69,7 @@ struct LiveVoicePage: View {
                 SettingsRowButton(
                     title: provider.name, detail: "Add your \(provider.company) key",
                     id: AID.liveVoiceKey(provider.id),
-                    zooming: { door.open(.pendantSheet(.liveVoiceKey(provider)), zoom: .from($0)) })
+                    zooming: { door.open(.pendant(.detail(.liveVoiceKey(provider))), zoom: .from($0)) })
             }
         }
     }
@@ -103,7 +103,7 @@ struct LiveVoicePage: View {
                     title: "Language", detail: language.now, id: AID.settingsRow(language.key),
                     zooming: {
                         door.open(
-                            .settingDetail(SettingDetail(title: "Language", keys: [language.key])), zoom: .from($0))
+                            .settings(.detail(SettingDetail(title: "Language", keys: [language.key]))), zoom: .from($0))
                     })
             }
         }
@@ -120,7 +120,7 @@ struct LiveVoicePage: View {
             ForEach(providers.filter(\.hasKey)) { provider in
                 SettingsRowButton(
                     title: "\(provider.company) key", detail: "On your computer", id: AID.liveVoiceKey(provider.id),
-                    zooming: { door.open(.pendantSheet(.liveVoiceKey(provider)), zoom: .from($0)) })
+                    zooming: { door.open(.pendant(.detail(.liveVoiceKey(provider))), zoom: .from($0)) })
             }
         }
     }
@@ -128,7 +128,7 @@ struct LiveVoicePage: View {
     /// Picking one without a key asks for it; adding it picks it.
     private func pick(_ next: Setting.Choice, in setting: Setting) {
         if let wanted = providers.first(where: { $0.id == next.value.text }), !wanted.hasKey {
-            door.open(.pendantSheet(.liveVoiceKey(wanted)), zoom: .system)
+            door.open(.pendant(.detail(.liveVoiceKey(wanted))), zoom: .system)
             return
         }
         picked = next.label

@@ -774,9 +774,9 @@ class App(application: Application) : AndroidViewModel(application) {
 }
 
 /** What a step of setup opens over it, Back returning to that step: chat sign-in, voice teaching, pairing again, the
- * computer's password, and Updates where one side is too old. */
+ * computer's password, Vault sync, and Updates where one side is too old. */
 internal fun opensOverSetup(page: Page?): Boolean = when (page) {
     is RecordVoicePage, is PairPage, is UnlockPage -> true
-    is SettingsPathPage -> page.path is SettingsPath.ReconnectNetwork || page.path == SettingsPath.Updates
+    is SettingsPathPage -> page.path is SettingsPath.ReconnectNetwork || page.path == SettingsPath.Updates || page.path == SettingsPath.VaultSync
     else -> false
 }

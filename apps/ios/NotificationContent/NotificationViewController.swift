@@ -1,3 +1,4 @@
+import LifeNotifications
 import LifeWire
 import LifeUI
 import SwiftUI

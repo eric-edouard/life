@@ -1,5 +1,6 @@
 @testable import LifeMessaging
 @testable import LifeNavigation
+@testable import LifeNotifications
 import LifeTransport
 @testable import LifeWire
 import Foundation

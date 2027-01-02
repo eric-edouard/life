@@ -55,8 +55,9 @@ struct DestinationAccessRow: View {
         // `asksAgain`: the computer's Google step speaks for every account, so its "done" says nothing of this one.
         case .signIn(let address):
             door?.open(
-                .setupStep(.init(id: "google", asksAgain: true, googleAddress: address)), zoom: .from(source))
-        case .atComputer(let step): door?.open(.setupStep(.init(id: step)), zoom: .from(source))
+                .settings(.setupStep(.init(id: "google", asksAgain: true, googleAddress: address))),
+                zoom: .from(source))
+        case .atComputer(let step): door?.open(.settings(.setupStep(.init(id: step))), zoom: .from(source))
         }
     }
 }

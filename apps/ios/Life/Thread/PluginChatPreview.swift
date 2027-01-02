@@ -27,7 +27,7 @@
                     }
                 }
                 .navigationDestination(for: OutsideThreadDoor.Shown.self) { page in
-                    if case .pluginChat(let session) = page.what {
+                    if case .plugin(.chat(let session)) = page.what {
                         PluginChatPage(
                             session: session,
                             demoOpensPill: state.hasSuffix("Open")
@@ -92,7 +92,7 @@
                         .environment(demoDoor ?? OutsideThreadDoor())
                         .onAppear {
                             if let demoDoor, demoDoor.lifePath.isEmpty {
-                                demoDoor.open(.pluginChat(session), animated: false, zoom: .system)
+                                demoDoor.open(.plugin(.chat(session)), animated: false, zoom: .system)
                                 onPushed?()
                                 if state == "leave" { demoDoor.keepPages(0, in: .life) }
                             }

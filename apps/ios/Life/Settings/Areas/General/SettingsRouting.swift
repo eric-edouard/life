@@ -18,7 +18,7 @@ extension OutsideThreadDoor {
         if modals.contains(where: { $0.what.modalNavigation == .settings }) {
             settingsPath.append(SettingsStep(path, zoomFrom: zoom.sourceID))
         } else {
-            open(.settingsPage(path), zoom: zoom)
+            open(.settings(.page(path)), zoom: zoom)
         }
     }
 
@@ -27,10 +27,10 @@ extension OutsideThreadDoor {
     internal func openPage(_ place: SettingsPlace, in view: SettingsView?, zoom: ZoomOrigin) {
         switch place {
         case .phone(let page): openSettings(.phone(page), zoom: zoom)
-        case .reconnectNetwork: open(.settings(place), zoom: zoom)
+        case .reconnectNetwork: open(.settings(.root(place)), zoom: zoom)
         case .setting(let key):
             guard let found = SettingsMap.place(of: key, in: view), let page = found.path.last else {
-                open(.settings(place), zoom: zoom)
+                open(.settings(.root(place)), zoom: zoom)
                 return
             }
             if let setting = found.setting.flatMap({ view?.setting($0) }) {
@@ -53,15 +53,15 @@ extension OutsideThreadDoor {
             return
         }
         if setting.key == SettingsMap.customWords {
-            open(.pendantSheet(.customWords), zoom: zoom)
+            open(.pendant(.detail(.customWords)), zoom: zoom)
         } else if SettingsMap.isSpeakerName(setting.key) {
-            open(.pendantSheet(.speakerNames), zoom: zoom)
+            open(.pendant(.detail(.speakerNames)), zoom: zoom)
         } else if let sheet = ComputerPage.cover(of: setting.key) {
             open(sheet, zoom: zoom)
         } else if setting.key == SettingsMap.history {
-            open(.privacySheet(.history), zoom: zoom)
+            open(.settings(.privacySheet(.history)), zoom: zoom)
         } else if setting.changesInOneTap {
-            open(.settingDetail(SettingDetail(title: setting.label, keys: [setting.key])), zoom: zoom)
+            open(.settings(.detail(SettingDetail(title: setting.label, keys: [setting.key]))), zoom: zoom)
         } else {
             openSettings(.value(setting.key), zoom: zoom)
         }
@@ -70,9 +70,9 @@ extension OutsideThreadDoor {
     func openSettings(_ found: SettingsFind, in view: SettingsView?, zoom: ZoomOrigin) {
         switch found.target {
         case .path(let path): openSettings(path, zoom: zoom)
-        case .computerScreen: open(.computerScreen(), zoom: zoom)
-        case .pairPendant: open(.pendantPair, zoom: zoom)
-        case .newPhone: open(.phoneSheet(.newPhone), zoom: zoom)
+        case .computerScreen: open(.computer(.screen()), zoom: zoom)
+        case .pairPendant: open(.pendant(.pair), zoom: zoom)
+        case .newPhone: open(.settings(.phoneSheet(.newPhone)), zoom: zoom)
         case .setting(let key):
             guard let view, let setting = view.setting(key), let place = SettingsMap.place(of: key, in: view) else {
                 return

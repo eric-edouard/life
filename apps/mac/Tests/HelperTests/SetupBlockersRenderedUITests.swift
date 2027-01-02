@@ -212,14 +212,14 @@ internal struct SetupBlockersRenderedUITests {
             })
         defer { page.close() }
         page.setup.jump(to: .pair)
-        await page.show { page.setup.qr != nil }
-        #expect(page.setup.qr != nil && !page.says("Not paired yet."))
+        await page.show { page.setup.pairing.qr != nil }
+        #expect(page.setup.pairing.qr != nil && !page.says("Not paired yet."))
         release.yield()
-        await page.settle { page.setup.isPairLate }
+        await page.settle { page.setup.pairing.isLate }
         #expect(page.says("Not paired yet.") && page.says("The code is less than 5 minutes old"))
         try await page.capture("mac-p2-pair-late")
         _ = page.button("New code")?.accessibilityPerformPress?()
-        await page.settle { !page.setup.isPairLate }
+        await page.settle { !page.setup.pairing.isLate }
         #expect(!page.says("Not paired yet."))
     }
 

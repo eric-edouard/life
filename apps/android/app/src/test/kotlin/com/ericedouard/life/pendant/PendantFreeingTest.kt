@@ -39,4 +39,11 @@ class PendantFreeingTest {
             assertFalse(PendantFreeing.mayHelp(reason, PendantKind.Limitless))
         }
     }
+
+    /** Forgetting it in Bluetooth settings strands its recordings, and a steady red one ignores the presses. */
+    @Test fun aStuckPairingSaysBothTraps() {
+        assertTrue("Forget" in PendantFreeing.STUCK_HELP)
+        assertTrue("10 seconds" in PendantFreeing.STUCK_HELP)
+        assertTrue("erases" in PendantFreeing.STUCK_HELP)
+    }
 }

@@ -168,7 +168,7 @@ struct MessagingNetworksPage: View {
         if let ref = life.signInCard(for: network.source)?.signInPINRef(for: network.source) {
             door.openAsk(.ref(ref), zoom: .system)
         } else {
-            door.open(.phoneSheet(.signIn(source: network.source, label: network.label)), zoom: .system)
+            door.open(.settings(.phoneSheet(.signIn(source: network.source, label: network.label))), zoom: .system)
         }
     }
 }
@@ -283,7 +283,9 @@ struct MessagingNetworkPage: View {
                     if let reach = network.reach { choices(reach, notify: network.notify ?? .on) }
                     if network.integration?.canRemove == true {
                         Button {
-                            door.open(.phoneSheet(.removeNetwork(source: source, label: network.label)), zoom: .system)
+                            door.open(
+                                .settings(.phoneSheet(.removeNetwork(source: source, label: network.label))),
+                                zoom: .system)
                         } label: {
                             Text("Remove \(network.label)")
                                 .font(.bodyStrong)
@@ -321,7 +323,9 @@ struct MessagingNetworkPage: View {
                             title: network.isOffered ? "Connect" : "Sign in",
                             isDisabled: life.isOutOfReach
                         ) {
-                            door.open(.phoneSheet(.signIn(source: source, label: network.label)), zoom: .from(signInID))
+                            door.open(
+                                .settings(.phoneSheet(.signIn(source: source, label: network.label))),
+                                zoom: .from(signInID))
                         }
                         .pageZoomSource(signInID)
                         .accessibilityIdentifier(AID.reconnectNetwork(source))

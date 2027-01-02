@@ -113,7 +113,7 @@ export function extraDesignDecisionChecksOf({
         /let hasComposer = !state\.isTypingSecret && \(page\?\.what\.isFieldPage \?\? true\)[\s\S]*?if hasComposer \{[\s\S]*?ChatComposer\(target: chat, review: review, ask: ask\)[\s\S]*?\} else \{\s*askField\(under: page, state: state\)\s*\}/
       );
       expect(app("Root/OutsideThread")).toMatch(
-        /var isFieldPage: Bool \{\s*switch self \{\s*case \.file, \.artifact, \.pendant, \.settings, \.settingsPage\b[\s\S]*?:\s*false\s*default: true\s*\}\s*\}/
+        /var isFieldPage: Bool \{\s*switch self \{\s*case \.file, \.artifact, \.pendant, \.settings\b[\s\S]*?:\s*false\s*default: true\s*\}\s*\}/
       );
       expect(rootView).toContain("door.closeOverlays()");
       expect(rootView).not.toContain("ZoomBackdropBlur");
@@ -226,10 +226,12 @@ export function extraDesignDecisionChecksOf({
         /measured\(\s*PendantButton\(scope: scope(?:, pendantState: onboarding\.pendantState)?\),\s*PendantButton\.zoomID\(scope\)\)/
       );
       expect(phoneControls).toContain("BarZoomSources(places: places,");
-      expect(phoneControls).toContain("door.open(.settings(nil),");
+      expect(phoneControls).toContain("door.open(.settings(.root(nil)),");
       const door = app("Root/OutsideThread");
-      expect(door).toContain("case settings(SettingsPlace?)");
-      expect(door).toContain("case settingInfo(Setting.Info)");
+      const routes = app("Root/OutsideThreadRoutes");
+      expect(door).toContain("case settings(SettingsRoute)");
+      expect(routes).toContain("case root(SettingsPlace?)");
+      expect(routes).toContain("case info(Setting.Info)");
     },
     "step-titled-asks-and-selection": () => {
       expect(app("Items/MatterFullScreenView")).toContain("closeMatter(");

@@ -7,7 +7,6 @@ import {
   readSubmittedRequestById,
 } from "../../memory/owner-requests/submitted-requests";
 import { hostPlatform } from "../platform/host-platform";
-import { readIsLocked } from "../platform/unlock-mac";
 import {
   FACE_ID_DEADLINE_MS,
   faceIdOutcomeOf,
@@ -123,7 +122,7 @@ export async function askOwnerToUnlockHost(
   opts: FaceIdWaitOptions & UnlockHost = {}
 ): Promise<UnlockAskResult> {
   const now = opts.now ?? clock;
-  const readLocked = opts.readIsLocked ?? readIsLocked;
+  const readLocked = opts.readIsLocked ?? hostPlatform.readIsLocked;
   const isMacHost = opts.isMacHost ?? hostPlatform.unlocksFromPhone;
   const isOn = opts.isOn ?? isUnlockOn;
   const lockPollMs = opts.lockPollMs ?? UNLOCK_LOCK_POLL_MS;

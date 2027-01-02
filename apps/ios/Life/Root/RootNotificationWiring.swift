@@ -24,7 +24,7 @@ extension RootView {
             unlock.isAwaitingPassword = true
             // However the sheet goes, the door says so, once.
             await withCheckedContinuation { gone in
-                door.open(.computerUnlock, zoom: .system) { gone.resume() }
+                door.open(.computer(.unlock), zoom: .system) { gone.resume() }
             }
             unlock.isAwaitingPassword = false
             return unlock.hasPassword
@@ -46,8 +46,8 @@ extension RootView {
             dictations.isThreadKept ? ComposerOwner.thread.recoveryTargetKey : destination()
         }
         capture.notifier.foregroundPairing = { [cards] in cards.pairing }
-        capture.notifier.isHiddenSubject = { [life] route, info in
-            life.isNotificationHidden(route: route, userInfo: info)
+        capture.notifier.isHiddenSubject = { [hidden] route, info in
+            hidden.isNotificationHidden(route: route, userInfo: info)
         }
         capture.notifier.refreshCardInFront = { [life, messaging, door, cards] pushId, ref, userInfo in
             async let asks: Void = life.refreshItems()
@@ -107,7 +107,7 @@ extension RootView {
             // His "Hey Life" ask as soon as Life hears it, then its steps, whatever became of its bubble.
             .task(id: visibility.isOnScreen && life.isPaired) {
                 guard visibility.isOnScreen, life.isPaired else { return }
-                await life.refreshLiveVoice()
+                await liveVoice.refresh()
             }
             .task(id: visibility.isOnScreen && life.isPaired) {
                 guard visibility.isOnScreen, life.isPaired else { return }
@@ -248,7 +248,7 @@ extension RootView {
         case let .requestForOwner(pushId, card, origin, client, name):
             if card == nil {
                 let draft = DraftLandingPresentation.Subject.draft(pushId: pushId, name: name)
-                door.replace(with: .draftLanding(.init(subject: draft, life: origin, client: client)))
+                door.replace(with: .messaging(.draftLanding(.init(subject: draft, life: origin, client: client))))
             } else if let request = OwnerRequestNotification.decodeRequestForOwner(
                 card, pushId: pushId, life: origin, client: client, pairedWith: life.pairedLife?.target),
                 request.isBrokenSetup
@@ -260,7 +260,7 @@ extension RootView {
                 !cards.isWithdrawn(held.ref), !cards.isQueued(held.ref),
                 let screen = held.computerScreen(isOutOfReach: life.isOutOfReach)
             {
-                door.replace(with: .computerScreen(screen))
+                door.replace(with: .computer(.screen(screen)))
             } else {
                 openNotificationCard(pushId: pushId, card: card, origin: origin, client: client)
             }
@@ -269,7 +269,7 @@ extension RootView {
                 if let resolved = await life.resolveNotifiedChat(
                     pushId: pushId, chatRef: chatRef, origin: origin, client: client)
                 {
-                    door.replace(with: .chatPage(ChatPagePresentation(target: .chat(resolved))))
+                    door.replace(with: .messaging(.chatPage(ChatPagePresentation(target: .chat(resolved)))))
                 } else {
                     toThread()
                 }
@@ -289,9 +289,9 @@ extension RootView {
                 ) { toThread() }
             }
         case .pendant:
-            door.replace(with: .pendant)
+            door.replace(with: .pendant(.home))
         case .hostUpdate:
-            door.replace(with: .settingsPage(.updates))
+            door.replace(with: .settings(.page(.updates)))
         case .hostMove:
             if let paired = life.pairedLife {
                 hostMove.markMoving(for: paired.target)
@@ -313,7 +313,7 @@ extension RootView {
     }
 
     func threadLiveVoice(isNaming: Bool, isEditingDraft: Bool, state: RootViewState) -> ComposerLiveVoice? {
-        guard fieldOwner(state: state) == .thread, !isNaming, !isEditingDraft, life.liveVoiceInfo != nil else {
+        guard fieldOwner(state: state) == .thread, !isNaming, !isEditingDraft, liveVoice.info != nil else {
             return nil
         }
         return ComposerLiveVoice(
@@ -324,15 +324,15 @@ extension RootView {
     }
 
     private func startLiveVoice(greets: Bool) {
-        life.startLiveVoice(greets: greets, library: library) { from, to in
+        liveVoice.start(greets: greets, library: library) { from, to in
             await sync.perform(.playbackQuiet(from: from, to: to))
         }
     }
 
     /// He asked Life to talk, in thread entry `entry`: only with the app in front, where iOS lets it open the microphone.
     private func startLiveVoice(askedIn entry: Int) {
-        guard UIApplication.shared.applicationState == .active, life.liveVoiceInfo != nil,
-            life.takeLiveVoiceAsk(entry)
+        guard UIApplication.shared.applicationState == .active, liveVoice.info != nil,
+            liveVoice.takeAsk(entry)
         else { return }
         startLiveVoice(greets: true)
     }

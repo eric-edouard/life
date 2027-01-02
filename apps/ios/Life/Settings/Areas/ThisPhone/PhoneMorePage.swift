@@ -125,7 +125,7 @@ struct PhoneMoreTiles: View {
         PlaceTile(
             title: "Permissions", words: values.permissions.summary ?? "Unknown",
             isFlagged: values.permissions.missing > 0,
-            zooming: { door.open(.phoneSheet(.permissions), zoom: .from($0)) }
+            zooming: { door.open(.settings(.phoneSheet(.permissions)), zoom: .from($0)) }
         ) { PermissionsPicture(lines: values.permissions.lines) }
         PlaceSettingTile(key: SettingsMap.promptSuggestions, title: "Suggestions") { _ in SuggestionPicture() }
         PlaceTile(

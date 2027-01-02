@@ -131,7 +131,8 @@ struct SettingGroups: View {
                         title: title, detail: Self.summary(settings),
                         id: AID.settingsRow(entry.id),
                         zooming: {
-                            door.open(.settingDetail(SettingDetail(title: title, keys: entry.keys)), zoom: .from($0))
+                            door.open(
+                                .settings(.detail(SettingDetail(title: title, keys: entry.keys))), zoom: .from($0))
                         }
                     )
                 }
@@ -156,7 +157,8 @@ struct DeveloperPage: View {
             }
             SettingsGroupTitle(title: "This app")
             #if DEBUG
-                SettingsRowButton(title: "Component gallery", zooming: { door.open(.gallery, zoom: .from($0)) })
+                SettingsRowButton(
+                    title: "Component gallery", zooming: { door.open(.settings(.gallery), zoom: .from($0)) })
                 SettingsRowButton(title: "Capture dump", zooming: { door.openSettings(.captureDump, zoom: .from($0)) })
             #endif
         }

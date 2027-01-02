@@ -8,7 +8,7 @@ import Wire
 public struct PurchaseApproval: Encodable, Sendable, CustomStringConvertible {
     let ref: String
     let cardVersion: String
-    let parts: [ComputerScreen.CardPart]
+    let parts: [BrowserTurn.CardPart]
     public var description: String { "PurchaseApproval" }
 
     public enum Outcome: String, Sendable {

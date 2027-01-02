@@ -1,3 +1,4 @@
+import LifeNotifications
 import LifeTransport
 import LifeWire
 import Foundation

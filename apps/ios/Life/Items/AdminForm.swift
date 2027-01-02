@@ -39,6 +39,7 @@ struct AdminForm: View {
     let command: AdminCommand
     let attempt: AdminAttempt
     @Environment(LifeStore.self) private var life
+    @Environment(VaultStore.self) private var vault
     @Environment(\.scenePhase) private var scenePhase
 
     @State private var password = ""
@@ -88,7 +89,7 @@ struct AdminForm: View {
         if isKept {
             return "Used once on \(command.computer). It stays on this phone behind \(PhoneBiometry.current.name)."
         }
-        return life.macPassword.canKeep
+        return vault.macPassword.canKeep
             ? "Used once on \(command.computer), then kept on this phone behind \(PhoneBiometry.current.name)."
             : "Used once on \(command.computer). Biometrics are unavailable, so it isn’t kept."
     }

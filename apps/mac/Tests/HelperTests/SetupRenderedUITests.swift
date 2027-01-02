@@ -368,8 +368,8 @@ internal struct SetupRenderedUITests {
             RenderedSetupHarness.findButton(named: "Check again", in: hosting))
         #expect(checkAgain.accessibilityPerformPress?() == true)
         await RenderedSetupHarness.pump(hosting)
-        #expect(!setup.paired)
-        #expect(setup.pairCheckNote?.contains("hasn’t confirmed pairing") == true)
+        #expect(!setup.pairing.isPaired)
+        #expect(setup.pairing.checkNote?.contains("hasn’t confirmed pairing") == true)
 
         isPaired.withLock { $0 = true }
         let secondCheck: AnyObject = try #require(
@@ -378,10 +378,10 @@ internal struct SetupRenderedUITests {
         await RenderedSetupHarness.pump(hosting)
         // Setup asks whether his voice is needed before it ends, which outlasts one pump on a busy machine.
         for _ in 0..<50 where setup.closingState == nil { await RenderedSetupHarness.pump(hosting) }
-        #expect(setup.paired)
+        #expect(setup.pairing.isPaired)
         // Setup ends here: the last page is the overview's, `overview-setup-end`.
         #expect(setup.closingState == .connected)
-        #expect(setup.pairCheckNote == nil)
+        #expect(setup.pairing.checkNote == nil)
     }
 
     @Test("rendered-address-settings-only-finishes-with-done-across-waiting-later-and-ready")
@@ -857,7 +857,7 @@ internal struct SetupRenderedUITests {
         await setup.refresh()
         await setup.readSettings()
         setup.jump(to: .ai)
-        await setup.readAgents()
+        await setup.agentAccounts.read()
 
         let hosting: NSHostingView<SetupView> = .init(rootView: SetupView(setup: setup))
         let window: NSWindow = .init(
@@ -971,7 +971,7 @@ internal struct SetupRenderedUITests {
         defer { setup.pause() }
         await setup.refresh()
         await setup.readSettings()
-        await setup.readAgents()
+        await setup.agentAccounts.read()
 
         let hosting: NSHostingView<SetupView> = .init(rootView: SetupView(setup: setup))
         let window: NSWindow = .init(
@@ -1102,7 +1102,7 @@ internal struct SetupRenderedUITests {
             supervisor: supervisor, host: host, gateway: { RenderedAddressGateway { true } })
         defer { setup.pause() }
         await setup.start()
-        await setup.readAgents()
+        await setup.agentAccounts.read()
         setup.jump(to: .pair)
         setup.advance()
 

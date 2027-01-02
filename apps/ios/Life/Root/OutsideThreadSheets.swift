@@ -136,3 +136,158 @@ extension View {
         }
     }
 }
+
+extension ModalLevel {
+    @ViewBuilder func sheetPage(_ what: OutsideThread) -> some View {
+        switch what {
+        case .settings(let route): settingsSheetPage(route)
+        case .computer(let route): computerSheetPage(route)
+        case .pendant(let route): pendantSheetPage(route)
+        case .vault(let route): vaultSheetPage(route)
+        case .messaging(let route): messagingSheetPage(route)
+        case .plugin(let route): pluginSheetPage(route)
+        case .mediaPicker(.camera(let picked)):
+            CameraPicker { image in
+                door.closeModal(from: level)
+                if let image { picked(image) }
+            }
+            .ignoresSafeArea()
+        case .pairOtherOptions:
+            PairOtherOptionsSheet { door.closeModal(from: level) }
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+                .presentationBackground(Palette.sheet)
+        case .ask, .matter, .matterHistory, .profile, .project, .file, .artifact, .confirm, .mediaPicker:
+            EmptyView()
+        }
+    }
+
+    @ViewBuilder private func settingsSheetPage(_ route: SettingsRoute) -> some View {
+        switch route {
+        case .root(let initial): SettingsScreen(initial: initial)
+        case .info(let info): SettingInfoSheet(info: info)
+        case .voiceLanguages(let languages):
+            VoiceLanguageSheet(languages: languages) { door.closeModal(from: level) }
+        case .detail(let detail): SettingDetailSheet(detail: detail) { door.closeModal(from: level) }
+        case .finishAtComputer(let step): FinishAtComputerSheet(step: step) { door.closeModal(from: level) }
+        case .waiting: SettingsWaitingSheet { door.closeModal(from: level) }
+        case .reachComputer: ReachSheet { door.closeModal(from: level) }
+        case .setupStep(let opening): SetupStepSheet(opening: opening) { door.closeModal(from: level) }
+        case .aiSheet(let sheet): AISheetView(sheet: sheet) { door.closeModal(from: level) }
+        case .ownWords(let own): OwnWordsSheet(own: own) { door.closeModal(from: level) }
+        case .savedWords(let words, let ref):
+            SavedWordsSheet(words: words, ref: ref, api: life.api, removed: searchHistory.forgetAll) {
+                door.closeModal(from: level)
+            }
+        case .privacySheet(let sheet): PrivacySheetView(sheet: sheet) { door.closeModal(from: level) }
+        case .phoneSheet(let sheet): PhoneSheetView(sheet: sheet) { door.closeModal(from: level) }
+        case .ask(let ask): SettingsAskScreen(ask: ask) { door.closeModal(from: level) }
+        case .gallery:
+            #if DEBUG
+                CatalogView { door.closeModal(from: level) }
+            #else
+                EmptyView()
+            #endif
+        case .page: EmptyView()
+        }
+    }
+
+    @ViewBuilder private func computerSheetPage(_ route: ComputerRoute) -> some View {
+        switch route {
+        case .sleepNow(let slept): ComputerSleepSheet(slept: slept) { door.closeModal(from: level) }
+        case .encryption: EncryptionSheet(life: life) { door.closeModal(from: level) }
+        case .backup: BackupSheet { door.closeModal(from: level) }
+        case .unlock: UnlockSheet { door.closeModal(from: level) }
+        case .speechModels: SpeechModelsSheet { door.closeModal(from: level) }
+        case .screen(let presentation):
+            ComputerScreenPage(
+                api: life.api,
+                presentation: presentation,
+                answerRequest: { request, onState in
+                    await life.answerOnComputerScreen(request, for: life.pairedLife, settled: onState)
+                },
+                refreshItems: { await life.refreshItemsChecked(onlyNews: true) }
+            ) { door.closeModal(from: level) }
+        case .browserTurn(let presentation):
+            CheckoutTurnHost(
+                presentation: presentation,
+                paired: life.pairedLife,
+                savedCards: BrowserTurnSavedCards(
+                    saved: vault.savedCards, additions: { vault.additions }, now: life.now),
+                handoff: { try await life.handoffBrowserTurn(of: presentation.card, for: $0) },
+                send: { try await life.browserTurn($0, for: $1) },
+                stream: { try await life.streamBrowserTurn(of: presentation.card, viewport: $0, for: $1, hear: $2) },
+                sendCard: { await life.fillBrowserTurnCard($0, for: $1) },
+                answerRequest: { request, paired, onState in
+                    await life.answerOnComputerScreen(request, for: paired, settled: onState)
+                },
+                close: { door.closeModal(from: level) }
+            )
+        case .checkoutPage(let url): SafariPage(url: url) { door.closeModal(from: level) }
+        }
+    }
+
+    @ViewBuilder private func pendantSheetPage(_ route: PendantRoute) -> some View {
+        switch route {
+        case .detail(let sheet): PendantSheetView(sheet: sheet) { door.closeModal(from: level) }
+        case .pair: PairPendantSheet().sheetStack()
+        case .lightGuide: LightGuide().sheetStack()
+        case .replace:
+            ReplaceSheet {
+                door.closeModal(from: level)
+                door.open(.pendant(.pair), zoom: .system)
+            }
+            .sheetStack()
+        case .ownerVoiceClips(let presentation):
+            OwnerVoiceClipsSheet(presentation: presentation) { door.closeModal(from: level) }
+                .sheetStack()
+        case .voiceNamePicker(let presentation):
+            VoiceNamePickerSheet(presentation: presentation) { door.closeModal(from: level) }
+        case .home: EmptyView()
+        }
+    }
+
+    @ViewBuilder private func vaultSheetPage(_ route: VaultRoute) -> some View {
+        switch route {
+        case .loginSources: LoginSourcesSheet { door.closeModal(from: level) }
+        case .vaultSync: VaultSyncSheet { door.closeModal(from: level) }
+        case .loginSource(let source): LoginSourceSheet(source: source) { door.closeModal(from: level) }
+        case .loginImport(let run):
+            LoginImportSheet(
+                run: run, savedLogins: vault.savedLogins, savedCards: vault.savedCards,
+                onSaved: { vault.additions += 1 }
+            ) { door.closeModal(from: level) }
+            .id(ObjectIdentifier(run))
+        case .addCard:
+            AddCardSheet(savedCards: vault.savedCards, now: life.now, onSaved: { vault.additions += 1 }) {
+                door.closeModal(from: level)
+            }
+        }
+    }
+
+    @ViewBuilder private func messagingSheetPage(_ route: MessagingRoute) -> some View {
+        switch route {
+        case .messageVersions(let message): MessageVersionsSheet(message: message).fittedSheet()
+        case .forward(let presentation):
+            ForwardSheet(presentation: presentation, refreshIntegrations: life.refreshIntegrations) {
+                door.closeModal(from: level)
+            }
+        case .sendRecovery(let recovery): SendRecoverySheet(recovery: recovery) { door.closeModal(from: level) }
+        case .archivedChats, .chatPage, .draftLanding, .chatInfo: EmptyView()
+        }
+    }
+
+    @ViewBuilder private func pluginSheetPage(_ route: PluginRoute) -> some View {
+        switch route {
+        case .leaveChat(let session, let keep):
+            LeavePluginChat(session: session, close: { door.closeModal(from: level) }, keep: keep)
+        case .annotation(let annotation):
+            PluginAnnotationSheet(
+                annotation: annotation,
+                isOutOfReach: life.isOutOfReach,
+                propose: { try await life.proposePluginAction(annotation) }
+            ).fittedSheet()
+        case .chat: EmptyView()
+        }
+    }
+}

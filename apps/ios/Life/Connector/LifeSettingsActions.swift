@@ -40,12 +40,12 @@ internal final class LifeSettingsActions {
     }
 
     internal func refreshLiveVoice() async {
-        await life?.refreshLiveVoice()
+        await life?.liveVoice.refresh()
     }
 
     internal func changeLiveVoiceKey(_ key: String?, of provider: String) async throws {
         guard let life else { throw URLError(.cancelled) }
-        try await life.changeLiveVoiceKey(key, of: provider)
+        try await life.liveVoice.changeKey(key, of: provider)
     }
 
     internal func refreshNetworks() async {

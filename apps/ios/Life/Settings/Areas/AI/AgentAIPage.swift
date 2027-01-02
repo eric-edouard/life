@@ -146,24 +146,25 @@ struct AgentAIPage: View {
                         ? nil
                         : {
                             door.open(
-                                .aiSheet(
-                                    .openRouterModel(
-                                        currentId: menu.model,
-                                        job: .agents,
-                                        models: agentModels,
-                                        pausedModelId: agentPause.reason == .retention ? agentPause.model : nil
-                                    ) { picked, acceptsRetention in
-                                        var next = menu
-                                        next.chooseModel(picked.savedId)
-                                        let chosen =
-                                            next.selected
-                                            ?? pick.value(model: picked.savedId)
-                                            ?? next.draft
-                                        if let chosen {
-                                            use(chosen, named: picked.name, acceptsRetention: acceptsRetention)
+                                .settings(
+                                    .aiSheet(
+                                        .openRouterModel(
+                                            currentId: menu.model,
+                                            job: .agents,
+                                            models: agentModels,
+                                            pausedModelId: agentPause.reason == .retention ? agentPause.model : nil
+                                        ) { picked, acceptsRetention in
+                                            var next = menu
+                                            next.chooseModel(picked.savedId)
+                                            let chosen =
+                                                next.selected
+                                                ?? pick.value(model: picked.savedId)
+                                                ?? next.draft
+                                            if let chosen {
+                                                use(chosen, named: picked.name, acceptsRetention: acceptsRetention)
+                                            }
                                         }
-                                    }
-                                ),
+                                    )),
                                 zoom: .system
                             )
                         }
@@ -204,7 +205,7 @@ struct AgentAIPage: View {
             SettingsRowButton(
                 title: "Different AI for one thing", detail: ownWords(view, summary: summary),
                 id: AID.settingsRow(SettingsMap.askLifeAI),
-                zooming: { door.open(.aiSheet(.scopes), zoom: .from($0)) })
+                zooming: { door.open(.settings(.aiSheet(.scopes)), zoom: .from($0)) })
             SettingsRowButton(
                 title: memory?.label ?? "Memory AI", detail: memory?.now ?? "Unknown",
                 id: AID.settingsRow(SettingsMap.memoryAI),
@@ -215,7 +216,7 @@ struct AgentAIPage: View {
                     backup.name.map { backup.unused == nil ? "\($0) takes over" : "Nobody takes over now" }
                         ?? "Nobody takes over"
                 } ?? "Unknown",
-                zooming: { door.open(.aiSheet(.backup), zoom: .from($0)) })
+                zooming: { door.open(.settings(.aiSheet(.backup)), zoom: .from($0)) })
         }
     }
 

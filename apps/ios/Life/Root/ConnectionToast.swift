@@ -124,7 +124,7 @@ private struct ConnectionToast: ViewModifier {
                 RootView.showsDetailBesideRoot
                 ? nil
                 : Toast.Action(label: "I see a code") {
-                    door?.open(.settings(.phone(.pair)), zoom: .system)
+                    door?.open(.settings(.root(.phone(.pair))), zoom: .system)
                 }
             let toast = Toast(
                 mark: .mac, isProblem: true, title: "Your computer hasn’t come back",
@@ -145,7 +145,7 @@ private struct ConnectionToast: ViewModifier {
                     // Offline missed-push recovery: when the computer isn't answering (not phone-offline), offer a direct
                     // explicit recovery tap without falsely inferring a move from an outage.
                     Toast.Action(label: "I see a code") {
-                        door?.open(.settings(.phone(.pair)), zoom: .system)
+                        door?.open(.settings(.root(.phone(.pair))), zoom: .system)
                     }
                 } else {
                     nil

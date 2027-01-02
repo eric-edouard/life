@@ -22,9 +22,9 @@ struct AgentsPage: View {
         ) {
             if let lines {
                 AgentRows(lines: lines, isServed: isServed) {
-                    door.open(.aiSheet(.agent($0)), zoom: .system)
+                    door.open(.settings(.aiSheet(.agent($0))), zoom: .system)
                 } ask: {
-                    door.open(.settingsAsk(.automation), zoom: .system)
+                    door.open(.settings(.ask(.automation)), zoom: .system)
                 }
             } else {
                 ReadWait(state: agentsRead[""])

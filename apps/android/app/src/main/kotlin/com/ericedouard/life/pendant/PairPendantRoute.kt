@@ -361,7 +361,10 @@ fun PairPendantSheet(
             else Wide(if (phase.reason == Reason.NoneHeard) "Scan again" else "Try again", primary = true) {
                 scanAgain()
             }
-            if (PendantFreeing.mayHelp(phase.reason, kind)) Wide(PendantFreeing.OFFER, primary = false, free)
+            if (PendantFreeing.mayHelp(phase.reason, kind)) {
+                Said(PendantFreeing.STUCK_HELP)
+                Wide(PendantFreeing.OFFER, primary = false, free)
+            }
         }
     }
     if (phase != PendantPairing.Paired) {

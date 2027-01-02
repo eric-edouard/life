@@ -41,7 +41,7 @@ struct RememberedScreenRow: View {
                     .pageZoomSource(source)
                     if screen.needsHim {
                         GlassKey(title: screen.fix, isDisabled: reachability.isOutOfReach) {
-                            door.open(.finishAtComputer(.screen), zoom: .system)
+                            door.open(.settings(.finishAtComputer(.screen)), zoom: .system)
                         }
                     }
                     RowSwitch(title: "Remember the screen", isOn: isOn, set: set)

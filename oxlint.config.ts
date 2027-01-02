@@ -189,6 +189,8 @@ export default {
       [
         "apps/server/src/agent-service/store/store-step.ts",
         "apps/server/src/agent-service-reads/agent-service-shape.ts",
+        "apps/server/src/memory/store/projection.ts",
+        "apps/server/src/voice-server/voice-store.ts",
         TESTS,
       ]
     ),

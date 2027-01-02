@@ -79,16 +79,17 @@ struct AttachmentPhotos: View {
 
     private func chooseFiles() {
         door.open(
-            .filesPicker(types: [.image]) { result in
-                switch result {
-                case .success(let urls):
-                    load(count: urls.count) { await AskAttachment.files(at: urls) }
-                case .failure(let error):
-                    clearProblem()
-                    problem =
-                        error.isOutOfSpace ? PhoneCopy.phoneIsFull : "Couldn’t open those files. Choose again."
-                }
-            }, zoom: .system)
+            .mediaPicker(
+                .files(types: [.image]) { result in
+                    switch result {
+                    case .success(let urls):
+                        load(count: urls.count) { await AskAttachment.files(at: urls) }
+                    case .failure(let error):
+                        clearProblem()
+                        problem =
+                            error.isOutOfSpace ? PhoneCopy.phoneIsFull : "Couldn’t open those files. Choose again."
+                    }
+                }), zoom: .system)
     }
 
     private func cancel() {

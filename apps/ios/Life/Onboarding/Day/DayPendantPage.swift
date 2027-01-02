@@ -182,6 +182,11 @@ struct DayPendantPage: View {
                     notThisOne: capture.canRefusePendant ? { Task { await pair(skippingTried: true) } } : nil)
             }
             if display.showsUpdateSection { OmiUpdateSection(isPairing: true) }
+            if PendantFreeing.mayHelp(failure, kind: kind) {
+                Text(PendantFreeing.stuckHelp).font(.line).foregroundStyle(Palette.muted)
+                    .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("pendant.stuckHelp")
+            }
             if let kind, failure?.needsBluetoothSettings != true, failure != .bluetoothUnsupported,
                 !capture.omiUpdate.isActiveAtSetup
             {

@@ -6,9 +6,9 @@ extension OutsideThread: TabbedPage {
     var modalNavigation: ModalNavigation? {
         switch self {
         // A network's sign-in alone has no stack to open a page of Settings in.
-        case .settings(.some(.reconnectNetwork)): nil
-        case .settings(.some): .settings
-        case .forward: .forward
+        case .settings(.root(.some(.reconnectNetwork))): nil
+        case .settings(.root(.some)): .settings
+        case .messaging(.forward): .forward
         default: nil
         }
     }
@@ -16,15 +16,15 @@ extension OutsideThread: TabbedPage {
     /// Messaging's own pages open on it; every other page on the tab it is opened from.
     var tab: AppTab? {
         switch self {
-        case .archivedChats, .chatPage: .messaging
-        case .draftLanding(let landing): landing.isOnMessaging ? .messaging : nil
+        case .messaging(.archivedChats), .messaging(.chatPage): .messaging
+        case .messaging(.draftLanding(let landing)): landing.isOnMessaging ? .messaging : nil
         default: nil
         }
     }
 
     var coversRoot: Bool {
         switch self {
-        case .settings(nil), .pendant, .pluginChat: true
+        case .settings(.root(nil)), .pendant(.home), .plugin(.chat): true
         default: false
         }
     }
@@ -32,18 +32,13 @@ extension OutsideThread: TabbedPage {
     /// Pages pushed on a tab's `NavigationStack`, beneath the persistent `AskField`.
     var isPushed: Bool {
         switch self {
-        case .ask, .matter, .matterHistory, .profile, .chatInfo, .file, .artifact, .archivedChats, .chatPage,
-            .pluginChat, .draftLanding, .pendant, .settings(nil), .settingsPage, .project:
+        case .ask, .matter, .matterHistory, .profile, .project, .file, .artifact,
+            .pendant(.home), .settings(.root(nil)), .settings(.page),
+            .messaging(.archivedChats), .messaging(.chatPage), .messaging(.chatInfo), .messaging(.draftLanding),
+            .plugin(.chat):
             true
-        case .settings(.some),
-            .ownerVoiceClips, .voiceNamePicker, .settingInfo, .settingDetail, .voiceLanguages,
-            .computerSleepNow, .computerBackup, .computerEncryption, .computerUnlock, .computerSpeechModels,
-            .finishAtComputer, .settingsWaiting, .setupStep, .reachComputer, .aiSheet,
-            .ownWords, .savedWords, .privacySheet, .phoneSheet, .pendantSheet, .settingsAsk,
-            .pendantPair, .pendantReplace, .pendantLightGuide, .confirm, .filesPicker,
-            .loginSources, .loginSource, .loginImport, .addCard, .photos, .camera, .computerScreen, .browserTurn,
-            .checkoutPage, .messageVersions,
-            .pluginAnnotation, .leavePluginChat, .forward, .sendRecovery, .pairOtherOptions, .gallery:
+        case .settings, .computer, .pendant, .mediaPicker, .vault, .messaging, .plugin,
+            .confirm, .pairOtherOptions:
             false
         }
     }
@@ -57,11 +52,11 @@ extension OutsideThread: TabbedPage {
     /// Only the tabs' roots and `ChatPage` show bottom `CompactTabs` (all share a bottom
     /// composer + `BottomTabBlurOverlay`). Every other pushed detail page hides bottom tabs cleanly (owner, 26 Dec 2026).
     var hidesTabs: Bool {
-        if case .chatPage = self { return false }
+        if case .messaging(.chatPage) = self { return false }
         return isPushed
     }
 
-    var isLanding: Bool { if case .draftLanding = self { true } else { false } }
+    var isLanding: Bool { if case .messaging(.draftLanding) = self { true } else { false } }
 }
 
 /// What is open over each tab, kept by `TabbedPages` (Kit, where it is tested); the door adds only SwiftUI's animation.

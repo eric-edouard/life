@@ -33,11 +33,11 @@ extension OutsideThreadDoor {
     /// Opens an AI usage setting where it is drawn; false for any other setting.
     func openAISetting(_ key: String, zoom: ZoomOrigin) -> Bool {
         if key == AgentScopes.key {
-            open(.aiSheet(.scopes), zoom: zoom)
+            open(.settings(.aiSheet(.scopes)), zoom: zoom)
             return true
         }
         switch SettingsMap.aiPage(of: key) {
-        case .limits: open(.aiSheet(.limit(key)), zoom: zoom)
+        case .limits: open(.settings(.aiSheet(.limit(key))), zoom: zoom)
         case let page? where key != SettingsMap.memoryEffort && key != SettingsMap.agentAccess:
             openSettings(.ai(page), zoom: zoom)
         default: return false
@@ -229,7 +229,7 @@ struct AIAccountSheet: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             let useSource = zoomID(zoomScope, "use-\(creditId ?? title)")
             GlassKey(title: "Use", isDisabled: life.isOutOfReach || life.isActingOnAIAccount) {
-                door.open(.aiSheet(.reset(account, creditId: creditId)), zoom: .from(useSource))
+                door.open(.settings(.aiSheet(.reset(account, creditId: creditId))), zoom: .from(useSource))
             }
             .pageZoomSource(useSource)
             .accessibilityLabel("Use \(title)")
@@ -413,7 +413,7 @@ struct AIAccountsSheet: View {
         let product = overview.product(ofAccount: share.id, named: share.name)
         let source = zoomID(zoomScope, "account-\(share.id)")
         return Button {
-            door.open(.aiSheet(.account(share.id)), zoom: .from(source))
+            door.open(.settings(.aiSheet(.account(share.id))), zoom: .from(source))
         } label: {
             HStack(alignment: .top, spacing: Metrics.Spacing.content) {
                 ProductTile(product: product, name: share.name, size: Metrics.Settings.accountLogo)

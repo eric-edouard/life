@@ -43,7 +43,7 @@ extension Setup {
                 || (remembersWords == true && screenSource != "satellite")
         case .accessibility:
             return screenOnPhone == true
-                || unlockFromPhone == true
+                || unlock.fromPhone == true
                 || sources.contains("imessage")
         case .loginItems:
             return openAtLogin != false

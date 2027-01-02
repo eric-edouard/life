@@ -1,5 +1,6 @@
 import Foundation
 import LifeNavigation
+import LifeNotifications
 import LifeSettingsMeta
 @testable import LifeWire
 import Testing

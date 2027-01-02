@@ -71,7 +71,7 @@ struct ItemRow: View {
     private func openAsk() {
         let screen = cards.isQueued(ask.ref) ? nil : ask.computerScreen(isOutOfReach: life.isOutOfReach)
         door?.open(
-            screen.map { .computerScreen($0) } ?? .ask(.ref(ask.ref)), zoom: .from(zoomID(row)))
+            screen.map { .computer(.screen($0)) } ?? .ask(.ref(ask.ref)), zoom: .from(zoomID(row)))
     }
 
     /// Long press on any row: Later (with its server-chosen return time when `askAgainAt` is present; works online and

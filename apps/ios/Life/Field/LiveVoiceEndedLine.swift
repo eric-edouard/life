@@ -63,7 +63,7 @@ struct LiveVoiceEndedLine: View {
         case .pair: door.openSettings(.phone(.pair), zoom: .system)
         case .setup(let setup):
             if let provider = setup.key(in: settings?.value?.liveVoice ?? []) {
-                door.open(.pendantSheet(.liveVoiceKey(provider)), zoom: .system)
+                door.open(.pendant(.detail(.liveVoiceKey(provider))), zoom: .system)
             } else {
                 door.openSettings(.liveVoice, zoom: .system)
             }

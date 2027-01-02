@@ -128,7 +128,7 @@ struct SettingsRestRow: View {
         if count > 0 {
             Button {
                 if count > 1 {
-                    door.open(.settingsWaiting, zoom: .from(rowSource))
+                    door.open(.settings(.waiting), zoom: .from(rowSource))
                 } else if let alert = alerts.first {
                     door.fix(alert, in: $repairs, zoom: .from(rowSource))
                 } else if let landing = setup?.next?.landing {
@@ -270,7 +270,7 @@ struct SetupStepSheet: View {
             if opening.didNotHold, !isDone {
                 Button("Send a problem report") {
                     close()
-                    door.open(.settingsAsk(.problemReport), zoom: .system)
+                    door.open(.settings(.ask(.problemReport)), zoom: .system)
                 }
                 .buttonStyle(.pill(.quiet))
             }

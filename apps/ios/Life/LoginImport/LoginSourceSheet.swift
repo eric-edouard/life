@@ -14,7 +14,7 @@ struct LoginSourceRows: View {
                     tile: source.product.map { ProductTile(product: $0, name: source.name) },
                     mark: source.product == nil ? .more : nil,
                     id: "logins.source.\(source.rawValue)",
-                    zooming: { door.open(.loginSource(source), zoom: .from($0)) })
+                    zooming: { door.open(.vault(.loginSource(source)), zoom: .from($0)) })
             }
         }
     }

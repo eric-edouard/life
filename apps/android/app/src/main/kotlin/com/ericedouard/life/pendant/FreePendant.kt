@@ -53,6 +53,13 @@ enum class PendantFreeing(val title: String, val button: String, val light: Pend
         const val LOST_PHONE = "I no longer have that phone"
         const val ANOTHER_PENDANT = "Pair another pendant"
 
+        /** Forgetting it in Android drops the phone's bond, not the pendant's: nothing else can copy it from then on. */
+        const val FORGET_WARNING =
+            "On a Limitless Pendant, don’t tap Forget in Bluetooth settings. It doesn’t free the pendant, only cuts the phone off. Then only its button can, and that erases unsent recordings."
+
+        /** Where pairing failed or found nothing: the way out of both traps, without the guide. */
+        const val STUCK_HELP = "Steady red off the charger? Hold its button for 10 seconds, until it goes off.\n\n$FORGET_WARNING"
+
         /** Whether a pendant that failed this way may need freeing first. */
         fun mayHelp(reason: Reason?, kind: PendantKind?): Boolean = kind != PendantKind.Omi && when (reason) {
             Reason.NoneHeard, Reason.NothingAnswered, Reason.DidNotPair, Reason.NotBonded -> true
@@ -90,6 +97,7 @@ fun FreePendant(
             page.lead(holder), Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
             style = body(brand.muted).copy(textAlign = TextAlign.Center),
         )
+        if (page == PendantFreeing.Save && model == PendantKind.Limitless) Said(PendantFreeing.FORGET_WARNING)
         if (page == PendantFreeing.Save && kind == null) {
             Said("Which pendant?")
             Column { for (each in PendantKind.entries) PendantChoiceRow(each.label, isPicked = picked == each) { picked = each } }

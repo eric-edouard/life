@@ -1,6 +1,5 @@
 import Foundation
 import Wire
-import UserNotifications
 
 /// An appointment Life added to his calendar, as its event sheet shows it (`read_life_calendar_appointment`,
 /// `memory/read-appointments.ts`): only one the calendar sync wrote, by its push's `pushId` or its own id.
@@ -113,17 +112,6 @@ public enum CalendarNotification {
     public static let added = "Added to your calendar"
     public static let removed = "Removed from your calendar"
     public static let notRemoved = (title: "Not removed", body: "Your computer did not answer. Open Life to try again.")
-
-    public static var actions: [UNNotificationAction] {
-        [
-            UNNotificationAction(
-                identifier: remove, title: "Remove", options: [.destructive],
-                icon: UNNotificationActionIcon(systemImageName: "calendar.badge.minus")),
-            UNNotificationAction(
-                identifier: openInCalendar, title: "Open in Calendar", options: [.foreground],
-                icon: UNNotificationActionIcon(systemImageName: "calendar")),
-        ]
-    }
 
     /// The words after his Remove from the notification: removed, else not removed (nothing changed).
     public static func afterRemove(isRemoved: Bool, line: String) -> (title: String, body: String) {

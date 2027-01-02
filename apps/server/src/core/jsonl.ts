@@ -194,9 +194,7 @@ const foldAppended = <T, F>(
   } & Partial<RowFilter<T>>
 ): F => {
   const key = `${path}\0${fold.start.toString()}\0${fold.add.toString()}${fold.key === undefined ? "" : `\0${fold.key}`}`;
-  const last = reads.get(key) as
-    | { acc: F; bytes: number; cursor: FileCursor }
-    | undefined;
+  const last = reads.get(key);
   const { cursor, matchedBytes, reset, rows } = readFoldRows(
     path,
     last?.cursor,
@@ -207,7 +205,8 @@ const foldAppended = <T, F>(
     reads.delete(key);
     return fold.start();
   }
-  const acc = !reset && last !== undefined ? last.acc : fold.start();
+  const acc =
+    !reset && last !== undefined ? z.custom<F>().parse(last.acc) : fold.start();
   try {
     for (const row of rows) {
       fold.add(acc, row);

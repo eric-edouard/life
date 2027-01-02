@@ -197,7 +197,7 @@ struct CapturePendantScreen: View {
     private var settingsButton: some View {
         let id = zoomID(zoomScope, "settings")
         return Button {
-            door?.open(.settings(nil), zoom: .from(id))
+            door?.open(.settings(.root(nil)), zoom: .from(id))
         } label: {
             Glyph(.settings, size: 24)
                 .foregroundStyle(Palette.fg)
@@ -381,7 +381,7 @@ struct CapturePendantScreen: View {
     private var pairButton: some View {
         let pairSource = zoomID(zoomScope, "pair")
         return VStack(spacing: Metrics.Spacing.s) {
-            Button("Pair a pendant") { door?.open(.pendantPair, zoom: .from(pairSource)) }
+            Button("Pair a pendant") { door?.open(.pendant(.pair), zoom: .from(pairSource)) }
                 .buttonStyle(.pill(.filled))
                 .pageZoomSource(pairSource)
                 .accessibilityIdentifier("pendant.pair")

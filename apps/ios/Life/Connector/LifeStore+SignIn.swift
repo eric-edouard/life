@@ -20,7 +20,7 @@ extension LifeStore {
                 ref: form.ref, url: need.signInURL, account: form.account ?? need.signInAccount,
                 password: form.password)
             : nil
-        if let deadline = savedLogins.startSignIn(typed, now: now()) { dropPendingLogin(at: deadline) }
+        if let deadline = vault.savedLogins.startSignIn(typed, now: now()) { dropPendingLogin(at: deadline) }
         return try await signInStep(ref: form.ref, for: life) { try await $0.signIn(form, for: life.target) }
     }
 
@@ -53,7 +53,7 @@ extension LifeStore {
             defer { awake.end() }
             answer = try await api.browserTurn(look, for: life.target)
         } catch {
-            if BrowserTurn.endsTurn(MCPError.of(error)) { savedLogins.drop() }
+            if BrowserTurn.endsTurn(MCPError.of(error)) { vault.savedLogins.drop() }
             throw error
         }
         switch answer.outcome {
@@ -61,7 +61,7 @@ extension LifeStore {
             offerToSaveLogin(ref: look.ref)
             await refreshItems()
         case .waiting, .approvalNeeded, .codeNeeded, .solved: break
-        case .closed, .timedOut, .failed, .unknown: savedLogins.drop()
+        case .closed, .timedOut, .failed, .unknown: vault.savedLogins.drop()
         }
         return answer
     }
@@ -106,7 +106,7 @@ extension LifeStore {
     func signInWithOnePassword(_ request: SiteSignIn.OnePasswordSignIn, for life: PairedLife) async throws
         -> SiteSignIn.Answer
     {
-        savedLogins.startSignIn(nil, now: now())
+        vault.savedLogins.startSignIn(nil, now: now())
         return try await signInStep(ref: request.ref, for: life) {
             try await $0.signInWithOnePassword(request, for: life.target)
         }
@@ -149,7 +149,7 @@ extension LifeStore {
     }
 
     /// Start over on the code step: the typed login waiting on Save goes.
-    func dropPendingLogin() { savedLogins.drop() }
+    func dropPendingLogin() { vault.savedLogins.drop() }
 
     /// One step, kept running while he leaves the app (to read a code elsewhere), refused once another pairing began.
     /// A code or a CAPTCHA asked keeps a typed login waiting, and so does a look at one (`isLook`) the connection dropped;
@@ -166,7 +166,7 @@ extension LifeStore {
             defer { awake.end() }
             answer = try await call(api)
         } catch {
-            savedLogins.drop()
+            vault.savedLogins.drop()
             throw error
         }
         switch answer.outcome {
@@ -174,7 +174,7 @@ extension LifeStore {
             offerToSaveLogin(ref: ref)
             await refreshItems()
         case .approvalNeeded, .captchaNeeded, .codeNeeded: break
-        case .failed, .unknown: savedLogins.drop()
+        case .failed, .unknown: vault.savedLogins.drop()
         }
         return answer
     }
@@ -182,7 +182,7 @@ extension LifeStore {
     /// "Signed in to <site>", with Save or Update when he typed a login this phone can keep. The action captures only
     /// the store: `Toasts.arrival` keeps the last toast after it goes.
     private func offerToSaveLogin(ref: String) {
-        guard let offer = savedLogins.offer(ref: ref, now: now()) else { return }
+        guard let offer = vault.savedLogins.offer(ref: ref, now: now()) else { return }
         dropPendingLogin(at: now().addingTimeInterval(SavedLogins.offeredFor))
         let action = offer.action.map { kind in
             Toast.Action(label: kind == .update ? "Update login" : "Save login") { [weak self] in
@@ -195,7 +195,7 @@ extension LifeStore {
     }
 
     private func savePendingLogin(ref: String) async {
-        let isSaved = await savedLogins.savePending(
+        let isSaved = await vault.savedLogins.savePending(
             ref: ref, reason: "Update the login saved on this \(DestinationCopy.phone)", now: now())
         toasts.post(
             Toast(mark: isSaved ? .tick : .close, isDone: isSaved, title: isSaved ? "Login saved" : "Login not saved"),
@@ -208,7 +208,7 @@ extension LifeStore {
         Task { [weak self] in
             do { try await Task.sleep(for: .seconds(wait)) } catch { return }
             guard let self else { return }
-            savedLogins.dropExpired(now: now())
+            vault.savedLogins.dropExpired(now: now())
         }
     }
 }

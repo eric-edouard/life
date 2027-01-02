@@ -816,7 +816,7 @@ class ResumedDictation(unittest.TestCase):
     def words(self, seconds, of=0):
         return [f"w{of + i}" for i in range(seconds)]
 
-    def test_previews_and_the_final_hear_only_the_tail_and_lose_no_word(self):
+    def test_previews_hear_only_the_tail_while_the_final_hears_the_whole_recording(self):
         for seconds in range(1, 58):
             said, _ = self.dictate(self.recording(seconds), preview=True, resumable=True)
             self.assertEqual(said, self.words(seconds))
@@ -827,10 +827,31 @@ class ResumedDictation(unittest.TestCase):
         said, out = self.dictate(self.recording(58), resumable=True)
         self.assertEqual(said, self.words(58))
         self.assertEqual([w["start"] for w in out["words"]], sorted(w["start"] for w in out["words"]))
-        self.assertLess(self.heard[0], 25)
+        self.assertEqual(self.heard[0], 58)
         self.assertEqual({p["language"] for p in out["phrases"]}, {"en"})
-        self.assertTrue(all(3 <= s <= 15 for s in self.judged), self.judged)
         self.assertEqual(app.settled, app.Settled())  # the final leaves nothing behind
+
+    def test_a_final_recovers_sentences_that_an_earlier_preview_dropped(self):
+        class DroppingPreviewParakeet:
+            def tokens(self, samples):
+                rate = app.SAMPLE_RATE
+                duration = len(samples) // rate
+                # Simulate Parakeet dropping the first sentence during a mid-recording preview (21s)
+                # while hearing every sentence when given the complete recording (24s).
+                start = 10 if duration == 21 else 0
+                return [
+                    (f" w{int(samples[i])}", i / rate, i / rate + (0.5 if samples[i] % 5 == 4 else 0.9))
+                    for i in range(start * rate, len(samples) - rate + 1, rate)
+                ]
+
+        class DroppingModels:
+            parakeet = DroppingPreviewParakeet()
+
+        preview_out = app.dictate(DroppingModels(), self.recording(21), preview=True, resumable=True)
+        self.assertEqual([w["text"] for w in preview_out["words"]], self.words(21)[10:])
+        self.assertGreater(app.settled.samples, 0)
+        final_out = app.dictate(DroppingModels(), self.recording(24), resumable=True)
+        self.assertEqual([w["text"] for w in final_out["words"]], self.words(24))
 
     def test_another_recording_is_heard_whole(self):
         self.dictate(self.recording(30), preview=True, resumable=True)

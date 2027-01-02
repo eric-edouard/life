@@ -15,7 +15,7 @@ extension LifeStore {
         let at = now()
         let isGone: (RequestThreadItem) -> Bool = { item in
             let card = self.cards.ask(item.ref)?.requestForOwner ?? item.requestForOwner
-            if let card, self.isCardHiddenInLife(card) { return true }
+            if let card, self.hidden.isCardHidden(card) { return true }
             let isDiscarded =
                 card.map { self.isDraftDiscarded($0.ref, cardVersion: $0.cardVersion, options: $0.options) } ?? false
             return self.cards.isQueued(item.ref) || isDiscarded || self.cards.ask(item.ref)?.isAnswerable == false
@@ -25,7 +25,7 @@ extension LifeStore {
         }
         homeGlance.publish(for: target, now: at) { $0.cards = .init(readAt: readAt, cards: waiting) }
         if let watchCards = WatchSnapshotBuilder.cards(
-            in: read, readAt: readAt, showsHiddenInLife: showsHiddenInLife, isGone: isGone)
+            in: read, readAt: readAt, showsHiddenInLife: hidden.showsHiddenInLife, isGone: isGone)
         {
             watch?.updateCards(
                 readAt: watchCards.readAt, waitingCount: watchCards.waitingCount, cards: watchCards.cards, now: at)
@@ -37,12 +37,12 @@ extension LifeStore {
     func publishHomeWork() {
         guard let target = pairedTarget, let work = agentWork.value, let readAt = agentWork.loadedAt else { return }
         let at = now()
-        let visible = hiddenInLife.visibleRunningWork(in: work)
+        let visible = hidden.hiddenInLife.visibleRunningWork(in: work)
         let lines = visible.map { $0.doing ?? $0.title }
         homeGlance.publish(for: target, now: at) {
             $0.work = .init(readAt: readAt, doing: lines)
         }
-        if !showsHiddenInLife {
+        if !hidden.showsHiddenInLife {
             watch?.updateWork(readAt: readAt, doing: WatchSnapshotBuilder.workLines(from: lines), now: at)
         }
     }
@@ -58,7 +58,7 @@ extension LifeStore {
         homeGlance.publish(for: target, now: at) {
             $0.nextEvent = .init(readAt: asked, event: event)
         }
-        if !showsHiddenInLife {
+        if !hidden.showsHiddenInLife {
             watch?.updateEvent(readAt: asked, event: WatchSnapshotBuilder.event(from: event), now: at)
         }
     }
@@ -117,7 +117,7 @@ extension LifeStore {
             return WatchActionReply(ok: false, outcome: "Not paired", detail: "Pairing changed.")
         }
         guard let item = cards.read.value?.waiting.first(where: { $0.ref == command.ref }),
-            item.isAnswerable, let card = item.requestForOwner, !isCardHiddenInLife(card)
+            item.isAnswerable, let card = item.requestForOwner, !hidden.isCardHidden(card)
         else {
             return WatchActionReply(ok: false, outcome: "Gone", detail: "This card is no longer waiting.")
         }

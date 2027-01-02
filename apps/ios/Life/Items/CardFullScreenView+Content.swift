@@ -27,7 +27,7 @@ extension CardFullScreenView {
                     let source = zoomID(state.zoomScope, "ownMessageChat")
                     Button(PhoneCopy.seeFullChat) {
                         door?.open(
-                            .chatPage(ChatPagePresentation(target: target, name: card.head?.name)),
+                            .messaging(.chatPage(ChatPagePresentation(target: target, name: card.head?.name))),
                             zoom: .from(source))
                     }
                     .buttonStyle(.pill(.quiet))

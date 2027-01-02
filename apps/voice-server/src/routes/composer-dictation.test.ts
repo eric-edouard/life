@@ -143,6 +143,89 @@ describe("composer fast Parakeet", (): void => {
       expect(await foreign.json()).toStrictEqual({ text: "" });
     });
   });
+
+  it("never returns unsupported sound-alikes or truncates composer words when hybrid diarization routes no turn", async (): Promise<void> => {
+    await withServers(async (env, mai, speech): Promise<void> => {
+      setSwitches(env.db, { transcriber: "hybrid" });
+      let mode: "unsupported" | "partial" = "unsupported";
+      const mixedSpeech = Bun.serve({
+        fetch: (req) => {
+          const url = new URL(req.url);
+          if (url.pathname === "/dictate") {
+            if (mode === "unsupported") {
+              return Response.json({
+                durationSeconds: SHORT_SECONDS,
+                models: {},
+                phrases: [
+                  {
+                    language: "haw",
+                    scores: { en: 0.04, haw: 0.34 },
+                    worded: false,
+                  },
+                  {
+                    language: "jw",
+                    scores: { en: 0.04, jw: 0.34 },
+                    worded: true,
+                  },
+                ],
+                words: [spokenWord(0, "garbled"), spokenWord(1, "noise")],
+              });
+            }
+            return Response.json({
+              durationSeconds: SHORT_SECONDS,
+              models: {},
+              phrases: [
+                spokenPhrase("en"),
+                {
+                  language: "haw",
+                  scores: { en: 0.02, haw: 0.4 },
+                  worded: false,
+                },
+              ],
+              words: [
+                spokenWord(0, "First"),
+                spokenWord(0.5, "sentence"),
+                spokenWord(1.2, "and"),
+                spokenWord(1.6, "last"),
+                spokenWord(2, "sentence"),
+              ],
+            });
+          }
+          // Diarized /transcribe finds all turns local (routed = []), but drops the first sentence.
+          return Response.json({
+            durationSeconds: SHORT_SECONDS,
+            models: {},
+            turns: [spokenTurn(0, SHORT_SECONDS, "en")],
+            words: [spokenWord(1.6, "last"), spokenWord(2, "sentence")],
+          });
+        },
+        port: 0,
+      });
+      try {
+        const app = createApp(
+          speechServices(mai, speech, env.db, {
+            IDENTITY_URL: `http://127.0.0.1:${mixedSpeech.port}`,
+            LIFE_CLOUD_SPEECH_SCOPE: "hybrid",
+          })
+        );
+        const ogg1 = pendantOgg(SHORT_SECONDS);
+        const res1 = await postDictation(app, "/dictation/composer", ogg1);
+        expect(res1.status).toBe(HTTP_OK);
+        expect(await res1.json()).toStrictEqual({ text: "" });
+
+        mode = "partial";
+        const ogg2 = pendantOgg(SHORT_SECONDS + 1);
+        const res2 = await postDictation(app, "/dictation/composer", ogg2);
+        expect(res2.status).toBe(HTTP_OK);
+        expect(await res2.json()).toStrictEqual({
+          text: "First sentence and last sentence",
+          unsure: true,
+        });
+      } finally {
+        await mixedSpeech.stop(true);
+      }
+    });
+  });
 });
 
 describe("composer retry cache", (): void => {

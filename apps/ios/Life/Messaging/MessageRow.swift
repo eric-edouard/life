@@ -123,7 +123,7 @@ struct MessageRow: View {
                     annotations: annotations,
                     alignment: isMine ? .trailing : .leading
                 ) { annotation in
-                    door.open(.pluginAnnotation(annotation), zoom: .system)
+                    door.open(.plugin(.annotation(annotation)), zoom: .system)
                 }
                 .padding(.top, Metrics.Spacing.xs)
                 .padding(.leading, hasGutter ? Metrics.Chat.headFace + Metrics.Spacing.s : Metrics.Spacing.zero)
@@ -131,7 +131,7 @@ struct MessageRow: View {
             MessageCaption(
                 status: (isNewest || keepsCaption) && isMine && !isLine && !isCall
                     ? page.delivery(of: message).flatMap(MessageCaption.status) : nil,
-                openVersions: isEdited ? { door.open(.messageVersions(message.id), zoom: .system) } : nil,
+                openVersions: isEdited ? { door.open(.messaging(.messageVersions(message.id)), zoom: .system) } : nil,
                 isMine: isMine, isOutOfSight: keepsCaption && !isNewest
             )
             .padding(.leading, hasGutter ? Metrics.Chat.headFace + Metrics.Spacing.s : Metrics.Spacing.zero)
@@ -510,7 +510,7 @@ struct MessageRow: View {
         case .forward:
             return MessageFocusAct(
                 title: PhoneCopy.forward, isTile: true, mark: .forward, isEnabled: !isOff
-            ) { door.open(.forward(ForwardPresentation(message: message)), zoom: .system) }
+            ) { door.open(.messaging(.forward(ForwardPresentation(message: message))), zoom: .system) }
         case .translate:
             return MessageFocusAct(
                 title: translationVisibility.isShown(automatically: isTranslated)

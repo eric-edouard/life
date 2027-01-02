@@ -451,6 +451,9 @@ fun DayPendantPage(
                                                 BasicText("To restart it, ${it.restart}", style = small(brand.muted))
                                             }
                                         }
+                                        if (PendantFreeing.mayHelp(phase.reason, activeKind)) {
+                                            BasicText(PendantFreeing.STUCK_HELP, style = small(brand.muted))
+                                        }
                                     }
                                     else -> Unit
                                 }

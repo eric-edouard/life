@@ -33,3 +33,10 @@ import Testing
     }
     #expect(!PendantFreeing.mayHelp(nil, kind: .limitless))
 }
+
+/// Forgetting it in Bluetooth settings strands its recordings, and a steady red one ignores the presses.
+@Test func aStuckPairingSaysBothTraps() {
+    #expect(PendantFreeing.stuckHelp.contains("Forget This Device"))
+    #expect(PendantFreeing.stuckHelp.contains("10 seconds"))
+    #expect(PendantFreeing.stuckHelp.contains("erases"))
+}
