@@ -2,6 +2,7 @@ import { appendFileSync, chmodSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { writeHeapSnapshot } from "node:v8";
+import { isMainThread } from "node:worker_threads";
 
 import { SECOND } from "./clock";
 import { reportToDeveloper, runFailureOf } from "./developer-reporting";
@@ -293,7 +294,7 @@ export function tendHeap(command: string | undefined) {
   if (TEST) {
     return;
   }
-  if (!WINDOWS) {
+  if (!WINDOWS && isMainThread) {
     process.on("SIGUSR2", () => writeHeapSnapshotFile(command));
   }
   let mark = 0;
@@ -304,7 +305,9 @@ export function tendHeap(command: string | undefined) {
   setInterval(() => {
     const { heapUsed, rss } = process.memoryUsage();
     const heapMb = Math.round(heapUsed / MB);
-    const rssMb = Math.round(rss / MB);
+    // In a Bun worker thread, `rss` is process-wide: trim workers on their own `heapMb` alone so unrelated main-thread
+    // RSS growth never triggers worker GC storms.
+    const rssMb = isMainThread ? Math.round(rss / MB) : 0;
     // A lower reading proves less is alive: a trim that landed mid-pass must not raise the bar for good.
     left = hasJustTrimmed ? heapMb : Math.min(left, heapMb);
     leftRss = hasJustTrimmed ? rssMb : Math.min(leftRss, rssMb);
