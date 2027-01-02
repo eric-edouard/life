@@ -294,7 +294,8 @@ test("continuing a withdrawn runtime approval marks the closed card in the threa
   appendJsonl(OWNER_REQUESTS, Withdrawn, [
     withdrawnOf(id, now, "The computer restarted"),
   ]);
-  await markRuntimeApprovalContinued(id, now);
+  const result = await markRuntimeApprovalContinued(id, now);
+  expect(result.alreadyContinued).toBe(false);
   expectWire("read_life_conversation_continued", await thread(), true);
 });
 
