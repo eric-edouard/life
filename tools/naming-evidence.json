@@ -59,12 +59,12 @@
     },
     "sha256": "9e96b9668e507aacd954365c78ee0cadd3ecf7aa788a603b2ddb594888ac654a"
   },
-  "apps/server/src/agent-service-reads/store-copies.ts": {
+  "apps/server/src/host/backups/store-copies.ts": {
     "contracts": {
       "desk-family": "staged-conversion",
       "n2-store-decision": "staged-conversion"
     },
-    "sha256": "052bce70cbcd915023cdf82bf3aee897d26c36ee44e4f04e23f818189608d4c9"
+    "sha256": "9b6ce8be751544b62f399e04a2bb87527bd0775a7a2c3bac86e9f119119924d3"
   },
   "apps/server/src/agent-service/owner-requests/card-work-budget.test.ts": {
     "contracts": {
@@ -354,12 +354,25 @@
     },
     "sha256": "8a2df26580a75f2bf864c0874330a204a1f25246bd993f8cfe8b63c803f123f6"
   },
-  "docs/glossary.md": {
+  "docs/glossary/agents.md": {
     "contracts": {
       "n1-doors": "merge-scripts",
       "n4-cost-fields": "observation-modality"
     },
-    "sha256": "bc8d9eb061c21a70292b30b15d54eb7e45b1801e2dcc693af85d0ac9b75ebaa6"
+    "sha256": "d8898ef93f21f38f9bc873659bae25881aed2932a1ff2007388b9d7a89dbcea0"
+  },
+  "docs/glossary/memory.md": {
+    "contracts": {
+      "n1-doors": "merge-scripts",
+      "n4-cost-fields": "observation-modality"
+    },
+    "sha256": "2fae96dc2922dcc1e9ff44380149dba9dac9f1cf9b19252564c103c3521eb702"
+  },
+  "docs/glossary/running-and-delivery.md": {
+    "contracts": {
+      "n1-doors": "merge-scripts"
+    },
+    "sha256": "5d4fb82d298ee93d9cef16176342d17a81dd4e5aa61c8a83c2530a1fcb362454"
   },
   "docs/prompts.md": {
     "contracts": {

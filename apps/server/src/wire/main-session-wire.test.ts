@@ -404,20 +404,30 @@ test("pre-prompt refusal wire encoding maps every reason to fixed copy, action, 
   }
 });
 
-test("a denied request names no sign-out, and an entry stored with the earlier words still offers Continue", () => {
-  const stored =
-    "The AI provider denied access. Check your sign-in and permissions under AI accounts on your computer.";
-  const now = PROVIDER_FAILURE.permission_error;
-  expect(now).not.toMatch(/sign/i);
-  for (const raw of [stored, now]) {
-    expect(isInterrupted(raw)).toBe(true);
-    expect(isProviderFailure(raw)).toBe(true);
-    expect(presentThreadFailure(raw, { timeZoneOf: () => "UTC" })).toEqual({
-      canContinue: true,
+test("a denied request offers Continue and names no sign-out, and other denial words stay as they are", () => {
+  const ctx = { timeZoneOf: () => "UTC" };
+  const denied = PROVIDER_FAILURE.permission_error;
+  expect(denied).not.toMatch(/sign/i);
+  expect(isInterrupted(denied)).toBe(true);
+  expect(isProviderFailure(denied)).toBe(true);
+  expect(presentThreadFailure(denied, ctx)).toEqual({
+    canContinue: true,
+    isBlocked: false,
+    text: denied,
+  });
+  // Only Life's own line is that failure: similar words are never read for meaning, rewritten or offered Continue.
+  for (const other of [
+    "denied access",
+    "The AI provider denied access.",
+    "403 Forbidden: sign in again to use this model",
+    "The calendar refused permission to add this event.",
+  ]) {
+    expect(isInterrupted(other)).toBe(false);
+    expect(isProviderFailure(other)).toBe(false);
+    expect(presentThreadFailure(other, ctx)).toEqual({
+      canContinue: false,
       isBlocked: false,
-      text: now,
+      text: other,
     });
   }
-  // Words Life never stored stay as they are, with nothing offered.
-  expect(isInterrupted("denied access")).toBe(false);
 });

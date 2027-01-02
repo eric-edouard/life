@@ -6,7 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import com.ericedouard.life.MainActivity
+import com.ericedouard.life.connector.MainScreenIntent
 import com.ericedouard.life.R
 
 /** `ComputerNotice` in Android's shade. A tap opens the app. */
@@ -22,7 +22,7 @@ class SystemComputerNotice(private val context: Context) : ComputerNotice {
                 "Your computer isn’t answering" to "Life can’t reach it right now. Everything waits safely on this phone until it’s back."
             ComputerReach.Change.Back -> "Your computer is back" to "Life can reach it again."
         }
-        val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val open = PendingIntent.getActivity(context, 0, MainScreenIntent.open(context), PendingIntent.FLAG_IMMUTABLE)
         val notification = Notification.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_mark)
             .setContentTitle(title)

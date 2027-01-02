@@ -37,7 +37,10 @@ function maiSlots(
 
   function grant() {
     while (line.length > 0 && free() > 0) {
-      const next = line.shift() as Waiter;
+      const next = line.shift();
+      if (!next) {
+        break;
+      }
       next.grant(hold(next.key));
     }
   }
@@ -66,7 +69,7 @@ function maiSlots(
     key: string,
     { priority, signal, waitMs }: Wait
   ): Promise<Release | null> {
-    if (signal?.aborted) {
+    if (signal?.aborted === true) {
       return Promise.resolve(null);
     }
     return new Promise((resolve) => {
@@ -116,17 +119,20 @@ function maiSlots(
       const release = await wait(key, until);
       if (!release) {
         return {
-          unsent: until.signal?.aborted
-            ? "canceled"
-            : "no MAI slot came in time",
+          unsent:
+            until.signal?.aborted === true
+              ? "canceled"
+              : "no MAI slot came in time",
         };
       }
       try {
-        if (until.signal?.aborted) {
+        if (until.signal?.aborted === true) {
           return { unsent: "canceled" };
         }
         const why = claim();
-        return why ? { unsent: why } : await post();
+        return why !== undefined && why !== null && why !== ""
+          ? { unsent: why }
+          : await post();
       } finally {
         release();
       }

@@ -1,24 +1,16 @@
 import { randomUUID } from "node:crypto";
 
-import type { z } from "zod";
-
 import { clock } from "../../../core/clock";
 import { sha256Hex } from "../../../core/hash";
 import {
   LIVE_VOICE_PROVIDERS,
   readLiveVoiceState,
 } from "../../../core/live-voice-providers";
-import type { LiveVoiceNow } from "../../../core/live-voice-providers";
 import { releasePath, takeOwned } from "../../../core/lock";
 import { log } from "../../../core/log";
-import {
-  LIVE_VOICE_SAMPLE_RATE_HZ,
-  LiveVoiceExchange,
-  LiveVoiceVoicesResponse,
-} from "../../../wire/live-voice";
 import type {
   LiveVoiceEndReason,
-  LiveVoiceEvent,
+  LiveVoiceEndRequest,
   LiveVoiceInfo,
   LiveVoiceInputRequest,
   LiveVoiceScreenRequest,
@@ -31,35 +23,45 @@ import type {
 } from "../../../wire/main-session-wire";
 import { isPairedClient } from "../../connector/oauth-store";
 import { LIVE_VOICE_LOCK } from "../../status/live-voice-running";
+import { askLifeMainSession, keepVoiceExchange } from "../tools/agent-tools";
+import type { LiveVoiceReport, LiveVoiceUsage } from "./contract";
+import { createLiveVoiceBridge } from "./live-voice-bridge";
 import {
   defaultIsOpenDraftCard,
   liveVoiceNewsReader,
   lookUpNameForVoice,
   readLiveVoiceContext,
-  speechWordsOf,
-} from "../live-voice-context";
-import type { LiveVoiceContext } from "../live-voice-context";
-import { askLifeMainSession, keepVoiceExchange } from "../tools/agent-tools";
+} from "./live-voice-context";
 import type {
-  LiveVoiceIO,
-  LiveVoiceReport,
-  LiveVoiceSessionParams,
-  LiveVoiceUsage,
-} from "./contract";
-import { GeminiLiveSession, sampleGeminiVoice } from "./gemini";
-import { fetchGeminiVoices } from "./gemini-voices";
-import { closingSoundPcm } from "./live-voice-closing-sound";
-import { OPENAI_VOICES, OpenAILiveSession, sampleOpenAIVoice } from "./openai";
-import type { LiveVoiceSession } from "./session";
+  EndCause,
+  LiveVoiceAuth,
+  LiveVoiceDeps,
+  LiveVoiceManager,
+  OpenedLiveVoice,
+  VoiceEnd,
+  VoiceSetup,
+} from "./live-voice-framing";
+import {
+  createLiveVoiceStream,
+  listLiveVoices,
+  openProviderSession,
+  refusedLiveVoice,
+  resumeEndedEventOf,
+  sampleLiveVoice,
+} from "./live-voice-framing";
 
 // The one live voice conversation, owned by the gateway: who has it, when it ends, what Life tells it.
 // Never logs spoken words or audio; never stores audio.
 
+export type {
+  LiveVoiceAuth,
+  LiveVoiceDeps,
+  LiveVoiceManager,
+} from "./live-voice-framing";
+
 const ALIVE_MS = 5_000;
 const CHECK_MS = 1_000;
 const NEWS_MS = 3_000;
-/** How many of its own exchanges one conversation may leave in his chat: past it a voice is broken. */
-const MAX_EXCHANGED = 200;
 /** No input for this long and the connection counts as lost. */
 const DETACH_MS = 10_000;
 /** A voice that stops by itself after working this long is started again; one that stops sooner says why. */
@@ -69,109 +71,7 @@ const NO_INPUT_MS = 60_000;
 const IDLE_WORD_MS = 5 * 60_000;
 /** About two minutes of sound a phone has not read yet: past it the link is stalled. */
 const MAX_UNREAD_BYTES = 8 * 1024 * 1024;
-const MAX_NAME_CHARS = 100;
-const MAX_WORDS_CHARS = 8000;
 const START_FAILED = "Could not start the voice conversation.";
-
-export interface LiveVoiceAuth {
-  clientId: string;
-  expiresAt?: number;
-}
-
-export interface LiveVoiceDeps {
-  aliveMs?: number;
-  askLife?: (
-    ask: MainSessionAsk,
-    report: (line: MainSessionLine) => void
-  ) => Promise<MainSessionAnswer>;
-  checkMs?: number;
-  detachMs?: number;
-  idleWordMs?: number;
-  isOpenDraftCard?: (id: string) => boolean;
-  isPaired?: (clientId: string) => boolean;
-  keepExchange?: (exchange: LiveVoiceExchange) => Promise<void>;
-  lookUpName?: (said: string) => Promise<string[]>;
-  maxUnreadBytes?: number;
-  newsMs?: number;
-  noInputMs?: number;
-  openSession?: (
-    provider: LiveVoiceNow["provider"],
-    params: LiveVoiceSessionParams
-  ) => Pick<LiveVoiceSession, "context" | "end" | "hear" | "read" | "start">;
-  provenMs?: number;
-  readContext?: () => Promise<LiveVoiceContext>;
-  readNews?: (conversation: string) => () => Promise<string | undefined>;
-  readVoice?: typeof readLiveVoiceState;
-}
-
-const openProviderSession = (
-  provider: LiveVoiceNow["provider"],
-  params: LiveVoiceSessionParams
-) =>
-  provider === "openai"
-    ? new OpenAILiveSession(params)
-    : new GeminiLiveSession(params);
-
-/** Wraps signed 16-bit little-endian mono PCM in a standard 44-byte RIFF/WAVE header. */
-export function encodePcmAsWav(
-  pcm: Buffer,
-  sampleRate = LIVE_VOICE_SAMPLE_RATE_HZ
-): Uint8Array {
-  const header = Buffer.alloc(44);
-  const byteRate = sampleRate * 2;
-  header.write("RIFF", 0, "ascii");
-  header.writeUInt32LE(36 + pcm.byteLength, 4);
-  header.write("WAVE", 8, "ascii");
-  header.write("fmt ", 12, "ascii");
-  header.writeUInt32LE(16, 16);
-  header.writeUInt16LE(1, 20); // PCM
-  header.writeUInt16LE(1, 22); // mono
-  header.writeUInt32LE(sampleRate, 24);
-  header.writeUInt32LE(byteRate, 28);
-  header.writeUInt16LE(2, 32); // block align
-  header.writeUInt16LE(16, 34); // bits per sample
-  header.write("data", 36, "ascii");
-  header.writeUInt32LE(pcm.byteLength, 40);
-  return new Uint8Array(Buffer.concat([header, pcm]));
-}
-
-const sumOf = (a: LiveVoiceUsage, b: LiveVoiceUsage): LiveVoiceUsage => ({
-  audioIn: a.audioIn + b.audioIn,
-  audioOut: a.audioOut + b.audioOut,
-  cachedAudioIn: a.cachedAudioIn + b.cachedAudioIn,
-  cachedTextIn: a.cachedTextIn + b.cachedTextIn,
-  model: a.model,
-  textIn: a.textIn + b.textIn,
-  textOut: a.textOut + b.textOut,
-});
-
-const encoder = new TextEncoder();
-const lineOf = (event: LiveVoiceEvent): Uint8Array =>
-  encoder.encode(`${JSON.stringify(event)}\n`);
-
-interface OpenedLiveVoice {
-  body: ReadableStream<Uint8Array>;
-  /** The client left this stream: the conversation waits for it. A stream already replaced changes nothing. */
-  detach: () => void;
-  id: string;
-}
-
-/** What the end reason alone does not tell, for the log. */
-type EndCause =
-  | "end-button"
-  | "never-ready"
-  | "unpaired"
-  | "expired"
-  | "voice-restarts";
-type VoiceSetup =
-  | Extract<ReturnType<typeof readLiveVoiceState>, { setup: string }>
-  | {
-      keyDigest: string;
-      provider: LiveVoiceNow["provider"];
-      setup: "refused_key";
-    };
-
-type VoiceEnd = Extract<LiveVoiceEvent, { kind: "ended" }>;
 
 interface ActiveSession {
   attach: (auth: LiveVoiceAuth) => OpenedLiveVoice;
@@ -182,42 +82,12 @@ interface ActiveSession {
     cause?: EndCause
   ) => void;
   id: string;
-  takeInput: (req: LiveVoiceInputRequest) => "taken" | "repeated" | "ended";
+  takeInput: (
+    req: LiveVoiceInputRequest,
+    expiresAt?: number
+  ) => "taken" | "repeated" | "ended";
   takeScreen: (screen: MainSessionScreen) => void;
 }
-
-export interface LiveVoiceManager {
-  end: (clientId: string, conversation: string) => void;
-  info: () => LiveVoiceInfo | null;
-  input: (
-    clientId: string,
-    req: LiveVoiceInputRequest
-  ) => "taken" | "repeated" | "ended";
-  /** `resume`: the conversation this client had. Still held, it goes on; none open, a new one starts; another client's is never taken. */
-  open: (
-    auth: LiveVoiceAuth,
-    greets: boolean,
-    resume?: string
-  ) => OpenedLiveVoice;
-  sample: (voiceId: string) => Promise<Uint8Array>;
-  /** What is on his screen now; false once the conversation has ended. */
-  screen: (clientId: string, req: LiveVoiceScreenRequest) => boolean;
-  voices: () => Promise<z.infer<typeof LiveVoiceVoicesResponse>>;
-}
-
-const refusedLiveVoice = (
-  id: string,
-  ended: LiveVoiceEvent
-): OpenedLiveVoice => ({
-  body: new ReadableStream<Uint8Array>({
-    start(ctrl) {
-      ctrl.enqueue(lineOf(ended));
-      ctrl.close();
-    },
-  }),
-  detach: () => undefined,
-  id,
-});
 
 export function createLiveVoiceManager(
   deps: LiveVoiceDeps = {}
@@ -280,30 +150,10 @@ export function createLiveVoiceManager(
   ): OpenedLiveVoice {
     const lastEnd = lastEnds.get(auth.clientId);
     if (resume !== undefined && lastEnd?.id === resume) {
-      const { ended, keyDigest } = lastEnd;
-      if (ended.setup === "unpaired") {
-        return refusedLiveVoice(
-          resume,
-          isPaired(auth.clientId) ? { kind: "ended", reason: "owner" } : ended
-        );
-      }
-      if (ended.setup !== undefined) {
-        // A phone can miss the end, then come back after the owner has repaired it elsewhere.
-        const now = readVoice();
-        const same =
-          now !== undefined &&
-          ("setup" in now
-            ? now.setup === ended.setup &&
-              ("provider" in now ? now.provider : undefined) === ended.provider
-            : now.provider === ended.provider &&
-              keyDigest === sha256Hex(now.apiKey));
-        if (!same)
-          return refusedLiveVoice(resume, {
-            kind: "ended",
-            reason: ended.reason,
-          });
-      }
-      return refusedLiveVoice(resume, ended);
+      return refusedLiveVoice(
+        resume,
+        resumeEndedEventOf(lastEnd, auth.clientId, isPaired, readVoice)
+      );
     }
     if (resume !== undefined && active !== null) {
       if (active.clientId !== auth.clientId) {
@@ -312,8 +162,6 @@ export function createLiveVoiceManager(
       if (active.id === resume) return active.attach(auth);
     }
     const id = `lv_${randomUUID().replaceAll("-", "").slice(0, 12)}`;
-    // The stream its client reads now; undefined while the connection is lost.
-    let controller: ReadableStreamDefaultController<Uint8Array> | undefined;
     let isEnded = false;
     const hasEnded = () => isEnded;
     let readyAt: number | undefined;
@@ -326,9 +174,7 @@ export function createLiveVoiceManager(
     let checkTimer: ReturnType<typeof setInterval> | undefined;
     let newsTimer: ReturnType<typeof setInterval> | undefined;
     let screenNow: MainSessionScreen | undefined;
-    let exchangeSeq = 0;
     let lastN = 0;
-    let askSeq = 0;
     let inFlightAsks = 0;
     let runningLock: string | null = null;
     let lastInputAt = clock().getTime();
@@ -336,20 +182,6 @@ export function createLiveVoiceManager(
       resume === undefined ? undefined : lostActivityAt.get(auth.clientId);
     lostActivityAt.delete(auth.clientId);
     let lastActivityAt = carriedActivityAt ?? clock().getTime();
-
-    const emit = (event: LiveVoiceEvent) => {
-      if (isEnded || controller === undefined) return;
-      if ((controller.desiredSize ?? 1) <= 0) {
-        // Nobody reads it: a lost connection, which its phone takes up again.
-        detach();
-        return;
-      }
-      try {
-        controller.enqueue(lineOf(event));
-      } catch {
-        // Stream closed by peer.
-      }
-    };
 
     const finish = (
       reason: LiveVoiceEndReason,
@@ -384,14 +216,7 @@ export function createLiveVoiceManager(
       const ended = voice;
       voice = undefined;
       ended?.end();
-      if (controller !== undefined) {
-        try {
-          controller.enqueue(lineOf(endedEvent));
-          controller.close();
-        } catch {
-          // Already closed.
-        }
-      }
+      stream.closeWith(endedEvent);
       log("live-voice.ended", {
         ...(cause !== undefined ? { cause } : {}),
         conversation: id,
@@ -404,6 +229,27 @@ export function createLiveVoiceManager(
         });
       }
     };
+
+    const stream = createLiveVoiceStream({
+      getReadyEvent: () =>
+        readyAt === undefined
+          ? undefined
+          : { conversation: id, kind: "ready", speed },
+      id,
+      isEnded: hasEnded,
+      maxUnreadBytes,
+      onAttach: () => {
+        lastInputAt = clock().getTime();
+      },
+      onDetached: () => {
+        log("live-voice.detached", { conversation: id });
+      },
+      onLostBeforeReady: () => {
+        // Its client was never told an id to come back with.
+        finish("owner", undefined, "never-ready");
+      },
+    });
+    const { attach, detach, emit } = stream;
 
     const finishSetup = (setup: VoiceSetup) => {
       // Changing a setting during a conversation ends it without asking him to undo his choice.
@@ -423,9 +269,20 @@ export function createLiveVoiceManager(
       );
     };
 
+    /** Ends with no `ended`, which its phone takes for a lost connection: it comes back and gets a new voice. */
+    const finishForReturn = (
+      reason: LiveVoiceEndReason,
+      message: string | undefined,
+      cause: EndCause
+    ): void => {
+      stream.closeSilent();
+      finish(reason, message, cause);
+      lastEnds.delete(auth.clientId);
+      lostActivityAt.set(auth.clientId, lastActivityAt);
+    };
+
     /**
-     * The voice stopped by itself: its provider's connection, its hour's limit, a crash. Its stream closes with no
-     * `ended`, which a phone takes for a lost connection: it comes back and gets a new voice.
+     * The voice stopped by itself: its provider's connection, its hour's limit, a crash.
      */
     const voiceLost = (reason: LiveVoiceEndReason, message?: string): void => {
       // A real end closes the voice too: its record stays, or its phone coming back would start another.
@@ -438,65 +295,13 @@ export function createLiveVoiceManager(
         finish(reason, message);
         return;
       }
-      const lost = controller;
-      controller = undefined;
-      finish(reason, message, "voice-restarts");
-      lastEnds.delete(auth.clientId);
-      lostActivityAt.set(auth.clientId, lastActivityAt);
-      try {
-        lost?.close();
-      } catch {
-        // Already closed.
-      }
+      finishForReturn(reason, message, "voice-restarts");
     };
 
     // Replace any existing conversation immediately so only one runs at a time.
     if (active !== null) {
       active.close("replaced");
     }
-
-    /** Drops the stream and keeps the voice. `only`: nothing if that stream was already replaced. */
-    const detach = (
-      only?: ReadableStreamDefaultController<Uint8Array>
-    ): void => {
-      const lost = controller;
-      if (lost === undefined || (only !== undefined && only !== lost)) return;
-      if (isEnded) return;
-      if (readyAt === undefined) {
-        // Its client was never told an id to come back with.
-        finish("owner", undefined, "never-ready");
-        return;
-      }
-      controller = undefined;
-      try {
-        lost.close();
-      } catch {
-        // Already closed.
-      }
-      log("live-voice.detached", { conversation: id });
-    };
-
-    const attach = (): OpenedLiveVoice => {
-      detach();
-      lastInputAt = clock().getTime();
-      let own: ReadableStreamDefaultController<Uint8Array> | undefined;
-      const detachOwn = () => {
-        if (own !== undefined) detach(own);
-      };
-      const body = new ReadableStream<Uint8Array>(
-        {
-          cancel: detachOwn,
-          start(ctrl) {
-            own = ctrl;
-            controller = ctrl;
-            if (readyAt !== undefined)
-              emit({ conversation: id, kind: "ready", speed });
-          },
-        },
-        new ByteLengthQueuingStrategy({ highWaterMark: maxUnreadBytes })
-      );
-      return { body, detach: detachOwn, id };
-    };
 
     const held: ActiveSession = {
       attach: (renewed) => {
@@ -507,8 +312,15 @@ export function createLiveVoiceManager(
       clientId: auth.clientId,
       close: finish,
       id,
-      takeInput: (req) => {
+      takeInput: (req, expiresAt) => {
         if (isEnded) return "ended";
+        // A device renews its sign-in while it talks: the conversation lasts as long as the newest one.
+        if (
+          admittedUntil !== undefined &&
+          expiresAt !== undefined &&
+          expiresAt > admittedUntil
+        )
+          admittedUntil = expiresAt;
         lastInputAt = clock().getTime();
         if (req.n <= lastN) {
           return "repeated";
@@ -561,7 +373,8 @@ export function createLiveVoiceManager(
           admittedUntil !== undefined &&
           clock().getTime() >= admittedUntil * 1000
         ) {
-          finish("owner", undefined, "expired");
+          // Its sign-in ran out while it was out of reach: coming back takes a fresh one.
+          finishForReturn("owner", undefined, "expired");
           return true;
         }
         if (!isPaired(auth.clientId)) {
@@ -593,135 +406,28 @@ export function createLiveVoiceManager(
         return true;
       };
 
-      const askForVoice: LiveVoiceIO["askLife"] = async ({
-        reading,
-        words,
-      }) => {
-        const ask = ++askSeq;
-        inFlightAsks += 1;
-        lastActivityAt = clock().getTime();
-        const asked = words.slice(0, MAX_WORDS_CHARS);
-        const mark = (phase: "dispatched" | "first-words" | "returned") =>
-          log("live-voice.timing", { conversation: id, ask, phase });
-        let sawWords = false;
-        mark("dispatched");
-        emit({ ask, kind: "asked", words: asked });
-        try {
-          const answer = await askLife(
-            {
-              input: "live",
-              key: `live:${id}:${ask}`,
-              ...(reading === undefined ? {} : { reading }),
-              ...(screenNow === undefined ? {} : { screen: screenNow }),
-              words: asked,
-            },
-            (line) => {
-              // Text can be an interim update. This says nothing about when audio played.
-              if (!sawWords && line.kind === "words" && line.text.trim()) {
-                sawWords = true;
-                mark("first-words");
-              }
-              if (line.kind === "step") {
-                const text = `${line.verb} ${line.what}`.trim();
-                if (text.length > 0) {
-                  emit({ ask, kind: "step", text: text.slice(0, 400) });
-                }
-              }
-            }
-          );
-          if (answer.kind === "reply") {
-            const spoken = speechWordsOf(
-              answer.text,
-              answer.acts,
-              isOpenDraftCard
-            );
-            if (spoken.length === 0 && answer.replyEntry !== undefined) {
-              return { text: "Answered together with the other question." };
-            }
-            return { text: spoken };
-          }
-          return { error: answer.what };
-        } finally {
+      const { askForVoice, lookUpForVoice, take } = createLiveVoiceBridge({
+        askLife,
+        emit,
+        finish,
+        finishIfRevoked,
+        getScreenNow: () => screenNow,
+        id,
+        isOpenDraftCard,
+        keepExchange,
+        lookUpName,
+        onAskEnd: () => {
           inFlightAsks = Math.max(0, inFlightAsks - 1);
+        },
+        onAskStart: () => {
+          inFlightAsks += 1;
+        },
+        touchActivity: () => {
           lastActivityAt = clock().getTime();
-          mark("returned");
-          emit({ ask, kind: "answered" });
-        }
-      };
-
-      const lookUpForVoice: LiveVoiceIO["lookUpName"] = async (name) => {
-        const said = typeof name === "string" ? name.trim() : "";
-        if (said.length === 0 || said.length > MAX_NAME_CHARS) {
-          return { error: "Say one name." };
-        }
-        lastActivityAt = clock().getTime();
-        return { names: await lookUpName(said) };
-      };
-
-      const take = (report: LiveVoiceReport): void => {
-        switch (report.kind) {
-          case "timing": {
-            log("live-voice.timing", { conversation: id, phase: report.phase });
-            return;
-          }
-          case "sound":
-          case "interrupted": {
-            if (report.kind === "interrupted") {
-              log("live-voice.interrupted", { conversation: id });
-            }
-            emit(report);
-            return;
-          }
-          case "heard":
-          case "said": {
-            lastActivityAt = clock().getTime();
-            emit({
-              kind: report.kind,
-              text: report.text.slice(0, MAX_WORDS_CHARS),
-            });
-            return;
-          }
-          case "usage": {
-            const { usage } = report;
-            const sum = used.get(usage.model);
-            used.set(
-              usage.model,
-              sum === undefined ? usage : sumOf(sum, usage)
-            );
-            return;
-          }
-          case "exchanged": {
-            if (exchangeSeq >= MAX_EXCHANGED) return;
-            exchangeSeq += 1;
-            const exchange = LiveVoiceExchange.safeParse({
-              heard: report.heard,
-              key: `live:${id}:said:${exchangeSeq}`,
-              said: report.said,
-            });
-            if (!exchange.success) return;
-            void keepExchange(exchange.data).catch((e: unknown) => {
-              log("live-voice.exchange-not-kept", {
-                conversation: id,
-                reason: e instanceof Error ? e.message : String(e),
-              });
-            });
-            return;
-          }
-          case "ended": {
-            const message = report.message?.slice(0, 1000);
-            if (report.reason === "goodbye") {
-              // Last in the stream: the apps play what is queued before they close.
-              emit({ kind: "sound", pcm: closingSoundPcm() });
-              finish("goodbye", message);
-              return;
-            }
-            if (!finishIfRevoked(report.setup === "refused_key"))
-              voiceLost(report.reason, message);
-            break;
-          }
-          default:
-        }
-      };
+        },
+        used,
+        voiceLost,
+      });
 
       const onReport = (report: LiveVoiceReport): void => {
         if (isEnded) return;
@@ -755,6 +461,9 @@ export function createLiveVoiceManager(
         lastInputAt = clock().getTime();
         lastActivityAt = carriedActivityAt ?? clock().getTime();
         readyAt = clock().getTime();
+        // His device came back by itself: its voice was lost, or Life restarted.
+        if (resume !== undefined)
+          log("live-voice.resumed", { conversation: id, from: resume });
         emit({ conversation: id, kind: "ready", speed });
         for (const report of beforeReady.splice(0)) take(report);
         // A buffered line may have ended it: `isEnded` changes inside the calls above.
@@ -765,15 +474,12 @@ export function createLiveVoiceManager(
           const nowMs = clock().getTime();
           if (finishIfRevoked()) return;
           if (nowMs - lastInputAt >= noInputMs) {
-            finish("quiet");
-            // Only the connection ended this one: its phone coming back starts a new one.
-            lastEnds.delete(auth.clientId);
-            lostActivityAt.set(auth.clientId, lastActivityAt);
+            finishForReturn("quiet", undefined, "no-connection");
             return;
           }
           if (nowMs - lastInputAt >= detachMs) detach();
           if (inFlightAsks === 0 && nowMs - lastActivityAt >= idleWordMs) {
-            finish("quiet");
+            finish("quiet", undefined, "silence");
           }
         }, checkMs);
         checkTimer.unref();
@@ -813,7 +519,7 @@ export function createLiveVoiceManager(
   }
 
   function input(
-    clientId: string,
+    { clientId, expiresAt }: LiveVoiceAuth,
     req: LiveVoiceInputRequest
   ): "taken" | "repeated" | "ended" {
     if (
@@ -823,7 +529,7 @@ export function createLiveVoiceManager(
     ) {
       return "ended";
     }
-    return active.takeInput(req);
+    return active.takeInput(req, expiresAt);
   }
 
   function screen(clientId: string, req: LiveVoiceScreenRequest): boolean {
@@ -838,40 +544,30 @@ export function createLiveVoiceManager(
     return true;
   }
 
-  function end(clientId: string, conversation: string): void {
+  function end(
+    clientId: string,
+    { by, conversation }: LiveVoiceEndRequest
+  ): void {
     if (
       active !== null &&
       active.id === conversation &&
       active.clientId === clientId
     ) {
-      active.close("owner", undefined, "end-button");
+      active.close(
+        "owner",
+        undefined,
+        by === "device" ? "device-sound" : "end-button"
+      );
     }
   }
 
-  async function voices(): Promise<z.infer<typeof LiveVoiceVoicesResponse>> {
-    const now = readVoice();
-    if (now === undefined || "setup" in now)
-      throw new Error("Live voice is turned off.");
-    return LiveVoiceVoicesResponse.parse({
-      voices:
-        now.provider === "openai"
-          ? OPENAI_VOICES
-          : await fetchGeminiVoices(now.apiKey),
-    });
-  }
-
-  async function sample(voiceId: string): Promise<Uint8Array> {
-    const now = readVoice();
-    if (now === undefined || "setup" in now)
-      throw new Error("Live voice is turned off.");
-    const { apiKey, provider } = now;
-    const params = { apiKey, choices: { ...now.choices, voice: voiceId } };
-    return encodePcmAsWav(
-      provider === "openai"
-        ? await sampleOpenAIVoice(params)
-        : await sampleGeminiVoice(params)
-    );
-  }
-
-  return { end, info, input, open, sample, screen, voices };
+  return {
+    end,
+    info,
+    input,
+    open,
+    sample: (voiceId) => sampleLiveVoice(readVoice, voiceId),
+    screen,
+    voices: () => listLiveVoices(readVoice),
+  };
 }

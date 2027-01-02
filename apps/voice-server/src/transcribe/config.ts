@@ -1,6 +1,5 @@
 // One transcription connection and concurrency budget, supplied by wiring (tests supply local transports), and the
 // policy on it: which transcriber runs, and why audio may not go to MAI now. The provider files only ask it.
-import type { AlertConfig } from "../push/index";
 import type { Switches } from "../store/index";
 import { switches } from "../store/index";
 
@@ -15,7 +14,7 @@ export interface IdentityConfig {
   IDENTITY_TRANSCRIPTION?: "off" | "on";
   IDENTITY_URL?: string;
 }
-export interface TranscriptionConfig extends IdentityConfig, AlertConfig {
+export interface TranscriptionConfig extends IdentityConfig {
   LIFE_CLOUD_SPEECH_SCOPE?: CloudSpeechScope;
   mai: MaiTransport;
   OPENROUTER_API_KEY?: string;

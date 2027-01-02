@@ -91,7 +91,7 @@ function seedOpenMatter(
         ends: false,
         expects: "Her reply",
         triggers,
-        ...(until ? { until } : {}),
+        ...(typeof until === "string" && until !== "" ? { until } : {}),
       },
     });
   }
@@ -354,9 +354,9 @@ it("agent-service-agents-now-hears-matter-watch / agents-now-shows-only-heard-wa
   if (!s) {
     throw new Error("the matter's assignment is open");
   }
-  expect(unreadLinesOf(t.agentService.db, s)).toEqual([
-    expect.stringMatching(OFF_LINE),
-  ]);
+  const lines = unreadLinesOf(t.agentService.db, s);
+  expect(lines).toHaveLength(1);
+  expect(lines[0]).toMatch(OFF_LINE);
 });
 
 // Regression case: merged-matter-wake-filter-heard

@@ -35,7 +35,10 @@ function isMovedAwayOf(
 const assignmentMatterOf = (
   a: AssignmentRow,
   find: (steps: readonly string[], prefer?: string) => MatterView | undefined
-) => (a.matter_id ? find([a.matter_id], a.matter_id) : undefined);
+) =>
+  a.matter_id !== null && a.matter_id !== ""
+    ? find([a.matter_id], a.matter_id)
+    : undefined;
 
 /** Resolves the assignment and matter when `given` is explicitly provided (`readOwnerRequestHome`). */
 function resolveGivenHome(
@@ -55,7 +58,7 @@ function resolveGivenHome(
     ({ a, w }) =>
       a.matter_id === given ||
       w?.id === given ||
-      w?.steps.some((x) => x.ref === given)
+      w?.steps.some((x) => x.ref === given) === true
   );
   const v = held?.w ?? byId.get(given) ?? find([given]);
   const own = mine.find((m) => isOwnAssignmentOf(db, m.a))?.a;
@@ -104,7 +107,11 @@ export async function readOwnerRequestHome(
   given?: string
 ) {
   const intention = intentionOf(db, s.id);
-  if (given === undefined && !s.matter_id && intention === undefined) {
+  if (
+    given === undefined &&
+    (s.matter_id ?? "") === "" &&
+    intention === undefined
+  ) {
     return { home: s };
   }
   const people = await readPeople();
@@ -116,9 +123,10 @@ export async function readOwnerRequestHome(
   }
   // Its matter, or the matter holding its intention as a step.
   const ref = s.matter_id ?? intention;
-  const found = ref
-    ? matterFinderOf(openBook)([ref], s.matter_id ?? undefined)
-    : undefined;
+  const found =
+    typeof ref === "string" && ref !== ""
+      ? matterFinderOf(openBook)([ref], s.matter_id ?? undefined)
+      : undefined;
   const id = found?.id ?? s.matter_id ?? undefined;
   return { home: s, matter: id, subject: id ?? intention };
 }

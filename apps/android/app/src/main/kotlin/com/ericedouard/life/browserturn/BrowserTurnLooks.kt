@@ -6,11 +6,15 @@ import androidx.compose.runtime.setValue
 import com.ericedouard.life.connector.LifeError
 import kotlin.math.max
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -22,6 +26,35 @@ internal val LifeError.endsBrowserTurn: Boolean
 internal fun browserTurnViewport(width: Float, height: Float) =
     BrowserTurnViewport(width.coerceIn(280f, 800f).roundToInt(), height.coerceIn(320f, 1600f).roundToInt())
 
+/** What to say once [sent] got this answer, of what never reached the page: [sent] itself, or what he did on a picture
+ * since replaced ([left]). [before] stays until his next one does or the page is another ([generation]: the last one's). */
+internal fun BrowserTurnAnswer.notLanded(
+    sent: BrowserTurnAction?, left: List<BrowserTurnAction>, generation: String?, before: String?,
+): String? {
+    val now = view?.generation ?: generation
+    val refused = sent.takeIf { applied == BrowserTurnAnswer.Applied.Stale || applied == BrowserTurnAnswer.Applied.Missed }
+    val lost = listOfNotNull(refused) + left.filter { it.generation != now }
+    return lost.firstNotNullOfOrNull { it.notLanded } ?: before.takeIf { sent == null && now == generation }
+}
+
+/** A look that only reads, given up once [acts] returns (null), so what he did leaves at once. Never one with an action:
+ * his computer may already have carried it out. */
+internal suspend fun <T : Any> unlessHeActs(acts: suspend () -> Unit, look: suspend () -> T): T? = coroutineScope {
+    val looking = async { look() }
+    val givesWay = launch {
+        acts()
+        looking.cancel()
+    }
+    try {
+        looking.await()
+    } catch (_: CancellationException) {
+        currentCoroutineContext().ensureActive()
+        null
+    } finally {
+        givesWay.cancel()
+    }
+}
+
 /** One page he finishes himself, as the phone holds it (Kit's `BrowserTurn.Flow`): pure, every change a new one. */
 internal data class BrowserTurnFlow(
     val view: BrowserTurnView? = null,
@@ -31,6 +64,8 @@ internal data class BrowserTurnFlow(
     val ended: BrowserTurnAnswer.Outcome? = null,
     /** His computer is out of reach: the browser may still be open there. */
     val isLost: Boolean = false,
+    /** What he did never reached the page: said until his next one does, or the page is another. */
+    val notLanded: String? = null,
     /** He chose from the list, or put the list or the keyboard away: neither comes back by itself. */
     private val isInputAway: Boolean = false,
     /** Where he last pressed: a field inside another site's frame names its place in that frame, not on the page. */
@@ -89,7 +124,8 @@ internal data class BrowserTurnFlow(
         if (ended != null) return this
         if (answer.outcome != BrowserTurnAnswer.Outcome.Waiting) return BrowserTurnFlow(ended = answer.outcome)
         val next = answer.view ?: view
-        val left = if (sent == null) actions else actions.drop(1)
+        // Gone already when the stream showed another page meanwhile: what he did since is not it.
+        val left = if (sent == null || actions.firstOrNull() != sent) actions else actions.drop(1)
         val isOtherPage = next?.url != null && next.url != view?.url
         // His next press, Next or another page brings the list or the keyboard back.
         val asksAgain = sent is BrowserTurnAction.Press || sent is BrowserTurnAction.Key && sent.key == TAB || isOtherPage
@@ -97,6 +133,7 @@ internal data class BrowserTurnFlow(
             view = next,
             actions = left.filter { it.generation == next?.generation },
             isLost = false,
+            notLanded = answer.notLanded(sent, left, view?.generation, notLanded),
             isInputAway = isInputAway && !asksAgain,
             pressedY = pressedY.takeIf { !isOtherPage || sent is BrowserTurnAction.Press },
         )
@@ -125,7 +162,8 @@ internal data class BrowserTurnFlow(
     }
 }
 
-/** The looks at it (`BrowserTurnLooks.swift`): one at a time, about every second and at once after anything he does. */
+/** The looks at it (`BrowserTurnLooks.swift`): one at a time, about every second and at once after anything he does. While
+ * the page also streams ([stream]) they only carry what he does and check on it. */
 internal class BrowserTurnLooks(
     /** Outlives the page: what he pressed is sent once, and its end is known, though he leaves. */
     private val scope: CoroutineScope,
@@ -142,12 +180,24 @@ internal class BrowserTurnLooks(
     var viewport by mutableStateOf<BrowserTurnViewport?>(null)
         private set
 
+    /** The stream's newest picture, until a look brings one of its own. */
+    var frame by mutableStateOf<ByteArray?>(null)
+        private set
+
+    /** The page can be shown: a state alone has no picture yet. */
+    var isOpen by mutableStateOf(false)
+        private set
+
+    private val live = BrowserTurnLive()
     private val due = Channel<Unit>(Channel.CONFLATED)
+    private val acted = Channel<Unit>(Channel.CONFLATED)
     private var looking: Job? = null
 
     fun act(change: (BrowserTurnFlow) -> BrowserTurnFlow) {
         flow = change(flow)
-        if (flow.actions.isNotEmpty()) lookNow()
+        if (flow.actions.isEmpty()) return
+        acted.trySend(Unit)
+        lookNow()
     }
 
     fun fits(room: BrowserTurnViewport) {
@@ -174,21 +224,51 @@ internal class BrowserTurnLooks(
         while (flow.ended == null) {
             due.tryReceive()
             scope.launch { lookOnce() }.also { looking = it }.join()
-            if (flow.ended == null && flow.actions.isEmpty()) withTimeoutOrNull(LOOK_EVERY_MS) { due.receive() }
+            if (flow.ended == null && flow.actions.isEmpty()) {
+                withTimeoutOrNull(if (live.isLive) CHECK_EVERY_MS else LOOK_EVERY_MS) { due.receive() }
+            }
+        }
+    }
+
+    /** The page as it moves, beside [follow], until the caller leaves. Without it the looks carry the page alone. */
+    suspend fun stream(open: suspend ((BrowserTurnStream.Heard) -> Unit) -> Unit) {
+        // A window still changing size opens one stream, for the size it ends on.
+        if (live.heardCount > 0) delay(SIZE_SETTLES_MS)
+        live.run(open, quiet = ::lookNow) { heard ->
+            when (heard) {
+                is BrowserTurnStream.Heard.State -> flow = flow.after(BrowserTurnAnswer(BrowserTurnAnswer.Outcome.Waiting, view = heard.view), null)
+                is BrowserTurnStream.Heard.Frame -> {
+                    frame = heard.jpeg
+                    isOpen = true
+                }
+                // The next look says whether the turn ended with it, and how.
+                is BrowserTurnStream.Heard.Ended -> Unit
+            }
+            isSlow = false
         }
     }
 
     private suspend fun lookOnce() = coroutineScope {
+        acted.tryReceive()
         val action = flow.actions.firstOrNull()
+        val heardBefore = live.heardCount
         val slow = launch {
             delay(SLOW_AFTER_MS)
-            isSlow = true
+            isSlow = live.heardCount == heardBefore
         }
         try {
-            val answer = look(action, viewport)
-            flow = flow.after(answer, action)
+            val answer = (if (action != null) look(action, viewport) else unlessHeActs(acted::receive) { look(null, viewport) })
+                ?: return@coroutineScope
+            // The stream showed the page since: this look's picture of it is the older one.
+            val isOlder = live.heardCount != heardBefore && isOpen && answer.outcome == BrowserTurnAnswer.Outcome.Waiting
+            flow = flow.after(if (isOlder) answer.copy(view = null) else answer, action)
+            if (!isOlder && answer.view != null) {
+                frame = null
+                isOpen = true
+            }
             isTryingAgain = false
         } catch (e: LifeError) {
+            if (!e.endsBrowserTurn) live.drop()
             flow = flow.after(e)
             isTryingAgain = false
         } finally {
@@ -199,6 +279,9 @@ internal class BrowserTurnLooks(
 
     private companion object {
         const val LOOK_EVERY_MS = 1_000L
+        /** While the page streams. */
+        const val CHECK_EVERY_MS = 10_000L
+        const val SIZE_SETTLES_MS = 200L
         const val SLOW_AFTER_MS = 2_000L
     }
 }

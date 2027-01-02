@@ -11,7 +11,15 @@ import {
   speakerAssignments,
 } from "@voice/db/schema";
 import { sql } from "drizzle-orm";
+import { z } from "zod";
 
+import {
+  OWNER_TOKEN,
+  seedConversation,
+  storedResult,
+  testConfig,
+  testDb,
+} from "../../test-support/testing";
 import { createApp } from "../app";
 import {
   LAST_SUMMARY_VERSION,
@@ -20,15 +28,8 @@ import {
 import { storeHistory } from "../phone/location";
 import { services } from "../services";
 import { assign } from "../speakers/owner-actions";
-import { latestSeq, logChange } from "../store/change-log";
-import { addQuietRange } from "../store/quiet-ranges";
-import {
-  OWNER_TOKEN,
-  seedConversation,
-  storedResult,
-  testConfig,
-  testDb,
-} from "../test-support/testing";
+import { addQuietRange } from "../store/audio/quiet-ranges";
+import { latestSeq, logChange } from "../store/housekeeping/change-log";
 import { feed, parseCursor } from "./feed";
 
 let env: Awaited<ReturnType<typeof testDb>>;
@@ -63,14 +64,28 @@ function conversation(at = start) {
   return seeded;
 }
 
+const ChangesResponse = z.looseObject({
+  cursor: z.string(),
+  quietRanges: z.array(z.unknown()),
+  turns: z.array(
+    z.looseObject({
+      speaker: z.looseObject({
+        basis: z.string().nullable(),
+        isNoOne: z.boolean(),
+        isOwner: z.boolean(),
+        personName: z.string().nullable(),
+      }),
+      turnIndex: z.number(),
+    })
+  ),
+});
+
 const get = async (query: string) => {
   const res = await app.request(`/changes?${query}`, {
     headers: { Authorization: `Bearer ${OWNER_TOKEN}` },
   });
   expect(res.status).toBe(200);
-  return (await res.json()) as Awaited<ReturnType<typeof feed>> & {
-    mac: unknown;
-  };
+  return ChangesResponse.parse(await res.json());
 };
 
 test("voice-reader-route-contract: paging across commits never skips a seq or sees rolled-back writes", () => {
@@ -214,17 +229,19 @@ test("a retired conversation comes with its successor", () => {
     logChange(tx, "conversation", gone);
   });
   const page = feed(env.db, before);
-  expect(page.conversations).toEqual([
-    expect.objectContaining({ id: gone, retired: { successorId: kept.id } }),
-  ]);
+  expect(page.conversations).toHaveLength(1);
+  expect(page.conversations[0]).toMatchObject({
+    id: gone,
+    retired: { successorId: kept.id },
+  });
 });
 
 test("a conversation says when grouping is done with it, and a job whether it closed on silence", () => {
   // One no source groups (from before sources) is settled from the start.
   const legacy = conversation();
-  expect(feed(env.db, 0).conversations).toEqual([
-    expect.objectContaining({ closed: true, id: legacy.id }),
-  ]);
+  const legacyConversations = feed(env.db, 0).conversations;
+  expect(legacyConversations).toHaveLength(1);
+  expect(legacyConversations[0]).toMatchObject({ closed: true, id: legacy.id });
   env.reset();
   // Grouped from a source: open until grouping closes it (one without a source is settled).
   const seeded = conversation();
@@ -235,9 +252,8 @@ test("a conversation says when grouping is done with it, and a job whether it cl
     .run();
   env.db.transaction((tx) => logChange(tx, "job", seeded.jobId));
   const open = feed(env.db, 0);
-  expect(open.conversations).toEqual([
-    expect.objectContaining({ closed: false, id: seeded.id }),
-  ]);
+  expect(open.conversations).toHaveLength(1);
+  expect(open.conversations[0]).toMatchObject({ closed: false, id: seeded.id });
   expect(open.jobs.map((j) => j.endedOnSilence)).toEqual([null]);
   const before = latestSeq(env.db);
   env.db.transaction((tx) => {
@@ -247,9 +263,9 @@ test("a conversation says when grouping is done with it, and a job whether it cl
       .run();
     logChange(tx, "conversation", seeded.id);
   });
-  expect(feed(env.db, before).conversations).toEqual([
-    expect.objectContaining({ closed: true, id: seeded.id }),
-  ]);
+  const closedConversations = feed(env.db, before).conversations;
+  expect(closedConversations).toHaveLength(1);
+  expect(closedConversations[0]).toMatchObject({ closed: true, id: seeded.id });
 });
 
 test("a reader's token opens the contract's reads, and corrections only with that scope", async () => {
@@ -381,12 +397,11 @@ test("a conversation carries its place, and no run suggests a split any more", (
     visits: [],
   });
   const page = feed(env.db, before);
-  expect(page.conversations).toEqual([
-    expect.objectContaining({
-      id,
-      place: "Bakery, Oakridge 31",
-    }),
-  ]);
+  expect(page.conversations).toHaveLength(1);
+  expect(page.conversations[0]).toMatchObject({
+    id,
+    place: "Bakery, Oakridge 31",
+  });
 });
 
 // The run a conversation had until prompt version 11, with its chapter row as it was written.

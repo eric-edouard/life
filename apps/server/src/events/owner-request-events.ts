@@ -11,6 +11,7 @@ import {
 } from "../memory/owner-requests/requests-for-owner";
 import type { SubmittedRequestForOwner } from "../memory/owner-requests/submitted-request-events";
 import {
+  Answered,
   answerRevisionOf,
   eventIdsOf,
   sentIdsOf,
@@ -73,7 +74,10 @@ function requestsOfEventIn(
     return all.flatMap((d) => {
       const at =
         name === OWNER_REQUEST_DRAFT_EDITED ? d.handEditedAt : d.revision?.at;
-      return at && Date.parse(at) >= +from && Date.parse(at) < +to
+      return typeof at === "string" &&
+        at !== "" &&
+        Date.parse(at) >= +from &&
+        Date.parse(at) < +to
         ? [{ at, d }]
         : [];
     });
@@ -108,7 +112,7 @@ export const OWNER_REQUEST_EVENT_OF: Record<
 > = {
   [OWNER_REQUEST_ANSWERED]: {
     about:
-      "A request you asked (`submit_request_for_owner`) got his answer: the options he picked and his words; or, with no answer, `doneSeen`: Life saw its step done itself.",
+      "A request you asked (`submit_request_for_owner`) settled. An answer includes the options, any words and how it was given. With `doneSeen` alone, Life saw the step completed.",
     // A card Life saw done with no answer of his is told as answered: `doneSeen`, no `answer`.
     states: ["answered", "seen"],
   },
@@ -167,7 +171,10 @@ export const OwnerRequestEventPayload = z.object({
     .object({
       at: z.iso.datetime(),
       note: z.string().optional().describe("His words"),
-      options: z.array(z.string()).describe("The option ids he picked"),
+      options: z.array(z.string()).describe("The selected option ids"),
+      via: Answered.shape.via.describe(
+        "auto means Life signed in automatically. standing means a scheduled send under a standing grant. Neither is a new answer from him."
+      ),
     })
     .optional(),
   at: z.iso
@@ -264,20 +271,31 @@ const outcomesOf = (
   ...(isPaidRequestOf(d) ? { slip: slipRefOf(d.id) } : {}),
   ...(d.added
     ? {
-        added: d.added.error
-          ? { error: d.added.error }
-          : { eventId: d.added.eventId },
+        added:
+          typeof d.added.error === "string" && d.added.error !== ""
+            ? { error: d.added.error }
+            : { eventId: d.added.eventId },
       }
     : {}),
   ...(d.doneSeen?.state === "seen"
     ? {
         doneSeen: {
-          ...(d.doneSeen.eventId && { eventId: d.doneSeen.eventId }),
+          ...(typeof d.doneSeen.eventId === "string" &&
+          d.doneSeen.eventId !== ""
+            ? { eventId: d.doneSeen.eventId }
+            : {}),
           state: "seen",
         },
       }
     : {}),
-  ...(d.end ? { end: d.end.error ? { error: d.end.error } : {} } : {}),
+  ...(d.end
+    ? {
+        end:
+          typeof d.end.error === "string" && d.end.error !== ""
+            ? { error: d.end.error }
+            : {},
+      }
+    : {}),
   ...(d.send ? { send: sentShownOf(d.send) } : {}),
   ...(d.ran ? { ran: ranShownOf(d.ran) } : {}),
 });
@@ -319,7 +337,7 @@ export function pollOwnerRequestsFrom(
   all: SubmittedRequestForOwner[],
   now = clock()
 ) {
-  if (!agent) {
+  if (typeof agent !== "string" || agent === "") {
     throw new EventPollError(
       "invalid_params",
       "Only a paired agent waits for answers to its requests (`bun life pair <agent>`)"
@@ -355,8 +373,11 @@ export function pollOwnerRequestsFrom(
             ? {
                 answer: {
                   at: d.answer.at,
-                  ...(d.answer.note ? { note: d.answer.note } : {}),
+                  ...(typeof d.answer.note === "string" && d.answer.note !== ""
+                    ? { note: d.answer.note }
+                    : {}),
                   options: d.answer.options,
+                  via: d.answer.via,
                 },
               }
             : {}),
@@ -365,7 +386,8 @@ export function pollOwnerRequestsFrom(
           id: d.id,
           onSilence: isOwn ? d.onSilence : null,
           question: isOwn ? d.question : undefined,
-          ...(d.withdrawn?.replacedBy
+          ...(typeof d.withdrawn?.replacedBy === "string" &&
+          d.withdrawn.replacedBy !== ""
             ? { replacedBy: d.withdrawn.replacedBy }
             : {}),
           ...(d.withdrawn ? { why: d.withdrawn.why } : {}),

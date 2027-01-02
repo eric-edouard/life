@@ -18,7 +18,11 @@ import {
   LOCAL_PORT,
   text,
 } from "../connector/connector-http";
-import { localAdmission } from "../connector/local-key";
+import {
+  isOwnLoopbackHost,
+  isOwnLoopbackOrigin,
+  localAdmission,
+} from "../connector/local-key";
 import {
   ensureMacLinkStarted,
   macLinkAddress,
@@ -52,8 +56,15 @@ import { changeSetting } from "../settings/settings-gate";
 import { openComputerHandoffAction } from "../setup/open-computer-handoff";
 import { checkKeptSite, readKeptSite } from "../site-sign-in/kept-sign-ins";
 import { runPublicBrowserUse } from "../site-sign-in/owner-browser-turns";
-import { readSignedInSite } from "../site-sign-in/sign-in-by-his-word";
-import { SiteUse } from "../site-sign-in/signed-in-site-call";
+import {
+  readSignedInSite,
+  signInAutomatically,
+} from "../site-sign-in/sign-in-by-his-word";
+import {
+  AutoSignInCall,
+  checkAutoSignInTurn,
+  SiteUse,
+} from "../site-sign-in/signed-in-site-call";
 import {
   ActivityQuery,
   readActivityContent,
@@ -135,17 +146,6 @@ const HALF_STARTED_ROW: Integration = {
   why: HALF_STARTED,
 };
 
-const LOOPBACK_HOST = /^(?:127\.0\.0\.1|localhost)(?::(\d+))?$/;
-
-const isOwnLoopbackHost = (host: string | undefined, port: number) => {
-  const match = LOOPBACK_HOST.exec(host ?? "");
-  return match !== null && match[1] === String(port);
-};
-
-const isOwnLoopbackOrigin = (origin: string | null, port: number) =>
-  origin === `http://127.0.0.1:${port}` ||
-  origin === `http://localhost:${port}`;
-
 /** Life's own bodies on either port. */
 export const BODY = 256 * 1024;
 
@@ -203,25 +203,14 @@ export function createStatusReads(
     },
   } = deps;
   const admit = localAdmission(port, refusal);
-  const admitOverview = async (req: Request) => {
-    const host = req.headers.get("host") ?? new URL(req.url).host;
-    const origin = req.headers.get("origin");
-    if (
-      !isOwnLoopbackHost(host, port) ||
-      (origin !== null && !isOwnLoopbackOrigin(origin, port))
-    ) {
-      return text("local only", 403);
-    }
-    return await refusal(req);
-  };
+  const admitOverview = localAdmission(port, refusal, { origin: "own" });
   const overview = overviewRoutes({
     includeStatusRoutes: false,
     isOwnPage: (req) => {
       const origin = req.headers.get("origin");
-      if (req.method === "POST") {
-        return origin !== null && isOwnLoopbackOrigin(origin, port);
-      }
-      return origin === null || isOwnLoopbackOrigin(origin, port);
+      return req.method === "POST"
+        ? isOwnLoopbackOrigin(origin, port)
+        : origin === null || isOwnLoopbackOrigin(origin, port);
     },
     onMutate: undefined,
     run: hostPlatform.runHelper,
@@ -492,6 +481,33 @@ export function createStatusReads(
         return text("not a web address ask", 400);
       }
       return setupLines(ask.data);
+    })
+    .post("/sign-in/auto", async (c) => {
+      const call = AutoSignInCall.safeParse(
+        await c.req.json().catch(() => null)
+      );
+      if (!call.success) {
+        return Response.json(
+          {
+            attempted: false,
+            outcome: "skipped",
+            why: "invalid automatic sign-in request.",
+          },
+          { headers: HEADERS, status: 400 }
+        );
+      }
+      return Response.json(
+        await signInAutomatically({
+          beforeTyping: () =>
+            checkAutoSignInTurn({
+              assignmentId: call.data.assignmentId,
+              turnId: call.data.turnId,
+            }),
+          cardVersion: call.data.cardVersion,
+          ref: call.data.ref,
+        }),
+        { headers: HEADERS }
+      );
     })
     .post("/sign-in/use", async (c) => {
       const use = SiteUse.safeParse(await c.req.json().catch(() => null));

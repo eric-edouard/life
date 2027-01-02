@@ -19,10 +19,7 @@ import { dirname, join } from "node:path";
 import { z } from "zod";
 
 import { agentInRole } from "../../agent-service-reads/agent-service-read";
-import {
-  askFilePathOf,
-  sweepAskFiles,
-} from "../../agent-service-reads/ask-files";
+import { askFilePathOf } from "../../agent-service-reads/ask-files";
 import { clock, DAY } from "../../core/clock";
 import { AGENT_SERVICE_STORE } from "../../core/paths";
 import * as platform from "../../core/platform";
@@ -36,6 +33,7 @@ import {
   openAgentServiceStore,
   saveCursor,
 } from "../store/agent-service-writes";
+import { sweepAskFiles } from "../store/ask-file-sweep";
 import {
   blankThreadEntries,
   recordThreadEntryOutcome,

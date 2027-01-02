@@ -142,7 +142,7 @@ export const http2Post: Transport = (origin, request) =>
       });
     } catch (err) {
       drop();
-      finish(() => reject(err));
+      finish(() => reject(err instanceof Error ? err : new Error(String(err))));
       return;
     }
     stream.setTimeout(TIMEOUT_MS, () => {
@@ -500,16 +500,18 @@ export const apnsRequestOf = (
         ...(push.kind === "thread.answered" || push.kind === "hostMove.started"
           ? { "content-available": 1 }
           : {}),
-        ...(category ? { category } : {}),
-        ...(thread ? { "thread-id": thread } : {}),
+        ...(category !== undefined ? { category } : {}),
+        ...(thread !== undefined ? { "thread-id": thread } : {}),
         ...(level ? { "interruption-level": level } : {}),
         ...(level === "passive" ? {} : { sound: "default" }),
       },
       kind: push.kind,
-      ...(pushId ? { pushId } : {}),
+      ...(pushId !== undefined && pushId !== "" ? { pushId } : {}),
     }),
     headers: {
-      ...(pushId ? { "apns-collapse-id": pushId } : {}),
+      ...(pushId !== undefined && pushId !== ""
+        ? { "apns-collapse-id": pushId }
+        : {}),
       "apns-priority": "10",
       "apns-push-type": "alert",
       "apns-topic": topic,

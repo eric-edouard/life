@@ -23,7 +23,6 @@ import {
   isPhoneRinging,
   phoneRingsOf,
   phonesHolding,
-  recordRinging,
 } from "../../agent-service-reads/reminder-ringing";
 import { clock, HOUR, MIN, SECOND } from "../../core/clock";
 import { AGENT_SERVICE_STORE, LIFE_STATE_DIR } from "../../core/paths";
@@ -34,6 +33,7 @@ import {
   writeSettings,
 } from "../../core/settings";
 import { deleteFromMemoryAndTodoItems } from "../../host/acts/deletion-door";
+import { recordRinging } from "../../host/connector/reminder-ringing-writes";
 import {
   deletionThreadReads,
   readLifeConversation,
@@ -98,6 +98,7 @@ beforeEach(() => {
   zoned = spyOn(zones, "zoneNow").mockImplementation(() => zone);
 });
 afterEach(() => {
+  setSystemTime();
   pushes.mockRestore();
   zoned.mockRestore();
 });

@@ -4,7 +4,7 @@ import com.ericedouard.life.pendant.CatchUp
 import com.ericedouard.life.pendant.PendantLink
 import com.ericedouard.life.pendant.PendantStatus
 import com.ericedouard.life.pendant.RecordingState
-import com.ericedouard.life.settings.phone.HeyLifeReadiness
+import com.ericedouard.life.pendant.HeyLifeReadiness
 import com.ericedouard.life.settings.phone.HeyLifeSetup
 import com.ericedouard.life.pendant.LatestTurns
 import com.ericedouard.life.settings.phone.SoundJourney

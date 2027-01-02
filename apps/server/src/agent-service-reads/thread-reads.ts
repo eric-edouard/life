@@ -60,6 +60,51 @@ export const deletedThreadEntriesOf = (
     )
     .all(JSON.stringify([...gone]));
 
+/** Live thread entry ids whose cited `refs` hold a deleted ref, not yet blanked. */
+export const unblankedDeletedRefEntryIdsOf = (
+  db: Database,
+  gone: ReadonlySet<string>
+) =>
+  db
+    .query<{ id: number }, [string]>(
+      `with gone as (select value from json_each(?))
+         select id from thread_entry
+         where deleted_at is null and refs != '[]'
+           and exists (select 1 from json_each(refs) where value in gone)
+         order by id`
+    )
+    .all(JSON.stringify([...gone]))
+    .map((r) => r.id);
+
+/** Whether `thread_entry` `entryId` is already blanked or hidden by `gone` (directly or via cited `refs`). */
+export const isThreadEntryDeleted = (
+  db: Database,
+  entryId: number,
+  gone: ReadonlySet<string>
+): boolean => {
+  if (gone.has(threadEntryRefOf(entryId))) {
+    return true;
+  }
+  const row = db
+    .query<{ deleted_at: string | null; refs: string }, [number]>(
+      "select deleted_at, refs from thread_entry where id = ?"
+    )
+    .get(entryId);
+  if (row === null) {
+    return false;
+  }
+  return (
+    row.deleted_at !== null ||
+    (row.refs !== "[]" && isGoneOf(gone, { id: entryId, refs: row.refs }))
+  );
+};
+
+/** Highest `thread_entry.id` in the store, or 0 when empty. */
+export const maxThreadEntryIdOf = (db: Database): number =>
+  db
+    .query<{ id: number | null }, []>("select max(id) as id from thread_entry")
+    .get()?.id ?? 0;
+
 /** The ask thread entry `id` came from, while the entry is not deleted. */
 export const askKeyOfEntry = (db: Database, id: number) =>
   db
@@ -518,20 +563,14 @@ export function threadEntryProgressOf(
       "select value from cursor where name = ?"
     )
     .get(`thread_progress:${entry}`)?.value;
-  if (!raw) {
+  if (raw === undefined || raw === "") {
     return null;
   }
   try {
-    const parsed = JSON.parse(raw) as {
-      at?: unknown;
-      verb?: unknown;
-      what?: unknown;
-    };
-    return typeof parsed.verb === "string" &&
-      typeof parsed.what === "string" &&
-      typeof parsed.at === "string"
-      ? { at: parsed.at, verb: parsed.verb, what: parsed.what }
-      : null;
+    const parsed = z
+      .object({ at: z.string(), verb: z.string(), what: z.string() })
+      .safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data : null;
   } catch {
     return null;
   }

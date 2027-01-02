@@ -5,7 +5,6 @@ import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.WireInstant
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.messaging.TimedWords
 import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.TimeUnit

@@ -102,6 +102,11 @@ const BRANCH_REASONS: Record<string, { reason: string; times: number }> = {
     reason: "Observer step channel (`voice`) for spoken turns.",
     times: 2,
   },
+  "apps/server/src/memory/owner-requests/owner-request-send.ts": {
+    reason:
+      "Draft channel check (`imessage`, `mail`) selects the macOS Automation target for a pre-send refusal (#7045).",
+    times: 2,
+  },
   "apps/server/src/memory/reads/hidden-visibility.ts": {
     reason: "Draft channel check (`gmail`, `mail`) for mail reply visibility.",
     times: 2,

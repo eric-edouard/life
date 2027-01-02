@@ -37,7 +37,7 @@ export {
  * @typedef {{ controller?: AbortController, fix?: string, help?: string, needsSavedAI?: boolean, run?: () => Promise<unknown>, since?: number, t?: string, wait?: string, why?: string }} SetupFlowLine
  * @typedef {{ at?: number, cancellable?: boolean, cancelled?: boolean, done?: boolean, lines?: SetupFlowLine[], runId?: number, running?: boolean, why?: string }} SetupFlow
  * @typedef {{ activityConfirmations?: ActivityPhone[], diagnosticsSince?: number | null, speechJob?: { id: string, model: string, state: string, since: number, line: string }, backupKeyUnsaved?: boolean, backupKeyWaitsForPhone?: boolean, moveParked?: boolean, moveUnfinished?: boolean, owner?: { name?: string, email?: string, languages?: string[], phone?: string }, phonePaired?: boolean, phonePairProblem?: string, showTeachVoice?: boolean, started?: boolean, transcriptionStatus?: string, setup?: { aiPicks?: { id: string }[] } }} SetupApp
- * @typedef {{ speech?: boolean | { model?: string, recheck?: string }, model?: string, recheck?: string, suggestedName?: string }} SetupComputer
+ * @typedef {{ capable?: boolean, speech?: boolean | { model?: string, recheck?: string } | null, model?: string, recheck?: string, suggestedName?: string }} SetupComputer
  * @typedef {{ id: string, state?: string, group?: string, isHiddenInSetup?: boolean }} SetupIntegration
  * @typedef {{ aiDeferred?: boolean, backfillFrom?: string, engine?: string, sources?: string[], backup?: { repository: string } | null, reporting?: { setup?: boolean | [string, number] }, voice?: { transcriber?: string }, connector?: { origin?: string } }} SetupSettings
  * @typedef {{ address?: string | null, name?: string | null, canChange?: boolean, pendingName?: string | null, refused?: string | null, customPick?: string | null, expires?: string | null, renewFailed?: string | null }} SetupWeb
@@ -46,7 +46,7 @@ export {
  *   backupKey: string | null, backupWhy: string, busy: SetupBusy | null, checkedBackup: boolean,
  *   checkedFolders: boolean, checkingComputer?: boolean, checkingFar?: boolean, checkingFolders: boolean,
  *   checkingPair: boolean, code: string, codeExpired?: boolean, codeTimer: number,
- *   computer: SetupComputer | false | null, confirmedDraft?: unknown, confirmingDeepSeek?: boolean,
+ *   computer?: SetupComputer | false | null, confirmedDraft?: unknown, confirmingDeepSeek?: boolean,
  *   current: string, done: boolean, draftReplies?: boolean, drawn: string, email: string,
  *   endsAfterKey: boolean, explicitStep: string, extraGoogle: string, far: string | null, farSince?: number, farTimedOut?: boolean,
  *   flows: Record<string, SetupFlow | undefined>, folder: SetupFolder | null, folders: SetupFolder[],
@@ -635,9 +635,12 @@ export const isFinished = (app) =>
  * @param {{ phonePaired?: boolean }} app
  */
 export function notePhoneOnPairStep(app) {
+  const state = /** @type {{ pairedAtEntry: boolean | undefined }} */ (
+    /** @type {unknown} */ (S)
+  );
   const paired = app.phonePaired === true;
-  S.pairedAtEntry ??= paired;
-  return S.pairedAtEntry === false && paired;
+  state.pairedAtEntry ??= paired;
+  return state.pairedAtEntry === false && paired;
 }
 
 /**
@@ -697,3 +700,5 @@ export function enterPair(app) {
   state.originWhy = "";
   state.origin = state.settings?.connector?.origin ?? "";
 }
+
+export default null;

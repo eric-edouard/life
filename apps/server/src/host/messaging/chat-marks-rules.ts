@@ -7,12 +7,8 @@ import { notDone } from "../../core/refused";
 import type { GroupNotifications } from "../../core/settings-schema";
 import { SourceName } from "../../core/source-name";
 import { chatRefOf, parseRef } from "../../memory/refs/refs";
-import type {
-  ChatMarks,
-  ChatMarksFile,
-  PersonMarks,
-} from "../../records/chat-mark";
-import { ChatNotify, HIDDEN_MAX } from "../../records/chat-mark";
+import type { ChatMarksFile, PersonMarks } from "../../records/chat-mark";
+import { ChatMarks, ChatNotify, HIDDEN_MAX } from "../../records/chat-mark";
 import type { ChatReadThroughFile } from "../../records/chat-read-through";
 import { isoDateTime } from "../../records/fields";
 import type { MessagingReads } from "../../sources/shared/chat-contract";
@@ -352,7 +348,7 @@ function chatMarksAfter(
     }
     next.hidden = hidden.length > 0 ? hidden : undefined;
   }
-  return JSON.parse(JSON.stringify(next));
+  return ChatMarks.parse(JSON.parse(JSON.stringify(next)));
 }
 
 /** The lines an action log shows for `c` over `before`, one per mark he set; a read (with its unread mark cleared) and an unhide show none. */

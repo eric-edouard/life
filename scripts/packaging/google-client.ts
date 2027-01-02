@@ -6,8 +6,8 @@ export async function copyGoogleClient(
   dir: string,
   file = process.env.LIFE_GOOGLE_CLIENT
 ) {
-  if (!file) {
-    console.log("no Google client in this build");
+  if (file === undefined || file === "") {
+    process.stdout.write("no Google client in this build\n");
     return;
   }
   const raw = await readFile(file, "utf8");

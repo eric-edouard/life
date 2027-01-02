@@ -443,7 +443,7 @@ function nextCheckpointOf(p: {
     ...(completedAt === undefined ? {} : { completedAt }),
     fresh: p.freshPk ?? p.top,
     ...(openLap ? { lap: openLap } : {}),
-    ...(stamp ? { stamp } : {}),
+    ...(stamp !== undefined && stamp !== "" ? { stamp } : {}),
   };
 }
 
@@ -461,8 +461,8 @@ function completedAtOf(
     return checkpoint.completedAt;
   }
   const newest = c.archive.nativeSpan().last;
-  if (!newest) {
-    return;
+  if (newest === undefined || newest === "") {
+    return undefined;
   }
   const completedAt = Date.parse(newest);
   writeJson(checkpointPath, { completedAt });

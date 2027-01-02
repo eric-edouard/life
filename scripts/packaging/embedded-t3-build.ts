@@ -182,12 +182,13 @@ async function copyRuntimePackages(
       break;
     }
     const dir = resolveFrom(next.name, next.parent);
+    const hasDir = dir !== undefined && dir !== "";
     fail(
-      dir || next.optional
+      hasDir || next.optional
         ? []
         : [`runtime package ${next.name} is not in the deploy`]
     );
-    if (!dir || found.has(dir)) {
+    if (!hasDir || found.has(dir)) {
       continue;
     }
     const pkg = installedPackage.parse(

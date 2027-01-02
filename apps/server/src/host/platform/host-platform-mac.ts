@@ -137,6 +137,7 @@ export const MAC_HOST: HostPlatform = {
     loginArgs: [],
     stdin: "ignore",
   },
+  hasPosixFilesystem: true,
   hearsDictation: true,
   keepsVoice: "launchd",
   localSpeechNeedsLanguages: false,
@@ -175,11 +176,10 @@ export const MAC_HOST: HostPlatform = {
   resources: (helpers) => resolve(helpers, "..", "Resources"),
   resticPlatform: "darwin",
   runChild: (binary, args, env) => {
-    (process.execve as NonNullable<typeof process.execve>)(
-      binary,
-      [binary, ...args],
-      env
-    );
+    if (process.execve === undefined) {
+      throw new Error("process.execve is unavailable on this platform");
+    }
+    process.execve(binary, [binary, ...args], env);
     return Promise.resolve(1);
   },
   runHelper: runHelperOnMac,

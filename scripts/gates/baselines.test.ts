@@ -210,25 +210,31 @@ test("baselines: in-code tables, retiring, line caps, fallow, lint and the unaud
     JSON.stringify({
       [path]: { "typescript/no-floating-promises": { count } },
     });
-  const SUPPRESSIONS = "scripts/gates/lint-suppressions.json";
+  const SUPPRESSIONS_SHARD = "scripts/gates/lint-suppressions/other.json";
   expect(
-    rises({
-      [SUPPRESSIONS]: {
-        base: suppressions("x/a.ts", 1),
-        head: suppressions("x/a.ts", 2),
+    rises(
+      {
+        [SUPPRESSIONS_SHARD]: {
+          base: suppressions("x/a.ts", 1),
+          head: suppressions("x/a.ts", 2),
+        },
       },
-    })
+      [SUPPRESSIONS_SHARD]
+    )
   ).toEqual([
-    `${SUPPRESSIONS}["x/a.ts"]["typescript/no-floating-promises"]["count"] rose (1 -> 2)`,
+    'scripts/gates/lint-suppressions["x/a.ts"]["typescript/no-floating-promises"]["count"] rose (1 -> 2)',
   ]);
   // regression case: baselines-move-keeps-allowance
   expect(
-    rises({
-      [SUPPRESSIONS]: {
-        base: suppressions("x/old.ts", 1),
-        head: suppressions("x/new.ts", 1),
+    rises(
+      {
+        [SUPPRESSIONS_SHARD]: {
+          base: suppressions("x/old.ts", 1),
+          head: suppressions("x/new.ts", 1),
+        },
       },
-    })
+      [SUPPRESSIONS_SHARD]
+    )
   ).toEqual([]);
   const allowances = (listed: Record<string, string>) =>
     JSON.stringify({ listed, off: {} });
@@ -255,30 +261,71 @@ test("baselines: in-code tables, retiring, line caps, fallow, lint and the unaud
     `${ALLOWANCES}["listed"] gained "typescript/no-floating-promises"`,
   ]);
   expect(
-    rises({
-      [SUPPRESSIONS]: {
-        base: JSON.stringify({ "x/a.ts": { "unicorn/x": { count: 2 } } }),
-        head: JSON.stringify({
-          "x/a.ts": {
-            "life/no-tools-in-model-calls": { count: 1 },
-            "unicorn/x": { count: 1 },
-          },
-        }),
+    rises(
+      {
+        [SUPPRESSIONS_SHARD]: {
+          base: JSON.stringify({ "x/a.ts": { "unicorn/x": { count: 2 } } }),
+          head: JSON.stringify({
+            "x/a.ts": {
+              "life/no-tools-in-model-calls": { count: 1 },
+              "unicorn/x": { count: 1 },
+            },
+          }),
+        },
       },
-    })
+      [SUPPRESSIONS_SHARD]
+    )
   ).toEqual([
-    `${SUPPRESSIONS}["x/a.ts"] gained "life/no-tools-in-model-calls"`,
+    'scripts/gates/lint-suppressions["x/a.ts"] gained "life/no-tools-in-model-calls"',
   ]);
   const drift = (n: number) =>
     JSON.stringify(
       Array.from({ length: n }, () => ({ ruling: "round-1-unaudited: x" }))
     );
+
+  // Sharded lint-suppressions: cross-shard moves preserve allowance and duplicate keys fail.
+  const shardA = "scripts/gates/lint-suppressions/apps-server-host.json";
+  const shardB = "scripts/gates/lint-suppressions/apps-server-memory.json";
   expect(
-    rises({
-      "scripts/gates/approved-drift.json": { base: drift(2), head: drift(3) },
-    })
+    rises(
+      {
+        [shardA]: {
+          base: suppressions("apps/server/src/host/old.ts", 1),
+          head: "{}",
+        },
+        [shardB]: {
+          base: "{}",
+          head: suppressions("apps/server/src/memory/new.ts", 1),
+        },
+      },
+      [shardA, shardB]
+    )
+  ).toEqual([]);
+  expect(
+    rises(
+      {
+        [shardA]: { head: suppressions("apps/server/src/host/a.ts", 1) },
+        [shardB]: { head: suppressions("apps/server/src/host/a.ts", 1) },
+      },
+      [shardA, shardB]
+    )
   ).toEqual([
-    "scripts/gates/approved-drift.json round-1-unaudited lines rose (2 -> 3)",
+    `scripts/gates/lint-suppressions: duplicate key "apps/server/src/host/a.ts" in ${shardA} and ${shardB}`,
+  ]);
+
+  // Sharded approved-drift: unaudited rises fail across shards.
+  const driftShardA = "scripts/gates/approved-drift/const.json";
+  const driftShardB = "scripts/gates/approved-drift/tool.json";
+  expect(
+    rises(
+      {
+        [driftShardA]: { base: drift(2), head: drift(2) },
+        [driftShardB]: { base: drift(0), head: drift(1) },
+      },
+      [driftShardA, driftShardB]
+    )
+  ).toEqual([
+    "scripts/gates/approved-drift round-1-unaudited lines rose (2 -> 3)",
   ]);
 });
 
@@ -378,11 +425,11 @@ test("baselines: existing past-due and closed-issue rows are listed; new past-du
   });
 });
 
-test("baselines: tableOf reads Sets, Maps, templates and nested tables", () => {
-  const text =
-    'const A = `${APP}/x`;\nconst KNOWN = new Set(["b", `${A}/y`]);\nconst N: Record<string, number> = { "k": 1 };';
+test("baselines: tableOf reads Sets, Maps, RegExps, templates and nested tables", () => {
+  const text = `const A = \`\${APP}/x\`;\nconst KNOWN = new Set(["b", \`\${A}/y\`]);\nconst N: Record<string, number> = { "k": 1 };\nconst RE = [/foo/, { p: /bar/u }];`;
   expect(tableOf(text, "KNOWN")).toEqual(["A/y", "b"]);
   expect(tableOf(text, "N")).toEqual({ k: 1 });
+  expect(tableOf(text, "RE")).toEqual(["foo", { p: "bar" }]);
   expect(tableOf(text, "MISSING")).toBeUndefined();
 });
 
@@ -410,7 +457,7 @@ test("baselines: every registered table reads, and every ratchet-named table is 
   ).flatMap((file) =>
     [
       ...readFileSync(join(LIFE_CODE_DIR, file), "utf-8").matchAll(
-        /^(?:export )?const ([A-Z_]*(?:CAPS|BASELINE|EXEMPT\w*|EXCEPTIONS|KNOWN\w*))\b/gm
+        /^(?:export )?const ([A-Z_]*(?:CAPS|BASELINE|EXEMPT\w*|EXCEPTIONS|KNOWN\w*|TARGET_LIMITS))\b/gm
       ),
     ]
       .map((m) => `${file} ${m[1]}`)

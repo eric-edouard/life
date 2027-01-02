@@ -23,7 +23,7 @@ export function storedCallLine(
   e: SourceEvent,
   supported?: ReturnType<typeof spanFrom>
 ) {
-  const kind = e.phoneCall?.video ? "video call" : "audio call";
+  const kind = e.phoneCall?.video === true ? "video call" : "audio call";
   const seconds = e.phoneCall?.seconds;
   if (seconds === undefined) {
     return `(${kind} from ${time(e.at)}, no end seen)`;
@@ -43,12 +43,17 @@ const spanFrom = (at: string, seconds: number) => ({
 /** Positive source windows used to exclude potential remote speech, even if the records disagree. */
 export function callWindowsOf({ at, phoneCall }: SourceEvent) {
   let primary: ReturnType<typeof spanFrom> | undefined;
-  if (phoneCall?.until && Date.parse(phoneCall.until) > Date.parse(at)) {
+  if (
+    phoneCall !== undefined &&
+    typeof phoneCall.until === "string" &&
+    phoneCall.until !== "" &&
+    Date.parse(phoneCall.until) > Date.parse(at)
+  ) {
     primary = {
       at: iso(Date.parse(at)),
       until: iso(Date.parse(phoneCall.until)),
     };
-  } else if (phoneCall?.seconds && phoneCall.seconds > 0) {
+  } else if (typeof phoneCall?.seconds === "number" && phoneCall.seconds > 0) {
     primary = spanFrom(at, phoneCall.seconds);
   }
   const native =
@@ -77,7 +82,7 @@ export function callSpanOf(e: SourceEvent) {
       (k) => Math.abs(Date.parse(first[k]) - Date.parse(second[k])) >= SECOND
     )
   ) {
-    return;
+    return undefined;
   }
   const at = first.at > second.at ? first.at : second.at;
   const until = first.until < second.until ? first.until : second.until;

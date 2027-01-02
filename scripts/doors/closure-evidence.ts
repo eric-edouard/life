@@ -65,13 +65,20 @@ function readEvidenceLink(
     return data?.html_url === reference ? reference : undefined;
   }
   const numbered = NUMBERED.exec(reference);
-  if (!numbered || (numbered[2] && numbered[2] !== repository)) {
+  if (
+    !numbered ||
+    (numbered[2] !== undefined &&
+      numbered[2] !== "" &&
+      numbered[2] !== repository)
+  ) {
     return undefined;
   }
   const data = read(`repos/${repository}/issues/${numbered[1] ?? numbered[4]}`);
   if (data?.pull_request) {
     const pr = read(data.pull_request.url);
-    return pr?.merged_at ? pr.html_url : undefined;
+    return pr?.merged_at !== undefined && pr.merged_at !== ""
+      ? pr.html_url
+      : undefined;
   }
   return data?.state === "closed" &&
     data.state_reason !== "not_planned" &&

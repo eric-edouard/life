@@ -26,6 +26,7 @@ export async function addLiveVoiceKey(
   try {
     answer = await ask(url, {
       headers,
+      redirect: "error",
       signal: AbortSignal.timeout(KEY_CHECK_TIMEOUT_MS),
     });
   } catch {

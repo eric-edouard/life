@@ -10,8 +10,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
-import androidx.core.net.toUri
-import com.ericedouard.life.MainActivity
+import com.ericedouard.life.connector.MainScreenIntent
 import com.ericedouard.life.R
 
 /** What the notification of a dictation for Life's chat says; null: there is none. */
@@ -91,7 +90,7 @@ class DictationService : Service() {
                     setShowBadge(false)
                 },
             )
-            val open = Intent(Intent.ACTION_VIEW, THREAD_LINK.toUri(), context, MainActivity::class.java)
+            val open = MainScreenIntent.view(context, THREAD_LINK)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             val builder = Notification.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_wave)

@@ -81,7 +81,8 @@ const flagStepOf = (
       Boolean(
         (option.required || option.optional) &&
         !token.includes("=") &&
-        next &&
+        typeof next === "string" &&
+        next !== "" &&
         !next.startsWith("-")
       )
     ),

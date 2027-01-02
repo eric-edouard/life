@@ -324,6 +324,8 @@ export const Settings = z
     /** His host's own controls (Settings, Your Mac / Your PC). */
     host: z
       .object({
+        /** Let Life sign in to a site without asking, using the connected 1Password vault (`host/site-sign-in/sign-in-by-his-word.ts`); off unless `true`. Changed only by his paired phone or Mac app, never by `change_setting` or any agent. */
+        autoSignIn: z.boolean().optional(),
         /** Keep the host awake, lid closed included (`host/platform/never-sleep.ts`); on unless `false`. */
         neverSleep: z.boolean().optional(),
         /** On Mac, use only idle prevention even when a closed-lid grant remains installed. */

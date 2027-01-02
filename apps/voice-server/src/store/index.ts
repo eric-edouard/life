@@ -1,17 +1,16 @@
 // Public store surface; other zones import only this entry. Workers use their narrow leaves.
-export { readAppleHealth, storeAppleHealth } from "./apple-health";
+export { readAppleHealth, storeAppleHealth } from "./audio/apple-health";
 export {
   archivedAudioDigests,
   archiveFile,
   assertEmptyArchive,
-  lastArchiveCheck,
   OccupiedError,
   readArchiveCounts,
   readLiveRanges,
   readReferencedAudioKeys,
   rowsIn,
   settleArchive,
-} from "./archive";
+} from "./housekeeping/archive";
 export {
   type Assignment,
   assignmentSamples,
@@ -40,7 +39,7 @@ export {
   voiceId,
   voiceLabelsIn,
   writeOwnerAssignment,
-} from "./assignments";
+} from "./people/assignments";
 export {
   type AudioStore,
   audioKey,
@@ -48,18 +47,20 @@ export {
   blockKey,
   byteRange,
   clearAudioParts,
-  clearImportAudioStaged,
   fragmentKey,
   isBlockKey,
   keyPath,
-  markImportAudioStaged,
   memoryAudioStore,
   pagesKey,
+  storeAudio,
+} from "./audio/audio-store";
+export {
+  clearImportAudioStaged,
+  markImportAudioStaged,
   persistPendingPurgeManifest,
   removeComputerCallAudio,
   stampImportId,
-  storeAudio,
-} from "./audio-store";
+} from "./audio/import-staging";
 export {
   archiveKeptOn,
   backupHeld,
@@ -74,8 +75,8 @@ export {
   recordResticSnapshot,
   resticKeptOn,
   sameSourceBackups,
-} from "./backups";
-export { setServerBuild } from "./build-state";
+} from "./housekeeping/backups";
+export { setServerBuild } from "./housekeeping/build-state";
 export {
   type ChangeKind,
   latestSeq,
@@ -85,22 +86,29 @@ export {
   touchedSince,
   turnKey,
   VOICE_CHANGE_KINDS,
-} from "./change-log";
-export { readConversation, readJobsIn } from "./conversation-reads";
-export { storeTurnsFingerprint } from "./conversation-rows";
+} from "./housekeeping/change-log";
+export {
+  readConversation,
+  readJobsIn,
+} from "./conversations/conversation-reads";
+export { storeTurnsFingerprint } from "./conversations/conversation-rows";
 export {
   CONVERSATION_FACTS_PAGE,
   openConversations,
   readConversationFacts,
   updateConversationState,
-} from "./conversation-state";
+} from "./conversations/conversation-state";
 export {
   Diagnostic,
   DiagnosticUpload,
   listDiagnostics,
   storeDiagnostic,
-} from "./diagnostics";
-export { logged, reportError, storeServerError } from "./error-reporting";
+} from "./housekeeping/diagnostics";
+export {
+  logged,
+  reportError,
+  storeServerError,
+} from "./housekeeping/error-reporting";
 export {
   AppEvent,
   Event,
@@ -111,7 +119,7 @@ export {
   recordedOn,
   storeAppEvent,
   tokenPrefix,
-} from "./events";
+} from "./housekeeping/events";
 export {
   changePage,
   conversationsByIds,
@@ -121,8 +129,8 @@ export {
   liveOwnerEdits,
   loadAll,
   neighboursOf,
-} from "./feed-rows";
-export { fragmentFailures } from "./fragments";
+} from "./conversations/feed-rows";
+export { fragmentFailures } from "./conversations/fragments";
 export {
   clearSourceDirty,
   closeAndClassify,
@@ -137,7 +145,7 @@ export {
   readGroupingWords,
   retireGroupedConversation,
   upsert,
-} from "./grouping";
+} from "./conversations/grouping";
 export {
   latestHeartbeatPerPhone,
   latestHeartbeats,
@@ -147,8 +155,8 @@ export {
   pendantRecords,
   refreshOwnerTimeZone,
   storeHeartbeat,
-} from "./heartbeats";
-export { heldAlready, wasHeld } from "./held-pages";
+} from "./housekeeping/heartbeats";
+export { heldAlready, wasHeld } from "./jobs/held-pages";
 export {
   closeHeldBlock,
   type HeldBlock,
@@ -163,7 +171,7 @@ export {
   saveOwnerHeard,
   saveHeldVoices,
   waitingRecordings,
-} from "./held-recordings";
+} from "./jobs/held-recordings";
 export {
   eraseSettled,
   hold,
@@ -172,7 +180,7 @@ export {
   speechKey,
   settleHeld,
   withdrawHeld,
-} from "./holding";
+} from "./jobs/holding";
 export {
   RAW_PAGE_GONE,
   deleteHeldRaw,
@@ -185,29 +193,29 @@ export {
   letGoOfRawPages,
   readRawFile,
   partOf,
-} from "./held-raw-pages";
-export { sweepLater, withHeldAudio } from "./holding-sweep";
-export { HELD, inHolding, isInHolding, PLAIN } from "./held-keys";
+} from "./jobs/held-raw-pages";
+export { sweepLater, withHeldAudio } from "./jobs/holding-sweep";
+export { HELD, inHolding, isInHolding, PLAIN } from "./jobs/held-keys";
 export {
   dropMisnamedClips,
   forgetJobAudio,
   jobsWithHeldAudio,
   mergeVoiceClips,
   type PersonClip,
-} from "./held-job-audio";
+} from "./jobs/held-job-audio";
 export { inTransaction } from "./in-transaction";
 export {
   claimDueJobs,
   coversWake,
   overlapsWake,
   type WakeMark,
-} from "./job-claim";
+} from "./jobs/job-claim";
 export {
   insertJobTranscript,
   markExcerptAttempted,
   settleInterruptedSends,
-} from "./job-lifecycle";
-export { heldSpeech, jobPipeline } from "./job-status";
+} from "./jobs/job-lifecycle";
+export { heldSpeech, jobPipeline } from "./jobs/job-status";
 export {
   type AdmissionPrice,
   admit,
@@ -248,7 +256,7 @@ export {
   unsettledSpendingJobs,
   withdrawJob,
   withdrawRows,
-} from "./jobs";
+} from "./jobs/jobs";
 export {
   insertLocationFixes,
   insertLocationVisits,
@@ -256,10 +264,13 @@ export {
   namedFixConversations,
   namedFixes,
   namedLocationCircles,
-} from "./location";
-export { liveNamingConversations, readNamingChanges } from "./naming-rows";
-export { loadChapters } from "./old-chapters";
-export { ownerClock } from "./owner-clock";
+} from "./audio/location";
+export {
+  liveNamingConversations,
+  readNamingChanges,
+} from "./people/naming-rows";
+export { loadChapters } from "./conversations/old-chapters";
+export { ownerClock } from "./housekeeping/owner-clock";
 export {
   allLabeled,
   commitPages,
@@ -283,7 +294,7 @@ export {
   sourceHeardThrough,
   spansOf,
   unstored,
-} from "./pages";
+} from "./conversations/pages";
 export {
   clustersOf,
   deleteConversationPassages,
@@ -297,7 +308,7 @@ export {
   replaceConversationPassages,
   staleConversations,
   trainClustersIfDue,
-} from "./passages";
+} from "./conversations/passages";
 export {
   createNamedPerson,
   deleteMergedPerson,
@@ -313,13 +324,13 @@ export {
   readPeopleByIds,
   readPeopleByName,
   updatePersonName,
-} from "./people";
+} from "./people/people";
 export {
   pendingPressesForSource,
   pressesByIds,
   recordPress,
   settlePendingPresses,
-} from "./presses";
+} from "./audio/presses";
 export {
   type Clip,
   ensureOwnerPerson,
@@ -332,7 +343,7 @@ export {
   samplesOf,
   saveOwnerVoice,
   strangerRows,
-} from "./profiles";
+} from "./people/profiles";
 export {
   activityCountOf,
   askIdOfWake,
@@ -357,14 +368,14 @@ export {
   readHeyLifeAsk,
   storeHeyLifeToken,
   storeStartToken,
-} from "./hey-life-asks";
+} from "./conversations/hey-life-asks";
 export {
   deletePushToken,
   deletePushTokens,
   latestPushToken,
   listPushTokens,
   storePushToken,
-} from "./push-tokens";
+} from "./housekeeping/push-tokens";
 export {
   addQuietRange,
   dictationRanges,
@@ -376,7 +387,7 @@ export {
   quietRangesByIds,
   quietView,
   touchesQuiet,
-} from "./quiet-ranges";
+} from "./audio/quiet-ranges";
 export {
   type ExcerptJobMeta,
   jobsInConversations,
@@ -387,7 +398,7 @@ export {
   readPrecedingWakePeers,
   sampledLiveJobs,
   unnamedAssignmentSamples,
-} from "./recognition";
+} from "./people/recognition";
 export {
   type ConversationPosition,
   dueConversations,
@@ -403,7 +414,7 @@ export {
   storeIntelligenceCall,
   updateIntelligenceRun,
   waitRunningRun,
-} from "./runs";
+} from "./housekeeping/runs";
 export {
   hasVoiceProfileEvidence,
   holdingConversationForTurn,
@@ -415,29 +426,34 @@ export {
   replaceTurnSample,
   type Sample,
   setEvidence,
-} from "./samples";
-export { markDirty, phoneHeardThrough } from "./sources";
+} from "./people/samples";
+export { markDirty, phoneHeardThrough } from "./audio/sources";
 export {
   MAC_PROVIDERS,
   modelSpending,
   unsettledModels,
   voiceNoteSpending,
-} from "./spending";
+} from "./housekeeping/spending";
 export {
   diagnosticsSince,
   latestValidSummary,
   runningSummaries,
-} from "./status-reads";
-export { loadSwitches, type Switches, setSwitches, switches } from "./switches";
+} from "./housekeeping/status-reads";
+export {
+  loadSwitches,
+  type Switches,
+  setSwitches,
+  switches,
+} from "./housekeeping/switches";
 export {
   AUDIO_TIER_COLD,
   type DueAudioTierJob,
   dueAudioTierJobs,
   markJobAudioTierOnly,
   updateJobAudioTier,
-} from "./tiering";
-export { recorded, saveTimeline } from "./timeline-spans";
-export { updateTitle } from "./titles";
+} from "./housekeeping/tiering";
+export { recorded, saveTimeline } from "./conversations/timeline-spans";
+export { updateTitle } from "./conversations/titles";
 export {
   jobTurns,
   conversationIdsOf,
@@ -448,31 +464,31 @@ export {
   storedTranscript,
   ownRecorderJobs,
   turnsIn,
-} from "./transcript-rows";
+} from "./conversations/transcript-rows";
 export {
   deleteJobTurns,
   insertJobTurns,
   landedEarlier,
   updateParsedTranscript,
-} from "./turn-rows";
+} from "./conversations/turn-rows";
 export {
   blockKeyterms,
   Keyterm,
   setVocabulary,
   vocabularyTerms,
-} from "./vocabulary";
+} from "./people/vocabulary";
 export {
   claimNewHearing,
   deleteUnsentHearing,
   readHeardNote,
   saveHeardNote,
-} from "./voice-note-hearings";
+} from "./conversations/voice-note-hearings";
 export {
   jobAudioOf,
   settledCompletedJobs,
   turnsOfJobs,
   wakeShadowEvents,
-} from "./wake-reads";
+} from "./conversations/wake-reads";
 export {
   chooseRecording,
   everKeptLess,
@@ -483,4 +499,4 @@ export {
   loadRecordingChoices,
   recordingChoice,
   stretchesKeptLess,
-} from "./recording-choices";
+} from "./audio/recording-choices";

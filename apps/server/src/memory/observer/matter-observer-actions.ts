@@ -78,7 +78,9 @@ function buildCloseOrClosing(
   if (bad) {
     return reject(bad.reason, a.id, bad);
   }
-  if (sources.some((s) => existing.rejectedClosures?.includes(s.ref))) {
+  if (
+    sources.some((s) => existing.rejectedClosures?.includes(s.ref) === true)
+  ) {
     return reject("rejected_closure", a.id);
   }
   const needsNewLine = a.action === "closing" || a.ending === "done";
@@ -207,7 +209,7 @@ function validateMutateAction(
     return reject("answer_word_title", existing?.id);
   }
   const replyRejection = replyRejectionOf(a, existing, sources, ctx.items);
-  if (replyRejection) {
+  if (typeof replyRejection === "string" && replyRejection !== "") {
     return reject(replyRejection, existing?.id);
   }
   const bad = unsupportedOf(sources, ctx.readInRun, {
@@ -258,7 +260,7 @@ function buildMutateDrafts(
     drafts.push({
       ...timing,
       ...base,
-      ...(a.body ? { body: a.body } : {}),
+      ...(typeof a.body === "string" && a.body !== "" ? { body: a.body } : {}),
       evidence: a.evidence,
       ...(a.followedFor && { followedFor: a.followedFor }),
       goal: a.goal,

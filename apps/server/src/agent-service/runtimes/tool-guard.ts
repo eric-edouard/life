@@ -1,3 +1,9 @@
+import {
+  isMainThread,
+  isNoToolsThread,
+  isPluginReadsThread,
+  isReadsThread,
+} from "../../agent-service-reads/t3-thread-class";
 import { UNLINKED } from "../../core/agent-acts";
 import { CHAT_LOOKUPS } from "../../core/agent-tool-wire";
 // The tool guard: the few calls an agent of his own Life may not make, all of them Life's own doors (writing to Life as
@@ -60,12 +66,14 @@ function isConnectorWrite(tool: string) {
 }
 
 /** A shell call's command, or nothing: the one text a rule reads. */
-const commandOf = (c: GuardedCall) => {
-  const input = c.tool_input as { command?: unknown } | undefined;
-  return c.tool_name === "Bash" && typeof input?.command === "string"
-    ? input.command
+const commandOf = (c: GuardedCall) =>
+  c.tool_name === "Bash" &&
+  typeof c.tool_input === "object" &&
+  c.tool_input !== null &&
+  "command" in c.tool_input &&
+  typeof c.tool_input.command === "string"
+    ? c.tool_input.command
     : "";
-};
 
 /**
  * Life's embedded T3's own MCP servers, as every runtime names their tools (`mcp__t3-code__…`, `mcp__t3_code_direct__…`):
@@ -74,34 +82,25 @@ const commandOf = (c: GuardedCall) => {
  */
 export const T3_OWN_TOOL = /^mcp__t3[-_]code(?:[-_]direct)?__/i;
 
-/** The start of a read-only turn's T3 thread id: Life names every such thread so (`t3-runtime.ts`), never another. */
-export const NO_TOOLS_THREAD = "life-no-tools-";
-export const PLUGIN_READS_THREAD = "life-reads-plugin-";
-export const READS_THREAD = "life-reads-";
-
 /** A provider's lookup of its deferred tools' schemas (Claude Code's, Codex's and Pi's), by exact name: it runs nothing. */
 const SCHEMA_LOOKUPS = new Set(["ToolSearch", "tool_search"]);
 
 /**
- * Why a call on a read-only turn's thread (`READS_THREAD`) is refused: any but its two tool servers', whose own role
+ * Why a call on a read-only turn's thread is refused: any but its two tool servers', whose own role
  * lists hold it to reads (no host file, shell, write, web, helper or T3 tool). Its provider's schema lookup (`SCHEMA_LOOKUPS`) runs. Undefined on any other thread. Pure.
  */
 export const readsRefusalOf = (threadId: string, toolName: string) =>
-  threadId.startsWith(NO_TOOLS_THREAD) ||
-  (threadId.startsWith(PLUGIN_READS_THREAD) &&
+  isNoToolsThread(threadId) ||
+  (isPluginReadsThread(threadId) &&
     (!toolName.startsWith(CONNECTOR_TOOL) ||
       !CHAT_LOOKUPS.includes(toolName.slice(CONNECTOR_TOOL.length))))
     ? "This chat cannot use that tool."
-    : (threadId.startsWith(READS_THREAD) ||
-          threadId.startsWith("life-isolated-reads-")) &&
+    : isReadsThread(threadId) &&
         !SCHEMA_LOOKUPS.has(toolName) &&
         !toolName.startsWith(AGENT_TOOL_PREFIX) &&
         !toolName.startsWith(CONNECTOR_TOOL)
       ? `Life's send guard refused this (a read-only turn): this turn may use only Life's tools (\`${AGENT_TOOL_PREFIX}*\`, \`${CONNECTOR_TOOL}*\`) and your provider's tool-schema lookup; answer from them.`
       : undefined;
-
-/** The start of the main session's T3 thread ids, the only threads whose answers reach the owner's thread as written. */
-export const MAIN_THREAD = "life-main-";
 
 /** What hands work to a helper inside the turn: T3's task tool, Claude Code's and Codex's own. */
 const TURN_HELPERS = new Set([
@@ -118,8 +117,7 @@ const TURN_HELPERS = new Set([
  * any other thread. Pure.
  */
 export const mainHelperRefusalOf = (threadId: string, toolName: string) =>
-  (threadId.startsWith(MAIN_THREAD) ||
-    threadId.startsWith("life-isolated-main-")) &&
+  isMainThread(threadId) &&
   TURN_HELPERS.has(toolName.split(/\.|__/u).at(-1) ?? "")
     ? "Life's send guard refused this: a helper inside this turn holds the conversation until it ends, unseen. Start a worker (`change_registered_agent` `start`; `runtime`, `model`, `options` for a program, model or speed he wants) or pass the ask to one (`forward_owner_ask_to_agent`), then end the turn."
     : undefined;
@@ -142,8 +140,7 @@ export const providerAskRefusalOf = (threadId: string, toolName: string) => {
     return undefined;
   }
   return `Life's send guard refused this (a provider's own question): nobody sees it, and a turn waits on its answer forever. ${
-    threadId.startsWith(MAIN_THREAD) ||
-    threadId.startsWith("life-isolated-main-")
+    isMainThread(threadId)
       ? "Ask in your answer instead, with a `life:question` block: nothing waits on it, and an answer may come at any time."
       : "Ask on a request card instead (`submit_request_for_owner`), or in your result when you have no such tool, and go on with what doesn't depend on it."
   }`;
@@ -416,7 +413,7 @@ const SEND_RULES: {
     // A helper works for the agent that started it: its agent tool server (finish, cards, waits) is that agent's alone.
     name: "a helper through the agent tool server",
     why: (c) =>
-      c.isHelper && c.tool_name.startsWith(AGENT_TOOL_PREFIX)
+      c.isHelper === true && c.tool_name.startsWith(AGENT_TOOL_PREFIX)
         ? "A helper can't use the agent tool server: give what you found to the agent that started you, which acts on it."
         : undefined,
   },
@@ -467,7 +464,7 @@ export function sendRefusalOf(
     const why =
       rule.why(call, raw, f) ??
       (powershell ? rule.why(call, text, f) : undefined);
-    if (why) {
+    if (typeof why === "string" && why !== "") {
       return `Life's send guard refused this (${rule.name}): ${why}`;
     }
   }

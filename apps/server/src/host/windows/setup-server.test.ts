@@ -171,6 +171,16 @@ test("a POST from another page is refused: only setup's own origin runs a comman
     method: "POST",
   });
   expect(refused.status).toBe(403);
+  const missingOrigin = await fetch(at("/run"), {
+    body: JSON.stringify({ args: ["computer"] }),
+    headers: { authorization: `Bearer ${key}` },
+    method: "POST",
+  });
+  expect(missingOrigin.status).toBe(403);
+  const foreignGet = await fetch(at("/app"), {
+    headers: { authorization: `Bearer ${key}`, origin: "https://example.com" },
+  });
+  expect(foreignGet.status).toBe(403);
 });
 
 test("a command's lines stream in as they come, then its exit", async () => {
@@ -313,13 +323,14 @@ test("setup runs these commands and no others", () => {
   }
 });
 
-test("the shell receives the full pairing fragment as data and shows a launch error locally", async () => {
+test("the shell receives the full pairing fragment as data and exits non-zero without blocking on a modal dialog", async () => {
   const url = "http://127.0.0.1:1/#private-key&step=pair";
   const opened: string[] = [];
   const launch = (args: string[], input: string) => {
     expect(args.join(" ")).not.toContain("private-key");
     expect(args.at(-1)).toContain("UseShellExecute = $true");
-    expect(args.at(-1)).toContain("MessageBox");
+    expect(args.at(-1)).not.toContain("MessageBox");
+    expect(args.at(-1)).toContain("exit 1");
     opened.push(input);
     return Promise.resolve(0);
   };

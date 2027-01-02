@@ -70,13 +70,17 @@ export function agentHealthOf(f: HealthFacts, now: number): Health {
   }
   const broken: string[] = [];
   const attention: string[] = [];
-  if (f.runtimeBlock) {
+  if (
+    f.runtimeBlock !== null &&
+    f.runtimeBlock !== undefined &&
+    f.runtimeBlock !== ""
+  ) {
     broken.push(`${f.runtime} can't run: ${f.runtimeBlock}`);
   }
   if (f.cannotRun !== null) {
     broken.push(`It can’t run: ${f.cannotRun}`);
   }
-  if (f.notStarted) {
+  if (f.notStarted !== null && f.notStarted !== "") {
     broken.push(`It never started: ${f.notStarted}`);
   }
   if (f.failedInARow >= FAILED_BROKEN) {
@@ -96,8 +100,15 @@ export function agentHealthOf(f: HealthFacts, now: number): Health {
 
 /** Whether what comes for it is heard: events unheard too long. */
 function hearingOf(f: HealthFacts, now: number) {
-  const waited = f.waitingSince ? now - Date.parse(f.waitingSince) : 0;
-  const since = f.waitingSince ? whenOf(f.waitingSince) : "";
+  const waitingSince =
+    f.waitingSince !== null &&
+    f.waitingSince !== undefined &&
+    f.waitingSince !== ""
+      ? f.waitingSince
+      : undefined;
+  const waited =
+    waitingSince !== undefined ? now - Date.parse(waitingSince) : 0;
+  const since = waitingSince !== undefined ? whenOf(waitingSince) : "";
   return waited > DEAF_AFTER && f.status === "waiting"
     ? {
         isBroken: waited > DEAF_BROKEN_AFTER,

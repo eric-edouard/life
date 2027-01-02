@@ -32,8 +32,8 @@ const { positionals, values } = parseScriptArgs({
     "no-watch": { type: "boolean" },
   },
 });
-const install = !values["no-install"];
-const watch = !values["no-watch"];
+const install = values["no-install"] !== true;
+const watch = values["no-watch"] !== true;
 const ref = positionals[0] ?? "origin/main";
 
 const [root = "."] = checkouts();
@@ -43,7 +43,7 @@ const dotenv = await Bun.file(`${root}/.env`)
 const device = (name: string) => {
   const udid =
     process.env[name] ?? new RegExp(`^${name}=(\\S+)`, "m").exec(dotenv)?.[1];
-  if (!udid) {
+  if (udid === undefined || udid === "") {
     throw new Error(`set ${name} in ${root}/.env`);
   }
   return udid;
@@ -140,8 +140,8 @@ const isBuilt =
     .catch(() => "")) === key &&
   (await Bun.file(`${products}/Release-iphoneos/Life.app/Info.plist`).exists());
 if (isBuilt) {
-  console.log(
-    "build: skipped, the iOS app has not changed since the last build"
+  process.stdout.write(
+    "build: skipped, the iOS app has not changed since the last build\n"
   );
 } else {
   rmSync(keyFile, { force: true });
@@ -155,7 +155,9 @@ if (isBuilt) {
     );
   }
   const kept = await archive(products, "*/*.dSYM", sha);
-  console.log(`dSYMs kept for ${sha}:`, kept.binaries);
+  process.stdout.write(
+    `dSYMs kept for ${sha}: ${Bun.inspect(kept.binaries)}\n`
+  );
   await Bun.write(keyFile, key);
 }
 if (install) {

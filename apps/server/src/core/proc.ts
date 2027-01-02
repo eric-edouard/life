@@ -395,11 +395,16 @@ export async function untilAnswers<T>(
   signal?: AbortSignal
 ): Promise<T> {
   const end = performance.now() + ms;
-  while (true) {
+  for (;;) {
     if (signal?.aborted === true) {
       throw abortError();
     }
-    const answer = await probe().catch(() => undefined);
+    let answer: T | undefined;
+    try {
+      answer = await probe();
+    } catch {
+      answer = undefined;
+    }
     throwIfAborted(signal);
     if (answer !== undefined) {
       return answer;

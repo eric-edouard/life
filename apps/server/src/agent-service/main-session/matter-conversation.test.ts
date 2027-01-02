@@ -65,47 +65,46 @@ const matter = (): MatterSeed => ({
 });
 const view = matterView(MATTER, [STEP]);
 /** Ben's made-up WhatsApp chat holding his own reply at `at`, from his messaging app. */
-const benChat = (at: Date) =>
-  ({
-    kind: "chat",
-    label: "WhatsApp",
-    name: "whatsapp",
-    read: () => [
-      {
-        at: at.toISOString(),
-        chat: CHATS.Ben,
-        chatName: "Ben",
-        fromMe: true,
-        id: "b1",
-        sender: "me",
-        source: "whatsapp",
-        text: "Ben, I'll call you",
-      },
-    ],
-    send: {
-      block: async () => undefined,
-      holds: (chats: string[]) => chats,
-      limitMs: () => 1000,
-      refusal: async () => undefined,
-      send: async () => ["$sent"],
-      takes: () => ({
-        ...NO_MESSAGE_ACTS,
-        file: true,
-        mentions: true,
-        reaction: true,
-        reply: true,
-      }),
+const benChat = (at: Date): Descriptor => ({
+  kind: "chat",
+  label: "WhatsApp",
+  name: "whatsapp",
+  read: () => [
+    {
+      at: at.toISOString(),
+      chat: CHATS.Ben ?? "",
+      chatName: "Ben",
+      fromMe: true,
+      id: "b1",
+      sender: "me",
+      source: "whatsapp",
+      text: "Ben, I'll call you",
     },
-    onMap: false,
-    silentAfter: 0,
-  }) as unknown as Descriptor;
+  ],
+  send: {
+    block: () => Promise.resolve(undefined),
+    holds: (chats: string[]) => chats,
+    limitMs: () => 1000,
+    refusal: () => Promise.resolve(undefined),
+    send: () => Promise.resolve(["$sent"]),
+    takes: () => ({
+      ...NO_MESSAGE_ACTS,
+      file: true,
+      mentions: true,
+      reaction: true,
+      reply: true,
+    }),
+  },
+  onMap: false,
+  silentAfter: 0,
+});
 const draftCard = (to: string, text: string) => ({
   ...ownerRequestFields("send"),
   context: "A made-up dispute over a flat's deposit.",
   deadline: new Date(clock().getTime() + DAY).toISOString(),
-  draft: { channel: "whatsapp", styleDigest: "none", text, to },
+  draft: { channel: "whatsapp" as const, styleDigest: "none", text, to },
   options: [
-    { id: "send", label: "Send it", outgoing: true },
+    { id: "send", label: "Send it", outgoing: true as const },
     { id: "wait", label: "Wait" },
   ],
   question: `Send this to ${to}?`,
@@ -135,14 +134,14 @@ async function dispute() {
   );
   seedMatterEvents([matter()]);
   const resolved = spyOn(draftAsk, "resolveDraft").mockImplementation(
-    (d) => Promise.resolve({ ...d, chat: CHATS[d.to ?? ""] }) as never
+    ({ files: _files, ...d }) => Promise.resolve({ ...d, chat: CHATS[d.to] })
   );
   const ask = (to: string, text: string, isRedraft = false) =>
     withMatters([view], () =>
       submitAgentRequest(t.agentService, on(t.agentService, id), {
         ...draftCard(to, text),
-        ...(isRedraft && { changed: ["edit:words"] }),
-      } as never)
+        ...(isRedraft ? { changed: ["edit:words" as const] } : {}),
+      })
     );
   return { ...t, ask, id, resolved, s };
 }
@@ -232,9 +231,9 @@ it("the dispute, replayed: questions never withdraw drafts, explicit edits repla
         "Ana",
         "Hi Ana, the inspection photos show the flat clean: when will the deposit come back?"
       ),
-      changed: ["edit:words"],
+      changed: ["edit:words" as const],
       revises: first.id,
-    } as never)
+    })
   );
   expect(agentQuestionsNow().find((d) => d.id === first.id)?.state).toBe(
     "withdrawn"
@@ -259,9 +258,9 @@ it("the dispute, replayed: questions never withdraw drafts, explicit edits repla
   const third = await withMatters([view], () =>
     submitAgentRequest(agentService, on(agentService, id), {
       ...draftCard("Ana", "Hi Ana, photos show it clean. Deposit date?"),
-      changed: ["edit:words"],
+      changed: ["edit:words" as const],
       revises: second.id,
-    } as never)
+    })
   );
   expect(agentQuestionsNow().find((d) => d.id === second.id)?.state).toBe(
     "withdrawn"
@@ -324,7 +323,7 @@ it("the dispute, replayed: questions never withdraw drafts, explicit edits repla
   expect(mine?.changed).toContain("edit:hand");
   expect(mine).toMatchObject({
     bubblesByOwner: [0],
-    handEditedAt: expect.any(String),
+    handEditedAt: expect.any(String) as unknown,
     matter: MATTER,
     state: "open",
   });
@@ -408,7 +407,9 @@ it("his words on a matter with no worker go through Ask Life, answered once with
     words: "Done",
   };
   const lines: MainSessionLine[] = [];
-  const answer = askLife(t.agentService, ask, (l) => lines.push(l));
+  const answer = askLife(t.agentService, ask, (l) => {
+    lines.push(l);
+  });
   for (let i = 0; i < 20 && !t.fake.said.length; i += 1) {
     await flush();
   }
@@ -443,8 +444,8 @@ it("no asker writes his hand edit; a worker never proposes past it; only one tex
     withMatters([view], () =>
       submitAgentRequest(agentService, on(agentService, id), {
         ...draftCard("Ana", "Hi Ana, forged"),
-        changed: ["edit:hand"],
-      } as never)
+        changed: ["edit:hand" as const],
+      })
     )
   ).rejects.toThrow("`edit:hand` is his own edit");
   // An agent service turn running on it: his hand edit since it began is unread, so the worker may not ask or finish.

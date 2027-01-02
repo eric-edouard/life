@@ -10,6 +10,7 @@ import { sha256Hex } from "../../core/hash";
 import { isAbortError } from "../../core/proc";
 import { notDone, Refused } from "../../core/refused";
 import { same } from "../../core/secret";
+import { thrownErrorOf } from "../../core/thrown-error";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import { activityAnswerLineOf } from "../../phone-push/voice-server-push";
 import {
@@ -214,13 +215,30 @@ export function signInLines(
 export function setupLines(ask: SetupAsk) {
   const lines = new TransformStream<string, string>();
   const writer = lines.writable.getWriter();
-  const line = (value: unknown) =>
-    writer.write(`${JSON.stringify(value)}\n`).catch(() => undefined);
-  answerSetupAsk(ask, (stage) => line({ stage }))
-    .then(line, (e: unknown) =>
-      line({ error: e instanceof Error ? e.message : String(e) })
-    )
-    .finally(() => writer.close().catch(() => undefined));
+  const writeLine = async (value: unknown): Promise<void> => {
+    try {
+      await writer.write(`${JSON.stringify(value)}\n`);
+    } catch {
+      // Caller hung up: keep the ask running without failing on the closed stream.
+    }
+  };
+  const run = async (): Promise<void> => {
+    try {
+      const answer = await answerSetupAsk(ask, (stage) => {
+        void writeLine({ stage });
+      });
+      await writeLine(answer);
+    } catch (e: unknown) {
+      await writeLine({ error: thrownErrorOf(e).message });
+    } finally {
+      try {
+        await writer.close();
+      } catch {
+        // Stream already closed or cancelled by caller.
+      }
+    }
+  };
+  void run();
   return new Response(lines.readable.pipeThrough(new TextEncoderStream()), {
     headers: { ...HEADERS, "content-type": "application/x-ndjson" },
   });

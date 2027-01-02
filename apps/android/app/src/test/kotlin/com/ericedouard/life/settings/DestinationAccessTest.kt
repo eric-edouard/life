@@ -2,9 +2,6 @@ package com.ericedouard.life.settings
 
 import com.ericedouard.life.settings.DestinationAccess.State
 import com.ericedouard.life.settings.DestinationAccessLine.Fix
-import com.ericedouard.life.settings.phone.ComputerSystem
-import com.ericedouard.life.settings.phone.DraftSignIn
-import com.ericedouard.life.settings.phone.resolveStepSheetStage
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull

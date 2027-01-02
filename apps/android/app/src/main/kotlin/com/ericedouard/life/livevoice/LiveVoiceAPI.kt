@@ -275,8 +275,11 @@ suspend fun LifeAPI.sendLiveVoiceScreen(
 }
 
 /** `POST /live-voice/end`: ends the active conversation (204). */
-suspend fun LifeAPI.endLiveVoice(conversation: String) {
-    val body = buildJsonObject { put("conversation", conversation) }.toString()
+suspend fun LifeAPI.endLiveVoice(conversation: String, byDevice: Boolean) {
+    val body = buildJsonObject {
+        put("conversation", conversation)
+        if (byDevice) put("by", "device")
+    }.toString()
     exchange(
         path = "/live-voice/end",
         body = body,

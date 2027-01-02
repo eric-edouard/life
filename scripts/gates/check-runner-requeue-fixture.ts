@@ -55,6 +55,7 @@ const runQueuedCheck = async (
     timeout: TIMEOUT_MS,
   });
 
+  let exitCode: number;
   try {
     await readUntil(proc.stderr, isLanding ? "lane=land" : "lane=default");
     assert.ok(
@@ -65,9 +66,9 @@ const runQueuedCheck = async (
     assert.ok(proc.exitCode === null, "check finished while blocked");
   } finally {
     await finishJob(holder);
-    await proc.exited;
+    exitCode = await proc.exited;
   }
-  assert.ok(proc.exitCode === 0, "requeued check failed");
+  assert.ok(exitCode === 0, "requeued check failed");
 };
 
 export const runInvalidatedCheck = async (

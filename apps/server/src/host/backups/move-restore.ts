@@ -390,8 +390,8 @@ export async function restoreFromMove(
   };
   const voicePaths = deps.voicePaths ?? voicePathsHere();
   const repository = repositoryPathOf(options.folder);
-  const parked =
-    readParkedState(machineDir) !== undefined || hasParkedMarker(machineDir);
+  const parkedState = readParkedState(machineDir);
+  const parked = parkedState !== undefined || hasParkedMarker(machineDir);
   if ((deps.isSetUp ?? isSetUp)() && !parked) {
     throw new MoveError(
       "already_active",
@@ -462,7 +462,8 @@ export async function restoreFromMove(
       install.state,
       lifeRoot,
       parked,
-      "items"
+      "items",
+      parkedState?.vaultItemsSha256
     );
     const localSaves = beforeCodeRestore(install.state, lifeRoot, parked);
     swap = await beginMoveSwap(install, Boolean(parked));

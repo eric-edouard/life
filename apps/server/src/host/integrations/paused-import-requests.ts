@@ -102,7 +102,9 @@ export async function offerPausedImportReports(
   }
   const mailSource =
     deps.mailSource === undefined
-      ? (enabledSources().find((s) => s.kind === "mail" && s.send) ?? null)
+      ? (enabledSources().find(
+          (s) => s.kind === "mail" && s.send !== undefined
+        ) ?? null)
       : deps.mailSource();
   if (!mailSource?.send) {
     return [];
@@ -110,7 +112,7 @@ export async function offerPausedImportReports(
   const [from] = deps.ownAddresses
     ? await deps.ownAddresses()
     : (mailSource.ownAccounts?.().allOwnAddresses ?? []);
-  if (!from) {
+  if (from === undefined || from === "") {
     return [];
   }
   const isSendBlocked = Boolean(await mailSource.send.block());

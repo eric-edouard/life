@@ -36,7 +36,7 @@ import com.ericedouard.life.ui.small
 import java.time.Instant
 
 @Composable
-private fun hisClock() = HisClock(ZoneId.systemDefault(), DateFormat.is24HourFormat(LocalContext.current))
+internal fun hisClock() = HisClock(ZoneId.systemDefault(), DateFormat.is24HourFormat(LocalContext.current))
 
 /** His instructions of one kind, newest first, with a way to add one. `detail` says what one did, in place of its status. */
 @Composable

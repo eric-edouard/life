@@ -102,7 +102,7 @@ const whatsapp = {
   name: "whatsapp",
   read: () => [],
   send: {
-    block: async () => undefined,
+    block: () => Promise.resolve(undefined),
     holds: (chats: string[]) => chats,
     takes: () => ({}),
   },

@@ -5,7 +5,9 @@ import {
   sessionTurnsOf,
   turnsEndedIn,
 } from "../../agent-service-reads/agent-service-turn-reads";
-import { clock, daysBefore } from "../../core/clock";
+import { cached } from "../../core/cached";
+import { clock, daysBefore, MIN } from "../../core/clock";
+import { selectedPiModels, settings } from "../../core/settings";
 import { readMatterBook } from "../../memory/matters/matters";
 import { readPeople } from "../../memory/people/read-people";
 import type { Basis, TurnSpent } from "../../memory/runs/run-log";
@@ -151,7 +153,7 @@ function topOf(
 
 /** The month's matters by their turns' tokens. Unknown historical matters contribute only to overall totals. */
 async function readTops(turns: ReturnType<typeof turnsEndedIn>) {
-  const book = turns.some((t) => t.matter_id)
+  const book = turns.some((t) => t.matter_id !== null && t.matter_id !== "")
     ? await readMatterBook(await readPeople(), dayNow())
     : [];
   const names = new Map(book.map((m) => [m.id, m.name]));
@@ -206,14 +208,20 @@ async function readOpenRouterSpending(
         day,
       }))
   );
-  const engine = readEngine();
-  const usesOpenRouter =
-    engine === "openrouter" || rows.length > 0 || onIt.length > 0;
-  const [credits, keyUsage] = usesOpenRouter
+  const current = settings();
+  const isOpenRouterActive =
+    readEngine() === "openrouter" ||
+    current.backfillEngine === "openrouter" ||
+    current.portraitEngine === "openrouter" ||
+    selectedPiModels(current).size > 0 ||
+    current.voice?.transcriber === "mai" ||
+    current.voice?.transcriber === "hybrid" ||
+    current.voice?.heyLifeTranscriber === "mai";
+  const [credits, keyUsage] = isOpenRouterActive
     ? await Promise.all([
         readEngineCheckFor("openrouter").then((r) => r.credits ?? undefined),
         today !== undefined
-          ? readOpenRouterKeyUsage()
+          ? cached("openrouter key usage", MIN, () => readOpenRouterKeyUsage())
           : Promise.resolve(undefined),
       ])
     : [undefined, undefined];

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 
-const listedTest = test.skipIf(!process.env.LIFE_LISTED);
+const listedTest = test.skipIf((process.env.LIFE_LISTED ?? "") === "");
 
 // Spawning real OS subprocesses inside app/package unit tests drives slow tails and exposed Bun's #1650 hang.
 // Existing calls are capped per file and can only shrink (tracked in `scripts/gates/baselines.ts`); new files start at 0.
@@ -43,7 +43,7 @@ const CAPS: Record<string, number> = {
   "apps/server/src/models/prompt-metadata.test.ts": 1,
   "apps/server/src/test-data/only-in-tests.test.ts": 1,
   "apps/voice-server/scripts/host-archive-roundtrip.test.ts": 2,
-  "apps/voice-server/src/store/custody-crash.test.ts": 1,
+  "apps/voice-server/src/store/jobs/custody-crash.test.ts": 1,
 };
 
 const scanFile = async (

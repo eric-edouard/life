@@ -43,15 +43,19 @@ import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.small
 
 /** A page of Settings: "Are you sure?" shows over these alone. */
-interface SettingsPlace : Page
+interface SettingsPlace : Page {
+    val isDetail: Boolean get() = false
+}
 
 /** One page of Settings: its title and question, then `content` once Life's settings were read, read again each time the
- * page comes to the front. `ask` is what "Ask for any change" at its foot speaks about. */
+ * page comes to the front. `lead` needs no read, so it stands over all that one changes. `lost` is why
+ * the computer is out of reach, on a page that says so itself. `ask` is what "Ask for any change" at its foot speaks about. */
 @Composable
 fun SettingsFrame(
     app: App, title: String, question: String? = null, ask: SettingsAsk = SettingsAsk.home,
     retry: (() -> Unit)? = null,
-    withoutView: @Composable () -> Unit = {},
+    lost: String? = null,
+    lead: @Composable () -> Unit = {},
     content: @Composable ColumnScope.(SettingsView) -> Unit,
 ) {
     val model = app.store.settingsModel
@@ -59,11 +63,9 @@ fun SettingsFrame(
     PageFrame(app, title, field = { AskForChange(app, ask) }) { padding ->
         SettingsColumn(padding) {
             question?.let { Said(it, isLarge = true) }
+            lead()
             val view = model.view
-            if (view == null) {
-                NotRead(app, retry ?: app::refreshSettings)
-                withoutView()
-            } else content(view)
+            if (view == null) NotRead(app, lost, retry ?: app::refreshSettings) else content(view)
         }
     }
 }
@@ -91,8 +93,8 @@ val Modifier.inset: Modifier get() = padding(horizontal = 16.dp)
 
 /** Life's settings were never read: why, or that they are being. */
 @Composable
-private fun NotRead(app: App, retry: () -> Unit) {
-    val problem = app.store.settingsModel.problem
+private fun NotRead(app: App, lost: String?, retry: () -> Unit) {
+    val problem = lost ?: app.store.settingsModel.problem
     Said(problem ?: "One moment", isProblem = problem != null)
     if (problem != null) TryAgain(app, "Try again", retry)
 }
@@ -111,7 +113,7 @@ internal fun UpdateNeeded(app: App, words: String, primary: Boolean = false) {
 
 @Composable
 internal fun OpenUpdates(app: App, primary: Boolean, modifier: Modifier) =
-    Pill("Open Updates", primary, modifier) { app.pages.open(SettingsPathPage(SettingsPath.Updates)) }
+    Pill("Open Updates", primary, modifier) { app.openSettings(SettingsOpening(listOf(SettingsPath.Updates))) }
 
 /** A line of a page: quiet, or in `flag` when something needs him. */
 @Composable

@@ -194,7 +194,13 @@ export function doneStepHtml({ S, aiIntegration, hasEnabledSources }) {
   return `${mark()}<h2 class="q">${heading}</h2><p class="lead">${lead}</p>${readyTile}${deferredActions}${nextTile}<div class="chips chips-start">${isPaired ? '<a class="chip" href="/overview">Show Life</a>' : '<button type="button" class="chip quiet" data-close-page>Close for now</button>'}${finishMoveAction}</div><details class="more-opts"><summary>Where Life lives</summary><div class="say">Look for the <b>L</b> icon in the taskbar, by the clock (it may be under the ^ arrow). Right-click it for <b>Open Life</b>, <b>AI accounts…</b>, <b>Set up Life…</b>, <b>Pair an app…</b>, <b>Teach Life your voice…</b>, <b>Save diagnostics</b> and <b>Quit Life</b>.</div></details>${moreSettings}<div class="say closed" hidden id="closed">Your browser kept this tab open. You can close it now.</div>`;
 }
 
-/** Renders the sources step HTML. */
+/** Renders the sources step HTML.
+ * @param {{
+ *   S: unknown,
+ *   integrationWithId: (id: string) => { state?: string } | undefined,
+ *   sourceIconUrlOf: (id: string) => string,
+ *   sources: () => unknown[]
+ * }} ctx */
 export function sourcesStepHtml({
   S,
   integrationWithId,
@@ -211,7 +217,8 @@ export function sourcesStepHtml({
     extraGoogle,
     picked: pickedSources,
     rowWhy,
-  } = /** @type {{ busy?: unknown, email?: string, extraGoogle?: string, picked: Record<string, boolean | undefined>, rowWhy?: Record<string, string | null | undefined> }} */ (
+    saveWhy,
+  } = /** @type {{ busy?: unknown, email?: string, extraGoogle?: string, picked: Record<string, boolean | undefined>, rowWhy?: Record<string, string | null | undefined>, saveWhy?: string }} */ (
     /** @type {unknown} */ (S)
   );
   const google = integrationWithId("google")?.state;
@@ -259,7 +266,7 @@ export function sourcesStepHtml({
     })
     .join("");
   const skip = `<div class="chips"><button type="button" class="chip quiet" data-skip-sources${busy !== null && busy !== undefined ? " disabled" : ""}>Set up later</button></div>`;
-  return `${mark()}<h2 class="q">What should Life read?</h2><p class="lead">The more it reads, the more it can answer. Tick what you want; add the rest any time.</p><div class="rows">${rows}</div>${whyLine(S.saveWhy)}${skip}`;
+  return `${mark()}<h2 class="q">What should Life read?</h2><p class="lead">The more it reads, the more it can answer. Tick what you want; add the rest any time.</p><div class="rows">${rows}</div>${whyLine(saveWhy)}${skip}`;
 }
 
 /** Renders the identity ("Is this you?") step HTML. */

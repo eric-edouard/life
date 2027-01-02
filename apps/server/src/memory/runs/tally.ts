@@ -124,7 +124,7 @@ export function tally<
   const grades = new Map(list.map((g) => [g.fact, g]));
   const marks = new Map(
     facts.map((f) => {
-      const grade = f.outdated ? "stated" : grades.get(f.id)?.grade;
+      const grade = f.outdated === true ? "stated" : grades.get(f.id)?.grade;
       return [f.id, grade ? MARKS[`${f.true}`][grade] : "ungraded"] as const;
     })
   );
@@ -136,7 +136,7 @@ export function tally<
       contradicted: count(true, "WRONG"),
       held: count(true, "ok"),
       missed: count(true, "miss"),
-      outdated: facts.filter((f) => f.outdated).length,
+      outdated: facts.filter((f) => f.outdated === true).length,
       restated: count(false, "WRONG"),
       trues: facts.filter((f) => f.true).length,
       ungraded: [...marks.values()].filter((m) => m === "ungraded").length,

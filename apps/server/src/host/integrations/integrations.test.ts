@@ -94,25 +94,28 @@ const sourceOf = (name: string) => {
 test("every source but Told Life and Agents carries its terms, a bridged one's its network's, each with a privacy line", () => {
   const terms: IntegrationTerms[] = [];
   const needsNothing = new Set(["told-life", "agent"]);
-  for (const d of SOURCES) {
-    if (needsNothing.has(d.name)) {
-      expect(d.integration).toBeUndefined();
-      continue;
-    }
+  const excluded = SOURCES.filter((d) => needsNothing.has(d.name));
+  expect(excluded.map((d) => d.integration)).toEqual(
+    excluded.map(() => undefined)
+  );
+  const included = SOURCES.filter((d) => !needsNothing.has(d.name));
+  for (const d of included) {
     if (!d.integration) {
       throw new Error(`${d.name} has no integration`);
     }
-    if (d.bridge) {
-      expect(d.integration).toBe(d.bridge.integration);
-    }
     terms.push(d.integration);
   }
+  const bridgedSources = included.filter((d) => d.bridge !== undefined);
+  expect(bridgedSources.map((d) => d.integration)).toEqual(
+    bridgedSources.map((d) => d.bridge?.integration)
+  );
   // Every network is one source's bridge on a Mac.
-  expect(
-    registeredSourcesOf(false)
-      .filter((d) => d.bridge)
-      .map((d) => d.bridge)
-  ).toEqual(expect.arrayContaining([...NETWORKS]));
+  const macBridges = registeredSourcesOf(false)
+    .filter((d) => d.bridge)
+    .map((d) => d.bridge);
+  for (const network of NETWORKS) {
+    expect(macBridges).toContain(network);
+  }
   for (const engine of BUILTIN_ENGINES) {
     terms.push(providerOf(engine).integration);
   }
@@ -125,9 +128,7 @@ test("every source but Told Life and Agents carries its terms, a bridged one's i
 
 test("each network is one messaging row, in NETWORKS order, with its network's terms", () => {
   const rows = networkIntegrationsOf(reads());
-  const here = NETWORKS.filter((n) =>
-    appHere(SOURCES.find((d) => d.name === n.name) as Descriptor)
-  );
+  const here = NETWORKS.filter((n) => appHere(sourceOf(n.name)));
   expect(rows.map((r) => r.id)).toEqual(here.map((n) => `network:${n.name}`));
   expect(rows.map((r) => r.privacy)).toEqual(
     here.map((n) => sourceOf(n.name).integration?.privacy ?? "")
@@ -454,10 +455,7 @@ test("the Pendant before the phone's first heartbeat is not red: the voice serve
     reads({
       life: {
         ok: true,
-        value: { pendant: null } as unknown as Extract<
-          IntegrationReads["life"],
-          { ok: true }
-        >["value"],
+        value: { pendant: null },
       },
       on: new Set(["voice"]),
     })
@@ -489,13 +487,15 @@ test("OpenRouter works with its own key even when a separate optional key is mis
     },
     providerOf("openrouter").integration
   );
-  expect(facts.requirements).toContainEqual(
-    expect.objectContaining({
-      done: false,
-      name: "OPTIONAL_API_KEY",
-      optional: true,
-    })
-  );
+  expect(
+    facts.requirements.some(
+      (r) =>
+        r.kind === "key" &&
+        !r.done &&
+        r.name === "OPTIONAL_API_KEY" &&
+        r.optional === true
+    )
+  ).toBe(true);
   expect(integrationHealthOf(facts).state).toBe("working");
 });
 
@@ -957,6 +957,7 @@ test("WhatsApp needs a link for both reading and sending, with phone recovery af
 // Life.app's fixture: a Mac's rows, Apple's Notes among them. Never skipped: it writes the app's wire fixture.
 test("mac-status-integrations-decodes: `/status/integrations` rows as Life.app decodes them (its LifeAppWireTests read this fixture)", () => {
   const terms = providerOf("openrouter").integration;
+  expect(terms.privacy.length).toBeGreaterThan(0);
   const ai = integrationOf({
     facts: aiFactsOf(
       {

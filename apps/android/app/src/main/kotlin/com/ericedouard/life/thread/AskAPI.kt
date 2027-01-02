@@ -55,6 +55,7 @@ data class AskRequest(
     /** Spoken Hey Life wake identity and closure metadata (`main-session-wire.ts`). */
     val wakeStart: WireInstant? = null,
     val speechStart: WireInstant? = null,
+    val byTap: Boolean? = null,
     val closed: Boolean? = null,
     val isPartlyUnconfirmed: Boolean? = null,
     /** His Done or Later on one ring of a reminder, alone. */

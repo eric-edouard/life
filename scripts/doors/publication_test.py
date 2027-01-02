@@ -14,6 +14,60 @@ from unittest.mock import patch
 import publication as turn
 
 
+def rest_pr(
+    head_oid,
+    *,
+    base_ref="main",
+    base_oid="",
+    head_ref="topic",
+    state="open",
+    merged=False,
+    draft=False,
+    mergeable=True,
+    head_repo="test/repo",
+    base_repo="test/repo",
+    labels=(),
+    body="",
+    number=7,
+):
+    return {
+        "number": number,
+        "state": state,
+        "merged": merged,
+        "draft": draft,
+        "mergeable": mergeable,
+        "body": body,
+        "labels": list(labels),
+        "head": {
+            "ref": head_ref,
+            "sha": head_oid,
+            "repo": None if head_repo is None else {"full_name": head_repo},
+        },
+        "base": {
+            "ref": base_ref,
+            "sha": base_oid,
+            "repo": None if base_repo is None else {"full_name": base_repo},
+        },
+    }
+
+
+def make_rest_read(original_read, pr_payload, reviews=(), calls=None):
+    def fake(*args):
+        if args[0] == "gh":
+            if calls is not None:
+                calls.append(args)
+            if len(args) < 2 or args[1] != "api":
+                raise AssertionError(f"Expected REST gh api call, got: {args!r}")
+            endpoint = args[-1]
+            if endpoint.endswith("/reviews"):
+                payload = reviews() if callable(reviews) else reviews
+                return json.dumps(payload)
+            payload = pr_payload() if callable(pr_payload) else pr_payload
+            return json.dumps(payload)
+        return original_read(*args)
+    return fake
+
+
 class Fixture(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -36,7 +90,7 @@ class Fixture(unittest.TestCase):
         turn.git("remote", "add", "origin", str(Path.cwd() / ".git/remote"))
         self.path = Path(".git/life-publication.json")
         self.cmd = [sys.executable, turn.__file__, "direct"]
-        env_patch = patch.dict(os.environ, {"LIFE_DOOR_MEASURE": "0"})
+        env_patch = patch.dict(os.environ, {"LIFE_DOOR_MEASURE": "0", "GH_REPO": "test/repo"})
         env_patch.start()
         self.addCleanup(env_patch.stop)
 
@@ -122,6 +176,219 @@ class Contention(Fixture):
                     turn.fetch(branch)
             self.assertEqual(run.call_count, tries)
 
+    def test_concurrent_disjoint_main_prs_re_admit_when_base_moves_and_refuse_conflicts_or_head_move(self):
+        common = turn.common_dir()
+        # 1. Two concurrent disjoint PRs both fetch the same pre-lock base, wait at a prepare barrier,
+        # and both merge cleanly as the second PR re-admits against the first PR's new origin/main tip.
+        wt_a = common / "wt-a"
+        wt_b = common / "wt-b"
+        turn.git("worktree", "add", "-q", "-b", "feat-a", str(wt_a), self.base)
+        (wt_a / "a.txt").write_text("alpha\n")
+        turn.git("-C", str(wt_a), "add", "a.txt")
+        turn.git("-C", str(wt_a), "commit", "-qm", "add a")
+        head_a = turn.git("-C", str(wt_a), "rev-parse", "HEAD")
+        turn.git("-C", str(wt_a), "push", "-q", "origin", "HEAD:refs/heads/feat-a")
+
+        turn.git("worktree", "add", "-q", "-b", "feat-b", str(wt_b), self.base)
+        (wt_b / "b.txt").write_text("beta\n")
+        turn.git("-C", str(wt_b), "add", "b.txt")
+        turn.git("-C", str(wt_b), "commit", "-qm", "add b")
+        head_b = turn.git("-C", str(wt_b), "rev-parse", "HEAD")
+        turn.git("-C", str(wt_b), "push", "-q", "origin", "HEAD:refs/heads/feat-b")
+
+        prs_file = common / "prs.json"
+        prs_file.write_text(json.dumps({
+            "10": rest_pr(head_a, head_ref="feat-a", number=10),
+            "11": rest_pr(head_b, head_ref="feat-b", number=11),
+        }))
+        fake_bin = common / "fake-bin"
+        fake_bin.mkdir(exist_ok=True)
+        gh_shim = fake_bin / "gh"
+        gh_shim.write_text(
+            f"#!{sys.executable}\n"
+            "import json, pathlib, sys\n"
+            "assert sys.argv[1] == 'api', f'expected gh api, got {sys.argv}'\n"
+            "endpoint = sys.argv[-1]\n"
+            "if endpoint.endswith('/reviews'):\n"
+            "    print('[]')\n"
+            "    sys.exit(0)\n"
+            f"prs = json.loads(pathlib.Path({str(prs_file)!r}).read_text())\n"
+            "pr_num = endpoint.rsplit('/', 1)[-1]\n"
+            "print(json.dumps(prs[pr_num]))\n"
+        )
+        gh_shim.chmod(0o755)
+
+        barrier = common / "prepare-barrier"
+        barrier.mkdir(exist_ok=True)
+        landed_log = common / "landed.jsonl"
+        door_script = common / "concurrent-door.py"
+        door_script.write_text(
+            "import json, os, pathlib, subprocess, sys, time\n"
+            f"barrier = pathlib.Path({str(barrier)!r})\n"
+            f"landed_log = pathlib.Path({str(landed_log)!r})\n"
+            f"pub_py = {str(turn.__file__)!r}\n"
+            "pr = sys.argv[1]\n"
+            "if '--prepare' in sys.argv:\n"
+            "    (barrier / pr).touch()\n"
+            "    deadline = time.monotonic() + 15\n"
+            "    while not ((barrier / '10').exists() and (barrier / '11').exists()):\n"
+            "        if time.monotonic() > deadline:\n"
+            "            raise SystemExit('barrier timeout')\n"
+            "        time.sleep(0.02)\n"
+            "    sys.exit(0)\n"
+            "rec = json.loads(pathlib.Path(os.environ['LIFE_PUBLICATION_RECORD']).read_text())\n"
+            "remote_main = subprocess.check_output(['git', 'rev-parse', 'refs/remotes/origin/main'], text=True).strip()\n"
+            "assert rec['base'] == remote_main, f\"{rec['base']} != {remote_main}\"\n"
+            "subprocess.run([sys.executable, pub_py, 'mark', pr, 'main', rec['base'], rec['head'], rec['candidateTree']], check=True)\n"
+            "squash = subprocess.check_output(['git', 'commit-tree', rec['candidateTree'], '-p', rec['base'], '-m', f'PR #{pr}'], text=True).strip()\n"
+            "subprocess.run(['git', 'push', '-q', 'origin', f'{squash}:refs/heads/main'], check=True)\n"
+            "with landed_log.open('a') as f:\n"
+            "    f.write(json.dumps({'pr': pr, 'base': rec['base'], 'squash': squash}) + '\\n')\n"
+            "print(f'Verified remote squash {squash} on origin/main for #{pr}')\n"
+        )
+
+        runner = (
+            "import sys, publication as p\n"
+            f"p.DOOR = ({sys.executable!r}, {str(door_script)!r})\n"
+            "p.main('merge', sys.argv[1])\n"
+        )
+        env = {
+            **os.environ,
+            "PATH": str(fake_bin) + os.pathsep + os.environ["PATH"],
+            "PYTHONPATH": str(Path(turn.__file__).parent),
+        }
+        with (
+            subprocess.Popen([sys.executable, "-c", runner, "10"], cwd=wt_a, env=env,
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as pa,
+            subprocess.Popen([sys.executable, "-c", runner, "11"], cwd=wt_b, env=env,
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as pb,
+        ):
+            out_a, err_a = pa.communicate(timeout=30)
+            out_b, err_b = pb.communicate(timeout=30)
+            self.assertEqual(pa.returncode, 0, f"PR 10 failed:\n{out_a}\n{err_a}")
+            self.assertEqual(pb.returncode, 0, f"PR 11 failed:\n{out_b}\n{err_b}")
+
+        landed = [json.loads(line) for line in landed_log.read_text().splitlines()]
+        self.assertEqual(len(landed), 2)
+        self.assertEqual(landed[0]["base"], self.base)
+        self.assertEqual(landed[1]["base"], landed[0]["squash"])
+        final_main = turn.fetch_main()
+        self.assertEqual(final_main, landed[1]["squash"])
+        self.assertEqual(turn.git("show", f"{final_main}:a.txt"), "alpha")
+        self.assertEqual(turn.git("show", f"{final_main}:b.txt"), "beta")
+
+        # 2. A PR that conflicts with the new origin/main tip still aborts cleanly under flock.
+        wt_conflict = common / "wt-conflict"
+        turn.git("worktree", "add", "-q", "-b", "feat-conflict", str(wt_conflict), final_main)
+        (wt_conflict / "README.md").write_text("pr conflicting edit\n")
+        turn.git("-C", str(wt_conflict), "add", "README.md")
+        turn.git("-C", str(wt_conflict), "commit", "-qm", "conflict pr")
+        conflict_head = turn.git("-C", str(wt_conflict), "rev-parse", "HEAD")
+        turn.git("-C", str(wt_conflict), "push", "-q", "origin", "HEAD:refs/heads/feat-conflict")
+
+        wt_main = common / "wt-main-advance"
+        turn.git("worktree", "add", "-q", "--detach", str(wt_main), final_main)
+
+        def push_main_edit(filename, content):
+            (wt_main / filename).write_text(content)
+            turn.git("-C", str(wt_main), "add", filename)
+            turn.git("-C", str(wt_main), "commit", "-qm", f"advance {filename}")
+            tip = turn.git("-C", str(wt_main), "rev-parse", "HEAD")
+            turn.git("-C", str(wt_main), "push", "-q", "origin", f"{tip}:refs/heads/main")
+            return tip
+
+        conflict_data = rest_pr(conflict_head, head_ref="feat-conflict", number=12)
+        original_read = turn.read
+        original_prepare = turn.prepare
+        fake_conflict_read = make_rest_read(original_read, conflict_data)
+
+        def advance_conflicting_main(pr, attempt, target="main", data=None):
+            original_prepare(pr, attempt, target, data)
+            push_main_edit("README.md", "main conflicting edit\n")
+
+        old_cwd = Path.cwd()
+        try:
+            os.chdir(wt_conflict)
+            with (
+                patch.object(turn, "read", fake_conflict_read),
+                patch.object(turn, "DOOR", ("true",)),
+                patch.object(turn, "prepare", advance_conflicting_main),
+                self.assertRaisesRegex(SystemExit, "behind origin/main"),
+            ):
+                turn.main("merge", "12")
+            self.assertFalse(self.path.exists())
+
+            # 3. A PR whose own head changed during prepare still aborts cleanly even if origin/main also moved disjointly.
+            cur_main = turn.fetch_main()
+            wt_moving = common / "wt-moving"
+            turn.git("worktree", "add", "-q", "-b", "feat-moving", str(wt_moving), cur_main)
+            (wt_moving / "c.txt").write_text("gamma\n")
+            turn.git("-C", str(wt_moving), "add", "c.txt")
+            turn.git("-C", str(wt_moving), "commit", "-qm", "add c")
+            moving_head = turn.git("-C", str(wt_moving), "rev-parse", "HEAD")
+            turn.git("-C", str(wt_moving), "push", "-q", "origin", "HEAD:refs/heads/feat-moving")
+
+            moving_data = rest_pr(moving_head, head_ref="feat-moving", number=13)
+            fake_moving_read = make_rest_read(original_read, moving_data)
+
+            def advance_both(pr, attempt, target="main", data=None):
+                original_prepare(pr, attempt, target, data)
+                push_main_edit("d.txt", "delta\n")
+                # Push a new commit to the PR branch from a separate worktree so wt_moving stays clean at moving_head.
+                wt_push = common / "wt-moving-push"
+                turn.git("worktree", "add", "-q", "--detach", str(wt_push), moving_head)
+                (wt_push / "c2.txt").write_text("gamma2\n")
+                turn.git("-C", str(wt_push), "add", "c2.txt")
+                turn.git("-C", str(wt_push), "commit", "-qm", "move pr head")
+                new_head = turn.git("-C", str(wt_push), "rev-parse", "HEAD")
+                turn.git("-C", str(wt_push), "push", "-q", "origin", f"{new_head}:refs/heads/feat-moving")
+                moving_data["head"]["sha"] = new_head
+
+            os.chdir(wt_moving)
+            with (
+                patch.object(turn, "read", fake_moving_read),
+                patch.object(turn, "DOOR", ("true",)),
+                patch.object(turn, "prepare", advance_both),
+                self.assertRaisesRegex(SystemExit, "moved during checks"),
+            ):
+                turn.main("merge", "13")
+            self.assertFalse(self.path.exists())
+
+            # 4. Production PR still refuses when origin/production moves during prepare.
+            prod_base = turn.fetch_main()
+            turn.git("push", "-q", "origin", f"{prod_base}:refs/heads/production")
+            wt_prod = common / "wt-prod"
+            turn.git("worktree", "add", "-q", "-b", "feat-prod", str(wt_prod), prod_base)
+            (wt_prod / "e.txt").write_text("echo\n")
+            turn.git("-C", str(wt_prod), "add", "e.txt")
+            turn.git("-C", str(wt_prod), "commit", "-qm", "add e")
+            prod_head = turn.git("-C", str(wt_prod), "rev-parse", "HEAD")
+            turn.git("-C", str(wt_prod), "push", "-q", "origin", "HEAD:refs/heads/feat-prod")
+
+            prod_data = rest_pr(prod_head, base_ref="production", head_ref="feat-prod", number=14)
+            fake_prod_read = make_rest_read(original_read, prod_data)
+
+            def advance_production(pr, attempt, target="main", data=None):
+                original_prepare(pr, attempt, target, data)
+                (wt_main / "f.txt").write_text("foxtrot\n")
+                turn.git("-C", str(wt_main), "add", "f.txt")
+                turn.git("-C", str(wt_main), "commit", "-qm", "advance production")
+                new_prod = turn.git("-C", str(wt_main), "rev-parse", "HEAD")
+                turn.git("-C", str(wt_main), "push", "-q", "origin", f"{new_prod}:refs/heads/production")
+
+            os.chdir(wt_prod)
+            with (
+                patch.object(turn, "read", fake_prod_read),
+                patch.object(turn, "DOOR", ("true",)),
+                patch.object(turn, "LAND_CHECK", ("true",)),
+                patch.object(turn, "prepare", advance_production),
+                self.assertRaisesRegex(SystemExit, "moved during checks"),
+            ):
+                turn.main("merge", "14")
+            self.assertFalse(turn.files_of("production")[1].exists())
+        finally:
+            os.chdir(old_cwd)
+
 
 class Interruption(Fixture):
     def test_interrupted_confirmation(self):
@@ -188,17 +455,36 @@ class Admission(Fixture):
         head = self.commit("ready")
         turn.git("push", "-q", "origin", "HEAD:refs/pull/7/head")
         gh = Path(".git/gh").resolve()
-        gh.write_text("#!/bin/sh\ncase $1 in\npr) cat .git/pr.json;;\nrepo) echo test/repo;;\napi) echo README.md;;\n*) exit 1;;\nesac\n")
+        gh.write_text(
+            f"#!{sys.executable}\n"
+            "import pathlib, sys\n"
+            "assert sys.argv[1] == 'api', f'expected gh api, got {sys.argv}'\n"
+            "ep = next(a for a in sys.argv[2:] if a.startswith('repos/'))\n"
+            "if ep.endswith('/files'):\n"
+            "    print('README.md')\n"
+            "elif ep.endswith('/reviews'):\n"
+            "    print('[]')\n"
+            "elif ep.endswith('/status'):\n"
+            "    print(pathlib.Path('.git/status.json').read_text())\n"
+            "elif '/check-runs' in ep:\n"
+            "    print('{\"check_runs\":[]}')\n"
+            "elif '/pulls/' in ep:\n"
+            "    print(pathlib.Path('.git/pr.json').read_text())\n"
+            "else:\n"
+            "    sys.exit(1)\n"
+        )
         gh.chmod(0o755)
-        env = dict(os.environ, LIFE_CODE_DIR=str(Path.cwd()), PATH=str(gh.parent) + os.pathsep + os.environ["PATH"])
+        env = dict(os.environ, GH_REPO="test/repo", LIFE_CODE_DIR=str(Path.cwd()),
+                   PATH=str(gh.parent) + os.pathsep + os.environ["PATH"])
         body = f"## Focused review\nReviewed head: {head}\nResult: clear\nProof: Synthetic request returned the expected answer."
-        pending = dict(__typename="StatusContext", state="PENDING", context="Life CI / apple")
 
         def check(proof, status):
-            Path(".git/pr.json").write_text(json.dumps(dict(
-                number=7, state="OPEN", isCrossRepository=False, baseRefName="main", baseRefOid=self.base,
-                headRefName="topic", headRefOid=head, body=proof, mergeable="MERGEABLE", isDraft=False,
-                labels=[], statusCheckRollup=[dict(pending, state=status)])))
+            Path(".git/pr.json").write_text(json.dumps(rest_pr(
+                head, base_oid=self.base, body=proof, number=7,
+            )))
+            Path(".git/status.json").write_text(json.dumps({
+                "statuses": [{"state": status.lower(), "context": "Life CI / apple"}],
+            }))
             return subprocess.run([sys.executable, turn.__file__, "merge", "7", "--check-only"],
                                   env=env, capture_output=True, text=True, timeout=30)
 
@@ -211,17 +497,42 @@ class Admission(Fixture):
         self.assertEqual(turn.fetch_main(), self.base)
 
     def test_pending_ci_advice_only_for_admitted_main_head(self):
-        pending = dict(__typename="StatusContext", state="PENDING", context="Life CI / apple")
-        data = dict(state="OPEN", isCrossRepository=False, baseRefName="main", baseRefOid=self.base,
-                    headRefName="topic", headRefOid=self.ready, body="reviewed", mergeable="MERGEABLE",
-                    isDraft=False, reviewDecision="", labels=[], statusCheckRollup=[pending])
+        pending_status = {"state": "pending", "context": "Life CI / apple"}
+        base_pr = rest_pr(self.ready, base_oid=self.base, body="reviewed")
         original = subprocess.check_output
 
-        def advice(**change):
+        def advice(pr_changes=None, reviews=(), statuses=None, check_runs=(), workflow_runs=()):
+            pr_payload = json.loads(json.dumps(base_pr))
+            if pr_changes:
+                for key, val in pr_changes.items():
+                    if key == "head_ref":
+                        pr_payload["head"]["ref"] = val
+                    elif key == "head_oid":
+                        pr_payload["head"]["sha"] = val
+                    elif key == "head_repo":
+                        pr_payload["head"]["repo"] = None if val is None else {"full_name": val}
+                    elif key == "base_ref":
+                        pr_payload["base"]["ref"] = val
+                    elif key == "base_oid":
+                        pr_payload["base"]["sha"] = val
+                    else:
+                        pr_payload[key] = val
+            status_list = [pending_status] if statuses is None else statuses
+
             def fake(args, **opts):
                 if args[0] == "gh":
+                    self.assertEqual(args[1], "api")
                     self.assertEqual(opts["timeout"], 5)
-                    return json.dumps({**data, **change})
+                    ep = args[-1]
+                    if ep.endswith("/reviews"):
+                        return json.dumps(list(reviews))
+                    if ep.endswith("/status"):
+                        return json.dumps({"statuses": list(status_list)})
+                    if "/check-runs" in ep:
+                        return json.dumps({"check_runs": list(check_runs)})
+                    if "/actions/runs" in ep:
+                        return json.dumps({"workflow_runs": list(workflow_runs)})
+                    return json.dumps(pr_payload)
                 return original(args, **opts)
             with patch.object(subprocess, "check_output", fake), patch("sys.stdout", new_callable=io.StringIO) as out:
                 try:
@@ -231,36 +542,52 @@ class Admission(Fixture):
                 return out.getvalue()
 
         self.assertIn("Ready to land on main", advice())
-        self.assertIn("Pending Life CI is optional", advice(statusCheckRollup=[
-            dict(__typename="CheckRun", workflowName="Life CI", status="IN_PROGRESS"),
-            dict(__typename="CheckRun", status="COMPLETED", conclusion="SUCCESS")]))
-        for check in [dict(pending, state="FAILURE"), dict(pending, context="Other"),
-                      dict(__typename="CheckRun", status="COMPLETED", conclusion="FAILURE"),
-                      dict(__typename="CheckRun", workflowName="Other", status="QUEUED"), {}]:
-            self.assertEqual(advice(statusCheckRollup=[pending, check]), "")
-        self.assertIn("Ready to land on main", advice(headRefName="other"))
-        for change in [dict(state="CLOSED"), dict(isCrossRepository=True), dict(isDraft=True),
-                       dict(mergeable="CONFLICTING"), dict(reviewDecision="CHANGES_REQUESTED"),
-                       dict(reviewDecision="REVIEW_REQUIRED"), dict(labels=[dict(name="Hold")]),
-                       dict(headRefName="main"), dict(headRefOid=self.base), dict(baseRefName="production"),
-                       dict(body="changed"), dict(baseRefOid=self.ready), dict(statusCheckRollup=[])]:
-            self.assertEqual(advice(**change), "")
+        self.assertIn("Pending Life CI is optional", advice(
+            statuses=[],
+            check_runs=[
+                {"status": "in_progress", "conclusion": None, "check_suite": {"id": 10}},
+                {"status": "completed", "conclusion": "success", "check_suite": {"id": 11}},
+            ],
+            workflow_runs=[{"check_suite_id": 10, "name": "Life CI"}, {"check_suite_id": 11, "name": "Other"}],
+        ))
+        self.assertEqual(advice(statuses=[pending_status, {"state": "failure", "context": "Life CI / apple"}]), "")
+        self.assertEqual(advice(statuses=[pending_status, {"state": "pending", "context": "Other"}]), "")
+        self.assertEqual(advice(
+            statuses=[pending_status],
+            check_runs=[{"status": "completed", "conclusion": "failure", "check_suite": {"id": 10}}],
+            workflow_runs=[{"check_suite_id": 10, "name": "Life CI"}],
+        ), "")
+        self.assertEqual(advice(
+            statuses=[pending_status],
+            check_runs=[{"status": "queued", "conclusion": None, "check_suite": {"id": 20}}],
+            workflow_runs=[{"check_suite_id": 20, "name": "Other"}],
+        ), "")
+        self.assertEqual(advice(statuses=[], check_runs=[{}]), "")
+        self.assertIn("Ready to land on main", advice(pr_changes={"head_ref": "other"}))
+        for change in [{"state": "closed"}, {"head_repo": "fork/repo"}, {"head_repo": None}, {"draft": True},
+                       {"mergeable": False}, {"labels": [{"name": "Hold"}]},
+                       {"head_ref": "main"}, {"head_oid": self.base}, {"base_ref": "production"},
+                       {"body": "changed"}, {"base_oid": self.ready}]:
+            self.assertEqual(advice(pr_changes=change), "")
+        self.assertEqual(advice(reviews=[{"state": "CHANGES_REQUESTED", "user": {"login": "bob"}}]), "")
+        self.assertEqual(advice(statuses=[]), "")
         with self.assertRaisesRegex(SystemExit, "No change"):
-            turn.admit_snapshot(data, dict(head=self.ready, base=self.ready), "main")
+            turn.admit_snapshot(turn.map_rest_pr(base_pr), dict(head=self.ready, base=self.ready), "main")
         Path(turn.common_dir() / "life-admissions-paused").touch()
         self.assertEqual(advice(), "")
 
     def test_refuse_forks_drafts_and_holds(self):
         turn.git("push", "-q", "origin", "HEAD:topic")
-        for change, reason in [({"isCrossRepository": True}, "open same-repository PR"),
-                               ({"isDraft": True}, "on hold, draft or awaiting approval"),
-                               ({"reviewDecision": "CHANGES_REQUESTED"}, "on hold, draft or awaiting approval"),
-                               ({"labels": [{"name": "hold"}]}, "on hold, draft or awaiting approval")]:
+        for pr_kw, reviews, reason in [
+            (dict(head_repo="fork/repo"), [], "open same-repository PR"),
+            (dict(head_repo=None), [], "open same-repository PR"),
+            (dict(draft=True), [], "on hold, draft or awaiting approval"),
+            (dict(), [{"state": "CHANGES_REQUESTED", "user": {"login": "alice"}}], "on hold, draft or awaiting approval"),
+            (dict(labels=[{"name": "hold"}]), [], "on hold, draft or awaiting approval"),
+        ]:
             original = turn.read
-            data = dict(state="OPEN", isCrossRepository=False, baseRefName="main", headRefName="topic", headRefOid=self.ready)
-            data.update(change)
-            def fake(*args):
-                return json.dumps(data) if args[0] == "gh" else original(*args)
+            data = rest_pr(self.ready, **pr_kw)
+            fake = make_rest_read(original, data, reviews)
             with patch.object(turn, "read", fake), self.assertRaisesRegex(SystemExit, reason):
                 turn.main("merge", "7")
             self.assertFalse(self.path.exists())
@@ -278,22 +605,19 @@ class Admission(Fixture):
     def test_main_admits_on_review_without_landing_check(self):
         head = self.ready
         attempt = dict(head=head, base=self.base, tree=turn.git("rev-parse", "HEAD^{tree}"), phase="preparing", target="7", branch="main")
-        data = dict(state="OPEN", isCrossRepository=False, baseRefName="main",
-                    headRefName="topic", headRefOid=head)
-        original = turn.read
-        def fake(*args):
-            return json.dumps(data) if args[0] == "gh" else original(*args)
+        data = rest_pr(head)
+        fake = make_rest_read(turn.read, data)
         door = ("sh", "-c", 'printf "%s " "$@" > .git/door-args', "door")
         with patch.object(turn, "read", fake), patch.object(turn, "DOOR", door):
             with patch.object(turn, "LAND_CHECK", ("false",)):
                 turn.prepare("7", attempt, "main")
         self.assertEqual(Path(".git/door-args").read_text(), "7 --prepare ")
         # A main PR never lands on production, and a production PR never on main.
-        data["baseRefName"] = "production"
+        data["base"]["ref"] = "production"
         with patch.object(turn, "read", fake), self.assertRaisesRegex(SystemExit, "targeting main"):
             turn.prepare("7", attempt, "main")
         Path(turn.common_dir() / "life-admissions-paused").touch()
-        data["baseRefName"] = "main"
+        data["base"]["ref"] = "main"
         with patch.object(turn, "read", fake), self.assertRaisesRegex(SystemExit, "paused"):
             turn.main("merge", "7")
         Path(turn.common_dir() / "life-admissions-paused").unlink()
@@ -302,11 +626,8 @@ class Admission(Fixture):
         head = self.ready
         attempt = dict(head=head, base=self.base, tree=turn.git("rev-parse", "HEAD^{tree}"), phase="preparing", target="7", branch="main")
         turn.git("push", "-q", "origin", "HEAD:topic")
-        data = dict(state="OPEN", isCrossRepository=False, baseRefName="production",
-                    headRefName="topic", headRefOid=head)
-        original = turn.read
-        def fake(*args):
-            return json.dumps(data) if args[0] == "gh" else original(*args)
+        data = rest_pr(head, base_ref="production")
+        fake = make_rest_read(turn.read, data)
         with patch.object(turn, "read", fake), patch.object(turn, "DOOR", ("true",)):
             with patch.object(turn, "LAND_CHECK", ("false",)):
                 with self.assertRaises(subprocess.CalledProcessError):
@@ -335,11 +656,8 @@ class Admission(Fixture):
         attempt = dict(**turn.snapshot(), base=base, phase="preparing", target="7", branch="main")
         expected = turn.git("merge-tree", "--write-tree", base, head)
         self.assertNotEqual(attempt["tree"], expected)
-        data = dict(state="OPEN", isCrossRepository=False, baseRefName="production",
-                    headRefName="topic", headRefOid=head, mergeable="MERGEABLE")
-        original = turn.read
-        def fake(*args):
-            return json.dumps(data) if args[0] == "gh" else original(*args)
+        data = rest_pr(head, base_ref="production")
+        fake = make_rest_read(turn.read, data)
         before = turn.git("worktree", "list", "--porcelain")
         with patch.object(turn, "read", fake), patch.object(turn, "DOOR", ("true",)):
             with patch.object(turn, "LAND_CHECK", ("false",)):
@@ -362,11 +680,8 @@ class Admission(Fixture):
     def test_landing_refuses_stale_target_changed_head_and_failed_precheck(self):
         head = self.ready
         turn.git("push", "-q", "origin", "HEAD:topic")
-        data = dict(state="OPEN", isCrossRepository=False, baseRefName="main",
-                    headRefName="topic", headRefOid=head)
-        original = turn.read
-        def fake(*args):
-            return json.dumps(data) if args[0] == "gh" else original(*args)
+        data = rest_pr(head, mergeable=None)
+        fake = make_rest_read(turn.read, data)
 
         # Stale review evidence rejected by DOOR --check-only --ignore-base stops prepare before push.
         stale_attempt = dict(head=head, base=self.base, tree=turn.git("rev-parse", "HEAD^{tree}"), phase="preparing", target="7", branch="main")
@@ -383,14 +698,14 @@ class Admission(Fixture):
         moved_base = turn.git("-C", str(other), "rev-parse", "HEAD")
         turn.git("-C", str(other), "push", "-q", "origin", "HEAD:refs/heads/main")
         stale_target = dict(head=head, base=moved_base, phase="preparing", target="7", branch="main")
+        with patch.object(turn, "read", fake), patch.object(turn, "DOOR", ("true",)), patch.object(turn.time, "sleep"):
+            with self.assertRaisesRegex(SystemExit, "behind origin/main"):
+                turn.prepare("7", stale_target)
+        data["mergeable"] = False
         with patch.object(turn, "read", fake), patch.object(turn, "DOOR", ("true",)):
             with self.assertRaisesRegex(SystemExit, "behind origin/main"):
                 turn.prepare("7", stale_target)
-        data["mergeable"] = "CONFLICTING"
-        with patch.object(turn, "read", fake), patch.object(turn, "DOOR", ("true",)):
-            with self.assertRaisesRegex(SystemExit, "behind origin/main"):
-                turn.prepare("7", stale_target)
-        data["mergeable"] = "MERGEABLE"
+        data["mergeable"] = True
         with patch.object(turn, "read", fake), patch.object(turn, "DOOR", ("true",)), patch.object(turn, "LAND_CHECK", ("true",)):
             turn.prepare("7", stale_target)
         # Conflicting edit on main is still refused even when GitHub says MERGEABLE.
@@ -560,10 +875,9 @@ class Admission(Fixture):
             self.fail("detached measure probe did not write marker")
 
         # 1. PR squash landing on main: captures exact squash SHA, runs detached from common dir after lock release, ignores exit code 42.
-        data = dict(state="OPEN", isCrossRepository=False, baseRefName="main", headRefName="topic", headRefOid=head)
+        data = rest_pr(head)
         original_read = turn.read
-        def fake_read(*args):
-            return json.dumps(data) if args[0] == "gh" else original_read(*args)
+        fake_read = make_rest_read(original_read, data)
         door_script = Path.cwd() / ".git/fake-door.py"
         door_script.write_text(
             "import sys\n"
@@ -590,9 +904,8 @@ class Admission(Fixture):
 
         # 2. PR targeting production does not trigger post-land measurement.
         turn.git("push", "-q", "origin", f"{self.base}:refs/heads/production")
-        prod_data = {**data, "baseRefName": "production"}
-        def fake_prod_read(*args):
-            return json.dumps(prod_data) if args[0] == "gh" else original_read(*args)
+        prod_data = rest_pr(head, base_ref="production")
+        fake_prod_read = make_rest_read(original_read, prod_data)
         with (
             patch.dict(os.environ, env_clean, clear=True),
             patch.object(turn, "read", fake_prod_read),
@@ -640,11 +953,9 @@ class Admission(Fixture):
         other_head = turn.git("rev-parse", "HEAD")
         self.assertNotEqual(other_head, pr_head)
 
-        data = dict(state="OPEN", isCrossRepository=False, baseRefName="main",
-                    headRefName="topic", headRefOid=pr_head, mergeable="MERGEABLE")
+        data = rest_pr(pr_head)
         original_read = turn.read
-        def fake_read(*args):
-            return json.dumps(data) if args[0] == "gh" else original_read(*args)
+        fake_read = make_rest_read(original_read, data)
 
         captured = Path.cwd() / ".git/captured-attempt.json"
         door_script = Path.cwd() / ".git/capture-door.py"
@@ -678,20 +989,19 @@ class Admission(Fixture):
         leaked_head = self.commit("sk-" + "z" * 30, "leak.txt")
         turn.git("push", "-q", "origin", "HEAD:topic")
         turn.git("checkout", "-q", "other-work")
-        data["headRefOid"] = leaked_head
+        data["head"]["sha"] = leaked_head
         with patch.object(turn, "read", fake_read), patch.object(turn, "DOOR", (sys.executable, str(door_script))):
             with self.assertRaises(subprocess.CalledProcessError):
                 turn.main("merge", "7")
         self.assertFalse(captured.exists())
         # Restore origin/topic to clean pr_head.
         turn.git("push", "-q", "--force", "origin", f"{pr_head}:refs/heads/topic")
-        data["headRefOid"] = pr_head
+        data["head"]["sha"] = pr_head
 
         # 4. Production emergency PR from another branch runs check_candidate in a detached checkout for the PR tree.
         turn.git("push", "-q", "origin", f"{self.base}:refs/heads/production")
-        prod_data = {**data, "baseRefName": "production"}
-        def fake_prod(*args):
-            return json.dumps(prod_data) if args[0] == "gh" else original_read(*args)
+        prod_data = rest_pr(pr_head, base_ref="production")
+        fake_prod = make_rest_read(original_read, prod_data)
         attempt = dict(head=pr_head, tree=pr_tree, base=self.base, phase="preparing", target="7", branch="production")
         with patch.object(turn, "read", fake_prod), patch.object(turn, "DOOR", ("true",)):
             turn.prepare("7", attempt, "production")
@@ -700,11 +1010,11 @@ class Admission(Fixture):
         self.assertNotIn(turn.git("rev-parse", "HEAD^{tree}") + " v2=", proof)
 
         # 5. Fetched remote head mismatch (e.g. force-pushed on origin) and invalid refspec are refused.
-        data["headRefOid"] = other_head
+        data["head"]["sha"] = other_head
         with patch.object(turn, "read", fake_read), self.assertRaisesRegex(SystemExit, "does not match PR head"):
             turn.main("merge", "7")
-        data["headRefOid"] = pr_head
-        bad_ref = {**data, "headRefName": "topic:refs/heads/other"}
+        data["head"]["sha"] = pr_head
+        bad_ref = turn.map_rest_pr(rest_pr(pr_head, head_ref="topic:refs/heads/other"))
         with self.assertRaisesRegex(SystemExit, "open same-repository PR"):
             turn.fetch_pr_head(bad_ref, "main")
 
@@ -715,10 +1025,9 @@ class Admission(Fixture):
         def move_during_prepare(pr, attempt, target="main", data=None):
             turn.prepare_orig(pr, attempt, target, data)
             turn.git("push", "-q", "origin", f"{moved_head}:refs/heads/topic")
-            data_ref["headRefOid"] = moved_head
-        data_ref = dict(data)
-        def fake_moving(*args):
-            return json.dumps(data_ref) if args[0] == "gh" else original_read(*args)
+            data_ref["head"]["sha"] = moved_head
+        data_ref = json.loads(json.dumps(data))
+        fake_moving = make_rest_read(original_read, data_ref)
         turn.prepare_orig = turn.prepare
         try:
             with (patch.object(turn, "read", fake_moving),
@@ -751,29 +1060,21 @@ class Admission(Fixture):
         turn.git("-C", str(other), "push", "-q", "origin", "HEAD:refs/heads/main")
         expected_tree = turn.git("merge-tree", "--write-tree", moved_base, head)
 
-        base_data = dict(state="OPEN", isCrossRepository=False, baseRefName="main",
-                         headRefName="topic", headRefOid=head)
         attempt = dict(head=head, base=moved_base, tree=turn.git("rev-parse", f"{head}^{{tree}}"),
                        phase="preparing", target="7", branch="main")
         original_read = turn.read
 
         # 1. UNKNOWN -> MERGEABLE on retry succeeds for a clean merge-tree.
-        states = iter(["UNKNOWN", "MERGEABLE"])
+        states = iter([None, True])
         sleeps = []
-        def fake_resolving(*args):
-            if args[0] == "gh":
-                return json.dumps({**base_data, "mergeable": next(states)})
-            return original_read(*args)
+        fake_resolving = make_rest_read(original_read, lambda: rest_pr(head, mergeable=next(states)))
         with patch.object(turn, "read", fake_resolving), patch.object(turn.time, "sleep", sleeps.append):
             self.assertEqual(turn.admit("7", attempt, "main"), expected_tree)
         self.assertEqual(sleeps, [turn.MERGEABLE_RETRY_DELAY])
 
         # 2. Persistent UNKNOWN still refuses after bounded retries.
         sleeps.clear()
-        def fake_stuck(*args):
-            if args[0] == "gh":
-                return json.dumps({**base_data, "mergeable": "UNKNOWN"})
-            return original_read(*args)
+        fake_stuck = make_rest_read(original_read, rest_pr(head, mergeable=None))
         with patch.object(turn, "read", fake_stuck), patch.object(turn.time, "sleep", sleeps.append):
             with self.assertRaisesRegex(SystemExit, "behind origin/main.*mergeable=UNKNOWN"):
                 turn.admit("7", attempt, "main")
@@ -781,10 +1082,7 @@ class Admission(Fixture):
 
         # 3. Draft PR or real merge-tree conflict does not sleep/retry even when mergeable is UNKNOWN.
         sleeps.clear()
-        def fake_draft(*args):
-            if args[0] == "gh":
-                return json.dumps({**base_data, "isDraft": True, "mergeable": "UNKNOWN"})
-            return original_read(*args)
+        fake_draft = make_rest_read(original_read, rest_pr(head, draft=True, mergeable=None))
         with patch.object(turn, "read", fake_draft), patch.object(turn.time, "sleep", sleeps.append):
             with self.assertRaisesRegex(SystemExit, "draft"):
                 turn.admit("7", attempt, "main")
@@ -809,11 +1107,8 @@ class Admission(Fixture):
         turn.git("push", "-q", "origin", "HEAD:pr-branch")
         # Work from a separate clean checkout on base.
         turn.git("checkout", "-q", "-b", "caller", base)
-        data = dict(state="OPEN", isCrossRepository=False, baseRefName="main",
-                    headRefName="pr-branch", headRefOid=pr_head, mergeable="MERGEABLE")
-        original_read = turn.read
-        def fake_read(*args):
-            return json.dumps(data) if args[0] == "gh" else original_read(*args)
+        data = rest_pr(pr_head, head_ref="pr-branch")
+        fake_read = make_rest_read(turn.read, data)
 
         # 1. Uncommitted edit to .work-on-code.json is refused before DOOR runs.
         Path(".work-on-code.json").write_text('{"strict":[]}\n')
@@ -845,11 +1140,8 @@ class Admission(Fixture):
 
     def test_only_a_refused_merge_clears_its_record(self):
         turn.git("push", "-q", "origin", "HEAD:topic")
-        data = dict(state="OPEN", isCrossRepository=False, baseRefName="main",
-                    headRefName="topic", headRefOid=self.ready, mergeable="MERGEABLE")
-        original_read = turn.read
-        def fake_read(*args):
-            return json.dumps(data) if args[0] == "gh" else original_read(*args)
+        data = rest_pr(self.ready)
+        fake_read = make_rest_read(turn.read, data)
         source = (turn.ROOT / "scripts/doors/merge-pr.ts").read_text()
         self.assertIn(f"MERGE_REFUSED_EXIT = {turn.MERGE_REFUSED_EXIT};", source)
         for code, stays in ((turn.MERGE_REFUSED_EXIT, False), (1, True)):
@@ -863,11 +1155,8 @@ class Admission(Fixture):
     def test_prepare_runs_outside_lock_and_locked_door_omits_prepare(self):
         head = self.ready
         turn.git("push", "-q", "origin", "HEAD:topic")
-        data = dict(state="OPEN", isCrossRepository=False, baseRefName="main",
-                    headRefName="topic", headRefOid=head, mergeable="MERGEABLE")
-        original_read = turn.read
-        def fake_read(*args):
-            return json.dumps(data) if args[0] == "gh" else original_read(*args)
+        data = rest_pr(head)
+        fake_read = make_rest_read(turn.read, data)
         lock_path, _ = turn.files_of("main")
         calls_file = Path.cwd() / ".git/door-calls.jsonl"
         door_script = Path.cwd() / ".git/lock-probe-door.py"
@@ -988,6 +1277,62 @@ class Admission(Fixture):
 
         # 6. Binary NUL blob is rejected.
         self.assertIsNone(turn.splice_selected_hunks(b"a\x00\n", b"b\x00\n", b"--- a/f\n+++ b/f\n@@ -1 +1 @@\n-a\n+b\n", [1]))
+
+    def test_rest_pr_mapping_reviews_and_zero_graphql(self):
+        for url in (
+            "https://github.com/acme/life.git",
+            "https://github.com/acme/life",
+            "ssh://git@github.com/acme/life.git",
+            "git@github.com:acme/life.git",
+        ):
+            self.assertEqual(turn.parse_repository(url), "acme/life")
+        self.assertIsNone(turn.parse_repository("/tmp/local/.git/remote"))
+
+        self.assertEqual(turn.map_rest_pr(rest_pr(self.ready, state="open"))["state"], "OPEN")
+        self.assertEqual(turn.map_rest_pr(rest_pr(self.ready, state="closed", merged=True))["state"], "MERGED")
+        self.assertEqual(turn.map_rest_pr(rest_pr(self.ready, state="closed", merged=False))["state"], "CLOSED")
+        self.assertEqual(turn.map_rest_pr(rest_pr(self.ready, mergeable=True))["mergeable"], "MERGEABLE")
+        self.assertEqual(turn.map_rest_pr(rest_pr(self.ready, mergeable=False))["mergeable"], "CONFLICTING")
+        self.assertEqual(turn.map_rest_pr(rest_pr(self.ready, mergeable=None))["mergeable"], "UNKNOWN")
+        self.assertFalse(turn.map_rest_pr(rest_pr(self.ready, head_repo="Test/Repo", base_repo="test/repo"))["isCrossRepository"])
+        self.assertTrue(turn.map_rest_pr(rest_pr(self.ready, head_repo="fork/repo"))["isCrossRepository"])
+        self.assertTrue(turn.map_rest_pr(rest_pr(self.ready, head_repo=None))["isCrossRepository"])
+        self.assertTrue(turn.map_rest_pr(rest_pr(self.ready, draft=True))["isDraft"])
+
+        # Review decision: CHANGES_REQUESTED blocks even after COMMENTED, clears only on APPROVED/DISMISSED by same reviewer.
+        self.assertEqual(turn.review_decision_of([
+            {"state": "CHANGES_REQUESTED", "user": {"login": "bob"}},
+            {"state": "COMMENTED", "user": {"login": "bob"}},
+        ]), "CHANGES_REQUESTED")
+        self.assertEqual(turn.review_decision_of([
+            [{"state": "CHANGES_REQUESTED", "user": {"login": "bob"}}],
+            [{"state": "APPROVED", "user": {"login": "bob"}}],
+        ]), "")
+        self.assertEqual(turn.review_decision_of([
+            {"state": "CHANGES_REQUESTED", "user": {"login": "bob"}},
+            {"state": "DISMISSED", "user": {"login": "bob"}},
+        ]), "")
+        self.assertEqual(turn.review_decision_of([
+            {"state": "APPROVED", "user": {"login": "alice"}},
+            {"state": "CHANGES_REQUESTED", "user": {"login": "bob"}},
+        ]), "CHANGES_REQUESTED")
+
+        # Full merge flow issues only REST `gh api` calls (zero `gh pr view` GraphQL calls).
+        turn.git("push", "-q", "origin", "HEAD:topic")
+        calls = []
+        fake_read = make_rest_read(turn.read, rest_pr(self.ready), calls=calls)
+        door_script = Path.cwd() / ".git/rest-door.py"
+        door_script.write_text(
+            "import sys\n"
+            "if '--prepare' in sys.argv:\n"
+            "    sys.exit(0)\n"
+            "print('Verified remote squash ' + 'a' * 40 + ' on origin/main for #7')\n"
+        )
+        with patch.object(turn, "read", fake_read), patch.object(turn, "DOOR", (sys.executable, str(door_script))):
+            turn.main("merge", "7")
+        self.assertTrue(calls)
+        self.assertTrue(all(call[:2] == ("gh", "api") for call in calls), calls)
+        self.assertFalse(any("view" in call for call in calls), calls)
 
 
 if __name__ == "__main__":

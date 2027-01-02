@@ -1,7 +1,13 @@
 import { z } from "zod";
 
 import { clock } from "../../core/clock";
-import type { BrowserTurnAction, BrowserView } from "../platform/browser-view";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
+import type {
+  BrowserTurnAction,
+  BrowserTurnApplied,
+  BrowserView,
+} from "../platform/browser-view";
 import {
   findCaptcha,
   lookAtCaptchaView,
@@ -75,7 +81,9 @@ interface SiteSession {
   /** Sends a hit-tested press or drag to the CAPTCHA the page shows and returns its next view; solved, goes on with the sign-in and says what it came to. */
   handleCaptcha: (
     action?: BrowserTurnAction
-  ) => Promise<SiteSignInResult & { view?: BrowserView }>;
+  ) => Promise<
+    SiteSignInResult & { applied?: BrowserTurnApplied; view?: BrowserView }
+  >;
 }
 
 interface SiteSignIn extends Omit<
@@ -200,7 +208,15 @@ const readSettledPage = async (
   previous = ""
 ): Promise<PageState | undefined> => {
   await sleep(POLL_MS);
-  const state = await readPage(b).catch((): undefined => undefined);
+  let state: PageState | undefined;
+  try {
+    state = await readPage(b);
+  } catch (error) {
+    // A read torn by a navigation is expected and retried until settled.
+    if (b.isClosed()) {
+      log("run.error", { ...errorOf(error), step: "site-sign-in.read-page" });
+    }
+  }
   const key = JSON.stringify(state ?? {});
   const isDone: boolean =
     state?.ready === true &&
@@ -630,7 +646,9 @@ const signInOnSite = async ({
   onBrowserLaunched?.(b.close);
   // An open signed-in browser is short-lived (30 minutes at most), its profile kept or not.
   deadline = setTimeout((): void => {
-    b.close().catch((): undefined => undefined);
+    b.close().catch((error: unknown) => {
+      log("run.error", { ...errorOf(error), step: "site-sign-in.close" });
+    });
   }, sessionMs);
   try {
     const check = (): void => {
@@ -677,16 +695,28 @@ const signInOnSite = async ({
         return { outcome: "unknown", why: "the sign-in browser closed" };
       }
       try {
-        const view = await lookAtCaptchaView(b, action, b.isClosed);
+        const { applied, view } = await lookAtCaptchaView(
+          b,
+          action,
+          b.isClosed
+        );
         if (view !== undefined) {
-          return { ...CAPTCHA_NEEDED, view };
+          return {
+            ...CAPTCHA_NEEDED,
+            ...(applied === undefined ? {} : { applied }),
+            view,
+          };
         }
         await unshapeForCaptcha(b);
-        return await hold(
+        const settled = await hold(
           isAfterCode
             ? await settleOutcome(b, origin, afterCode, account)
             : await attempt.resume()
         );
+        return {
+          ...settled,
+          ...(applied === undefined ? {} : { applied }),
+        };
       } catch {
         // Its words could name what he typed, and nothing here holds it any more to hide it.
         await b.close();

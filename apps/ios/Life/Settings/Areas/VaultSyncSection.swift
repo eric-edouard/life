@@ -16,7 +16,10 @@ struct VaultSyncSection: View {
             SettingsGroupTitle(title: "Sync with your computer")
             if let failure = sync.failure { SettingsNoteLine(text: failure) }
             if sync.busy {
-                ProgressView("Checking your Vault")
+                HStack(spacing: Metrics.Spacing.s) {
+                    Spinner(size: .small)
+                    Text("Checking your Vault")
+                }
             } else if sync.pendingResolution != nil {
                 pendingView
             } else if sync.isRotating {

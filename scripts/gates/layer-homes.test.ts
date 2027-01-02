@@ -77,6 +77,7 @@ const CORE_USED_BY_VOICE = [
   "restic-locks",
   "restic",
   "sqlite",
+  "tend-heap",
   "thrown-error",
   "time-zone",
   "wake-words",

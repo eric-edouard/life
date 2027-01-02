@@ -58,7 +58,9 @@ const classes = (flow ? [flow] : parsed.positionals).map(flowClass);
 
 const t0 = performance.now();
 const lap = (what: string) =>
-  console.log(`${((performance.now() - t0) / 1000).toFixed(0)}s  ${what}`);
+  process.stdout.write(
+    `${((performance.now() - t0) / 1000).toFixed(0)}s  ${what}\n`
+  );
 
 // What the build reads, as git sees it in this checkout (uncommitted and untracked files included, every kind of file):
 // the iOS app's tree, its fixtures and Life's fonts (`assets/fonts`). Built again when it changed since the last build.
@@ -88,11 +90,16 @@ const startBoot = async () => {
   }
   await bootAsync(visible);
   booted = true;
+  const onSignal = (): void => {
+    recording?.kill("SIGINT");
+    void stopPhone()
+      .catch(() => undefined)
+      .finally(() => {
+        process.exit(130);
+      });
+  };
   for (const sig of ["SIGINT", "SIGTERM"] as const) {
-    process.on(sig, () => {
-      recording?.kill("SIGINT");
-      stopPhone().finally(() => process.exit(130));
-    });
+    process.on(sig, onSignal);
   }
 };
 
@@ -163,11 +170,13 @@ try {
     );
     if (build.code !== 0) {
       const out = build.stdout + build.stderr;
-      console.log(
-        out
-          .split("\n")
-          .filter((l) => l.includes("error:"))
-          .join("\n") || out.slice(-2000)
+      process.stdout.write(
+        `${
+          out
+            .split("\n")
+            .filter((l) => l.includes("error:"))
+            .join("\n") || out.slice(-2000)
+        }\n`
       );
       await stopBootedPhone();
       process.exit(1);
@@ -248,12 +257,12 @@ const summary = JSON.parse(
   testFailures?: { testName: string; failureText: string }[];
 };
 for (const f of summary.testFailures ?? []) {
-  console.log(`${f.testName}: ${f.failureText}`);
+  process.stdout.write(`${f.testName}: ${f.failureText}\n`);
 }
 // A name that matches no flow runs nothing, which xcodebuild calls a success.
 const ok = testRes.code === 0 && (summary.totalTestCount ?? 0) > 0;
-console.log(
-  `${summary.passedTests ?? 0} of ${summary.totalTestCount ?? 0} flows passed`
+process.stdout.write(
+  `${summary.passedTests ?? 0} of ${summary.totalTestCount ?? 0} flows passed\n`
 );
 lap(ok ? "passed" : "FAILED");
 process.exit(ok ? 0 : 1);

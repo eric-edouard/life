@@ -309,7 +309,7 @@ export function syncRoutes({
         // than skip every change made since. A pull from nothing marks where it began.
         const from = asked.seq > latestSeq(db) ? 0 : asked.seq;
         const began = from === 0 ? latestSeq(db) : asked.began;
-        if (wait) {
+        if (wait !== undefined && wait > 0) {
           await waitForChange(db, from, wait, c.req.raw.signal);
         }
         const page = feed(db, from, undefined, began);

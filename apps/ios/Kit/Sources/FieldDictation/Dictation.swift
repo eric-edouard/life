@@ -146,6 +146,12 @@ public final class Dictation {
     public var recoveryStore: DictationRecoveryStore?
     /// Destination key, so an explicit discard clears only its own ghosts.
     public var recoveryTarget: String?
+    /// The key a target had before a calendar's choice changed its card: what was recorded there is this field's too.
+    public var earlierRecoveryTarget: (@MainActor (String) -> String?)?
+    /// Every key this field's saved recordings may be under, its own first.
+    public var recoveryTargets: [String] {
+        recoveryTarget.map { [$0] + [earlierRecoveryTarget?($0)].compactMap(\.self) } ?? []
+    }
     public private(set) var recordingTarget: String?
     /// Live destination reader for shared composers, checked when arming Send and again when consuming `landed`.
     public var liveDestination: (@MainActor () -> String?)?
@@ -365,9 +371,7 @@ public final class Dictation {
             recoveryStore?.delete(id: id)
             activeRecoveryID = nil
         }
-        if let recoveryTarget {
-            recoveryStore?.deleteAll(forTarget: recoveryTarget)
-        }
+        for target in recoveryTargets { recoveryStore?.deleteAll(forTarget: target) }
         (problem, problemCreatedAt, problemTarget, preview) = (nil, nil, nil, "")
         stopTasks()
     }

@@ -91,7 +91,7 @@ test("c1-open-matter-no-truth: main session create_matter opens a matter from ve
     .get()?.n;
 
   // Off-turn calls are still refused.
-  expect(
+  await expect(
     createMatter(agentService, s, undefined, { said: "Buy a yacht instead" })
   ).rejects.toThrow("acts only on a turn of his words");
 
@@ -152,7 +152,10 @@ test("c1-open-matter-no-truth: worker create_matter requires a received ask.told
     .query<ReturnType<typeof on>, [string]>(
       "select * from assignment where id = ?"
     )
-    .get(asgId) as ReturnType<typeof on>;
+    .get(asgId);
+  if (!s) {
+    throw new Error("missing assignment");
+  }
   const words = "Book the test piano mover for next Tuesday";
   const entry = openEntry(agentService.db, { words });
   const asked = ask(
@@ -181,7 +184,7 @@ test("c1-open-matter-no-truth: worker create_matter requires a received ask.told
     .get()?.n;
 
   // Unreceived ask is refused.
-  expect(
+  await expect(
     createMatter(agentService, s, null, { ask: "ask_unknown" })
   ).rejects.toThrow("Not done: no told ask ask_unknown was received here.");
 

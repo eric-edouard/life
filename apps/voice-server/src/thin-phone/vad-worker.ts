@@ -7,16 +7,20 @@ import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
+import { tendHeap } from "@life/server/src/core/tend-heap";
 import { env, InferenceSession, Tensor } from "onnxruntime-web";
 import * as opus from "opus-decoder";
 
 import type { LabelRequest } from "./page-audio";
 import { SILERO_FRAME as FRAME, PACKET_MS } from "./page-rules";
 
+tendHeap("vad-worker");
+
 const { OpusDecoder } = opus;
 const SAMPLES_PER_MS = 16;
 const SAMPLES_PER_PACKET = 320;
 const CONTEXT = 64;
+const STREAM_IDLE_MS = 10 * 60_000;
 
 // The Silero model and onnxruntime-web WASM runtime: loaded from `<bundle>/assets/` beside the
 // bundled worker (`scripts/build-server.ts`), else from the checkout's `models/` and package files.
@@ -44,9 +48,13 @@ function silero() {
       // which the glue's `fileURLToPath` refuses on Windows, and Silero never loaded there.
       env.wasm.wasmPaths = { mjs: pathToFileURL(gluePath).href };
     }
-    return await InferenceSession.create(
-      await Bun.file(resolveModelPath()).bytes()
-    );
+    try {
+      return await InferenceSession.create(
+        await Bun.file(resolveModelPath()).bytes()
+      );
+    } finally {
+      env.wasm.wasmBinary = undefined;
+    }
   })().catch((error: unknown) => {
     session = undefined;
     throw error;
@@ -62,6 +70,7 @@ interface Stream {
   counts: number[];
   decodedUntil: number | null;
   decoder: InstanceType<typeof OpusDecoder>;
+  idleTimer?: ReturnType<typeof setTimeout>;
   pending: Float32Array;
   probabilities: number[];
   squares: number[];
@@ -76,6 +85,7 @@ function dropStream(id: string) {
   if (!s) {
     return;
   }
+  clearTimeout(s.idleTimer);
   streams.delete(id);
   s.decoder.free();
 }
@@ -154,7 +164,10 @@ async function score(s: Stream, samples: Float32Array) {
       state: s.state,
     });
     s.probabilities.push(Number(out.output?.data[0] ?? 0));
-    s.state = out.stateN as Tensor;
+    if (!out.stateN) {
+      throw new Error("Silero returned no stateN");
+    }
+    s.state = out.stateN;
     s.context = frame.slice(FRAME - CONTEXT);
   }
   s.pending = all.slice(frames * FRAME);
@@ -177,12 +190,16 @@ function measure(s: Stream, samples: Float32Array, from: number) {
 // answered; an open one answers null.
 async function label(req: LabelRequest) {
   const s = await stream(req);
+  clearTimeout(s.idleTimer);
+  s.idleTimer = undefined;
   try {
     const from = s.written;
     const samples = await decode(s, req.packets, req.end);
     measure(s, samples, from);
     await score(s, samples);
     if (!req.final) {
+      s.idleTimer = setTimeout(() => dropStream(req.stream), STREAM_IDLE_MS);
+      s.idleTimer.unref();
       return null;
     }
     if (s.pending.length > 0) {
@@ -190,7 +207,10 @@ async function label(req: LabelRequest) {
     }
     dropStream(req.stream);
     return {
-      power: Float64Array.from(s.squares, (sum, i) => sum / (s.counts[i] || 1)),
+      power: Float64Array.from(s.squares, (sum, i) => {
+        const count = s.counts[i] ?? 0;
+        return sum / (count > 0 ? count : 1);
+      }),
       probabilities: Float32Array.from(s.probabilities),
     };
   } catch (error) {

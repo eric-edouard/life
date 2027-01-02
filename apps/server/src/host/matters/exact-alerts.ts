@@ -278,7 +278,9 @@ const deliverExactAlertPushes = async (
   if (deliver === undefined) {
     return;
   }
-  const outcomes = await Promise.all(pushed.map((payload) => deliver(payload)));
+  const outcomes = await Promise.all(
+    pushed.map((payload) => Promise.resolve(deliver(payload)))
+  );
   store.unsent = pushed.flatMap((p, i) =>
     outcomes[i]?.delivered === false ? [p.alertId] : []
   );

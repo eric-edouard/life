@@ -409,7 +409,7 @@ async function waitUntilT3Ready(
     url: string;
   }
 ): Promise<void> {
-  while (true) {
+  for (;;) {
     const challenge = randomBytes(16).toString("hex");
     const answer = await answered(
       deps.askReadiness(opts.url, challenge),
@@ -440,7 +440,11 @@ function resolveEmbeddedT3Files(
   provided: EmbeddedT3Files | undefined
 ): EmbeddedT3Files {
   const dir = embeddedT3Dir();
-  const files = provided ?? (dir ? embeddedT3FilesOf(dir) : undefined);
+  const files =
+    provided ??
+    (typeof dir === "string" && dir !== ""
+      ? embeddedT3FilesOf(dir)
+      : undefined);
   if (!files) {
     throw new T3ServerRefused(
       "no embedded T3 server in this build: bun scripts/packaging/embedded-t3-build.ts --out <folder>, then LIFE_EMBEDDED_T3_DIR=<folder>"
@@ -603,8 +607,16 @@ export function containWindowsT3(
     await proc.stdin.write(bootstrap);
     await proc.stdin.end();
   };
-  void handoff().catch(job.close);
-  return { closeJob: job.close, exited: proc.exited, pid: proc.pid };
+  void handoff().catch(() => {
+    job.close();
+  });
+  return {
+    closeJob: () => {
+      job.close();
+    },
+    exited: proc.exited,
+    pid: proc.pid,
+  };
 }
 
 /** The real boundary: Bun's spawn in a Windows job or POSIX process group, a log file, the network. */

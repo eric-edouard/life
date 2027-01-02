@@ -38,12 +38,27 @@ test("the send guard's list (`CONNECTOR_WRITES`) is exactly the connector's tool
   }
 });
 
+const ToolsListReply = z.object({
+  result: z.object({
+    tools: z.array(z.object({ name: z.string() })),
+  }),
+});
+const ToolTextReply = z.object({
+  result: z
+    .object({
+      content: z.array(z.object({ text: z.string() })).optional(),
+    })
+    .optional(),
+});
+
 test("tools/list gives the connector's tools in their families' order, then the shared writes", async () => {
-  const { json } = await rpc(
-    await token({ agent: undefined, client_id: "phone", phone: true }),
-    "tools/list"
-  );
-  expect(json.result.tools.map((t: { name: string }) => t.name)).toEqual([
+  const raw: unknown = (
+    await rpc(
+      await token({ agent: undefined, client_id: "phone", phone: true }),
+      "tools/list"
+    )
+  ).json;
+  expect(ToolsListReply.parse(raw).result.tools.map((t) => t.name)).toEqual([
     "search",
     "fetch",
     "read_day",
@@ -301,11 +316,13 @@ describe("exact alert pushId fetch resolution", (): void => {
       unsent: [],
     });
     try {
-      const { json } = await rpc(await token(), "tools/call", {
-        arguments: { id: pushIdOf(alertId) },
-        name: "fetch",
-      });
-      const text: string = json.result?.content?.[0]?.text ?? "";
+      const raw: unknown = (
+        await rpc(await token(), "tools/call", {
+          arguments: { id: pushIdOf(alertId) },
+          name: "fetch",
+        })
+      ).json;
+      const text = ToolTextReply.parse(raw).result?.content?.[0]?.text ?? "";
       expect(JSON.parse(text)).toMatchObject({
         channel: "gmail",
         eventId: "gmail:m_alert_1",

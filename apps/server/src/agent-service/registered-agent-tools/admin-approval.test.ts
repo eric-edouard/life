@@ -101,6 +101,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  setSystemTime();
   hostProblem = false;
   rmSync(OWNER_REQUESTS, { force: true });
 });

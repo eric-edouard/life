@@ -5,8 +5,6 @@ import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.connector.phoneOnly
 import com.ericedouard.life.connector.readable
-import com.ericedouard.life.signin.OnePasswordOtp
-import com.ericedouard.life.signin.SignInApproval
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
@@ -20,7 +18,18 @@ data class BrowserTurnAnswer(
     val view: BrowserTurnView? = null,
     val approval: SignInApproval? = null,
     val onePasswordOtp: OnePasswordOtp? = null,
+    /** Null for a look that only reads, and from an older host. */
+    val applied: Applied? = null,
 ) {
+    /** What became of the look's action on his computer: the picture changed before it came ([Stale]), or nothing of the
+     * CAPTCHA was there ([Missed]). One of a later host reads as null. */
+    @Serializable
+    enum class Applied {
+        @SerialName("sent") Sent,
+        @SerialName("stale") Stale,
+        @SerialName("missed") Missed,
+    }
+
     @Serializable
     enum class Outcome {
         @SerialName("waiting") Waiting,
@@ -74,7 +83,8 @@ data class BrowserTurnView(
     val generation: String,
     val width: Double,
     val height: Double,
-    val picture: String,
+    /** None on a stream's state, whose pictures come apart. */
+    val picture: String = "",
     val url: String? = null,
     val host: String? = null,
     val isSecure: Boolean? = null,
@@ -89,6 +99,15 @@ data class BrowserTurnView(
 /** One action the owner sends to `POST /browser-turn`. */
 sealed interface BrowserTurnAction {
     val generation: String
+
+    /** What to say when it never reached the page; a scroll says nothing, as the page under his finger shows it. */
+    val notLanded: String?
+        get() = when (this) {
+            is Press -> "That tap didn’t land. Tap again."
+            is Drag -> "That drag didn’t land. Try again."
+            is Scroll -> null
+            else -> "That didn’t go through. Try again."
+        }
 
     data class Press(override val generation: String, val x: Double, val y: Double) : BrowserTurnAction
 
@@ -152,7 +171,8 @@ class BrowserTurnCardWrite(
 @Serializable
 class BrowserTurnCardFilled(val filled: List<BrowserTurnCardPart.Kind>)
 
-/** Sends one poll or action for an active browser turn (`POST /browser-turn`). */
+/** Sends one poll or action for an active browser turn (`POST /browser-turn`). Only a poll ends with its caller: his
+ * computer may already have carried out an action. */
 suspend fun LifeAPI.browserTurn(
     ref: String,
     cardVersion: String,
@@ -225,6 +245,7 @@ suspend fun LifeAPI.browserTurn(
             },
             TURN_SECONDS,
             isSecret = true,
+            endsWithCaller = action == null,
         ),
     )
 

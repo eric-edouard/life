@@ -62,8 +62,6 @@ import type { ObserverReaders } from "./matter-observer-readers";
 import type { FilterMatchFn, MeaningAsk, MeaningWait } from "./meaning-waits";
 import { appendMeaningHits, observeMeaningOnly } from "./meaning-waits";
 
-export { chatItemOf } from "./matter-arrival-parts";
-
 // Real-time arrival entry point for `host/watcher/watch.ts`, and `host/night/nightly.ts`:
 // collects quiet-window-ready chat/mail & voice arrivals, runs `runAppointmentReads`, and screens
 // Screens pending arrival evidence chunks directly through the tool-free Attention observer (`observeMatter`) onto `MatterNow`.
@@ -359,7 +357,8 @@ export async function screenChunk(
   const keepIds = new Set(
     res.applied
       .filter(
-        (m) => !before.has(m.id) || m.sources?.some((s) => fresh.has(s.ref))
+        (m) =>
+          !before.has(m.id) || m.sources?.some((s) => fresh.has(s.ref)) === true
       )
       .map((m) => m.id)
   );
@@ -599,11 +598,11 @@ export async function runMatterArrival(
     ((c: AppointmentCandidate[]) =>
       runAppointmentReads(c, evidence.at, opts.where ?? READ_REPLIES));
   const { failed, stored: appointmentReads } =
-    readCandidates && settled.length > 0
+    typeof readCandidates === "function" && settled.length > 0
       ? await readCandidates(settled)
       : { failed: [], stored: 0 };
   for (const c of settled) {
-    if (!readCandidates || failed.includes(c)) {
+    if (typeof readCandidates !== "function" || failed.includes(c)) {
       continue;
     }
     for (const k of c.keys) {

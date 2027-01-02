@@ -38,20 +38,21 @@ const tempOffered = () => {
   return join(dir, "offered.json");
 };
 
-const fakeResolve = async (draft: {
+const fakeResolve = (draft: {
   channel?: string;
   from?: string;
   subject?: string;
   text?: string;
   to: string;
-}) => ({
-  channel: draft.channel ?? "gmail",
-  from: draft.from,
-  recent: [],
-  subject: draft.subject,
-  text: draft.text,
-  to: draft.to,
-});
+}) =>
+  Promise.resolve({
+    channel: draft.channel ?? "gmail",
+    from: draft.from,
+    recent: [],
+    subject: draft.subject,
+    text: draft.text,
+    to: draft.to,
+  });
 
 describe("offerPausedImportReports", () => {
   test("emits one email draft card to DEVELOPER_CONTACT per digest and skips on repeat", async () => {
@@ -59,12 +60,12 @@ describe("offerPausedImportReports", () => {
     const deps = {
       mailSource: () => ({
         name: "gmail",
-        send: { block: async () => undefined },
+        send: { block: () => Promise.resolve(undefined) },
       }),
       now: () => NOW,
       offeredFile,
-      ownAddresses: async () => ["owner@example.com"],
-      paused: async () => [PAUSED],
+      ownAddresses: () => Promise.resolve(["owner@example.com"]),
+      paused: () => Promise.resolve([PAUSED]),
       readChat: fakeResolve,
     };
 
@@ -121,8 +122,8 @@ describe("offerPausedImportReports", () => {
       mailSource: () => null,
       now: () => NOW,
       offeredFile,
-      ownAddresses: async () => ["owner@example.com"],
-      paused: async () => [PAUSED],
+      ownAddresses: () => Promise.resolve(["owner@example.com"]),
+      paused: () => Promise.resolve([PAUSED]),
       readChat: fakeResolve,
     });
     expect(created).toEqual([]);

@@ -124,23 +124,29 @@ public struct OnePasswordStage: Hashable, Sendable {
     public struct Facts: Hashable, Sendable {
         let isConnected, hasTool, isToolSupported: Bool
         let vault: String?
+        let isAutoSignIn: Bool
 
-        public init(isConnected: Bool, hasTool: Bool, isToolSupported: Bool, vault: String?) {
+        public init(
+            isConnected: Bool, hasTool: Bool, isToolSupported: Bool, vault: String?, isAutoSignIn: Bool = false
+        ) {
             (self.isConnected, self.hasTool, self.isToolSupported, self.vault) = (
                 isConnected, hasTool, isToolSupported, vault
             )
+            self.isAutoSignIn = isAutoSignIn
         }
     }
 
     public let state: State
     private let vault: String?
     private let toolProblem: String?
+    private let isAutoSignIn: Bool
 
     /// - Parameters:
     ///   - facts: nil while his computer hasn't said.
     ///   - hasToken: he said he has it, so its field shows.
     public init(facts: Facts?, isReading: Bool, hasToken: Bool, isChecking: Bool) {
         vault = facts?.vault
+        isAutoSignIn = facts?.isAutoSignIn == true
         toolProblem = facts.flatMap { facts in
             if !facts.hasTool { return "Install 1Password’s command line tool on your computer." }
             return facts.isToolSupported ? nil : "Update 1Password’s command line tool on your computer."
@@ -183,7 +189,8 @@ public struct OnePasswordStage: Hashable, Sendable {
         case .checking: "Your computer asks 1Password."
         case .connected:
             toolProblem
-                ?? "Life sees only \(vault.map { "“\($0)”" } ?? "the vault you gave it"), and asks before it uses a login."
+                ?? "Life sees only \(vault.map { "“\($0)”" } ?? "the vault you gave it")"
+                + (isAutoSignIn ? "." : ", and asks before it uses a login.")
         }
     }
 

@@ -495,6 +495,14 @@ public struct MCPLifeAPI: LifeAPI {
         try await client.browserTurn(look, for: target)
     }
 
+    @preconcurrency public func streamBrowserTurn(
+        ref: String, cardVersion: String, viewport: BrowserTurn.Viewport?, for target: PairingTarget,
+        hear: @escaping @Sendable (BrowserTurnStream.Heard) -> Void
+    ) async throws {
+        try await client.streamBrowserTurn(
+            ref: ref, cardVersion: cardVersion, viewport: viewport, for: target, hear: hear)
+    }
+
     public func signInMatches(_ request: SiteSignIn.MatchesRequest, for target: PairingTarget) async throws
         -> SiteSignIn.MatchesAnswer
     {
@@ -533,6 +541,11 @@ public struct MCPLifeAPI: LifeAPI {
 
     public func disconnectOnePassword() async throws -> VaultOnePassword.Status {
         try await client.disconnectOnePassword()
+    }
+
+    public func setOnePasswordAutoSignIn(_ change: VaultOnePassword.AutoSignIn) async throws -> VaultOnePassword.Status
+    {
+        try await client.setOnePasswordAutoSignIn(change)
     }
 
     public func readRetainedSessions() async throws -> [SiteSignIn.RetainedSession] {

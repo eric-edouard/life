@@ -1,7 +1,9 @@
+import { rolePolicyOf } from "../../agent-service-reads/agent-role-policy";
 import {
   HOST_UPDATED_CAUSE,
   MAIN_ASK,
 } from "../../agent-service-reads/agent-service-read";
+import type { AgentRole } from "../../core/agent-role";
 import type { TurnOutcome } from "../../records/registered-agent";
 
 // What each mode of turn does at settle and at recovery, read by its stored cause: a new mode adds one row here and
@@ -33,3 +35,29 @@ export const turnRuleOf = (cause: string): TurnRule =>
 export const CUT_ALWAYS_CAUSES: string[] = Object.entries(RULES)
   .filter(([, rule]) => rule.endsAs !== undefined)
   .map(([cause]) => cause);
+
+const REMINDER =
+  "Before you stop, call `set_assignment_wake_conditions` (what you wait for, until when) or `finish_assignment`.";
+
+/** State-aware nudge sent when an agent turn ends without waiting or finishing. */
+export function nudgeTextOf(
+  role: AgentRole | null,
+  {
+    hasMatter,
+    hasUnreadQuestion,
+    isReads,
+  }: { hasMatter: boolean; hasUnreadQuestion: boolean; isReads: boolean }
+): string {
+  const roleNudge = rolePolicyOf(role)?.nudgeText;
+  if (roleNudge !== undefined) {
+    return roleNudge;
+  }
+  const stop = hasMatter
+    ? isReads
+      ? "Before you stop, call `set_assignment_wake_conditions` (what you wait for, until when) or `finish_assignment` — stopping without one closes this assignment."
+      : "Before you stop, call `end_matter_steps` (if the goal is met with proof), `set_assignment_wake_conditions` (what you wait for, until when), or `finish_assignment` — stopping without one closes this assignment."
+    : REMINDER;
+  return hasUnreadQuestion
+    ? `The owner asked a question about your work: call \`read_assignment_question\` and \`answer_assignment_question\` first. ${stop}`
+    : stop;
+}

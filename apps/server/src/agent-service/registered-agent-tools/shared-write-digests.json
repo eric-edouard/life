@@ -25,7 +25,7 @@
     "worker": "fc1a402de381ec62"
   },
   "change_registered_agent": {
-    "agentTool": "79ba163acd151f0a",
+    "agentTool": "109cab45126df795",
     "connector": "e85827eff0e36c11",
     "worker": "34ded56259d655c2"
   },
@@ -74,8 +74,8 @@
     "worker": "a0c0c8c417ac31ce"
   },
   "submit_request_for_owner": {
-    "agentTool": "06f8dea49ad75f2e",
+    "agentTool": "b42bedc966e73577",
     "connector": "ffd80415f32bd758",
-    "worker": "088cd11727ce3eba"
+    "worker": "0708fd4b69c5da9b"
   }
 }

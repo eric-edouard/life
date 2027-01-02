@@ -51,7 +51,11 @@ function normalizeStays(stays: Stay[]) {
   const now = clock().toISOString();
   return [...new Map(stays.map((s) => [JSON.stringify(s), s])).values()]
     .filter((s) => s.arrivedAt <= now)
-    .map((s) => (s.leftAt && s.leftAt > now ? { ...s, leftAt: null } : s))
+    .map((s) =>
+      typeof s.leftAt === "string" && s.leftAt !== "" && s.leftAt > now
+        ? { ...s, leftAt: null }
+        : s
+    )
     .sort((a, b) => b.arrivedAt.localeCompare(a.arrivedAt));
 }
 
@@ -78,7 +82,14 @@ async function readStayChunk(
 ): Promise<Stay[]> {
   const [from] = days;
   const to = days.at(-1);
-  if (!(from && to)) {
+  if (
+    !(
+      typeof from === "string" &&
+      from !== "" &&
+      typeof to === "string" &&
+      to !== ""
+    )
+  ) {
     return [];
   }
   const ranges = dayRanges(from, to);
@@ -122,14 +133,26 @@ export async function readStays(
   read = { visits, where: whereAt }
 ) {
   const located = q.latitude !== undefined && q.longitude !== undefined;
-  if (!(q.at || q.place || located)) {
+  if (
+    !(
+      (typeof q.at === "string" && q.at !== "") ||
+      (typeof q.place === "string" && q.place !== "") ||
+      located
+    )
+  ) {
     return null;
   }
   // A date is a day of his, bounded where he was then (Life's zones): the voice server only takes instants.
-  const day = q.at && isDay(q.at) ? q.at : undefined;
-  const ranges = day ? dayRanges(day, day) : dayRanges(q.from, q.to);
+  const day =
+    typeof q.at === "string" && q.at !== "" && isDay(q.at) ? q.at : undefined;
+  const ranges =
+    typeof day === "string" && day !== ""
+      ? dayRanges(day, day)
+      : dayRanges(q.from, q.to);
   const stays =
-    q.at && !day
+    typeof q.at === "string" &&
+    q.at !== "" &&
+    (typeof day !== "string" || day === "")
       ? await read.where(q.at)
       : (
           await Promise.all(
@@ -167,7 +190,7 @@ export async function readPlacesVisited(
           const left = s.leftAt ?? now;
           const during = conversationsBetween(store, s.arrivedAt, left, byId);
           return [
-            `- ${localTime(s.arrivedAt)}–${s.leftAt ? time(s.leftAt) : "now"} ${redact(where(s))}`,
+            `- ${localTime(s.arrivedAt)}–${typeof s.leftAt === "string" && s.leftAt !== "" ? time(s.leftAt) : "now"} ${redact(where(s))}`,
             ...during
               .slice(0, TITLES)
               .map(

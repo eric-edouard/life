@@ -95,7 +95,7 @@ async function commitRuntimeSwitch(
   ask: string,
   notes?: string
 ) {
-  if (notes) {
+  if (typeof notes === "string" && notes !== "") {
     replaceMatterWorkNotes(agentService, on(agentService, id), notes);
   }
   expect(move(agentService, { agent: id, runtime: to }, ask)).toEqual({ id });
@@ -188,7 +188,7 @@ it("switching A -> B -> A resumes A's prior idle session with fresh NOTES.md on 
       >(
         "select runtime, ref, ended_at, why_ended from session where agent_id = ? order by rowid"
       )
-      .all(id)
+      .all(id) as unknown
   ).toEqual([
     {
       ended_at: null,
@@ -197,7 +197,7 @@ it("switching A -> B -> A resumes A's prior idle session with fresh NOTES.md on 
       why_ended: null,
     },
     {
-      ended_at: expect.any(String),
+      ended_at: expect.any(String) as unknown,
       ref: otherSession ?? "",
       runtime: "other",
       why_ended: "runtime",
@@ -350,8 +350,8 @@ it("a parked session comes back with the model and options it ran on, and only w
     model: null,
     options: null,
   });
-  expect(parkedSessionOf(agentService.db, old, "fake")).toEqual({
-    link: expect.any(String),
+  expect(parkedSessionOf(agentService.db, old, "fake") as unknown).toEqual({
+    link: expect.any(String) as unknown,
     model: "made-up-model",
     options: '[{"id":"effort","value":"high"}]',
     ref: firstSession,
@@ -445,7 +445,7 @@ it("a secondary isOwn assignment waking after move clears still receives NOTES.m
   const { agentService, fake, old, other } = await holding();
   const firstSession = agentOf(agentService.db, old)?.session ?? "";
   // Give `other` a distinct session ref sequence from `fake` (real runtimes never share session ids).
-  const baseStart = other.runtime.start;
+  const baseStart = other.runtime.start.bind(other.runtime);
   other.runtime.start = async (agent, brief) => {
     const started = await baseStart(agent, brief);
     const ref = `other-${started.ref}`;

@@ -2,10 +2,10 @@ import { afterAll, beforeEach, expect, test } from "bun:test";
 
 import { voiceSamples } from "@voice/db/schema";
 
-import { expireVoiceSamples, isRejected } from "../store/assignments";
-import { strangerRows } from "../store/profiles";
-import { keepServerSamples } from "../store/samples";
-import { seedConversation, testDb } from "../test-support/testing";
+import { seedConversation, testDb } from "../../test-support/testing";
+import { expireVoiceSamples, isRejected } from "../store/people/assignments";
+import { strangerRows } from "../store/people/profiles";
+import { keepServerSamples } from "../store/people/samples";
 import { assign } from "./owner-actions";
 
 const env = testDb();

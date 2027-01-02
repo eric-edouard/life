@@ -3,11 +3,11 @@ package com.ericedouard.life.dictation
 import com.ericedouard.life.maclink.Pairing
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
+import com.ericedouard.life.connector.sha256Hex as digestSha256Hex
 import java.io.IOException
 import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
-import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
@@ -130,8 +130,7 @@ class ComposerUpload(private val transport: DictationTransport) {
     }
 
     internal companion object {
-        fun sha256Hex(bytes: ByteArray): String =
-            MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+        fun sha256Hex(bytes: ByteArray): String = digestSha256Hex(bytes)
     }
 }
 

@@ -71,10 +71,7 @@ import {
   showDayToMatters,
 } from "./matter-night";
 import { readRequestsForNightReport, whatIsNew } from "./night-reads";
-import type {
-  NightProcessingContext,
-  ProcessingStepOptions,
-} from "./processing-step-context";
+import type { NightProcessingContext } from "./processing-step-context";
 import {
   evidenceIn,
   exchangeReadWorkIn,
@@ -114,58 +111,104 @@ const addOnDepsOf = (ctx: NightProcessingContext) => ({
   people: () => peopleIn(ctx),
 });
 
-/** A step add-on's one descriptor (`ADD_ON_STEPS`) as the processing step the night and the CLI run. */
-const addOnStepOf = (step: (typeof ADD_ON_STEPS)[number]) =>
-  ({
+const [personasAddOn, historiesAddOn] = ADD_ON_STEPS;
+const personasProcessingStep: ProcessingStep<"personas"> = {
+  inNight: true,
+  name: personasAddOn.name,
+  perNight: personasAddOn.perNight,
+  run: (ctx, opts = {}) => personasAddOn.run(ctx, opts),
+};
+const historiesProcessingStep: ProcessingStep<"histories"> = {
+  inNight: true,
+  logStep: historiesAddOn.logStep,
+  name: historiesAddOn.name,
+  perNight: historiesAddOn.perNight,
+  prepare: (ctx) => historiesAddOn.prepare(ctx, addOnDepsOf(ctx)),
+  run: (ctx, opts = {}) => historiesAddOn.run(ctx, opts, addOnDepsOf(ctx)),
+};
+
+const STEP_BY_NAME: { [K in ProcessingStepName]: ProcessingStep<K> } = {
+  appointments: {
     inNight: true,
-    name: step.name,
-    logStep: "logStep" in step ? step.logStep : undefined,
-    perNight: step.perNight,
-    ...("prepare" in step
-      ? {
-          prepare: (ctx: NightProcessingContext) =>
-            step.prepare(ctx, addOnDepsOf(ctx)),
-        }
-      : {}),
-    run: (ctx: NightProcessingContext, opts: ProcessingStepOptions = {}) =>
-      step.run(ctx, opts, addOnDepsOf(ctx)),
-  }) as ProcessingStep;
-
-const defineStep = <K extends ProcessingStepName>(step: ProcessingStep<K>) =>
-  step as ProcessingStep;
-
-/**
- * Every processing step in night order (followed by CLI/backfill-only steps). `runNight`, `buildMemoryCommand`, and
- * `backfill` read from this one list.
- */
-const PROCESSING_STEPS: readonly ProcessingStep[] = [
-  defineStep({
+    name: "appointments",
+    nightWhen: () => isAppointmentsNightOn(),
+    perNight:
+      "The appointment events' file and the window's units, rewritten whole.",
+    run: () => appointments(),
+  },
+  closeness: {
+    inNight: true,
+    metered: true,
+    name: "closeness",
+    perNight:
+      "The chat directory's moved cells and only their months' messages within the 3-year window (`closeness_days`), the window's stored day cells summed per person, and the voice store's turns of the window: an unchanged night reads no chat or mail source.",
+    run: () => closeness(),
+  },
+  "communication-styles": {
+    inNight: true,
+    logStep: "memory.communication-style",
+    enrichment: true,
+    name: "communication-styles",
+    nightName: "communication styles",
+    perNight:
+      "The chat directory's moved cells, the moved months' messages for the paged people whose chats moved (a person's chats from the newest month back, until the sample is full, only when their stored one can't tell its newest), and the stored samples (`style_targets`): an unchanged night reads no source.",
+    run: () => communicationStyles({ sentDrafts: sentDraftsNow }),
+  },
+  "contact-people": {
     inNight: true,
     name: "contact-people",
     trackNight: false,
     perNight: "His Contacts' people once: a directory read, not his years.",
     run: () => writeContactPeople(),
-  }),
-  defineStep({
+  },
+  "conversation-summaries": {
     inNight: true,
-    name: "gather",
+    logStep: "memory.conversation-summaries",
+    enrichment: true,
+    name: "conversation-summaries",
+    nightName: "conversation summaries",
     perNight:
-      "The night's window of days (`--days`, 3 by default) from every source, never older years.",
-    run: (ctx, opts = {}) => evidenceIn(ctx, opts),
-  }),
-  defineStep({
-    inNight: true,
-    name: "units",
-    perNight: "The gathered window's units only, published by their unit ids.",
-    run: async (ctx) => {
-      const evidence = await evidenceIn(ctx);
-      if (evidence.failed.length === 0) {
-        await publishUnits(evidence);
+      "The recorded conversations since the summaries' cursor, each part asked once by its turn keys.",
+    run: async (ctx, opts = {}) => {
+      if (ctx.isNight === true && !listening()) {
+        return { calls: 0, conversations: 0, failed: 0, parts: 0 };
       }
-      return { failed: 0 };
+      const found = await summaryWorkIn(ctx, opts);
+      if (opts.force === false) {
+        return { calls: 0, ...found.counts, failed: 0 };
+      }
+      const limit =
+        opts.limit ??
+        (opts.from !== undefined && opts.from !== ""
+          ? Number.POSITIVE_INFINITY
+          : NIGHT_CALLS);
+      return await conversationSummaries(
+        found,
+        limit,
+        undefined,
+        undefined,
+        undefined,
+        opts.engine ?? ctx.engine
+      );
     },
-  }),
-  defineStep({
+  },
+  "day-records": {
+    inNight: true,
+    logStep: "memory.day-records",
+    name: "day-records",
+    nightWhen: (ctx) => Boolean(ctx.closedDays?.length),
+    nightName: "day records",
+    perNight:
+      "The closed days of the window, each rewritten only when its evidence changed.",
+    run: async (ctx) =>
+      ctx.closedDays && ctx.closedDays.length > 0
+        ? await dayRecords(ctx.closedDays, {
+            people: await peopleIn(ctx),
+            records: ctx.records,
+          })
+        : { failed: 0 },
+  },
+  episodes: {
     inNight: true,
     metered: true,
     name: "episodes",
@@ -173,12 +216,49 @@ const PROCESSING_STEPS: readonly ProcessingStep[] = [
       "The window's days whose units changed (their unit hashes), each day's units only.",
     run: async (ctx, opts = {}) => {
       const evidence = await evidenceIn(ctx, opts);
-      return opts.publishUnits
+      return opts.publishUnits === true
         ? await episodesStep(evidence)
         : await episodes(evidence, opts.limit);
     },
-  }),
-  defineStep({
+  },
+  "exchange-counts": {
+    inNight: true,
+    name: "exchange-counts",
+    trackNight: false,
+    perNight:
+      "The chat directory's moved cells (`period-cursors.sqlite`) and, only for the (person, month)s whose digest moved, those months' messages: an unchanged night reads no source.",
+    run: async (ctx) => writeExchangeCounts((await peopleIn(ctx)).resolve),
+  },
+  "exchange-reads": {
+    inNight: true,
+    logStep: "memory.exchange-reads",
+    name: "exchange-reads",
+    nightName: "exchange reads",
+    perNight:
+      "The window's days and the week before it from every with-people source, and the chat directory (each chat's person, whether both sides ever wrote): the exchanges finished in the window whose replies are missing.",
+    run: async (ctx, opts = {}) => {
+      if (ctx.exchangeReadWork !== undefined) {
+        return ctx.exchangeReadWork
+          ? await exchangeReads(ctx.exchangeReadWork)
+          : { failed: 0 };
+      }
+      const pending = await exchangeReadWorkIn(
+        ctx,
+        lastDays(ctx.now, Number(opts.days ?? DAYS)).from
+      );
+      if (!pending) {
+        return { failed: 1 };
+      }
+      return opts.force === true
+        ? await exchangeReads(pending)
+        : {
+            calls: pending.length,
+            exchanges: pending.reduce((n, p) => n + p.call.starts.length, 0),
+            failed: 0,
+          };
+    },
+  },
+  extract: {
     inNight: true,
     metered: true,
     name: "extract",
@@ -193,37 +273,60 @@ const PROCESSING_STEPS: readonly ProcessingStep[] = [
         },
         opts.limit
       ),
-  }),
-  defineStep({
+  },
+  "first-message": {
     inNight: true,
-    name: "matters",
+    logStep: "memory.first-message",
+    enrichment: true,
+    name: "first-message",
+    nightName: "first message",
     perNight:
-      "The owner steps new or changed since their last look (a digest each), in at most 10 groups, the last 30 days of unscreened arrivals in at most 25 bounded passes, then the open matter index.",
-    run: async (ctx) => {
-      await unlockedFor(() => runNightlyMatterSweep(ctx.now));
-      return { failed: 0 };
-    },
-  }),
-  defineStep({
+      "The open matters, his agents' open cards, what he owes on none, two days' unheld observations and a month of Life's own first messages: one call.",
+    run: () => prepareFirstMessage(),
+  },
+  gather: {
     inNight: true,
-    name: "matter-records",
+    name: "gather",
     perNight:
-      "The open matter records and their indexed reference closure, once per run.",
-    run: async (ctx) => {
-      const people = await peopleIn(ctx);
-      ctx.records = await readMatterRecords(people).catch(
-        (error: unknown): undefined => {
-          log("run.error", {
-            ...errorOf(error),
-            step: "memory.matter-records",
-          });
-        }
-      );
-      return { failed: 0 };
+      "The night's window of days (`--days`, 3 by default) from every source, never older years.",
+    run: (ctx, opts = {}) => evidenceIn(ctx, opts),
+  },
+  "hear-voice-notes": {
+    name: "hear-voice-notes",
+    run: (_ctx, opts = {}) => {
+      const window =
+        opts.window ??
+        (() => {
+          const to = opts.to ?? opts.from;
+          if (
+            !(
+              opts.from !== undefined &&
+              opts.from !== "" &&
+              isDay(opts.from) &&
+              to !== undefined &&
+              to !== "" &&
+              isDay(to)
+            )
+          ) {
+            throw new Error(
+              "--from is a day (YYYY-MM-DD), --to too or left out"
+            );
+          }
+          return { from: opts.from, to };
+        })();
+      return hearChatVoiceNotes(window);
     },
-    trackNight: false,
-  }),
-  defineStep({
+  },
+  "historical-units": {
+    name: "historical-units",
+    run: (_ctx, opts = {}) =>
+      collectHistorical(
+        opts.window ? { from: opts.window.from, to: opts.window.to } : opts,
+        opts.zones
+      ),
+  },
+  histories: historiesProcessingStep,
+  icons: {
     inNight: true,
     logStep: "memory.icons",
     enrichment: true,
@@ -247,244 +350,8 @@ const PROCESSING_STEPS: readonly ProcessingStep[] = [
       await pickIcons([...open.map(matterItemOf), ...asks]);
       return { failed: 0 };
     },
-  }),
-  defineStep({
-    inNight: true,
-    logStep: "memory.project-situations",
-    enrichment: true,
-    name: "project-situations",
-    nightName: "project situations",
-    perNight:
-      "Each project underway's matters and its stored digest: one row per project, redone only when what it was shown changed.",
-    run: async (ctx) => {
-      const people = await peopleIn(ctx);
-      return await projectSituations<MatterView>(people, {
-        book: async (today) =>
-          liveMatterBook(
-            ctx.records ?? (await readMatterRecords(people)),
-            today
-          ),
-        requestsForOwner: openAgentQuestions,
-        isOpenMatter,
-        isOpenAndNotDormant,
-        nextStepNow,
-      });
-    },
-  }),
-  defineStep({
-    inNight: true,
-    name: "recorded-days",
-    trackNight: false,
-    perNight:
-      "The voice server's recorded days, closed months kept, asked only from the stored `built` day.",
-    run: () => writeRecordedDays(),
-  }),
-  defineStep({
-    inNight: true,
-    name: "exchange-counts",
-    trackNight: false,
-    perNight:
-      "The chat directory's moved cells (`period-cursors.sqlite`) and, only for the (person, month)s whose digest moved, those months' messages: an unchanged night reads no source.",
-    run: async (ctx) => writeExchangeCounts((await peopleIn(ctx)).resolve),
-  }),
-  defineStep({
-    inNight: true,
-    name: "mentions",
-    trackNight: false,
-    perNight:
-      "The months a moved cell or reply file touches (with their neighbours), their messages and reply files only: an unchanged night reads no source.",
-    run: async () => writeMentions(),
-  }),
-  defineStep({
-    inNight: true,
-    name: "year-work",
-    perNight:
-      "Each add-on's own cursor and bounded work, then the window and preceding week for exchange reads.",
-    run: async (ctx) => {
-      await prepareYearWork(ctx, ctx.window?.from ?? dayNow(ctx.now));
-      return { failed: 0 };
-    },
-    trackNight: false,
-  }),
-  defineStep({
-    inNight: true,
-    metered: true,
-    name: "closeness",
-    perNight:
-      "The chat directory's moved cells and only their months' messages within the 3-year window (`closeness_days`), the window's stored day cells summed per person, and the voice store's turns of the window: an unchanged night reads no chat or mail source.",
-    run: () => closeness(),
-  }),
-  defineStep({
-    inNight: true,
-    name: "report-facts",
-    perNight:
-      "Observations new since the prior run, their status closure and the window's unit ids, never the full ledger.",
-    run: async (ctx) => {
-      if (!(ctx.window && ctx.since)) {
-        throw new Error("night report needs its window and prior run");
-      }
-      return await whatIsNew(
-        ctx.since,
-        ctx.window.from,
-        (await evidenceIn(ctx)).built
-      );
-    },
-    trackNight: false,
-  }),
-  defineStep({
-    inNight: true,
-    metered: true,
-    enrichment: true,
-    name: "pages",
-    perNight:
-      "The observations filed to each page due tonight (its cap), with their page files.",
-    run: (_ctx, opts = {}) =>
-      pages({
-        only: opts.only,
-        rebuild: opts.rebuild ?? false,
-        recordCorrections,
-      }),
-  }),
-  defineStep({
-    inNight: true,
-    logStep: "memory.communication-style",
-    enrichment: true,
-    name: "communication-styles",
-    nightName: "communication styles",
-    perNight:
-      "The chat directory's moved cells, the moved months' messages for the paged people whose chats moved (a person's chats from the newest month back, until the sample is full, only when their stored one can't tell its newest), and the stored samples (`style_targets`): an unchanged night reads no source.",
-    run: () => communicationStyles({ sentDrafts: sentDraftsNow }),
-  }),
-  defineStep({
-    inNight: true,
-    enrichment: true,
-    name: "situations",
-    perNight:
-      "Each paged person's latest episodes and page, redone when its stored digest moved.",
-    run: () => situations(situationReadingsNow()),
-  }),
-  defineStep({
-    inNight: true,
-    name: "appointments",
-    nightWhen: () => isAppointmentsNightOn(),
-    perNight:
-      "The appointment events' file and the window's units, rewritten whole.",
-    run: () => appointments(),
-  }),
-  ...ADD_ON_STEPS.map(addOnStepOf),
-  defineStep({
-    inNight: true,
-    logStep: "memory.exchange-reads",
-    name: "exchange-reads",
-    nightName: "exchange reads",
-    perNight:
-      "The window's days and the week before it from every with-people source, and the chat directory (each chat's person, whether both sides ever wrote): the exchanges finished in the window whose replies are missing.",
-    run: async (ctx, opts = {}) => {
-      if (ctx.exchangeReadWork !== undefined) {
-        return ctx.exchangeReadWork
-          ? await exchangeReads(ctx.exchangeReadWork)
-          : { failed: 0 };
-      }
-      const pending = await exchangeReadWorkIn(
-        ctx,
-        lastDays(ctx.now, Number(opts.days ?? DAYS)).from
-      );
-      if (!pending) {
-        return { failed: 1 };
-      }
-      return opts.force
-        ? await exchangeReads(pending)
-        : {
-            calls: pending.length,
-            exchanges: pending.reduce((n, p) => n + p.call.starts.length, 0),
-            failed: 0,
-          };
-    },
-  }),
-  defineStep({
-    inNight: true,
-    logStep: "memory.conversation-summaries",
-    enrichment: true,
-    name: "conversation-summaries",
-    nightName: "conversation summaries",
-    perNight:
-      "The recorded conversations since the summaries' cursor, each part asked once by its turn keys.",
-    run: async (ctx, opts = {}) => {
-      if (ctx.isNight && !listening()) {
-        return { calls: 0, conversations: 0, failed: 0, parts: 0 };
-      }
-      const found = await summaryWorkIn(ctx, opts);
-      if (opts.force === false) {
-        return { calls: 0, ...found.counts, failed: 0 };
-      }
-      const limit =
-        opts.limit ?? (opts.from ? Number.POSITIVE_INFINITY : NIGHT_CALLS);
-      return await conversationSummaries(
-        found,
-        limit,
-        undefined,
-        undefined,
-        undefined,
-        opts.engine ?? ctx.engine
-      );
-    },
-  }),
-  defineStep({
-    inNight: true,
-    logStep: "memory.voice-naming",
-    enrichment: true,
-    name: "voice-naming",
-    nightWhen: (ctx) =>
-      Boolean(listening() && ctx.summaryWork && settings().voiceNaming),
-    trackNight: false,
-    perNight:
-      "The summaries' work and the unnamed voices in it, each conversation once; the voice cards with no one to suggest, each recording once.",
-    run: async (ctx, opts = {}) => {
-      const found = await summaryWorkIn(ctx, opts);
-      const people = await peopleIn(ctx);
-      const work = await readVoiceNamingWork(found, people, {
-        ...(opts.again !== undefined && { again: opts.again }),
-        shownClipsForQueue: shownClipsForQueueOf,
-        shownClipsOf,
-      });
-      const cards = opts.from
-        ? { asked: [], counts: { calls: 0, parts: 0 } }
-        : await readVoiceNamingWork(
-            // The clock is read first: the parts are read after it.
-            {
-              readAt: clock(),
-              parts: await readVoiceCardParts(ctx.now, people),
-            },
-            people,
-            { shownClipsForQueue: shownClipsForQueueOf, shownClipsOf }
-          );
-      if (opts.force === false) {
-        return {
-          calls: work.counts.calls + cards.counts.calls,
-          failed: 0,
-          parts: work.counts.parts + cards.counts.parts,
-        };
-      }
-      const limit =
-        opts.limit ??
-        (opts.from ? Number.POSITIVE_INFINITY : VOICE_NAMING_CALLS);
-      const kept = Math.min(cards.asked.length, VOICE_CARD_CALLS, limit);
-      const named = await voiceNaming(work, limit - kept);
-      if (kept === 0) {
-        return named;
-      }
-      // Last, so a card's newest guess is the one made from its own recording.
-      const focused = await voiceNaming(cards, kept);
-      return {
-        ...focused,
-        calls: named.calls + focused.calls,
-        failed: named.failed + focused.failed,
-        ms: named.ms + focused.ms,
-        stored: named.stored + focused.stored,
-      };
-    },
-  }),
-  defineStep({
+  },
+  index: {
     inNight: true,
     name: "index",
     perNight:
@@ -493,8 +360,18 @@ const PROCESSING_STEPS: readonly ProcessingStep[] = [
       await reindex();
       return { failed: 0 };
     },
-  }),
-  defineStep({
+  },
+  "learned-skills": {
+    inNight: true,
+    logStep: "memory.learned-skills",
+    enrichment: true,
+    name: "learned-skills",
+    nightName: "learned skills",
+    perNight:
+      "Submitted request events, recently changed matters and non-deleted corrections since its cursor (bounded to 7 days on a first run), at most one tool-free call when new feedback exists.",
+    run: (ctx) => learnSkills({ now: ctx.now, since: ctx.since }),
+  },
+  "matter-episodes": {
     inNight: true,
     // No `logStep`, as for `matters`: a lock not taken back stops the night, never the night going on without it.
     // After the index: a look opens the episodes' words through it.
@@ -521,87 +398,243 @@ const PROCESSING_STEPS: readonly ProcessingStep[] = [
         : show());
       return { failed: 0 };
     },
-  }),
-  defineStep({
+  },
+  "matter-records": {
     inNight: true,
-    logStep: "memory.day-records",
-    name: "day-records",
-    nightWhen: (ctx) => Boolean(ctx.closedDays?.length),
-    nightName: "day records",
+    name: "matter-records",
     perNight:
-      "The closed days of the window, each rewritten only when its evidence changed.",
-    run: async (ctx) =>
-      ctx.closedDays && ctx.closedDays.length > 0
-        ? await dayRecords(ctx.closedDays, {
-            people: await peopleIn(ctx),
-            records: ctx.records,
-          })
-        : { failed: 0 },
-  }),
-  defineStep({
-    inNight: true,
-    logStep: "memory.first-message",
-    enrichment: true,
-    name: "first-message",
-    nightName: "first message",
-    perNight:
-      "The open matters, his agents' open cards, what he owes on none, two days' unheld observations and a month of Life's own first messages: one call.",
-    run: () => prepareFirstMessage(),
-  }),
-  defineStep({
-    inNight: true,
-    logStep: "memory.learned-skills",
-    enrichment: true,
-    name: "learned-skills",
-    nightName: "learned skills",
-    perNight:
-      "Submitted request events, recently changed matters and non-deleted corrections since its cursor (bounded to 7 days on a first run), at most one tool-free call when new feedback exists.",
-    run: (ctx) => learnSkills({ now: ctx.now, since: ctx.since }),
-  }),
-  defineStep({
-    name: "hear-voice-notes",
-    run: (_ctx, opts = {}) => {
-      const window =
-        opts.window ??
-        (() => {
-          const to = opts.to ?? opts.from;
-          if (!(opts.from && isDay(opts.from) && to && isDay(to))) {
-            throw new Error(
-              "--from is a day (YYYY-MM-DD), --to too or left out"
-            );
-          }
-          return { from: opts.from, to };
-        })();
-      return hearChatVoiceNotes(window);
+      "The open matter records and their indexed reference closure, once per run.",
+    run: async (ctx) => {
+      const people = await peopleIn(ctx);
+      ctx.records = await readMatterRecords(people).catch(
+        (error: unknown): undefined => {
+          log("run.error", {
+            ...errorOf(error),
+            step: "memory.matter-records",
+          });
+        }
+      );
+      return { failed: 0 };
     },
-  }),
-  defineStep({
-    name: "historical-units",
+    trackNight: false,
+  },
+  matters: {
+    inNight: true,
+    name: "matters",
+    perNight:
+      "The owner steps new or changed since their last look (a digest each), in at most 10 groups, the last 30 days of unscreened arrivals in at most 25 bounded passes, then the open matter index.",
+    run: async (ctx) => {
+      await unlockedFor(() => runNightlyMatterSweep(ctx.now));
+      return { failed: 0 };
+    },
+  },
+  mentions: {
+    inNight: true,
+    name: "mentions",
+    trackNight: false,
+    perNight:
+      "The months a moved cell or reply file touches (with their neighbours), their messages and reply files only: an unchanged night reads no source.",
+    run: () => Promise.resolve(writeMentions()),
+  },
+  pages: {
+    inNight: true,
+    metered: true,
+    enrichment: true,
+    name: "pages",
+    perNight:
+      "The observations filed to each page due tonight (its cap), with their page files.",
     run: (_ctx, opts = {}) =>
-      collectHistorical(
-        opts.window ? { from: opts.window.from, to: opts.window.to } : opts,
-        opts.zones
-      ),
-  }),
-  defineStep({
+      pages({
+        only: opts.only,
+        rebuild: opts.rebuild ?? false,
+        recordCorrections,
+      }),
+  },
+  passages: {
     name: "passages",
     run: (_ctx, opts = {}) => rebuildPassages(opts),
-  }),
-];
+  },
+  personas: personasProcessingStep,
+  "project-situations": {
+    inNight: true,
+    logStep: "memory.project-situations",
+    enrichment: true,
+    name: "project-situations",
+    nightName: "project situations",
+    perNight:
+      "Each project underway's matters and its stored digest: one row per project, redone only when what it was shown changed.",
+    run: async (ctx) => {
+      const people = await peopleIn(ctx);
+      return await projectSituations<MatterView>(people, {
+        book: async (today) =>
+          liveMatterBook(
+            ctx.records ?? (await readMatterRecords(people)),
+            today
+          ),
+        requestsForOwner: openAgentQuestions,
+        isOpenMatter,
+        isOpenAndNotDormant,
+        nextStepNow,
+      });
+    },
+  },
+  "recorded-days": {
+    inNight: true,
+    name: "recorded-days",
+    trackNight: false,
+    perNight:
+      "The voice server's recorded days, closed months kept, asked only from the stored `built` day.",
+    run: () => writeRecordedDays(),
+  },
+  "report-facts": {
+    inNight: true,
+    name: "report-facts",
+    perNight:
+      "Observations new since the prior run, their status closure and the window's unit ids, never the full ledger.",
+    run: async (ctx) => {
+      if (!(ctx.window && ctx.since !== undefined && ctx.since !== "")) {
+        throw new Error("night report needs its window and prior run");
+      }
+      return await whatIsNew(
+        ctx.since,
+        ctx.window.from,
+        (await evidenceIn(ctx)).built
+      );
+    },
+    trackNight: false,
+  },
+  situations: {
+    inNight: true,
+    enrichment: true,
+    name: "situations",
+    perNight:
+      "Each paged person's latest episodes and page, redone when its stored digest moved.",
+    run: () => situations(situationReadingsNow()),
+  },
+  units: {
+    inNight: true,
+    name: "units",
+    perNight: "The gathered window's units only, published by their unit ids.",
+    run: async (ctx) => {
+      const evidence = await evidenceIn(ctx);
+      if (evidence.failed.length === 0) {
+        await publishUnits(evidence);
+      }
+      return { failed: 0 };
+    },
+  },
+  "voice-naming": {
+    inNight: true,
+    logStep: "memory.voice-naming",
+    enrichment: true,
+    name: "voice-naming",
+    nightWhen: (ctx) =>
+      Boolean(listening() && ctx.summaryWork && settings().voiceNaming),
+    trackNight: false,
+    perNight:
+      "The summaries' work and the unnamed voices in it, each conversation once; the voice cards with no one to suggest, each recording once.",
+    run: async (ctx, opts = {}) => {
+      const found = await summaryWorkIn(ctx, opts);
+      const people = await peopleIn(ctx);
+      const work = await readVoiceNamingWork(found, people, {
+        ...(opts.again !== undefined && { again: opts.again }),
+        shownClipsForQueue: shownClipsForQueueOf,
+        shownClipsOf,
+      });
+      const hasFrom = opts.from !== undefined && opts.from !== "";
+      const cards = hasFrom
+        ? { asked: [], counts: { calls: 0, parts: 0 } }
+        : await readVoiceNamingWork(
+            // The clock is read first: the parts are read after it.
+            {
+              readAt: clock(),
+              parts: await readVoiceCardParts(ctx.now, people),
+            },
+            people,
+            { shownClipsForQueue: shownClipsForQueueOf, shownClipsOf }
+          );
+      if (opts.force === false) {
+        return {
+          calls: work.counts.calls + cards.counts.calls,
+          failed: 0,
+          parts: work.counts.parts + cards.counts.parts,
+        };
+      }
+      const limit =
+        opts.limit ?? (hasFrom ? Number.POSITIVE_INFINITY : VOICE_NAMING_CALLS);
+      const kept = Math.min(cards.asked.length, VOICE_CARD_CALLS, limit);
+      const named = await voiceNaming(work, limit - kept);
+      if (kept === 0) {
+        return named;
+      }
+      // Last, so a card's newest guess is the one made from its own recording.
+      const focused = await voiceNaming(cards, kept);
+      return {
+        ...focused,
+        calls: named.calls + focused.calls,
+        failed: named.failed + focused.failed,
+        ms: named.ms + focused.ms,
+        stored: named.stored + focused.stored,
+      };
+    },
+  },
+  "year-work": {
+    inNight: true,
+    name: "year-work",
+    perNight:
+      "Each add-on's own cursor and bounded work, then the window and preceding week for exchange reads.",
+    run: async (ctx) => {
+      await prepareYearWork(ctx, ctx.window?.from ?? dayNow(ctx.now));
+      return { failed: 0 };
+    },
+    trackNight: false,
+  },
+};
 
-const STEPS_BY_NAME = new Map<ProcessingStepName, ProcessingStep>(
-  PROCESSING_STEPS.map((s) => [s.name, s])
-);
+/**
+ * Every processing step in night order (followed by CLI/backfill-only steps). `runNight`, `buildMemoryCommand`, and
+ * `backfill` read from this one list.
+ */
+const PROCESSING_STEPS: readonly ProcessingStep[] = [
+  STEP_BY_NAME["contact-people"],
+  STEP_BY_NAME.gather,
+  STEP_BY_NAME.units,
+  STEP_BY_NAME.episodes,
+  STEP_BY_NAME.extract,
+  STEP_BY_NAME.matters,
+  STEP_BY_NAME["matter-records"],
+  STEP_BY_NAME.icons,
+  STEP_BY_NAME["project-situations"],
+  STEP_BY_NAME["recorded-days"],
+  STEP_BY_NAME["exchange-counts"],
+  STEP_BY_NAME.mentions,
+  STEP_BY_NAME["year-work"],
+  STEP_BY_NAME.closeness,
+  STEP_BY_NAME["report-facts"],
+  STEP_BY_NAME.pages,
+  STEP_BY_NAME["communication-styles"],
+  STEP_BY_NAME.situations,
+  STEP_BY_NAME.appointments,
+  STEP_BY_NAME.personas,
+  STEP_BY_NAME.histories,
+  STEP_BY_NAME["exchange-reads"],
+  STEP_BY_NAME["conversation-summaries"],
+  STEP_BY_NAME["voice-naming"],
+  STEP_BY_NAME.index,
+  STEP_BY_NAME["matter-episodes"],
+  STEP_BY_NAME["day-records"],
+  STEP_BY_NAME["first-message"],
+  STEP_BY_NAME["learned-skills"],
+  STEP_BY_NAME["hear-voice-notes"],
+  STEP_BY_NAME["historical-units"],
+  STEP_BY_NAME.passages,
+];
 
 /** Looks up one processing step by its canonical name, typed to its exact result. */
 function processingStepOf<K extends ProcessingStepName>(
   name: K
 ): ProcessingStep<K> {
-  const step = STEPS_BY_NAME.get(name);
-  if (!step) {
-    throw new Error(`unknown processing step: ${name}`);
-  }
-  return step as ProcessingStep<K>;
+  return STEP_BY_NAME[name];
 }
 
 /** Whether `appointments` runs during the night (its output switch). */
@@ -616,7 +649,7 @@ async function runNightProcessing(
   const results: NightOutcomes = {};
   ctx.isNight = true;
   for (const entry of inventory) {
-    if (!entry.inNight || (entry.nightWhen && !entry.nightWhen(ctx))) {
+    if (entry.inNight !== true || (entry.nightWhen && !entry.nightWhen(ctx))) {
       continue;
     }
     if (

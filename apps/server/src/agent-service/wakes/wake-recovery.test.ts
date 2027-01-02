@@ -334,13 +334,32 @@ test("an event wakes once its events stop coming for his settle (60 s by default
   // A burst of made-up messages: the agent drafts once it is in, not on its first line (withdrawn cards, 21 Nov 2026).
   const t0 = Date.parse("2026-11-20T10:00:00Z");
   const s = { opened_at: iso(t0 - DAY), wait_until: iso(t0 + DAY) };
-  const message = (after: number) =>
-    ({ name: "message.received", received_at: iso(t0 + after) }) as never;
-  const ended = (before: number) =>
-    [
-      { cause: "event", ended_at: iso(t0 - before), outcome: "waited" },
-    ] as never;
-  const dueAt = (turns: never[], ...afters: number[]) =>
+  const message = (after: number) => ({
+    event_id: `evt_${after}`,
+    name: "message.received",
+    payload: "{}",
+    received_at: iso(t0 + after),
+  });
+  const ended = (before: number) => [
+    {
+      agent_id: "agt_test",
+      assignment_id: "asg_test",
+      begun_at: iso(t0 - before),
+      cause: "event",
+      context_used: null,
+      ended_at: iso(t0 - before),
+      heard_at: null,
+      id: 1,
+      matter_id: null,
+      model: null,
+      move: null,
+      outcome: "waited",
+      reminded_at: null,
+      session: null,
+      started_at: iso(t0 - before),
+    },
+  ];
+  const dueAt = (turns: ReturnType<typeof ended>, ...afters: number[]) =>
     nextWakeOf(s, turns, afters.map(message))?.at;
   expect(dueAt([], 0)).toBe(t0 + DEFAULT_SETTLE_MS);
   expect(dueAt([], 0, 3 * MIN)).toBe(t0 + 4 * MIN);

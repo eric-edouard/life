@@ -9,6 +9,7 @@ import {
 import { rmSync } from "node:fs";
 
 import { DAY, HOUR } from "../../core/clock";
+import * as hostLease from "../../core/host-lease";
 import * as files from "../../core/jsonl";
 import { refusalOfWords } from "../../core/refused";
 import { source } from "../../test-data/draft-sources";
@@ -83,7 +84,8 @@ async function sendAndCrash(
 ) {
   const { id } = await submitRequestForOwner();
   let sends = 0;
-  const spy = crash ? crashAt(crash) : undefined;
+  const spy =
+    typeof crash === "string" && crash !== "" ? crashAt(crash) : undefined;
   await answerSubmittedRequest(id, ["send"], undefined, {
     deliver: async (_d, _txn, steps) => {
       await steps.beforeHandOff?.();
@@ -172,4 +174,36 @@ test("send-door-shape: the send entry takes only an answered card with its store
   // @ts-expect-error words are no card
   send({ text: "hi" });
   send({ ...card, answer: {} as Answered });
+  expect(typeof send).toBe("function");
+});
+
+test("host takeover during readySend before beforeHandOff stops the send before send-started", async () => {
+  const { id } = await submitRequestForOwner();
+  let handed = false;
+  let takeover = false;
+  const leaseSpy = spyOn(hostLease, "checkHostTakeover").mockImplementation(
+    () => (takeover ? { reason: "parked", stopped: true } : { stopped: false })
+  );
+  try {
+    await answerSubmittedRequest(id, ["send"], undefined, {
+      deliver: async (_d, _txn, steps) => {
+        // Another computer takes over Life while `readySend` runs, before `beforeHandOff`.
+        takeover = true;
+        await steps.beforeHandOff?.();
+        handed = true;
+        return ["$ev_should_never_send"];
+      },
+      now: NOW,
+      via: "connector",
+    });
+  } finally {
+    leaseSpy.mockRestore();
+  }
+  expect(handed).toBe(false);
+  const card = agentQuestionsNow(NOW).find((d) => d.id === id);
+  expect(card?.state).toBe("open");
+  expect(card?.sendStarted).toBeUndefined();
+  expect(card?.notSent?.error).toBe(
+    "not sent: Another computer took over Life."
+  );
 });

@@ -46,12 +46,15 @@ const EVENTS = `select e.stream_ordering as stream, e.event_id as id, e.room_id 
     e.origin_server_ts as ts, j.json
   from events e join event_json j on j.event_id = e.event_id`;
 
-interface Content {
+interface Content extends DetailsContent {
   body?: string;
   filename?: string;
-  info?: { mimetype?: string };
-  "m.new_content"?: { body?: string };
-  "m.relates_to"?: { event_id?: string; rel_type?: string };
+  info?: DetailsContent["info"] & { mimetype?: string };
+  "m.new_content"?: DetailsContent["m.new_content"] & { body?: string };
+  "m.relates_to"?: DetailsContent["m.relates_to"] & {
+    event_id?: string;
+    rel_type?: string;
+  };
   msgtype?: string;
   name?: string;
   redacts?: string;
@@ -119,13 +122,20 @@ function roomNamer(
           "select user_id as user, display_name as name from room_memberships where room_id = ? and membership = 'join'"
         )
         .all(room)
-        .filter((m) => m.user !== bot && !mine.has(m.user) && m.name);
-      names.set(
-        room,
-        (named && (matrixEventJsonOf(named.json).content as Content).name) ||
-          members.map((m) => m.name).join(", ") ||
-          null
-      );
+        .filter(
+          (m) =>
+            m.user !== bot &&
+            !mine.has(m.user) &&
+            m.name !== null &&
+            m.name !== ""
+        );
+      const rawRoomName = named
+        ? matrixEventJsonOf(named.json).content?.name
+        : undefined;
+      const roomName = typeof rawRoomName === "string" ? rawRoomName : "";
+      const fallback = members.map((m) => m.name).join(", ");
+      const resolved = roomName !== "" ? roomName : fallback;
+      names.set(room, resolved !== "" ? resolved : null);
     }
     return names.get(room) ?? null;
   };
@@ -153,7 +163,7 @@ function archivedVersion(
     version.original.sender === ctx.bot ||
     !ctx.isChat(version.original.room)
   ) {
-    return;
+    return undefined;
   }
   const { original: o, content: c, deleted } = version;
   const sender = storedSenderOf(o.sender, ctx.self);
@@ -177,11 +187,9 @@ function archivedVersion(
     mimeType: c.info?.mimetype,
   };
   return {
-    details: deleted
-      ? undefined
-      : versionDetailsOf(e, o, c as DetailsContent, ctx.seenAt),
+    details: deleted ? undefined : versionDetailsOf(e, o, c, ctx.seenAt),
     files:
-      !deleted && c.url
+      !deleted && c.url !== undefined && c.url !== ""
         ? [{ chat: o.room, eventId: o.id, files: JSON.stringify([file]) }]
         : [],
     row,
@@ -217,6 +225,50 @@ export function homeserverIdOf(
   return first
     ? digest("sha256", `${first.id}\0${first.room}\0${first.ts}`, 32)
     : undefined;
+}
+
+/** Reads Synapse's newest/published positions, detects generation changes, and throws on same-gen cursor regression. */
+export function readSynapseGeneration(
+  hs: Database,
+  {
+    after,
+    homeserverId,
+    label,
+  }: { after: number; homeserverId: string | undefined; label: string }
+) {
+  const newest =
+    hs
+      .query<{ n: number | null }, []>(
+        "select max(stream_ordering) as n from events"
+      )
+      .get()?.n ?? 0;
+  // Synapse allocates numbers before commit and publishes positions only through finished writes, so a later
+  // room's event can show first: the cursor never passes the published one.
+  const published =
+    hs
+      .query<{ n: number | null }, []>(
+        "select stream_id as n from stream_positions where stream_name = 'events' and instance_name = 'master'"
+      )
+      .get()?.n ?? newest;
+  const hsId = homeserverIdOf(hs, published);
+  const pastNewest = () => {
+    throw new Error(
+      `${label}: copied past the homeserver's newest event (${after} > ${newest}): was its database made again?`
+    );
+  };
+  if (hsId === undefined) {
+    if (newest > 0 && after > newest) pastNewest();
+    return {
+      homeserverId: undefined,
+      isGenerationChange: false,
+      newest,
+      published,
+    };
+  }
+  const isGenerationChange =
+    homeserverId === undefined ? after > newest : homeserverId !== hsId;
+  if (!isGenerationChange && after > newest) pastNewest();
+  return { homeserverId: hsId, isGenerationChange, newest, published };
 }
 
 /**
@@ -260,44 +312,23 @@ function copyPass(
   const { bot, bridge, dir, mine, now, prefix, self } = o;
   {
     const after = archive.copiedStream();
-    const newest =
-      hs
-        .query<{ n: number | null }, []>(
-          "select max(stream_ordering) as n from events"
-        )
-        .get()?.n ?? 0;
-    // Synapse allocates numbers before commit and publishes positions only through finished writes, so a later
-    // room's event can show first: the cursor never passes the published one.
-    const published =
-      hs
-        .query<{ n: number | null }, []>(
-          "select stream_id as n from stream_positions where stream_name = 'events' and instance_name = 'master'"
-        )
-        .get()?.n ?? newest;
-    const hsId = homeserverIdOf(hs, published);
     const genPath = archiveCheckpointPath(`${bridge}-gen`, dir);
     const savedGen = (() => {
       const raw = readJson<unknown>(genPath);
       const parsed = raw === undefined ? null : bridgedGenSchema.safeParse(raw);
       return parsed?.success === true ? parsed.data : undefined;
     })();
+    const {
+      homeserverId: hsId,
+      isGenerationChange,
+      published,
+    } = readSynapseGeneration(hs, {
+      after,
+      homeserverId: savedGen?.homeserverId,
+      label: bridge,
+    });
     if (hsId === undefined) {
-      if (newest === 0) {
-        return { chatRows: 0, messages: 0 };
-      }
-      if (after > newest) {
-        throw new Error(
-          `${bridge}: copied past the homeserver's newest event (${after} > ${newest}): was its database made again?`
-        );
-      }
       return { chatRows: 0, messages: 0 };
-    }
-    const isGenerationChange =
-      savedGen === undefined ? after > newest : savedGen.homeserverId !== hsId;
-    if (!isGenerationChange && after > newest) {
-      throw new Error(
-        `${bridge}: copied past the homeserver's newest event (${after} > ${newest}): was its database made again?`
-      );
     }
     const cutoverTs = isGenerationChange
       ? archive.maxMessageAt()
@@ -358,7 +389,7 @@ function copyPass(
         } catch (error) {
           // Skipped for good: the cursor moves past it, so one event that never parses can't stop the copy.
           log("run.error", {
-            error: `${e.id}: ${(error as Error).message}`,
+            error: `${e.id}: ${error instanceof Error ? error.message : String(error)}`,
             step: `archive.${bridge}.event`,
           });
         }

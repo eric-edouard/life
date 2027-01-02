@@ -76,7 +76,7 @@ import XCTest
     private func cancelTheNextFaceID() { faceID("cancel") }
 
     private func faceID(_ says: String) {
-        let file = URL(filePath: "/tmp/voice-e2e/\(type(of: self))/faceid")
+        let file = dir.appending(path: "faceid")
         XCTAssertNoThrow(try says.write(to: file, atomically: true, encoding: .utf8))
     }
 

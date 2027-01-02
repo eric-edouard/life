@@ -8,7 +8,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.ericedouard.life.ReadCache
+import com.ericedouard.life.connector.ReadCache
 import com.ericedouard.life.answers.AnswerRecords
 import com.ericedouard.life.answers.Answers
 import com.ericedouard.life.answers.RequestThreadItem
@@ -17,7 +17,7 @@ import com.ericedouard.life.connector.OutOfReachReason
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.files.ThreadFile
-import com.ericedouard.life.spokenask.HeyLifeCueRouter
+import com.ericedouard.life.connector.PressWording
 import com.ericedouard.life.thread.ThreadEntry.Phase
 import java.time.Duration
 import java.time.Instant

@@ -181,7 +181,7 @@ function contentStampOf(value: object) {
   let stamp = contentStamps.get(value);
   if (stamp === undefined) {
     stamp = Bun.hash(
-      JSON.stringify(value, (_key, v) =>
+      JSON.stringify(value, (_key, v: unknown) =>
         v instanceof Map || v instanceof Set ? [...v] : v
       )
     ).toString(36);

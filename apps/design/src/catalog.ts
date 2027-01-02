@@ -2,7 +2,7 @@
 // is an entry under it (the one index; a file the README doesn't list is still reachable by its links, never in the list).
 // An entry's date is its file's (`YYYY-MM-DD-…`).
 
-import type { Tokens } from "marked";
+import type { Token, Tokens } from "marked";
 import { lexer } from "marked";
 
 export const ROOT = "docs/design/";
@@ -57,30 +57,36 @@ export const dateOf = (path: string) =>
     .map((p) => DATED.exec(p)?.[1])
     .findLast(Boolean);
 
+const isHeading = (token: Token): token is Tokens.Heading =>
+  token.type === "heading";
+const isTable = (token: Token): token is Tokens.Table => token.type === "table";
+
 /** The README's sections as tabs: each `##` heading, with the rows of the table under it. */
 export const tabsOf = (markdown: string): Tab[] => {
   const tabs: Tab[] = [];
   for (const token of lexer(markdown)) {
-    if (token.type === "heading" && (token as Tokens.Heading).depth === 2) {
-      tabs.push({ entries: [], title: (token as Tokens.Heading).text });
+    if (isHeading(token) && token.depth === 2) {
+      tabs.push({ entries: [], title: token.text });
     }
     const tab = tabs.at(-1);
-    if (token.type !== "table" || !tab) {
+    if (!isTable(token) || !tab) {
       continue;
     }
-    for (const row of (token as Tokens.Table).rows) {
+    for (const row of token.rows) {
       const link = row[0]?.tokens.find(
         (t): t is Tokens.Link => t.type === "link"
       );
       if (link) {
+        const standCell = row[2];
+        const standLink = standCell?.tokens.find(
+          (t): t is Tokens.Link => t.type === "link"
+        )?.text;
+        const standText = standCell?.text ?? "";
         tab.entries.push({
           about: row[1]?.text ?? "",
           date: dateOf(link.href),
           path: link.href,
-          stands:
-            row[2]?.tokens.find((t): t is Tokens.Link => t.type === "link")
-              ?.text ??
-            (row[2]?.text || undefined),
+          stands: standLink ?? (standText === "" ? undefined : standText),
           title: link.text,
         });
       }
@@ -94,35 +100,6 @@ export const filesIn = (paths: string[], folder: string) =>
   paths.filter((p) => p.startsWith(folder));
 
 export const urlOf = (path: string) => `/${ROOT}${path}`;
-
-/** One design state of a shown kind's entry (docs/design/shown-kinds.json): an App v4 scene, or another page. */
-export interface ShownKindState {
-  name: string;
-  /** Another design page to draw instead of the prototype, its state in the hash when it takes one. */
-  page?: string;
-  /** The part of the phone it draws, the latest match; none: the whole phone. */
-  part?: string;
-  /** Not yet in the app, and what it waits on: "next" (the next batch), "waiting on <who>". */
-  planned?: string;
-  scene?: string[];
-  /** Drawn across the whole row (a page wider than the phone). */
-  wide?: boolean;
-}
-
-/** A shown kind's entry: the design component that draws it (its Swift name) and its design states. */
-export interface ShownKindEntry {
-  component?: string;
-  states?: ShownKindState[];
-}
-
-/** docs/design/shown-kinds.json: each shown kind's entry by its name, the states that draw a whole screen, and the
- *  side-panel scenes no state draws with why. */
-export interface ShownKinds {
-  about: string;
-  entries: Record<string, ShownKindEntry>;
-  leftOut: Record<string, string>;
-  scenes: ShownKindState[];
-}
 
 /** Each file's newest commit, from `git log --format=%x00%ct --name-only`: [repo path, unix seconds], newest first. */
 export const newestCommitsOf = (log: string): [string, number][] => {

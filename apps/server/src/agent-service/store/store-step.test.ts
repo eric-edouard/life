@@ -77,7 +77,7 @@ const hasNote = (db: Parameters<StoreStep["isBefore"]>[0], note: string) =>
 
 const step = (id: string, ran: string[], after?: string): StoreStep => ({
   change: (db) => {
-    if (after && !hasNote(db, after)) {
+    if (typeof after === "string" && after !== "" && !hasNote(db, after)) {
       throw new Error(`${after} has not run`);
     }
     ran.push(id);
@@ -94,14 +94,12 @@ test("store steps run in order, each behind its own copy, and skip once done", (
   runStoreSteps(path, dir, steps, STORE_VERSION);
   runStoreSteps(path, dir, steps, STORE_VERSION);
   expect(ran).toEqual(["first", "second"]);
-  expect(
-    readdirSync(dir)
-      .filter((f) => f.startsWith("agent-service-before-"))
-      .sort()
-  ).toEqual([
-    expect.stringMatching(COPY_OF_FIRST),
-    expect.stringMatching(COPY_OF_SECOND),
-  ]);
+  const copies = readdirSync(dir)
+    .filter((f) => f.startsWith("agent-service-before-"))
+    .sort();
+  expect(copies).toHaveLength(2);
+  expect(copies[0]).toMatch(COPY_OF_FIRST);
+  expect(copies[1]).toMatch(COPY_OF_SECOND);
 });
 
 test("a store step that throws rolls back and throws its id, before any later step", () => {

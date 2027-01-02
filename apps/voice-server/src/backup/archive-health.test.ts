@@ -16,20 +16,14 @@ import {
 } from "@voice/db/schema";
 import { eq, sql } from "drizzle-orm";
 
-import { STRANDED_NAMES_SQL } from "../store/archive";
 import {
   seedConversation,
   seedTranscript,
-  testConfig,
   testDb,
-} from "../test-support/testing";
+} from "../../test-support/testing";
+import { STRANDED_NAMES_SQL } from "../store/housekeeping/archive";
 import { ARCHIVE_HEALTH_WORKER_URL } from "../worker-urls";
-import {
-  archiveHealth,
-  healthWatch,
-  overlappingPairs,
-  worse,
-} from "./archive-health";
+import { archiveHealth, healthWatch, overlappingPairs } from "./archive-health";
 
 let env: Awaited<ReturnType<typeof testDb>>;
 
@@ -110,11 +104,14 @@ test("the archive check counts each break, and only a count that rose alerts", (
     })
     .run();
   // Pages two jobs of a source hold (a failed one may share them), and two fragments.
-  const holding = (pages: [number, number][], state = "completed") => {
+  const holding = (
+    pages: [number, number][],
+    state: typeof transcriptionJobs.$inferInsert.state = "completed"
+  ) => {
     const id = seedTranscript(env.db, turns);
     env.db
       .update(transcriptionJobs)
-      .set({ pages, sourceId: "dev1", state: state as "completed" })
+      .set({ pages, sourceId: "dev1", state })
       .where(eq(transcriptionJobs.id, id))
       .run();
   };
@@ -145,16 +142,10 @@ test("the archive check counts each break, and only a count that rose alerts", (
     strandedNames: 1,
     strayTurns: 2,
   });
-  expect(worse(health, health)).toEqual([]);
-  expect(worse(health, { ...health, overlaps: 0 })).toEqual([["overlaps", 1]]);
 });
 
 test("the hourly check reads the last one back and records each", async () => {
-  const watch = healthWatch(
-    env.db,
-    testConfig("http://localhost:1"),
-    ARCHIVE_HEALTH_WORKER_URL
-  );
+  const watch = healthWatch(env.db, ARCHIVE_HEALTH_WORKER_URL);
   const at = Date.now();
   expect(await watch.hourly(at)).toEqual(clean);
   expect(await watch.hourly(at + 60_000)).toBeNull();
@@ -167,17 +158,9 @@ test("the hourly check reads the last one back and records each", async () => {
   expect(checks).toHaveLength(2);
 });
 
-test("a rise whose mail failed is mailed again the next hour", async () => {
+test("a rise records archive.checked without making any outbound fetch", async () => {
   seed();
-  const watch = healthWatch(
-    env.db,
-    testConfig("http://localhost:1", {
-      ALERT_EMAIL_FROM: "life@example.test",
-      ALERT_EMAIL_TO: "owner@example.test",
-      RESEND_API_KEY: "test-resend-key",
-    }),
-    ARCHIVE_HEALTH_WORKER_URL
-  );
+  const watch = healthWatch(env.db, ARCHIVE_HEALTH_WORKER_URL);
   const at = start;
   expect(await watch.hourly(at)).toEqual(clean);
   // Two live conversations over the same minutes: overlaps rises.
@@ -189,28 +172,26 @@ test("a rise whose mail failed is mailed again the next hour", async () => {
       id: randomUUID(),
     })
     .run();
-  const answers = [500, 200, 200];
-  const mails = spyOn(globalThis, "fetch").mockImplementation(
-    (async (): Promise<Response> =>
-      new Response("{}", {
-        status: answers.shift() ?? 200,
-      })) as unknown as typeof fetch
-  );
+  const outbound = spyOn(globalThis, "fetch");
   try {
-    await watch.hourly(at + 3_600_000);
-    await watch.hourly(at + 7_200_000);
-    await watch.hourly(at + 10_800_000);
-    expect(mails).toHaveBeenCalledTimes(2);
+    expect(await watch.hourly(at + 3_600_000)).toEqual({
+      ...clean,
+      overlaps: 1,
+    });
+    expect(outbound).not.toHaveBeenCalled();
   } finally {
-    mails.mockRestore();
+    outbound.mockRestore();
   }
-  const alerts = env.db
+  const checks = env.db
     .select()
     .from(events)
-    .where(eq(events.name, "archive.alert"))
-    .all()
-    .map((e) => (e.fields as { status: number }).status);
-  expect(alerts).toStrictEqual([500, 200]);
+    .where(eq(events.name, "archive.checked"))
+    .all();
+  expect(checks).toHaveLength(2);
+  expect(checks.at(-1)?.fields).toEqual({ ...clean, overlaps: 1 });
+  expect(
+    env.db.select().from(events).where(eq(events.name, "archive.alert")).all()
+  ).toHaveLength(0);
 });
 
 test("a turn is held by any live conversation around it, nested ones included, its end excluded", () => {

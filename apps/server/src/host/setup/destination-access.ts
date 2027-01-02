@@ -19,7 +19,8 @@ export type DestinationAccessState =
   | "calendar_editor"
   | "calendar_read_only";
 
-/** Older clients show the same caption. Only the typed result selects a setup step. */
+/** The settings window, Life's answers and agents show this in the row's caption. A read of every setting checks no
+ * destination, so there it stays unverified. Only the typed state selects a setup step. */
 export function destinationCaptionOf(
   state: DestinationAccessState = "unknown"
 ) {
@@ -38,9 +39,10 @@ export function destinationCaptionOf(
     case "reminders_denied":
     case "reminders_restricted":
       return "Access denied. Check permissions.";
+    case "reminders_missing":
+      return "Access not allowed yet.";
     case "off":
     case "unsupported":
-    case "reminders_missing":
     case "unknown":
     default:
       return "Access unverified.";

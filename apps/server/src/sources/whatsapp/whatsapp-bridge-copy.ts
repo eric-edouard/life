@@ -1,8 +1,5 @@
 import type { Database } from "bun:sqlite";
 import { existsSync, readFileSync, rmSync } from "node:fs";
-import { join } from "node:path";
-
-import { z } from "zod";
 
 import { clock, DAY, MIN, SECOND } from "../../core/clock";
 import { isThere, readJson, writeJson } from "../../core/files";
@@ -15,15 +12,19 @@ import type {
   WhatsappExportMessage,
 } from "../archive/archive-store";
 import { ARCHIVE, archiveCheckpointPath } from "../archive/archived";
-import { homeserverIdOf, SYNAPSE_COPY_SHAPE } from "../bridges/bridged-copy";
+import {
+  readSynapseGeneration,
+  SYNAPSE_COPY_SHAPE,
+} from "../bridges/bridged-copy";
 import type { MatrixEvent } from "../bridges/bridged-details";
 import { versionDetailsOf } from "../bridges/bridged-details";
 import {
   BRIDGES,
+  configOf,
   OWNER,
-  readYaml,
   SERVER,
   SYNAPSE,
+  userOn,
   withBridgeDb,
 } from "../matrix/matrix-homeserver";
 import { parseChatJson, StoredChatPreview } from "../shared/chat-reads";
@@ -230,21 +231,17 @@ function copySlice({
   path: string;
   state: Checkpoint;
 }): Copied {
-  // Synapse allocates IDs before commit. Its single SQLite writer only publishes positions
-  // through finished writes, even when a later room's event becomes visible first.
-  const top =
-    hs
-      .query<{ n: number | null }, []>(
-        "select stream_id n from stream_positions where stream_name='events' and instance_name='master'"
-      )
-      .get()?.n ?? state.after;
-  const hsId = homeserverIdOf(hs, top);
+  const {
+    homeserverId: hsId,
+    isGenerationChange,
+    published: top,
+  } = readSynapseGeneration(hs, {
+    after: state.after,
+    homeserverId: state.homeserverId,
+    label: "whatsapp",
+  });
   const refills = whatsappDetailsRefill(dir);
   if (hsId !== undefined) {
-    const isGenerationChange =
-      state.homeserverId === undefined
-        ? top < state.after
-        : state.homeserverId !== hsId;
     if (isGenerationChange) {
       state.after = 0;
       state.pending = [];
@@ -261,10 +258,6 @@ function copySlice({
     } else if (state.homeserverId === undefined) {
       state.homeserverId = hsId;
       writeJson(path, state);
-    } else if (top < state.after) {
-      throw new Error(
-        `whatsapp: copied past the homeserver's newest event (${state.after} > ${top}): was its database made again?`
-      );
     }
   }
   // One time: what an earlier copier left out since the cutover (docs/SCHEMA.md), read again through this one. It has its
@@ -279,18 +272,13 @@ function copySlice({
   }
   const isRefill = refill.to === undefined;
   if (top <= state.after && !state.pending.length && !isRefill) return EMPTY;
-  const config = z
-    .object({
-      username_template: z.string().optional(),
-      bot: z.object({ username: z.string().optional() }).optional(),
-    })
-    .optional()
-    .parse(readYaml(join(bridges, "whatsapp", "config.yaml")).appservice);
-  const [start, end] = (config?.username_template ?? "whatsapp_{{.}}").split(
-    "{{.}}"
-  );
+  const { appservice } = configOf("whatsapp", bridges);
+  const [start, end] = (
+    appservice?.username_template ?? "whatsapp_{{.}}"
+  ).split("{{.}}");
   const prefix = `@${start}`;
   const suffix = `${end ?? ""}:${SERVER}`;
+  const bot = userOn(`${appservice?.bot?.username}`);
   // Only page through this login's rooms. Keep WhatsApp ghosts even while a new portal is being written.
   const rooms = db
     .query<{ room: string }, [string, string]>(
@@ -321,11 +309,7 @@ function copySlice({
   function author(mxid: string) {
     if (typeof mxid !== "string") return undefined;
     if (mxid === OWNER) return owner;
-    if (
-      mxid === `@${config?.bot?.username}:${SERVER}` ||
-      !mxid.startsWith(prefix) ||
-      !mxid.endsWith(suffix)
-    )
+    if (mxid === bot || !mxid.startsWith(prefix) || !mxid.endsWith(suffix))
       return undefined;
     return jidOf(mxid.slice(prefix.length, -suffix.length));
   }

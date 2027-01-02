@@ -161,6 +161,12 @@ export function mainSessionToolsOf(
           ),
         context:
           RegisteredAgentChange.shape.context.describe(HANDED_CONTEXT_SAYS),
+        interrupt: z
+          .boolean()
+          .optional()
+          .describe(
+            "With `to` naming an open assignment: use it when {{owner}}'s words stop or contradict what is being done right now; leave it out for additions."
+          ),
         kind: z.enum([...HANDED_KINDS, "question"]).optional(),
         matter: z
           .string()
@@ -204,6 +210,7 @@ export function mainSessionToolsOf(
         {
           agent,
           context,
+          interrupt,
           kind,
           matter,
           reports_to: reportsTo,
@@ -217,6 +224,9 @@ export function mainSessionToolsOf(
       ) => {
         const words = caller.hisWords(said, "quote");
         if (kind === "question") {
+          if (interrupt === true) {
+            throw notDone("a question cannot `interrupt` a running turn.");
+          }
           if (context !== undefined) {
             throw notDone(
               "a question takes no `context`: ask it in the owner's words."
@@ -241,7 +251,8 @@ export function mainSessionToolsOf(
           kind,
           reportsTo,
           matter,
-          context
+          context,
+          interrupt
         );
         if (!("error" in told)) {
           caller.acted({
@@ -267,6 +278,7 @@ export function mainSessionToolsOf(
       access: "write",
       allowedAgentRoles: ["main"],
       input: ReminderChange,
+      isLoadedAtStart: ["main"],
       name: "change_reminder",
       run: async (change, _, turn, caller) => {
         const said = caller.hisWords(change.said, "quote");

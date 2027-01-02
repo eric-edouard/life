@@ -6,7 +6,7 @@ import { Glob } from "bun";
 
 import { LIFE_CODE_DIR } from "../../apps/server/src/core/paths";
 
-const listedTest = test.skipIf(!process.env.LIFE_LISTED);
+const listedTest = test.skipIf((process.env.LIFE_LISTED ?? "") === "");
 
 const LINE_BREAK = /\r?\n/;
 // Import declarations are not counted: a split or move elsewhere adds import lines to a folder without adding code.

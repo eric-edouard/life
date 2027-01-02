@@ -162,12 +162,14 @@ test("a turn whose task still runs at its run's end waits for the result; his St
   });
   f.run("life-main-id_1", "id_2", "completed");
   let isEnded = false;
-  r.ended.then(
-    () => {
+  void (async () => {
+    try {
+      await r.ended;
       isEnded = true;
-    },
-    () => undefined
-  );
+    } catch {
+      // Rejected runs leave isEnded false.
+    }
+  })();
   await Bun.sleep(1);
   expect(isEnded).toBe(false);
   expect(dispatched(f, "thread.stop")).toEqual([]);
@@ -214,7 +216,7 @@ test("waiting-turn-stream-end-loops: a lost stream ends a turn whose task still 
   const r = await rt.talk(agent(), null, "Delegate it.", () => undefined);
   f.run("life-main-id_1", "id_2", "running");
   taskOf(f, "running");
-  f.play("life-main-id_1", { kind: "ended", why: "socket closed" } as never);
+  f.play("life-main-id_1", { kind: "ended", why: "socket closed" });
   const end = await Promise.race([
     r.ended,
     Bun.sleep(1000).then(() => "hung" as const),
@@ -261,12 +263,14 @@ test("his words while the turn waits for a task start a run of the same turn at 
     threadId: "life-main-id_1",
   });
   let isEnded = false;
-  r.ended.then(
-    () => {
+  void (async () => {
+    try {
+      await r.ended;
       isEnded = true;
-    },
-    () => undefined
-  );
+    } catch {
+      // Rejected runs leave isEnded false.
+    }
+  })();
   f.run("life-main-id_1", String(sent?.messageId), "running", 2);
   taskOf(f, "completed", { completionDelivery: { state: "delivered" } });
   f.item("life-main-id_1", {
@@ -337,12 +341,14 @@ test("a run his words started while the turn waits holds the turn's end, even wh
   expect(await rt.steer("life-main-id_1", "Also check the dates.")).toBe(true);
   const sent = dispatched(f, "message.dispatch").at(-1);
   let isEnded = false;
-  r.ended.then(
-    () => {
+  void (async () => {
+    try {
+      await r.ended;
       isEnded = true;
-    },
-    () => undefined
-  );
+    } catch {
+      // Rejected runs leave isEnded false.
+    }
+  })();
   taskOf(f, "completed", { completionDelivery: { state: "delivered" } });
   await Bun.sleep(1);
   expect(isEnded).toBe(false);

@@ -166,14 +166,16 @@ export async function readSpokenParts(
   // A voice no one named is V1, V2… by its first line, one numbering over the whole conversation.
   const tokens = voiceTokensOf(
     heard
-      .filter(({ t }) => !(t.owner || t.name))
+      .filter(
+        ({ t }) => !(t.owner || (typeof t.name === "string" && t.name !== ""))
+      )
       .map(({ l }) => unnamedTurnKey(l.ref, label(l)))
   );
   let silent = Number.NEGATIVE_INFINITY;
   const shown = heard.map(({ l, t }) => {
-    const unnamed = !(t.owner || t.name);
+    const unnamed = !(t.owner || (typeof t.name === "string" && t.name !== ""));
     let who = "me";
-    if (!t.owner && t.name) {
+    if (!t.owner && typeof t.name === "string" && t.name !== "") {
       who = people.nameOf(l.speaker);
     } else if (unnamed) {
       who = tokens.get(voiceKey(t.jobId, label(l))) ?? "";
@@ -183,7 +185,8 @@ export async function readSpokenParts(
     const voice: SpokenVoice = {
       from: authorOf(t),
       label: label(l),
-      name: !t.owner && t.name ? who : null,
+      name:
+        !t.owner && typeof t.name === "string" && t.name !== "" ? who : null,
       owner: t.owner,
       text: l.text,
       time: time(t.at),
@@ -216,7 +219,13 @@ export async function readSpokenParts(
       day: localDate(first?.t.at ?? ""),
       keys: part.map((s) => s.key),
       lines: part.map((s, n) => partLine(n, s.voice, s.who)),
-      people: [...new Set(part.flatMap((s) => s.voice.name || []))],
+      people: [
+        ...new Set(
+          part.flatMap((s) =>
+            s.voice.name !== null && s.voice.name !== "" ? [s.voice.name] : []
+          )
+        ),
+      ],
       ref: first?.ref ?? "",
       units: [
         ...new Set(

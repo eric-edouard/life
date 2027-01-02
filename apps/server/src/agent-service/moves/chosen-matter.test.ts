@@ -62,6 +62,7 @@ afterAll(() => {
 // agent.project ownership); his explicit agent pick wins.
 test("a Start on a matter sharing its step with another binds directly by matter_id to his chosen agent and never collides on the shared step", async () => {
   const projectOf = (id: string, name: string) => ({
+    area: "work",
     chats: [],
     deadlines: [],
     id,
@@ -69,7 +70,8 @@ test("a Start on a matter sharing its step with another binds directly by matter
     notes: "",
     people: [],
     repos: [`${id}-app`],
-    status: "active",
+    schemaVersion: 1 as const,
+    status: "active" as const,
   });
   const readTruth = await import("../../memory/identity/read-truth");
   const made = await readTruth.loadTruth();
@@ -80,7 +82,7 @@ test("a Start on a matter sharing its step with another binds directly by matter
       projectOf("test-garden", "Test garden"),
       projectOf("test-bakery", "Test bakery"),
     ],
-  } as never);
+  });
   const first = register(agentService, {
     brief: "Test brief: first worker",
     name: "First",
@@ -111,12 +113,17 @@ test("a Start on a matter sharing its step with another binds directly by matter
   try {
     await withMatters(views, async () => {
       const stopTicking = ticking(agentService);
-      const done = await changeRegisteredAgent({
-        action: "start",
-        agent: second,
-        said: "Test: the bakery's oven",
-        step: "matter_00000000b826",
-      }).finally(stopTicking);
+      let done: Awaited<ReturnType<typeof changeRegisteredAgent>>;
+      try {
+        done = await changeRegisteredAgent({
+          action: "start",
+          agent: second,
+          said: "Test: the bakery's oven",
+          step: "matter_00000000b826",
+        });
+      } finally {
+        await stopTicking();
+      }
       expect(done).toMatchObject({ agent: second, state: "started" });
       const s = openAssignmentOfMatter(agentService.db, "matter_00000000b826");
       expect(s?.agent_id).toBe(second);

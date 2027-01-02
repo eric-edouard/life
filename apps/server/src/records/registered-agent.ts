@@ -115,9 +115,10 @@ export type EventFilter = z.infer<typeof EventFilter>;
  * both a wait's refusal (`wait-filters.ts`) and its lines (`wakesOnOf`).
  */
 export const hasMessageKeys = (f: EventFilter) =>
-  Boolean(
-    f.chat || f.from_me || f.account !== undefined || f.is_group !== undefined
-  );
+  (f.chat !== undefined && f.chat !== "") ||
+  f.from_me === true ||
+  f.account !== undefined ||
+  f.is_group !== undefined;
 
 /**
  * A filter of a registered agent's wait (never the connector's poll or a matter's watch): an `EventFilter` with how long

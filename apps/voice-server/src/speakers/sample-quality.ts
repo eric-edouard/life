@@ -59,7 +59,9 @@ export function sampleRange(
   const { turns, words } = parsed;
   const turn = turns[index];
   if (
-    !turn?.speakerId ||
+    turn?.speakerId === undefined ||
+    turn.speakerId === null ||
+    turn.speakerId === "" ||
     turn.end - turn.start < minSeconds ||
     turns.some(
       (o) =>

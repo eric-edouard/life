@@ -8,6 +8,7 @@ import { sha256Hex } from "@life/server/src/core/hash";
 import { backupFiles, transcriptionJobs, transcripts } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
 
+import { testConfig, testDb } from "../../test-support/testing";
 import { oggOpusSeconds } from "../shared/index";
 import {
   audioStore,
@@ -18,7 +19,6 @@ import {
   ownerClock,
   recordedOn,
 } from "../store/index";
-import { testConfig, testDb } from "../test-support/testing";
 import { ARCHIVE_COPY_WORKER_URL } from "../worker-urls";
 import { keepRaw, rawPack, readBackup, readBackupState } from "./backup";
 import { exportArchive } from "./export";

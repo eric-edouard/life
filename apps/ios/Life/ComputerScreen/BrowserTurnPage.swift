@@ -15,6 +15,10 @@ struct BrowserTurnPage: View {
         @MainActor (AnswerRequest, PairedLife?, @escaping @MainActor (ActionState<ActionProof>) -> Void) async ->
         ActionState<ActionProof>
 
+    typealias Stream =
+        @MainActor (BrowserTurn.Viewport, PairedLife, @escaping @Sendable (BrowserTurnStream.Heard) -> Void)
+        async throws -> Void
+
     /// A page made for a phone stays one on a wide window.
     static let widest: CGFloat = 430
     private static let sideWidth: CGFloat = 200
@@ -27,6 +31,7 @@ struct BrowserTurnPage: View {
     @State private var paired: PairedLife?
     let savedCards: BrowserTurnSavedCards
     let send: @MainActor (BrowserTurn.LookRequest, PairedLife) async throws -> BrowserTurn.Answer
+    let stream: Stream
     let sendCard: @MainActor (BrowserTurn.CardWrite, PairedLife) async -> BrowserTurn.CardFillOutcome
     let answerRequest: Answer
     let close: () -> Void
@@ -36,6 +41,7 @@ struct BrowserTurnPage: View {
         paired: PairedLife?,
         savedCards: BrowserTurnSavedCards,
         send: @escaping @MainActor (BrowserTurn.LookRequest, PairedLife) async throws -> BrowserTurn.Answer,
+        stream: @escaping Stream,
         sendCard: @escaping @MainActor (BrowserTurn.CardWrite, PairedLife) async -> BrowserTurn.CardFillOutcome,
         answerRequest: @escaping Answer,
         close: @escaping () -> Void
@@ -44,6 +50,7 @@ struct BrowserTurnPage: View {
         _paired = State(initialValue: paired)
         self.savedCards = savedCards
         self.send = send
+        self.stream = stream
         self.sendCard = sendCard
         self.answerRequest = answerRequest
         self.close = close
@@ -51,6 +58,7 @@ struct BrowserTurnPage: View {
 
     @Environment(ThreadRequests.self) private var cards
     @Environment(OutsideThreadDoor.self) private var door
+    @Environment(\.hasTrailingSideBar) private var hasTrailingSideBar
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -77,6 +85,9 @@ struct BrowserTurnPage: View {
     /// What the page shows is his to see alone: another app, or the switcher, sees none of it. His own Face ID check
     /// covers nothing.
     private var isCovered: Bool { scenePhase != .active && cardFill.step != .filling }
+    private var showsRailControls: Bool {
+        outcome == nil && !isOver && !isCovered && (isAnswering || (turn.list == nil && turn.view?.dialog == nil))
+    }
 
     var body: some View {
         ZStack {
@@ -108,6 +119,12 @@ struct BrowserTurnPage: View {
             await looks.follow(
                 $turn, of: presentation.card, viewport: { viewport }, send: { try await send($0, paired) })
         }
+        .onChange(of: turn.actions) { _, now in looks.giveWay(to: now) }
+        // Closed with the page or the app, and opened again with it: the browser on his computer stays as it is.
+        .task(id: isFollowing ? viewport : nil) {
+            guard isFollowing, let paired, let viewport else { return }
+            await looks.stream($turn) { try await stream(viewport, paired, $0) }
+        }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
             keyboardTop = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect)?.minY
         }
@@ -115,6 +132,16 @@ struct BrowserTurnPage: View {
             keyboardTop = nil
         }
         .onDisappear { cardFill.letGo() }
+        .toolbar(hasTrailingSideBar && showsRailControls ? .visible : .hidden, for: .navigationBar)
+        .toolbar {
+            if hasTrailingSideBar, showsRailControls {
+                if turn.view?.canGoBack == true {
+                    RailBackItem(label: "Back", accessibilityID: AID.browserTurnBack, action: { turn.back() })
+                }
+                CloseItem(accessibilityID: AID.browserTurnClose, close: close)
+            }
+        }
+        .ensuringNavigationStack()
     }
 
     // MARK: The page between its bars
@@ -141,16 +168,26 @@ struct BrowserTurnPage: View {
     private var top: some View {
         let canGoBack = turn.view?.canGoBack == true
         return HStack(spacing: Metrics.Spacing.s) {
-            ComputerScreenKey(label: "Back", action: { turn.back() }) { Glyph(.back, size: Metrics.CompactTab.icon) }
+            if !hasTrailingSideBar {
+                InlineBackButton(
+                    label: "Back",
+                    markSize: Metrics.CompactTab.icon,
+                    action: { turn.back() }
+                )
                 .opacity(canGoBack ? 1 : 0)
                 .disabled(!canGoBack)
                 .accessibilityHidden(!canGoBack)
                 .accessibilityIdentifier(AID.browserTurnBack)
                 .stands(as: "browserTurn.back")
+            }
             address.frame(maxWidth: .infinity)
-            ComputerScreenKey(label: GlanceCopy.close, action: close) { Glyph(.close, size: Metrics.CompactTab.icon) }
+            if !hasTrailingSideBar {
+                ComputerScreenKey(label: GlanceCopy.close, action: close) {
+                    Glyph(.close, size: Metrics.CompactTab.icon)
+                }
                 .accessibilityIdentifier(AID.browserTurnClose)
                 .stands(as: "browserTurn.close")
+            }
         }
         .padding(.horizontal, Metrics.Spacing.m)
         .padding(.vertical, Metrics.Spacing.s)
@@ -254,7 +291,7 @@ struct BrowserTurnPage: View {
                     }
                     .onDisappear { partsHeight = 0 }
             }
-            if let words = failure ?? cardWords {
+            if let words = failure ?? cardWords ?? turn.notLanded {
                 Text(words).font(.line).foregroundStyle(Palette.fg)
                     .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, Metrics.Spacing.m).padding(.vertical, Metrics.Spacing.s)
@@ -267,7 +304,8 @@ struct BrowserTurnPage: View {
         }
         .padding(.horizontal, Metrics.Spacing.s)
         .padding(.bottom, Metrics.Spacing.s)
-        .motion(Motion.standard, value: failure ?? cardWords)
+        .motion(Motion.standard, value: failure ?? cardWords ?? turn.notLanded)
+        .announces(turn.notLanded)
         .task(id: cardWords) {
             guard cardWords != nil else { return }
             do { try await Task.sleep(for: Self.cardWordsStay) } catch { return }

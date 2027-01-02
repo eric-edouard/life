@@ -82,7 +82,7 @@ export function finishT3TurnTeardown(input: T3TurnFinishInput): void {
       : undefined;
   statusTracker?.settle(settledCompleted, completedRunId);
 
-  if (access) {
+  if (access !== undefined && access !== null) {
     unfollow?.();
     tasks.unlink();
     const done = cleanup()

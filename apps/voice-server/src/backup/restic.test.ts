@@ -9,7 +9,8 @@ import { join } from "node:path";
 
 import { $ } from "bun";
 
-import { testConfig, testDb } from "../test-support/testing";
+import { testConfig, testDb } from "../../test-support/testing";
+import { resticKeptOn } from "../store/index";
 import { ARCHIVE_COPY_WORKER_URL } from "../worker-urls";
 import { resticFor } from "./restic";
 
@@ -86,8 +87,9 @@ test("voice-restic-round-trip: a snapshot a day, the repository made once, Sunda
   expect(voiceBackup).toEqual({
     verifiedAt: monday.toISOString(),
     verifiedHostId: "voice-test-host-1234",
-    verifiedSnapshot: "5f2d0e1c9a",
+    verifiedSnapshot: "9a8b7c6d5e",
   });
+  expect(resticKeptOn(env.db, "2026-10-19")?.key).toBe("restic/9a8b7c6d5e");
   const log = await Bun.file(join(dir, "calls")).text();
   expect(log).toContain("pw=hunter2");
   expect(log).toContain(
@@ -126,6 +128,14 @@ test("voice-restic-round-trip: a snapshot a day, the repository made once, Sunda
   expect(restic.status().lastError).toBe(
     "restic backup: Fatal: repository is locked"
   );
+  expect(
+    JSON.parse(await Bun.file(join(dir, "voice-backup.json")).text())
+  ).toEqual({
+    error: "restic backup: Fatal: repository is locked",
+    verifiedAt: sunday.toISOString(),
+    verifiedHostId: "voice-test-host-1234",
+    verifiedSnapshot: "9a8b7c6d5e",
+  });
 
   // Exit 3 (partial) on a Sunday: never marked taken, never tagged complete, never runs forget --prune, stays retryable.
   await rm(join(dir, "fail"));
@@ -223,15 +233,71 @@ test("voice-restic-round-trip: a snapshot a day, the repository made once, Sunda
     await rm(join(dir, "hang-backup"), { force: true });
   }
 
-  // Failed verification check on Sunday must never tag `complete` or run `forget --prune`.
+  // Failed verification check on Sunday must never tag `complete` or run `forget --prune`,
+  // and must record `verifyError` while preserving the last verified snapshot.
   await writeFile(join(dir, "fail-check"), "");
   try {
     const failedSunday = new Date(2026, 10, 8, 12);
     expect(await restic.daily(failedSunday)).toBe(false);
     expect(await calls()).toEqual(["cat", "backup", "check"]);
     expect(restic.status().lastError).toContain("damaged pack");
+    expect(
+      JSON.parse(await Bun.file(join(dir, "voice-backup.json")).text())
+    ).toEqual({
+      error: "restic check: Fatal: damaged pack in repository",
+      verifiedAt: nextSunday.toISOString(),
+      verifiedHostId: "voice-test-host-1234",
+      verifiedSnapshot: "9a8b7c6d5e",
+      verifyError: "Fatal: damaged pack in repository",
+    });
   } finally {
     await rm(join(dir, "fail-check"), { force: true });
+  }
+
+  // Once check passes on retry, `verifyError` and `error` clear and the rewritten snapshot ID is recorded.
+  const recovered = new Date(2026, 10, 8, 13);
+  expect(await restic.daily(recovered)).toBe(true);
+  expect(await calls()).toEqual(["cat", "backup", "check", "tag", "forget"]);
+  expect(
+    JSON.parse(await Bun.file(join(dir, "voice-backup.json")).text())
+  ).toEqual({
+    verifiedAt: recovered.toISOString(),
+    verifiedHostId: "voice-test-host-1234",
+    verifiedSnapshot: "9a8b7c6d5e",
+  });
+
+  // Silent tag failure (`changed_snapshots: 0` with no rewritten complete snapshot) on Sunday must fail,
+  // skip `forget --prune`, not mark the day taken, and keep the prior `verifiedSnapshot` in `voice-backup.json`.
+  await writeFile(join(dir, "tag-no-change"), "");
+  try {
+    const silentTagSunday = new Date(2026, 10, 15, 12);
+    expect(await restic.daily(silentTagSunday)).toBe(false);
+    const silentTagLog = await Bun.file(join(dir, "calls")).text();
+    expect(silentTagLog).toContain(
+      "snapshots --host voice --tag daily,voice,complete --json"
+    );
+    expect(await calls()).toEqual([
+      "cat",
+      "backup",
+      "check",
+      "tag",
+      "snapshots",
+    ]);
+    expect(resticKeptOn(env.db, "2026-11-15")).toBeUndefined();
+    expect(restic.status().lastError).toBe(
+      "restic tag: could not find complete snapshot rewritten from 5f2d0e1c9a"
+    );
+    expect(
+      JSON.parse(await Bun.file(join(dir, "voice-backup.json")).text())
+    ).toEqual({
+      error:
+        "restic tag: could not find complete snapshot rewritten from 5f2d0e1c9a",
+      verifiedAt: recovered.toISOString(),
+      verifiedHostId: "voice-test-host-1234",
+      verifiedSnapshot: "9a8b7c6d5e",
+    });
+  } finally {
+    await rm(join(dir, "tag-no-change"), { force: true });
   }
 
   // Parked marker or active-host lease owned by another host must refuse before running restic.

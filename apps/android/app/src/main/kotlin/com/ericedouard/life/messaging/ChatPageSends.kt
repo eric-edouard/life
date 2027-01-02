@@ -47,6 +47,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.App
+import com.ericedouard.life.ownInPlaceOf
+import com.ericedouard.life.replacing
 import com.ericedouard.life.R
 import com.ericedouard.life.answers.ActionState
 import com.ericedouard.life.answers.AnswerRequest
@@ -81,7 +83,7 @@ import com.ericedouard.life.cards.RequestMediaPagerPage
 import com.ericedouard.life.cards.RequestReviewFilesView
 import com.ericedouard.life.cards.hisClock
 import com.ericedouard.life.settings.ComputerStepSheet
-import com.ericedouard.life.settings.phone.AUTOMATION_STEP
+import com.ericedouard.life.settings.AUTOMATION_STEP
 import com.ericedouard.life.settings.pluginSymbolDrawable
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
@@ -587,18 +589,6 @@ internal fun App.isRemovedByHisOwn(draft: Draft?, target: ChatTarget): Boolean {
     if (draft == null) return false
     chats.composers.revision // subscribe
     return chats.composers.removes(draft, page, hasFiles = tray.of(ChatFiles.subjectFor(page)).isNotEmpty())
-}
-
-/** His own message in the place of draft `ref`, null when none is. */
-internal fun App.replacing(ref: String): DraftAside? = thread.replacedInView(ref)?.let { ended ->
-    ended.ownMessageLine?.let { DraftAside.Ended(it, isSent = ended.ownMessage?.isSent == true) }
-} ?: DraftAside.Replaced.takeIf { ref in chats.replacedDrafts }
-
-/** His words in that draft's place, as Life has them once it went; null when none is, or Life has none to show. */
-internal fun App.ownInPlaceOf(ref: String): OwnInPlace? = when (val aside = replacing(ref)) {
-    null -> null
-    else -> (thread.replacedInView(ref)?.ownMessage?.words ?: chats.replacedDrafts[ref])
-        ?.let { OwnInPlace(it, isGoing = aside == DraftAside.Replaced) }
 }
 
 private const val SCHEDULED_TICK_MILLIS = 1_000L

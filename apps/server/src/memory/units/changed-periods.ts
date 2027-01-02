@@ -54,7 +54,8 @@ export const nextMonthOf = (ym: string) => {
 const monthStart = (ym: string) => new Date(`${ym}-01T00:00:00.000Z`);
 
 /** The events a with-people read keeps (as `readWithPeople`): no bulk mail, none of Life's own output. */
-export const isPeopleEvent = (e: SourceEvent) => !(e.bulk || isLifeOutput(e));
+export const isPeopleEvent = (e: SourceEvent) =>
+  e.bulk !== true && !isLifeOutput(e);
 
 /** Each run of consecutive months as one read: `[start, end)` instants, a day of slack either side for the zones. */
 export function monthRangesOf(months: Iterable<string>) {
@@ -114,7 +115,7 @@ export function readChatPersons(db: Database, resolve: Resolve) {
   const out = new Map<string, string>();
   for (const r of db.query<ChatRow, []>("select * from chats").all()) {
     const who = personOf(r, sendersOf(r), resolve);
-    if (who) {
+    if (typeof who === "string" && who !== "") {
       out.set(`${r.source}|${r.chat}`, who);
     }
   }
@@ -173,7 +174,7 @@ export function readPersonMonthTokens(db: Database, resolve: Resolve) {
     .all()) {
     const chat = `${r.source}|${r.chat}`;
     const ref = persons.get(chat);
-    if (!ref) {
+    if (typeof ref !== "string" || ref === "") {
       continue;
     }
     add(`${ref}|${r.month}`, `${chat}|${r.month}|${r.digest}`);
@@ -232,14 +233,14 @@ export function personChatsOf(
     out.set(ref, (out.get(ref) ?? new Set()).add(chat));
   for (const [chat, list] of senders) {
     const one = persons.get(chat);
-    if (one) {
+    if (typeof one === "string" && one !== "") {
       add(one, chat);
       continue;
     }
     const source = chat.split("|")[0] as SourceEvent["source"];
     for (const s of list) {
       const ref = resolve(s, source);
-      if (ref) {
+      if (typeof ref === "string" && ref !== "") {
         add(ref, chat);
       }
     }
@@ -466,7 +467,7 @@ export function directChatsBy(
   const out = new Map<string, SourceEvent[]>();
   for (const [key, list] of chatGroups(events)) {
     const ref = persons.get(key);
-    if (ref) {
+    if (typeof ref === "string" && ref !== "") {
       const theirs = out.get(ref) ?? [];
       out.set(ref, theirs);
       for (const e of list) {
@@ -500,7 +501,10 @@ export const periodReadsOf = (months: Iterable<string>): PeriodRead[] =>
  */
 export function wholeReadsOf(s: PeriodSource, now: Date): PeriodRead[] {
   const earliest = s.holding?.()?.earliest;
-  const floor = earliest ? new Date(earliest) : new Date(0);
+  const floor =
+    typeof earliest === "string" && earliest !== ""
+      ? new Date(earliest)
+      : new Date(0);
   const last = monthOf(now.toISOString());
   const months: string[] = [];
   const from = prevMonthOf(monthOf(floor.toISOString()));

@@ -153,9 +153,9 @@ it("chat-changed-survives-restart: a cursor before a restart gets the rows after
 const addDraft = (f: ReturnType<typeof pollFixture>, id: string): void => {
   f.cards.push({
     at: "2026-12-09T10:00:00.000Z",
-    draft: { channel: "line", chat: "!b" },
+    draft: { channel: "line", chat: "!b", to: "Mai" },
     id,
-  } as never);
+  });
 };
 
 const draftChangesOf = (
@@ -226,11 +226,21 @@ it("chat.changed: marks and cards come through their own cursor parts; marks old
     expect(changesOf(f.poll(r.cursor))).toEqual([" reread"]);
     // An agent, by its grant's claim or by a reads door (`readsFor`, no claim), is refused.
     for (const auth of [
-      { extra: { agent: "made-up-agent" } },
-      { extra: { readsFor: "made-up-agent" } },
+      {
+        clientId: "made-up-agent",
+        extra: { agent: "made-up-agent" },
+        scopes: [],
+        token: "tok",
+      },
+      {
+        clientId: "made-up-agent",
+        extra: { readsFor: "made-up-agent" },
+        scopes: [],
+        token: "tok",
+      },
     ]) {
       expect(() =>
-        pollChatChanges({}, null, readerOf(auth as never), {
+        pollChatChanges({}, null, readerOf(auth), {
           cards: () => [],
           marks: () => f.marks,
           now: () => new Date(),

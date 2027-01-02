@@ -121,7 +121,94 @@ def direct(path, attempt, fd):
     push(path, attempt, fd)
 
 
-PR_FIELDS = "state,isCrossRepository,baseRefName,headRefName,headRefOid,isDraft,reviewDecision,labels,mergeable"
+REPO_URL_RE = re.compile(
+    r"^(?:(?:https?|ssh)://[^/]+/|[^@/\s]+@[^:/\s]+:)([\w.-]+/[\w.-]+?)(?:\.git)?/?$"
+)
+OWNER_REPO_RE = re.compile(r"^[\w.-]+/[\w.-]+$")
+
+
+def parse_repository(url):
+    match = REPO_URL_RE.match(url.strip())
+    return match.group(1) if match else None
+
+
+def read_repository():
+    env_repo = os.environ.get("GH_REPO", "").strip()
+    if OWNER_REPO_RE.fullmatch(env_repo):
+        return env_repo
+    res = subprocess.run(["git", "remote", "get-url", "origin"], capture_output=True, text=True)
+    if res.returncode == 0:
+        parsed = parse_repository(res.stdout)
+        if parsed:
+            return parsed
+    require(False, "Could not determine GitHub owner/repo from GH_REPO or git remote origin.")
+
+
+def flatten_reviews(payload):
+    if not isinstance(payload, list):
+        return []
+    out = []
+    for item in payload:
+        if isinstance(item, list):
+            out.extend(item)
+        else:
+            out.append(item)
+    return out
+
+
+def review_decision_of(reviews):
+    latest = {}
+    for idx, review in enumerate(flatten_reviews(reviews)):
+        if not isinstance(review, dict):
+            continue
+        state = str(review.get("state") or "").upper()
+        if state not in ("APPROVED", "CHANGES_REQUESTED", "DISMISSED"):
+            continue
+        user = review.get("user")
+        login = user.get("login") if isinstance(user, dict) else None
+        key = login.lower() if isinstance(login, str) and login else f"__anon_{idx}"
+        latest[key] = state
+    return "CHANGES_REQUESTED" if "CHANGES_REQUESTED" in latest.values() else ""
+
+
+def map_rest_pr(raw, reviews=()):
+    raw_state = str(raw.get("state") or "").lower()
+    if raw_state == "open":
+        state = "OPEN"
+    elif raw_state == "closed":
+        state = "MERGED" if raw.get("merged") is True else "CLOSED"
+    else:
+        state = raw_state.upper()
+    head = raw.get("head") if isinstance(raw.get("head"), dict) else {}
+    base = raw.get("base") if isinstance(raw.get("base"), dict) else {}
+    head_repo = (head.get("repo") or {}).get("full_name") if isinstance(head.get("repo"), dict) else None
+    base_repo = (base.get("repo") or {}).get("full_name") if isinstance(base.get("repo"), dict) else None
+    is_cross_repo = not head_repo or not base_repo or head_repo.lower() != base_repo.lower()
+    mergeable_raw = raw.get("mergeable")
+    if mergeable_raw is True:
+        mergeable = "MERGEABLE"
+    elif mergeable_raw is False:
+        mergeable = "CONFLICTING"
+    else:
+        mergeable = "UNKNOWN"
+    labels = [
+        {"name": label["name"]}
+        for label in (raw.get("labels") or [])
+        if isinstance(label, dict) and isinstance(label.get("name"), str)
+    ]
+    return {
+        "state": state,
+        "isCrossRepository": is_cross_repo,
+        "baseRefName": base.get("ref") or "",
+        "baseRefOid": base.get("sha") or "",
+        "headRefName": head.get("ref") or "",
+        "headRefOid": head.get("sha") or "",
+        "isDraft": bool(raw.get("draft")),
+        "reviewDecision": review_decision_of(reviews),
+        "labels": labels,
+        "mergeable": mergeable,
+        "body": raw.get("body") or "",
+    }
 
 
 def current_branch():
@@ -143,8 +230,16 @@ def require_clean_door(base, head, target):
             f"This checkout is neither origin/{target} nor the PR head. Refresh it (git pull --ff-only) and retry.")
 
 
+def read_pr_raw(pr):
+    repo = read_repository()
+    return json.loads(read("gh", "api", f"repos/{repo}/pulls/{pr}"))
+
+
 def read_pr(pr):
-    return json.loads(read("gh", "pr", "view", pr, "--json", PR_FIELDS))
+    repo = read_repository()
+    raw = json.loads(read("gh", "api", f"repos/{repo}/pulls/{pr}"))
+    reviews = json.loads(read("gh", "api", "--paginate", "--slurp", f"repos/{repo}/pulls/{pr}/reviews"))
+    return map_rest_pr(raw, reviews)
 
 
 def fetch_pr_head(data, target):
@@ -216,14 +311,54 @@ def only_life_pending(checks):
     return pending
 
 
+def read_rest_checks(repo, head, timeout=5):
+    def api_json(endpoint):
+        return json.loads(subprocess.check_output(["gh", "api", endpoint], text=True, timeout=timeout))
+
+    status_payload = api_json(f"repos/{repo}/commits/{head}/status")
+    check_runs_payload = api_json(f"repos/{repo}/commits/{head}/check-runs?per_page=100")
+    check_runs = check_runs_payload.get("check_runs") or []
+    suite_names = {}
+    if check_runs:
+        runs_payload = api_json(f"repos/{repo}/actions/runs?head_sha={head}&per_page=100")
+        for wf in runs_payload.get("workflow_runs") or []:
+            if isinstance(wf, dict) and wf.get("check_suite_id") is not None:
+                suite_names[wf["check_suite_id"]] = wf.get("name")
+    checks = []
+    for st in status_payload.get("statuses") or []:
+        if isinstance(st, dict):
+            checks.append({
+                "__typename": "StatusContext",
+                "state": str(st.get("state") or "").upper(),
+                "context": st.get("context") or "",
+            })
+    for cr in check_runs:
+        if isinstance(cr, dict):
+            suite = cr.get("check_suite")
+            suite_id = suite.get("id") if isinstance(suite, dict) else None
+            checks.append({
+                "__typename": "CheckRun",
+                "status": str(cr.get("status") or "").upper(),
+                "conclusion": str(cr.get("conclusion") or "").upper(),
+                "workflowName": suite_names.get(suite_id) if suite_id is not None else cr.get("workflowName"),
+            })
+    return checks
+
+
 def advise(pr, head, base, reviewed_body):
     """Optional standalone guidance only. The publication path never calls this or waits on CI."""
     if is_paused("admissions") or files_of("main")[1].exists():
         return
-    fields = PR_FIELDS + ",baseRefOid,body,statusCheckRollup"
-    data = json.loads(subprocess.check_output(["gh", "pr", "view", pr, "--json", fields], text=True, timeout=5))
+    repo = read_repository()
+    raw = json.loads(subprocess.check_output(["gh", "api", f"repos/{repo}/pulls/{pr}"], text=True, timeout=5))
+    reviews = json.loads(subprocess.check_output(
+        ["gh", "api", "--paginate", "--slurp", f"repos/{repo}/pulls/{pr}/reviews"], text=True, timeout=5
+    ))
+    data = map_rest_pr(raw, reviews)
     if (data["baseRefOid"] != base or data["headRefOid"] != head or data["body"] != reviewed_body
-            or data["mergeable"] != "MERGEABLE" or not only_life_pending(data["statusCheckRollup"])):
+            or data["mergeable"] != "MERGEABLE"):
+        return
+    if not only_life_pending(read_rest_checks(repo, head, timeout=5)):
         return
     admit_snapshot(data, dict(head=head, base=base), "main")
     print(f"Review and proof clear for {head[:12]}. Ready to land on main. Pending Life CI is optional. "
@@ -343,11 +478,17 @@ def publish(pr, path, lock, branch="main"):
     if pr:
         require_clean_door(attempt["base"], attempt["head"], branch)
         rechecked = read_pr(pr)
-        require(fetch(branch) == attempt["base"]
-                and fetch_pr_head(rechecked, branch) == {k: attempt[k] for k in ("head", "tree")},
+        fresh_base = fetch(branch)
+        require(fetch_pr_head(rechecked, branch) == {k: attempt[k] for k in ("head", "tree")},
                 "Publication target moved during checks. Refresh and reassess.")
-        require(admit(pr, attempt, branch, rechecked) == attempt["candidateTree"],
-                "Merged tree changed during checks.")
+        if fresh_base != attempt["base"]:
+            require(branch == "main",
+                    "Publication target moved during checks. Refresh and reassess.")
+            attempt["base"] = fresh_base
+            attempt["candidateTree"] = admit(pr, attempt, branch, rechecked)
+        else:
+            require(admit(pr, attempt, branch, rechecked) == attempt["candidateTree"],
+                    "Merged tree changed during checks.")
         # The merge command verifies candidate proof. Scrub every original commit here.
         inspect_range(attempt, "--pr", branch)
     else:
@@ -796,7 +937,7 @@ def main(mode, *args):
             (mode == "merge" and len(args) == 1 and args[0].isdecimal()),
             "Usage: tools/merge-pr.sh NUMBER or tools/push-main.sh")
     pr = args[0] if args else None
-    branch = json.loads(read("gh", "pr", "view", pr, "--json", "baseRefName"))["baseRefName"] if pr else "main"
+    branch = (read_pr_raw(pr).get("base") or {}).get("ref", "") if pr else "main"
     require(branch in TARGETS, f"PRs target main or production, not {branch}.")
     require(not (branch == "main" and pr and is_paused("admissions")), "Main admissions are paused.")
     lock_path, path = files_of(branch)

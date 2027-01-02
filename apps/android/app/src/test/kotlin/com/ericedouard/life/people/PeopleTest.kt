@@ -1,6 +1,6 @@
 package com.ericedouard.life.people
 
-import com.ericedouard.life.ReadCache
+import com.ericedouard.life.connector.ReadCache
 import com.ericedouard.life.answers.Party
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.FakeLife.Companion.answer

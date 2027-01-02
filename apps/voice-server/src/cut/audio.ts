@@ -35,17 +35,38 @@ const FRAME_SAMPLES = [
 // 48 kHz samples one Opus packet decodes to: its frame size times one, two, or (code 3) the count
 // in its second byte.
 function packetSamples([toc = 0, frames = 0]: Uint8Array) {
-  const count = [1, 2, 2, frames & 0x3f][toc & 3] ?? 0;
-  return (FRAME_SAMPLES[toc >> 3] ?? 0) * count;
+  const count = [1, 2, 2, frames % 64][toc % 4] ?? 0;
+  return (FRAME_SAMPLES[Math.floor(toc / 8)] ?? 0) * count;
+}
+
+const UINT32_MOD = 2 ** 32;
+const UINT32_TOP_BIT = 2 ** 31;
+const CRC_POLY = 0x04_c1_1d_b7;
+
+function xor32(a: number, b: number): number {
+  let out = 0;
+  let bit = 1;
+  let x = a;
+  let y = b;
+  while (x > 0 || y > 0) {
+    if (x % 2 !== y % 2) {
+      out += bit;
+    }
+    x = Math.floor(x / 2);
+    y = Math.floor(y / 2);
+    bit *= 2;
+  }
+  return out;
 }
 
 // Ogg's CRC-32: polynomial 0x04C11DB7, not reflected, starting at 0.
 const CRC_TABLE = Array.from({ length: 256 }, (_, index) => {
-  let value = index << 24;
+  let value = index * 2 ** 24;
   for (let bit = 0; bit < 8; bit += 1) {
-    value = value & 0x80_00_00_00 ? (value << 1) ^ 0x04_c1_1d_b7 : value << 1;
+    const shifted = (value * 2) % UINT32_MOD;
+    value = value >= UINT32_TOP_BIT ? xor32(shifted, CRC_POLY) : shifted;
   }
-  return value >>> 0;
+  return value;
 });
 
 function oggPage(
@@ -71,7 +92,8 @@ function oggPage(
   page[26] = lacing.length;
   let crc = 0;
   for (const byte of page) {
-    crc = ((crc << 8) ^ (CRC_TABLE[((crc >>> 24) ^ byte) & 0xff] ?? 0)) >>> 0;
+    const tableIndex = xor32(Math.floor(crc / 2 ** 24), byte);
+    crc = xor32((crc * 256) % UINT32_MOD, CRC_TABLE[tableIndex] ?? 0);
   }
   view.setUint32(22, crc, true);
   return page;

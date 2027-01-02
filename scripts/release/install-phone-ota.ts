@@ -277,11 +277,12 @@ export function parseCliArgs(argv: string[]) {
     argv
   );
   const portRaw = values.port;
-  const port = portRaw ? Number(portRaw) : APP.defaultPort;
+  const port =
+    portRaw !== undefined && portRaw !== "" ? Number(portRaw) : APP.defaultPort;
   if (!Number.isInteger(port) || port < 1 || port > 65_535) {
     throw new Error(`invalid --port: ${portRaw}`);
   }
-  const configuration = values.debug ? "Debug" : "Release";
+  const configuration = values.debug === true ? "Debug" : "Release";
   const compileOn = values["compile-on"] ?? "mac";
   if (compileOn !== "mac" && compileOn !== "github") {
     throw new Error("--compile-on must be mac or github");
@@ -292,7 +293,7 @@ export function parseCliArgs(argv: string[]) {
     notes: values.notes,
     port,
     refreshProfile: Boolean(values["refresh-profile"]),
-    serve: !values["no-serve"],
+    serve: values["no-serve"] !== true,
   };
 }
 
@@ -671,19 +672,19 @@ async function main() {
         }
         await verifyOtaFeed(target, expected);
         if (isRestored) {
-          console.log(
-            `OTA_PREVIOUS_BUILD ${expected.build} (${expected.commit})`
+          process.stdout.write(
+            `OTA_PREVIOUS_BUILD ${expected.build} (${expected.commit})\n`
           );
         }
       }
     }
   );
   await rm(makingPath, { force: true });
-  console.log(
-    `\n${APP.title} ${build} (${commit}, ${(ipaBytes / (1024 * 1024)).toFixed(1)} MB)`
+  process.stdout.write(
+    `\n${APP.title} ${build} (${commit}, ${(ipaBytes / (1024 * 1024)).toFixed(1)} MB)\n`
   );
-  console.log(`Install page: ${baseUrl}/`);
-  console.log(`Direct link:  ${installUrl}`);
+  process.stdout.write(`Install page: ${baseUrl}/\n`);
+  process.stdout.write(`Direct link:  ${installUrl}\n`);
 }
 
 if (import.meta.main) {

@@ -1,7 +1,6 @@
 package com.ericedouard.life.settings
 
 import com.ericedouard.life.connector.OutOfReachReason
-
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -61,6 +60,9 @@ import com.ericedouard.life.ui.title
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+/** The computer's step that opens macOS's Automation settings. No setup read lists it, so nothing here ever says done. */
+internal const val AUTOMATION_STEP = "permission:automation"
+
 /** Close together while he is likely at the computer, then slower: an hour in all, as long as Life waits there. */
 private const val POLL_SOON_COUNT = 120
 private const val POLL_LATER_COUNT = 216
@@ -91,7 +93,7 @@ internal fun ComputerStepSheet(
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     val brand = Brand.current
-    val system = ComputerSystem.of(app.hostUpdates.status?.platform)
+    val system = app.computerSystem
     var isOpening by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf<String?>(null) }
     var hasOpened by remember { mutableStateOf(false) }

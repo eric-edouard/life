@@ -125,3 +125,38 @@ import Testing
     #expect(calls.withLock { $0 } == 2)
     #expect(store.pending(forTarget: "thread", now: clock.withLock { $0 }).isEmpty)
 }
+
+/// A calendar's choice changed the card: what failed for its earlier version is tried again, or discarded, on the new one.
+@MainActor @Test(arguments: [true, false])
+func aFailedRecordingFollowsItsAnswerToTheNewVersion(isDiscarded: Bool) async throws {
+    let dir = FileManager.default.temporaryDirectory.appending(path: "earlier-target-\(UUID())")
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let store = DictationRecoveryStore(directory: dir)
+    let (before, after) = ("composer:draft:dec:answer:v1", "composer:draft:dec:answer:v2")
+    let pcm = Data(repeating: 0x2A, count: 32_000)
+    for (target, age) in [(before, 2.0), (before, 1), ("composer:thread", 0)] {
+        try pcm.write(to: store.begin(target: target, createdAt: Date(timeIntervalSinceNow: -age)).pcmURL)
+    }
+
+    let dictation = Dictation(
+        begin: { _ in throw Dictation.StartFailure.notStarted }, words: { _ in .init(text: "Ask the coach first") },
+        refused: { false })
+    (dictation.recoveryStore, dictation.recoveryTarget) = (store, after)
+    #expect(dictation.recoveryTargets == [after])
+    dictation.earlierRecoveryTarget = { $0 == after ? before : nil }
+    #expect(dictation.recoveryTargets == [after, before])
+
+    let saved = try #require(store.latestPending(forTarget: before))
+    dictation.restorePendingRecovery(id: saved.id, pcm: pcm, createdAt: saved.createdAt)
+    if isDiscarded {
+        dictation.cancel()
+        #expect(store.pending().map(\.target) == ["composer:thread"])
+        return
+    }
+    #expect(dictation.phase == .rest && dictation.landed == nil)
+    dictation.fix(openSettings: {})
+    while dictation.phase != .rest { try await Task.sleep(for: .milliseconds(1)) }
+    let landed = try #require(dictation.landed)
+    #expect(dictation.recordingTarget == after && dictation.claimLanded(landed, in: after))
+    #expect(!dictation.shouldSend(landed, to: .composer))
+}

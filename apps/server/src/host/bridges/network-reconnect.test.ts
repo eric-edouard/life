@@ -137,17 +137,13 @@ const LINE_FORM_JSON = JSON.stringify({
   ]),
 });
 
-const LINE_PIN_STEP: MatrixLoginStep = JSON.parse(
-  JSON.stringify({
-    instructions: "Open LINE and enter this PIN on your phone: 482913",
-    ...Object.fromEntries([
-      ["display_and_wait", { type: "nothing" }],
-      ["login_id", "LINE1"],
-      ["step_id", "pin-step"],
-      ["type", "display_and_wait"],
-    ]),
-  })
-);
+const LINE_PIN_STEP: MatrixLoginStep = {
+  display_and_wait: { type: "nothing" },
+  instructions: "Open LINE and enter this PIN on your phone: 482913",
+  login_id: "LINE1",
+  step_id: "pin-step",
+  type: "display_and_wait",
+};
 
 interface FakeBridgeContext {
   releaseWait: () => void;
@@ -307,10 +303,14 @@ const fakeBridgeResponse = (
     });
   }
   // A failed link, by what the login is named: the bridge's code, and words that name an account.
-  const failed = /^login\/step\/FAIL-(\d+)-(\w+)\//u.exec(path);
+  const failed = /^login\/step\/FAIL-(\d+)-([\w.]+)\//u.exec(path);
   if (failed) {
+    const code = failed[2] ?? "";
     return Response.json(
-      { errcode: `FI.MAU.WHATSAPP.${failed[2]}`, error: "about +33600000000" },
+      {
+        errcode: code.includes(".") ? code : `FI.MAU.WHATSAPP.${code}`,
+        error: "about +33600000000",
+      },
       { status: Number(failed[1]) }
     );
   }
@@ -1083,8 +1083,16 @@ describe("phone bridge reconnect: why a link failed", () => {
       expect(
         (await loggedFor("FAIL-400-RATE_LIMITED")).map((e) => e.step)
       ).toEqual(["bridge.link.rate-limited"]);
+      expect(
+        (await loggedFor("FAIL-410-FI.MAU.BRIDGE.LOGIN_DISCONNECTED")).map(
+          (e) => e.step
+        )
+      ).toEqual(["bridge.link.disconnected"]);
       expect(await loggedFor("FAIL-400-PHONE_NUMBER_TOO_SHORT")).toEqual([]);
       expect(await loggedFor("FAIL-400-LOGIN_TIMEOUT")).toEqual([]);
+      expect(await loggedFor("FAIL-410-FI.MAU.BRIDGE.LOGIN_TIMED_OUT")).toEqual(
+        []
+      );
       const words = await loggedFor("FAIL-500-for33600000000");
       expect(words.map((e) => [e.step, e.error])).toEqual([
         ["bridge.link", "No code from the bridge"],

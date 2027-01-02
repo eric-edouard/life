@@ -56,10 +56,10 @@ const sceneOf = (specs: Spec[], kinds: Kind[] = []) => {
       ...turnFixture(
         list.length - 1,
         at,
-        s.name ? "p1" : null,
+        typeof s.name === "string" && s.name !== "" ? "p1" : null,
         s.name ?? null,
         "c1",
-        !!s.owner
+        s.owner === true
       ),
       jobId: job,
     };

@@ -103,7 +103,7 @@ export function chatAreas(truth: Truth) {
       .filter((p) => p.chats.includes(c.id))
       .map((p) => p.area);
     for (const key of [c.id, c.whatsapp]) {
-      if (key && areas.length > 0) {
+      if (typeof key === "string" && key !== "" && areas.length > 0) {
         out.set(key, [...new Set(areas)]);
       }
     }
@@ -133,7 +133,8 @@ export function earlierFor(
     lines.filter(
       (m) => m.day < day || (m.day === day && isState(m, corrections))
     ),
-    corrections
+    corrections,
+    { includeStale: true }
   ).filter((m) => m.day === day || daysOf(m)[1] >= since);
   return [...shown, ...hiddenOn(day, lines, corrections)];
 }
@@ -145,7 +146,9 @@ function correctedOf(
   lines: Episode[],
   c: Correction[]
 ) {
-  const standing = new Set(episodesNow(before, c).map((m) => m.id));
+  const standing = new Set(
+    episodesNow(before, c, { includeStale: true }).map((m) => m.id)
+  );
   const earlier = earlierFor(day, lines, c);
   return {
     corrections: c,
@@ -197,7 +200,9 @@ export function dayFileOf(
   );
   const ids = new Set(merged.map((m) => m.id)).union(ctx.earlier);
   return merged.map((m) =>
-    m.within && !ids.has(m.within) ? { ...m, within: null } : m
+    typeof m.within === "string" && m.within !== "" && !ids.has(m.within)
+      ? { ...m, within: null }
+      : m
   );
 }
 
@@ -215,7 +220,7 @@ export function agreement(
   const pairs = labels.flatMap((l) => {
     const u = units.get(l.unitId);
     const v = u && verdictOf(verdicts, u);
-    return u && (v || u.drop)
+    return u && (v || (typeof u.drop === "string" && u.drop !== ""))
       ? [{ important: l.important, kept: !!v && v.importance >= KEEP_AT }]
       : [];
   });
@@ -361,14 +366,18 @@ export async function episodes(evidence: Evidence, limit = Infinity) {
   );
   // Oldest day first: a day sees what the days before it planned.
   for (const day of days) {
-    const units = all.filter((b) => b.unit.date === day && !b.unit.drop);
+    const units = all.filter(
+      (b) =>
+        b.unit.date === day &&
+        (typeof b.unit.drop !== "string" || b.unit.drop === "")
+    );
     if (held.has(day)) {
       continue;
     }
     // A day is read whole, in one call when it fits (every day, on his engine); one too long for a call is read in
     // parts, in time order: each part its next new units, those judged as stubs, the rest left for the next part.
     // The new conversations' words, fetched once for the day: each part takes the ones still new.
-    let heard: Built[] | undefined;
+    const heardState: { value: Built[] | undefined } = { value: undefined };
     let before = lines.filter((m) => m.day === day);
     while (
       step.stats.calls + step.stats.failed < limit &&
@@ -376,22 +385,34 @@ export async function episodes(evidence: Evidence, limit = Infinity) {
     ) {
       // Who they are today, as the units and the directory show them; his corrections as they stand now, so a hide or
       // deletion recorded while an earlier day or part was read is not shown standing (cached: `readCorrections`).
-      const earlier = earlierFor(day, lines, readCorrections()).map((m) =>
+      const verdictsNow = verdicts;
+      const cachedVerdictsNow = cachedVerdicts;
+      const linesNow = lines;
+      const earlier = earlierFor(day, linesNow, readCorrections()).map((m) =>
         episodeNow(m, refOf)
       );
       // New: not judged on its current content by this prompt (or reread since); the rest go as stubs.
-      const isNew = (b: Built) => !judged(b.unit, cachedVerdicts, rereads);
+      const isNew = (b: Built) => !judged(b.unit, cachedVerdictsNow, rereads);
+      const beforeNow = before;
       const got = await step.attempt(async () => {
         refuseIfDeletedSince(evidence.at);
         // The new conversations with their words: fetched only now, for the day being read; as many as fit, at least one.
-        heard ??= await voiceText(units.filter(isNew), resolve, truth);
-        const spoken = dayPartOf(heard.filter(isNew), callCharsOf(step.llm));
+        heardState.value ??= await voiceText(
+          units.filter(isNew),
+          resolve,
+          truth
+        );
+        const spoken = dayPartOf(
+          heardState.value.filter(isNew),
+          callCharsOf(step.llm)
+        );
         const texts = new Map(spoken.map((b) => [b.unit.id, b.text]));
         const shown = units.filter((b) => !isNew(b) || texts.has(b.unit.id));
         // Where he was: the voice server's stays, none on an install without it; the voice server set up but unreadable fails the attempt.
-        const stays = voiceServerMissing()
-          ? []
-          : ((await readStays({ at: day })) ?? []);
+        const stays =
+          (voiceServerMissing() ?? "") !== ""
+            ? []
+            : ((await readStays({ at: day })) ?? []);
         // Known: answered (`answeredBy`), or answered earlier in this run (one person, one id).
         const unknown = unknownIn(
           spoken,
@@ -436,7 +457,7 @@ export async function episodes(evidence: Evidence, limit = Infinity) {
           context: {
             ...refs.context,
             people: emailsShown(refs.context.people, emails),
-            topics: topTopics(verdicts.values()),
+            topics: topTopics(verdictsNow.values()),
           },
           dir: join(step.dir, day),
           input: {
@@ -458,7 +479,6 @@ export async function episodes(evidence: Evidence, limit = Infinity) {
                 hidden,
                 id,
                 people,
-                place,
                 start,
                 // Told from words he deleted since: only its frame goes back to the model.
                 ...(isHiddenUntilRedone(
@@ -466,8 +486,8 @@ export async function episodes(evidence: Evidence, limit = Infinity) {
                   runAt(run),
                   deletionsNow()
                 )
-                  ? {}
-                  : { title, what }),
+                  ? { place: null }
+                  : { place, title, what }),
                 within,
               })
             ),
@@ -480,7 +500,10 @@ export async function episodes(evidence: Evidence, limit = Infinity) {
               .map((s) => ({
                 from: localTime(s.arrivedAt),
                 place: where(s),
-                to: s.leftAt && localTime(s.leftAt),
+                to:
+                  typeof s.leftAt === "string" && s.leftAt !== ""
+                    ? localTime(s.leftAt)
+                    : s.leftAt,
               })),
             units: shown.map(({ unit }) => {
               const text = texts.get(unit.id);
@@ -493,7 +516,7 @@ export async function episodes(evidence: Evidence, limit = Infinity) {
                 start: localTime(unit.start),
                 title: redact(unit.title),
                 ...(text === undefined
-                  ? { read: verdictOf(verdicts, unit)?.reason }
+                  ? { read: verdictOf(verdictsNow, unit)?.reason }
                   : { text }),
               };
             }),
@@ -512,11 +535,11 @@ export async function episodes(evidence: Evidence, limit = Infinity) {
         });
         refuseIfDeletedSince(evidence.at);
         // His corrections as they stand once the reply is back: lock-free appends may land during the call (#2581).
-        const fixed = correctedOf(day, before, lines, readCorrections());
+        const fixed = correctedOf(day, beforeNow, linesNow, readCorrections());
         const reading = parseDay(json, {
           ...fixed,
           areas,
-          before,
+          before: beforeNow,
           day,
           madeBy,
           people: new Set(refs.directory.people.map((p) => p.ref)),
@@ -526,7 +549,8 @@ export async function episodes(evidence: Evidence, limit = Infinity) {
         // A reply that judged none of the new units is a failed reading, never a day replaced by nothing (#1852); the
         // day waits for the next run.
         if (
-          fresh(reading.verdicts, units, cachedVerdicts, rereads).length === 0
+          fresh(reading.verdicts, units, cachedVerdictsNow, rereads).length ===
+          0
         ) {
           throw new Error(
             `episodes ${day}: the reply judged none of its ${texts.size} new units`
@@ -559,7 +583,7 @@ export async function episodes(evidence: Evidence, limit = Infinity) {
       // Who the day's unknown people are (the resolver's from the next run on), before the verdicts mark the day read.
       recordInferred(got.who);
       const judgedNow = fresh(got.verdicts, units, cachedVerdicts, rereads);
-      await appendVerdicts(judgedNow);
+      appendVerdicts(judgedNow);
       named.push(...got.who);
       verdicts = readVerdicts();
       cachedVerdicts = readVerdictsRaw();
@@ -574,13 +598,11 @@ export async function episodes(evidence: Evidence, limit = Infinity) {
       before = before.filter((p) => !got.episodes.some((e) => e.id === p.id));
     }
   }
-  const labels = await readLabels();
+  const labels = readLabels();
   return step.end({
     agreement: agreement(
       labels,
-      new Map(
-        (await readUnitsFor(labels.map((l) => l.unitId))).map((u) => [u.id, u])
-      ),
+      new Map(readUnitsFor(labels.map((l) => l.unitId)).map((u) => [u.id, u])),
       readVerdicts()
     ),
     days: days.length,

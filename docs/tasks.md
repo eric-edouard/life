@@ -61,7 +61,7 @@ When a default runtime is set, a worker waits for its configured runtime, model 
   before each write and its outcome after.
 - When the owner asks for a to-do item change, use `bun life change-todo-item '<json>'` (kinds, fields and `said`: `Change` in
   `apps/server/src/todo-list/contract.ts`), never Apple Reminders or `gog` directly: it logs what changed, from what, and why.
-- `changeTodoItem` refuses an add whose title an open item has (`duplicateOf`), for every caller. Google Tasks refuses timed due dates. "Remind me" alone never becomes an item: it is a reminder of Life's own ([product](product.md#a-reminder-he-asked-for)). Apple Reminders requests an alarm at a new timed due date in the Mac’s zone.
+- `changeTodoItem` refuses an add whose title an open item has (`duplicateOf`), for every caller. Google Tasks refuses timed due dates. "Remind me" alone never becomes an item: it is a reminder of Life's own ([product](product/phone-outside-and-updates.md#a-reminder-he-asked-for)). Apple Reminders requests an alarm at a new timed due date in the Mac’s zone.
   Readback can confirm the due date and alarm count. Existing alarms can have their own times. Delivery is unknown.
 - **One contract, `TodoListBackend`** (`apps/server/src/todo-list/contract.ts`): his lists (not groups) and whether one is shared, a
   list's items (open, or ticked too), the deleted ones, one item, add, edit, done, undone, remove, restore, sections,
@@ -312,8 +312,10 @@ permission. Each tool's description says what it is for, within 600 characters (
   an agent service wake; a call goes once its words are heard, with its turn refs (`fetch` one with `at`/`until`). Their reads
   look back days, so their cursor is the poll's start and the ids already handed, each kept 36 days. Its
   `channels` are the apps he turned on, readable this second or not (one briefly unreadable keeps its place). Any
-  paired app may poll. `requestForOwner.answered`, `requestForOwner.lapsed` and `requestForOwner.withdrawn`: a paired agent's own requests settled since its cursor (an
-  instant; `submit_request_for_owner` returns one), with his answer, its `onSilence`, or why Life withdrew it (another card took its place, `replacedBy`, or he answered in its
+  paired app may poll. A paired agent hears how its requests settled since the cursor returned by `submit_request_for_owner`.
+  In `requestForOwner.answered`, `answer.via` distinguishes an automatic sign-in (`auto`) or a scheduled send under a standing grant
+  (`standing`) from a fresh answer by the owner. The event carries no grant ID. With `doneSeen` alone, Life observed completion.
+  The agent also hears `requestForOwner.lapsed` with its `onSilence` or `requestForOwner.withdrawn` with the reason (another card took its place, `replacedBy`, or he answered in its
   draft's chat himself or mailed its recipients: the watcher reads each open draft card's chat, and his sent mail, every 30 s, `withdrawDraftsAnsweredInChat`), all in one page (`settledBetween`). A card with a draft into a chat another asker's open card holds waits on it (`waits` in the result: `on`, `until`, `why`; state `waiting`, not among his open requests): the holder hears `draft.contested` (a registered agent, at once, facts only), reads it (`read_contested_request` at its agent tool server) and yields (withdraws its own), merges (`merges`: one card for both) or keeps (`keep` with `why`; the waiting card's agent hears `draft.kept`); silent 10 minutes, it is asked with `replaces` (the card shows "replaces an older draft"), and his Send of a card withdraws the other cards into its chat (`replacedBy`, heard as `requestForOwner.withdrawn`; of two messages of his, asked for or shaped, neither, `isReplacedBySendOf`); a send that runs holds the chat. The main session's card, asked on his words, waits on none: every other asker's card there is withdrawn for it at once (not one he edited or had changed), and while it is open an agent's new card there waits until it settles or passes its deadline (`until`). The same asker's second card into its own card's chat, or a card into a chat where one waits, is refused. A paired agent or his own app's session is not woken: it reads the result's `waits`. A source has events when its descriptor has `incoming`. `read_events_since_cursor` is the same poll as a
   tool, for a client that can't send `events/poll` (a Claude app's mod, ChatGPT).
 - **Auth:** every request needs a JWT for this resource with `life:read`, from Life's own issuer, the only one
@@ -329,7 +331,7 @@ permission. Each tool's description says what it is for, within 600 characters (
 
 ## The only sends
 
-What leaves the Mac, sends included, is listed once, in [SECURITY.md](SECURITY.md#what-leaves-the-mac). Each output
+What leaves the Mac, sends included, is listed once, in [SECURITY.md](security/what-leaves.md#what-leaves-the-mac). Each output
 Life can turn on or off (Reminders, the Past calendar, the appointments, the connector, the backup) is an entry in `OUTPUTS`
 (`apps/server/src/core/outputs.ts`): its name and its switch, asked with `isOn`, and `off` says why one does nothing. Its own module
 reads the rest of its settings. How the report and the alerts go out:

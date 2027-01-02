@@ -44,7 +44,7 @@ export interface VoiceInputs {
   capable: boolean;
   /** Verified local path of the on-demand semantic search model (`host/processes/embedder-model.ts`), undefined when absent/corrupt/disabled. */
   embedderModelPath?: string;
-  /** The owner's own server keys voice doesn't manage (APNs, Resend…): `server.env`. */
+  /** The owner's own server keys voice doesn't manage (APNs…): `server.env`. */
   extra: Record<string, string | undefined>;
   /** His `voice.heyLifeTranscriber` choice: `mai` grants the wake clip's MAI send (`LIFE_WAKE_CLIP_GRANTED`). */
   heyLifeTranscriber?: "local" | "mai";
@@ -90,7 +90,7 @@ export const recordingsEnvOf = (support: string) => ({
  * `LIFE_CLOUD_SPEECH_SCOPE` (`hybrid` or `mai`, only the chosen mode) ONLY when explicit cloud transcription is
  * authorized (`effectiveVoiceTranscriberOf`), the address the phone reaches, restic when backups are on (Life's own
  * target, `backup`), local speech and its separate recognition switch, the build, and `server.env` under them: restic's, speaker
- * recognition's, retired ElevenLabs, `OPENROUTER_API_KEY`, `LIFE_CLOUD_SPEECH_SCOPE` and the wake clip grant are stripped from
+ * recognition's, retired ElevenLabs and Resend alert keys, `OPENROUTER_API_KEY`, `LIFE_CLOUD_SPEECH_SCOPE` and the wake clip grant are stripped from
  * `server.env` so no env file override can smuggle credentials, widen scope, or re-enable retired providers.
  */
 const isStrippedServerEnv = (k: string): boolean =>
@@ -100,6 +100,8 @@ const isStrippedServerEnv = (k: string): boolean =>
   k.startsWith("RESTIC_") ||
   k.startsWith("IDENTITY_") ||
   k.startsWith("ELEVENLABS_") ||
+  k.startsWith("ALERT_EMAIL_") ||
+  k === "RESEND_API_KEY" ||
   k === "OPENROUTER_API_KEY" ||
   k === "LIFE_CLOUD_SPEECH_SCOPE" ||
   k === "LIFE_RECORDING_CHOICE" ||
@@ -325,7 +327,14 @@ export const VOICE_LAUNCHES: Record<
       ...identityEnvOf(identityHomeOf(at), secrets),
       ...(mode === "recognition" && { LIFE_SPEECH_MODE: mode }),
     };
-    if (speech && !(service && env.IDENTITY_SECRET)) {
+    if (
+      speech &&
+      !(
+        service &&
+        env.IDENTITY_SECRET !== undefined &&
+        env.IDENTITY_SECRET !== ""
+      )
+    ) {
       return undefined;
     }
     return {

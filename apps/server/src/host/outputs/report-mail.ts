@@ -114,15 +114,14 @@ const changes = (items: Change[]) =>
     .join("")}`;
 
 /** A section's body: its rows, as its kind shows them. */
-const rowsOf = (s: Section) => {
-  switch (s.kind) {
-    case "observations":
-      return observations(s.list);
-    case "changes":
-      return changes(s.list);
-    default:
-      return pairs(s.list);
+const rowsOf = (s: Section): string => {
+  if (s.kind === "observations") {
+    return observations(s.list);
   }
+  if (s.kind === "changes") {
+    return changes(s.list);
+  }
+  return pairs(s.list);
 };
 
 /** The stats, three to a row: a rule on top, a figure, a small label. */
@@ -141,7 +140,7 @@ const stats = (d: Digest) => {
   return row(
     "padding:22px 16px 0",
     `<table ${TABLE}>${rows.join("")}</table>${
-      d.models
+      d.models !== undefined && d.models !== ""
         ? `<div style="padding:0 8px;font:12px/1.5 ${SANS};color:${C.muted}">${esc(d.models)}</div>`
         : ""
     }`

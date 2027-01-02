@@ -190,6 +190,7 @@ export const MEMORY_READ_TOOLS = [
         .optional()
         .describe("With no name: the people and organizations it matches"),
     }),
+    isLoadedAtStart: ["main"],
     name: "read_people_and_organizations",
     paged: "people",
     run: async ({ name, before, includeHidden, query }, caller) => {

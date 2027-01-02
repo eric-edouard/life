@@ -9,6 +9,7 @@ import { isOn, off } from "../../core/outputs";
 import { LIFE_CODE_DIR, LIFE_STATE_DIR } from "../../core/paths";
 import { APP_MACHINE_DIR, isOwnLife } from "../../core/platform";
 import { settings } from "../../core/settings";
+import { thrownErrorOf } from "../../core/thrown-error";
 import { MAX_POLL_WAIT_MS } from "../../events/events";
 import { VOICE_URL } from "../../voice-server/voice-server-call";
 import {
@@ -157,7 +158,7 @@ export function serve(options: ServeOptions = {}): ServedGateway | undefined {
   const safeOrigin =
     options.minimalOptions?.origin ?? connectorOriginSafe(stateDir, publicPort);
   if (safeOrigin === undefined) {
-    console.log("Connector is off: /mcp is off");
+    process.stdout.write("Connector is off: /mcp is off\n");
     return {
       local,
       promoted: Promise.resolve(false),
@@ -267,7 +268,9 @@ export function serve(options: ServeOptions = {}): ServedGateway | undefined {
       if (background) {
         mirrorTrustedPolicy();
         // Off the start's own turn: the fold's whole read (~2 s) never holds the ports before they answer once.
-        setTimeout(warmChatFold, 0);
+        setTimeout(() => {
+          void warmChatFold();
+        }, 0);
         watchBrokenSetup();
       }
       options.onPromoted?.();
@@ -371,13 +374,13 @@ export function listenWithRetry(
         options.idleTimeout
       );
     } catch (error) {
-      const { message } = error as Error;
+      const { message } = thrownErrorOf(error);
       if (message !== lastError) {
         lastError = message;
-        console.error(`Life: 127.0.0.1:${port} is off: ${message}`);
+        process.stderr.write(`Life: 127.0.0.1:${port} is off: ${message}\n`);
       }
       timer = setTimeout(attempt, delayMs);
-      timer.unref?.();
+      timer.unref();
       delayMs = Math.min(delayMs * 2, maxDelayMs);
     }
   };
@@ -428,11 +431,13 @@ function listenFetch(
     fetch,
     hostname: "127.0.0.1",
     ...(idleTimeout === undefined ? {} : { idleTimeout }),
-    ...(maxRequestBodySize ? { maxRequestBodySize } : {}),
+    ...(maxRequestBodySize !== undefined && maxRequestBodySize > 0
+      ? { maxRequestBodySize }
+      : {}),
     port,
     ...(tls ? { tls } : {}),
   });
-  console.log(`Life: listening on 127.0.0.1:${server.port}`);
+  process.stdout.write(`Life: listening on 127.0.0.1:${server.port}\n`);
   return server;
 }
 
@@ -498,7 +503,7 @@ export function publicPortRoutes(
     resource,
   });
   const routes = new Hono<Admitted>();
-  if (voice) {
+  if (voice !== undefined && voice !== "") {
     routes.all("/voice/*", forwardToVoice(voice, credential));
   } else {
     routes.all("/voice/*", () => text("Voice unavailable", 503));

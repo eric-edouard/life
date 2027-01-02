@@ -14,7 +14,7 @@ import androidx.compose.ui.test.performClick
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.settings.LiveVoiceProvider
 import com.ericedouard.life.settings.SettingsPath
-import com.ericedouard.life.thread.AskedFrom
+import com.ericedouard.life.connector.AskedFrom
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -59,7 +59,7 @@ class LiveVoiceSetupTest {
         }
         override suspend fun sendInput(conversation: String, n: Int, pcm: ByteArray?, text: String?) = true
         override suspend fun sendScreen(conversation: String, screen: AskedFrom) = LiveVoiceScreenResult.Accepted
-        override suspend fun endConversation(conversation: String) = Unit
+        override suspend fun endConversation(conversation: String, byDevice: Boolean) = Unit
     }
 
     private class Ended(rest: String = "", failure: Throwable? = null, events: Channel<String>? = null) {

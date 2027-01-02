@@ -4,38 +4,35 @@ import { join } from "node:path";
 
 import type { MacRequest } from "@life/web-relay/wire";
 import { crypto as acmeCrypto, Client, directory } from "acme-client";
+import { z } from "zod";
 
 import { clock, DAY } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { SECRET_DIRS, writePrivate } from "../../core/secret";
+import { thrownErrorOf } from "../../core/thrown-error";
 import { acmeAnswers, askWebRelay } from "../connector/mac-link";
-import type { ParsedRelayAnswer, WebAddressState } from "./web-address-rules";
+import type { WebAddressState } from "../connector/web-address-state";
+import {
+  readWebAddressState,
+  writeWebAddressState,
+} from "../connector/web-address-state";
+import type { ParsedRelayAnswer } from "./web-address-rules";
 import {
   certificateCoversNames,
   certificateRetryMsOf,
   certificateStateOf,
   publicKeyShaOf,
   strangersOf,
-  WebAddressState as State,
 } from "./web-address-rules";
 
 const DIR = SECRET_DIRS.webAddress;
 const ACCOUNT_KEY = join(DIR, "account.key");
 const TLS_KEY = join(DIR, "tls.key");
 export const WEB_ADDRESS_CERT = join(DIR, "cert.pem");
-const STATE = join(DIR, "state.json");
 const CERT_SPOTTER = "https://api.certspotter.com/v1/issuances";
 const TRANSPARENCY_TIMEOUT_MS = 15_000;
 export const TLS_PORT_FAILED = "the TLS port: ";
-
-export const readWebAddressState = (): WebAddressState =>
-  existsSync(STATE)
-    ? State.parse(JSON.parse(readFileSync(STATE, "utf-8")))
-    : {};
-
-export const writeWebAddressState = (next: WebAddressState) =>
-  writePrivate(STATE, JSON.stringify(next, null, 2));
 
 const BASE32 = "abcdefghijklmnopqrstuvwxyz234567";
 
@@ -152,9 +149,11 @@ export function serveSafely() {
       });
     }
   } catch (error) {
-    const { message } = error as Error;
+    const { message } = thrownErrorOf(error);
     recordTlsPortFailureSafely(message);
-    console.error(`Life: the web address's TLS port is off: ${message}`);
+    process.stderr.write(
+      `Life: the web address's TLS port is off: ${message}\n`
+    );
   }
 }
 
@@ -228,7 +227,7 @@ export async function installCertificate(
   } catch (error) {
     writeWebAddressState({
       ...readWebAddressState(),
-      renewFailed: (error as Error).message,
+      renewFailed: thrownErrorOf(error).message,
     });
     const wait = existsSync(WEB_ADDRESS_CERT)
       ? null
@@ -237,17 +236,25 @@ export async function installCertificate(
       certificateTries += 1;
       certificateRetry = setTimeout(() => {
         certificateRetry = undefined;
-        onRetry().catch((retryError: unknown) =>
-          console.error(
-            `Life: the web address's certificate: ${retryError instanceof Error ? retryError.message : String(retryError)}`
-          )
-        );
+        onRetry().catch((retryError: unknown) => {
+          process.stderr.write(
+            `Life: the web address's certificate: ${thrownErrorOf(retryError).message}\n`
+          );
+        });
       }, wait);
       certificateRetry.unref();
     }
     throw error;
   }
 }
+
+const CertSpotterIssuances = z.array(
+  z.object({
+    id: z.string(),
+    not_before: z.string(),
+    pubkey_sha256: z.string(),
+  })
+);
 
 export async function watchTransparency() {
   const { address, domain, domainSince, originalAddress } =
@@ -268,12 +275,18 @@ export async function watchTransparency() {
       { signal: AbortSignal.timeout(TRANSPARENCY_TIMEOUT_MS) }
     );
     if (res.ok) {
-      strangers.push(...strangersOf(await res.json(), ours, since));
+      strangers.push(
+        ...strangersOf(
+          CertSpotterIssuances.parse(await res.json()),
+          ours,
+          since
+        )
+      );
     }
   }
   if (strangers.length > 0) {
-    console.error(
-      `Life: a certificate for this Mac's web address was made by someone else: ${strangers.join(", ")}`
+    process.stderr.write(
+      `Life: a certificate for this Mac's web address was made by someone else: ${strangers.join(", ")}\n`
     );
   }
   writeWebAddressState({ ...readWebAddressState(), strangers });

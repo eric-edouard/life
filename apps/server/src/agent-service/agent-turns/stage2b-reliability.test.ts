@@ -1,6 +1,8 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { rmSync } from "node:fs";
 
+import { z } from "zod";
+
 import {
   agentOf,
   currentAssignmentOf,
@@ -303,9 +305,15 @@ test("versioned card re-answers: Undo + re-answer before the tick delivers both 
     )
     .all(s.id);
   expect(v1Rows.map((r) => r.event_id)).toEqual([`${card.id}.answered#v1`]);
-  expect(JSON.parse(v1Rows[0]?.payload ?? "{}").answer.note).toBe(
-    "updated note"
-  );
+  const AnswerPayload = z.object({
+    answer: z.object({
+      note: z.string().optional(),
+      options: z.array(z.string()).optional(),
+    }),
+  });
+  expect(
+    AnswerPayload.parse(JSON.parse(v1Rows[0]?.payload ?? "{}")).answer.note
+  ).toBe("updated note");
   expect(
     eventHeard(agentService.db, s.id, requestAnswerEventIdOf(d1)).told
   ).toBe("queued");
@@ -324,9 +332,9 @@ test("versioned card re-answers: Undo + re-answer before the tick delivers both 
     )
     .all(s.id);
   expect(v2Rows.map((r) => r.event_id)).toEqual([`${card.id}.answered#v2`]);
-  expect(JSON.parse(v2Rows[0]?.payload ?? "{}").answer.options).toEqual([
-    "stop_here",
-  ]);
+  expect(
+    AnswerPayload.parse(JSON.parse(v2Rows[0]?.payload ?? "{}")).answer.options
+  ).toEqual(["stop_here"]);
 });
 
 test("question lifetime: failed unbegun turn retains main_question row for retry, while settled delivery expires it", () => {
@@ -337,14 +345,7 @@ test("question lifetime: failed unbegun turn retains main_question row for retry
     throw new Error(asked.error);
   }
   const finishRefusal = () =>
-    refusalOf(
-      agentService,
-      ENDS_WORK,
-      {},
-      { cause: "main_question" } as never,
-      null,
-      s
-    );
+    refusalOf(agentService, ENDS_WORK, {}, null, null, s);
   const at = clock().toISOString();
   // Failed unbegun turn (begun_at = null, outcome = 'failed'): question MUST survive for retry!
   seeding(agentService.db).run(
@@ -420,11 +421,11 @@ test("spend-approval wait binding: unpublished, sent-back, declined, or unrelate
       [agent, s.id, clock().toISOString()]
     ).lastInsertRowid
   );
-  expect(await spendingStopInTurn(agentService, agent, 0.1)).toContain(
+  expect(spendingStopInTurn(agentService, agent, 0.1)).toContain(
     "past its spending stop of 2.00"
   );
   // Calling spendingStopInTurn again in the same already-stopped turn returns null.
-  expect(await spendingStopInTurn(agentService, agent, 0.5)).toBeNull();
+  expect(spendingStopInTurn(agentService, agent, 0.5)).toBeNull();
 
   // 3. Agent asks a real spending-stop card, owner picks "stop" (decline): must NOT authorize next step!
   const declinedCard = await submitAgentRequest(
@@ -446,7 +447,7 @@ test("spend-approval wait binding: unpublished, sent-back, declined, or unrelate
       [agent, s.id, clock().toISOString()]
     ).lastInsertRowid
   );
-  expect(await spendingStopInTurn(agentService, agent, 0.1)).toContain(
+  expect(spendingStopInTurn(agentService, agent, 0.1)).toContain(
     "still waiting for"
   );
   expect(turnOf(agentService.db, woken)?.stopped_spending).toBeNull();
@@ -460,7 +461,7 @@ test("spend-approval wait binding: unpublished, sent-back, declined, or unrelate
       [agent, s.id, clock().toISOString()]
     ).lastInsertRowid
   );
-  expect(await spendingStopInTurn(agentService, agent, 0.1)).toContain(
+  expect(spendingStopInTurn(agentService, agent, 0.1)).toContain(
     "past its spending stop of 2.00"
   );
 
@@ -479,7 +480,7 @@ test("spend-approval wait binding: unpublished, sent-back, declined, or unrelate
   );
   recordDelivered(unrelatedCard.id, { rules: ["test"], verdict: "deliver" });
   await answerSubmittedRequest(unrelatedCard.id, ["keep_going"]);
-  expect(await spendingStopInTurn(agentService, agent, 0.1)).toContain(
+  expect(spendingStopInTurn(agentService, agent, 0.1)).toContain(
     "past its spending stop of 2.00"
   );
 
@@ -498,9 +499,9 @@ test("spend-approval wait binding: unpublished, sent-back, declined, or unrelate
     [agent, s.id, clock().toISOString()]
   );
   // 2.50 + 1.50 = 4.00 < 4.50 → allowed!
-  expect(await spendingStopInTurn(agentService, agent, 1.5)).toBeNull();
+  expect(spendingStopInTurn(agentService, agent, 1.5)).toBeNull();
   // 2.50 + 2.00 = 4.50 >= 4.50 → stops at 4.50!
-  expect(await spendingStopInTurn(agentService, agent, 2)).toContain(
+  expect(spendingStopInTurn(agentService, agent, 2)).toContain(
     "past its spending stop of 4.50"
   );
 });

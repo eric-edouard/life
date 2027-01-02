@@ -6,6 +6,7 @@ import XCTest
 class FlowTest: XCTestCase {
     var app: XCUIApplication!
     private(set) var dir = URL(filePath: "/")
+    internal var scheduledSteps: [DispatchWorkItem] = []
     private static let ios = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
     static let ask = "dec_000000000001"
     /// The pairing links of the scenarios' two Lifes.
@@ -31,14 +32,17 @@ class FlowTest: XCTestCase {
         continueAfterFailure = false
         app = XCUIApplication()
         executionTimeAllowance = 90
-        // One folder per account: another's can't be written, and every step would silently never come.
-        dir = URL(filePath: "/tmp/voice-e2e-\(getuid())/\(type(of: self))")
+        // One folder per test and account: another's can't be written, and parallel/re-run tests never collide.
+        dir = URL(filePath: "/tmp/voice-e2e-\(getuid())/\(type(of: self))-\(UUID().uuidString)")
         try? FileManager.default.removeItem(at: dir)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     }
 
     override func tearDown() async throws {
+        for item in scheduledSteps { item.cancel() }
+        scheduledSteps.removeAll()
         app.terminate()
+        try? FileManager.default.removeItem(at: dir)
     }
 
     /// Starts the app on `scenario` (a file of `scenarios/`). `paired`: the fake Life it starts paired to. `reset: false`

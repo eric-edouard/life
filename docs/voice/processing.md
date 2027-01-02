@@ -380,7 +380,7 @@ frozen copy of them, and the gate fails when a change moves its committed counts
 - An answer (the phone's, "Who's this?", or a reader's correction) writes the owner's row and moves its
   evidence, nothing more; a minute later the sweep matches every transcript again, that one included.
 - Who a turn is: its own row (the owner's correction of it, or a turn moved to him), else its speaker's. One rule
-  (`apps/voice-server/src/store/assignments.ts` `speakerOf`) for the feed, summaries, readers and new evidence, and a turn named on its own is never a
+  (`apps/voice-server/src/store/people/assignments.ts` `speakerOf`) for the feed, summaries, readers and new evidence, and a turn named on its own is never a
   sample of its speaker's voice (`ofItsSpeaker`).
 - A voice that matches no profile can take a person named in the same conversation, across jobs or within its own
   job. When it cleared 0.6 but was too close to a runner-up, it takes its nearest person if that person was named

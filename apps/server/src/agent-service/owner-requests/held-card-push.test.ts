@@ -165,13 +165,13 @@ const openStoreDir = async (): Promise<{
 interface GateHarness {
   pushed: unknown[];
   setBadUntil: (next: number | undefined) => void;
-  spies: ReturnType<typeof spyOn>[];
+  spies: { mockRestore: () => void }[];
   store: AgentService;
 }
 
 const wireGateHarness = (
   store: AgentService,
-  spies: ReturnType<typeof spyOn>[]
+  spies: { mockRestore: () => void }[]
 ): GateHarness => {
   let badUntil: number | undefined;
   const pushed: unknown[] = [];
@@ -200,7 +200,7 @@ const wireGateHarness = (
 const resetGateEnv = async (
   dir: string,
   store: AgentService,
-  spies: ReturnType<typeof spyOn>[]
+  spies: { mockRestore: () => void }[]
 ): Promise<void> => {
   store.db.close();
   for (const spy of spies.toReversed()) {
@@ -218,7 +218,7 @@ const withGateEnv = async (
   setSystemTime(BASE);
   writeJson(SEEN, { open: [], seen: {} });
   const { dir, store } = await openStoreDir();
-  const spies: ReturnType<typeof spyOn>[] = [
+  const spies: { mockRestore: () => void }[] = [
     spyOn(requestAssignments, "requestAssignmentsOf").mockReturnValue(
       new Map()
     ),
@@ -231,7 +231,7 @@ const withGateEnv = async (
 };
 
 const runBothPushWatchers = async (
-  spies: ReturnType<typeof spyOn>[]
+  spies: { mockRestore: () => void }[]
 ): Promise<void> => {
   await pushNewRequestsForOwner(clock());
   const lockSpy = spyOn(memoryLock, "isLocked").mockReturnValue(true);

@@ -224,8 +224,8 @@ test("withVoiceGuesses with people drops retired refs and canonicalizes folded r
     const [res] = await withVoiceGuesses(
       [item],
       folder,
-      async () => ["2026-11"],
-      async () => ({}),
+      () => Promise.resolve(["2026-11"]),
+      () => Promise.resolve({}),
       foldedPeople
     );
     expect(res?.consensus).toEqual({

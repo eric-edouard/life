@@ -2,11 +2,13 @@ import { ProtocolError } from "@modelcontextprotocol/server";
 import { Command, CommanderError } from "commander";
 
 import { drainReporting } from "../core/developer-reporting";
-import { log, setLogDir, tendHeap } from "../core/log";
+import { log, setLogDir } from "../core/log";
 import { errorOf, setLogProcess } from "../core/log-line";
 import { loadSignInKeys } from "../core/secret";
+import { tendHeap } from "../core/tend-heap";
 import { OWNER_WRITES, UNDER_AGENT_ENV } from "../core/write-allowlists";
 import { PollParams } from "../events/events";
+import type { PluginCapability } from "../plugins/contract";
 import {
   registerPluginCardSubmitter,
   registerPluginHostReader,
@@ -77,7 +79,9 @@ export const isOwnerWriteOf = (command: string, verb?: string): boolean => {
  */
 export function isPreParseOwnerWrite(args: readonly string[]): boolean {
   const [command, verb] = args.filter((a) => !a.startsWith("-"));
-  return Boolean(command && isOwnerWriteOf(command, verb));
+  return (
+    command !== undefined && command.length > 0 && isOwnerWriteOf(command, verb)
+  );
 }
 
 function buildEventsCommand(slot: ExitSlot): Command {
@@ -94,14 +98,17 @@ function buildEventsCommand(slot: ExitSlot): Command {
     ) => {
       let poll: Parameters<typeof waitForEvents>[0];
       try {
+        const parsedArgs: unknown = JSON.parse(args ?? "{}");
         poll = PollParams.parse({
-          arguments: JSON.parse(args ?? "{}"),
+          arguments: parsedArgs,
           cursor: opts.cursor ?? null,
           name,
         });
       } catch (error) {
         sub.outputHelp({ error: true });
-        console.error((error as Error).message);
+        process.stderr.write(
+          `${error instanceof Error ? error.message : String(error)}\n`
+        );
         return 2;
       }
       try {
@@ -116,11 +123,11 @@ function buildEventsCommand(slot: ExitSlot): Command {
         if (!news) {
           return 1;
         }
-        console.log(JSON.stringify(news));
+        process.stdout.write(`${JSON.stringify(news)}\n`);
         return 0;
       } catch (error) {
         if (error instanceof ProtocolError) {
-          console.error(error.message);
+          process.stderr.write(`${error.message}\n`);
           return 2;
         }
         throw error;
@@ -129,6 +136,31 @@ function buildEventsCommand(slot: ExitSlot): Command {
     { options: ["--cursor <cursor>"] }
   );
   return cmd;
+}
+
+/** Commands that use live plugin subprocesses; narrow daemons restrict loaded capabilities. */
+const PLUGIN_COMMANDS: Readonly<
+  Record<string, readonly PluginCapability[] | true>
+> = {
+  "agent-service": ["payments", "source"],
+  ask: true,
+  "change-directory-entry": ["source"],
+  "chat-sync": ["events"],
+  events: ["payments", "source"],
+  gateway: true,
+  memory: true,
+  move: true,
+  settings: ["source"],
+  status: true,
+  watch: true,
+};
+
+/** Plugin capabilities `bun life <args>` should load, or `null` when the command uses no live plugins. Pure. */
+export function pluginCapabilitiesForCli(
+  args: readonly string[]
+): readonly PluginCapability[] | true | null {
+  const command = args.find((a) => !a.startsWith("-"));
+  return command === undefined ? null : (PLUGIN_COMMANDS[command] ?? null);
 }
 
 /** What leads an update to its write boundary, or answers while it does. Anything else could convert data too early. */
@@ -184,14 +216,14 @@ export function buildProgram(
   program.hook("preAction", (_thisCommand, actionCommand) => {
     const chain: string[] = [];
     for (
-      let cur: Command | null = actionCommand;
-      cur?.parent;
+      let cur: Command = actionCommand;
+      cur.parent !== null;
       cur = cur.parent
     ) {
       chain.unshift(cur.name());
     }
     if (
-      process.env[UNDER_AGENT_ENV] &&
+      (process.env[UNDER_AGENT_ENV] ?? "") !== "" &&
       isOwnerWriteOf(chain[0] ?? "", chain[1])
     ) {
       throw new OwnerWriteRefusedError();
@@ -246,7 +278,9 @@ export function buildProgram(
     async (parts: string[], opts: { matter?: string }) => {
       const words = parts.join(" ").trim();
       if (!words) {
-        console.error("usage: bun life ask '<his words>' [--matter <id>]");
+        process.stderr.write(
+          "usage: bun life ask '<his words>' [--matter <id>]\n"
+        );
         return 2;
       }
       const answer = await askLifeMainSession(
@@ -255,28 +289,30 @@ export function buildProgram(
           ...(typeof opts.matter === "string" &&
             opts.matter.length > 0 && { matter: opts.matter }),
         },
-        (line) => console.log(JSON.stringify(line))
+        (line) => {
+          process.stdout.write(`${JSON.stringify(line)}\n`);
+        }
       );
-      console.log(JSON.stringify(answer));
+      process.stdout.write(`${JSON.stringify(answer)}\n`);
       return "kind" in answer && answer.kind === "reply" ? 0 : 1;
     },
     { options: ["--matter <id>"] }
   );
 
   addSub(program, "gateway", slot, async () => {
-    await gateway((event) =>
-      console.log(
-        `${event.at} ${event.kind === "actions" ? `actions: ${event.state}` : "new code or sources: restarting"}`
-      )
-    );
+    await gateway((event) => {
+      process.stdout.write(
+        `${event.at} ${event.kind === "actions" ? `actions: ${event.state}` : "new code or sources: restarting"}\n`
+      );
+    });
     return 0;
   });
 
   addSub(program, "supervise", slot, async () => {
     const result = await hostPlatform.supervise(superviseCommand);
     if (result === 2) {
-      console.error(
-        "supervise is the Windows supervisor's: Life.app is the Mac's"
+      process.stderr.write(
+        "supervise is the Windows supervisor's: Life.app is the Mac's\n"
       );
     }
     return result;
@@ -299,8 +335,11 @@ export async function runCli(
   const command = userArgs.find((a) => !a.startsWith("-"));
   setLogProcess(command);
   // Pre-parse refusal: registered agents are refused before parsing or running any owner-write command.
-  if (process.env[UNDER_AGENT_ENV] && isPreParseOwnerWrite(userArgs)) {
-    console.error("refused: Life's own agents never write as him");
+  if (
+    (process.env[UNDER_AGENT_ENV] ?? "") !== "" &&
+    isPreParseOwnerWrite(userArgs)
+  ) {
+    process.stderr.write("refused: Life's own agents never write as him\n");
     return 2;
   }
 
@@ -315,7 +354,7 @@ export async function runCli(
       error instanceof UpdateStartingError ||
       error instanceof NonHostRefusedError
     ) {
-      console.error(error.message);
+      process.stderr.write(`${error.message}\n`);
       return 2;
     }
     throw error;
@@ -332,6 +371,13 @@ export async function main(
   const rawArgs = process.argv.slice(2);
   // Pre-init short-circuit for parked-Mac satellite mode: runs BEFORE primary secrets, plugins, or Voice init.
   if (rawArgs[0] === "satellite") {
+    if (
+      (process.env[UNDER_AGENT_ENV] ?? "") !== "" &&
+      isPreParseOwnerWrite(rawArgs)
+    ) {
+      process.stderr.write("refused: Life's own agents never write as him\n");
+      process.exit(2);
+    }
     setLogDir(satellitePaths(SATELLITE_ROOT).logDir);
     const code = await runSatelliteCli(rawArgs.slice(1));
     if (code !== 0) {
@@ -347,14 +393,19 @@ export async function main(
   loadSignInKeys();
   registerPluginHostReader(pluginHostReader);
   registerPluginCardSubmitter(pluginCardSubmitter);
-  // Owner-installed local plugins (`$LIFE_STATE_DIR/plugins/`): errors are logged and skipped, never fatal.
-  if (rawArgs[0] !== "plugin") await loadPlugins();
   // On Windows no command is the host itself: Life.app's Swift supervisor has no Windows twin, so `life.exe` is it.
   const userArgs = hostPlatform.defaultArgs(rawArgs);
+  // Owner-installed local plugins (`$LIFE_STATE_DIR/plugins/`): errors are logged and skipped, never fatal.
+  const pluginCaps = pluginCapabilitiesForCli(userArgs);
+  if (pluginCaps !== null) {
+    await loadPlugins(
+      pluginCaps === true ? undefined : { capabilities: pluginCaps }
+    );
+  }
 
   const crashed = async (e: unknown): Promise<never> => {
     if (e instanceof OwnerWriteRefusedError) {
-      console.error(e.message);
+      process.stderr.write(`${e.message}\n`);
       closePlugins();
       process.exit(2);
     }
@@ -362,7 +413,9 @@ export async function main(
       closePlugins();
       process.exit(e.exitCode === 0 ? 0 : 2);
     }
-    console.error(e);
+    process.stderr.write(
+      `${e instanceof Error ? (e.stack ?? e.message) : String(e)}\n`
+    );
     log("run.error", {
       command: userArgs[0],
       ...errorOf(e),
@@ -372,8 +425,11 @@ export async function main(
     closePlugins();
     process.exit(1);
   };
-  process.on("uncaughtException", crashed).on("unhandledRejection", crashed);
-  tendHeap(userArgs[0]);
+  const onCrash = (e: unknown): void => {
+    void crashed(e);
+  };
+  process.on("uncaughtException", onCrash).on("unhandledRejection", onCrash);
+  tendHeap(userArgs[0], (fields) => log("perf.heap", fields));
 
   try {
     prepareVoiceSecrets();

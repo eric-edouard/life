@@ -60,16 +60,31 @@ import { rebuildDerived } from "./rebuild-derived";
 // The memory command line (`bun life memory …`): Commander subcommands auto-registered from `PROCESSING_STEPS`,
 // beside the memory read and correction subcommands.
 
+const writeOut = (line: string): void => {
+  process.stdout.write(`${line}\n`);
+};
+
+const writeErr = (line: string): void => {
+  process.stderr.write(`${line}\n`);
+};
+
+const errorMessageOf = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
+
+const hasFailed = (summary: unknown): boolean =>
+  typeof summary === "object" &&
+  summary !== null &&
+  "failed" in summary &&
+  Number(summary.failed) > 0;
+
 /** A step command under memory's lock: prints the summary JSON; non-zero exit if locked out or anything failed. */
-async function runLockedStep(
-  run: () => Promise<{ failed: number }>
-): Promise<0 | 1> {
+async function runLockedStep(run: () => Promise<unknown>): Promise<0 | 1> {
   const summary = await nightLocked(run);
-  if (!summary) {
+  if (summary === null || summary === undefined) {
     return 1;
   }
-  console.log(JSON.stringify(summary));
-  return summary.failed > 0 ? 1 : 0;
+  writeOut(JSON.stringify(summary));
+  return hasFailed(summary) ? 1 : 0;
 }
 
 async function printed(
@@ -81,20 +96,20 @@ async function printed(
     read !== null && typeof read === "object"
       ? JSON.stringify(read, undefined, 1)
       : read;
-  if (!text) {
+  if (text === undefined || text === null || text === "") {
     cmd.outputHelp({ error: true });
     return 2;
   }
-  console.log(text);
+  writeOut(text);
   return 0;
 }
 
 async function json(answer: Promise<unknown>): Promise<0 | 1> {
   try {
-    console.log(JSON.stringify(await answer, undefined, 1));
+    writeOut(JSON.stringify(await answer, undefined, 1));
     return 0;
   } catch (e) {
-    console.error((e as Error).message);
+    writeErr(errorMessageOf(e));
     return 1;
   }
 }
@@ -168,15 +183,15 @@ function addProcessingStepCommand(
     entry.name,
     slot,
     async (opts: ProcessingStepOptions) => {
-      if (adapter.spendsOnCli) {
+      if (adapter.spendsOnCli === true) {
         await spendGuard(opts.engine);
       }
-      if (adapter.cliSilent) {
+      if (adapter.cliSilent === true) {
         await entry.run(stepContext());
         return 0;
       }
-      if (adapter.noLock) {
-        console.log(
+      if (adapter.noLock === true) {
+        writeOut(
           JSON.stringify(
             await entry.run(stepContext(), { from: opts.from, to: opts.to })
           )
@@ -184,8 +199,8 @@ function addProcessingStepCommand(
         return 0;
       }
       return await runLockedStep(
-        () =>
-          entry.run(stepContext(), {
+        async () =>
+          await entry.run(stepContext(), {
             again: opts.again,
             days: opts.days,
             force: Boolean(opts.force),
@@ -195,7 +210,7 @@ function addProcessingStepCommand(
             rebuild: opts.rebuild,
             refuseWhenOff: true,
             to: opts.to,
-          }) as Promise<{ failed: number }>
+          })
       );
     },
     { options: adapter.cliOptions }
@@ -303,10 +318,10 @@ function buildMemoryCommand(slot: ExitSlot): Command {
     async (rest: string[], _o: unknown, cmd: Command) => {
       try {
         const said = await recordHisCorrection(JSON.parse(rest.join(" ")));
-        console.log(`recorded ${said.kind} in memory/corrections.jsonl`);
+        writeOut(`recorded ${said.kind} in memory/corrections.jsonl`);
         return 0;
       } catch (e) {
-        console.error((e as Error).message);
+        writeErr(errorMessageOf(e));
         cmd.outputHelp({ error: true });
         return 2;
       }
@@ -318,7 +333,7 @@ function buildMemoryCommand(slot: ExitSlot): Command {
   );
 
   addSub(m, "requests-for-owner", slot, async () => {
-    console.log(ownerRequestsText(await readOpenRequests()));
+    writeOut(ownerRequestsText(await readOpenRequests()));
     return 0;
   });
 
@@ -328,20 +343,24 @@ function buildMemoryCommand(slot: ExitSlot): Command {
     slot,
     async (rest: string[], opts: { dry?: boolean }, cmd: Command) => {
       try {
-        const said = JSON.parse(rest.join(" "));
-        console.log(
+        const said: unknown = JSON.parse(rest.join(" "));
+        const payload =
+          opts.dry === true &&
+          typeof said === "object" &&
+          said !== null &&
+          !Array.isArray(said)
+            ? { ...said, confirm: undefined }
+            : said;
+        writeOut(
           JSON.stringify(
-            await deleteFromMemoryAndTodoItems(
-              opts.dry ? { ...said, confirm: undefined } : said,
-              deletionThreadReads
-            ),
+            await deleteFromMemoryAndTodoItems(payload, deletionThreadReads),
             undefined,
             1
           )
         );
         return 0;
       } catch (e) {
-        console.error((e as Error).message);
+        writeErr(errorMessageOf(e));
         cmd.outputHelp({ error: true });
         return 2;
       }
@@ -414,7 +433,7 @@ function buildMemoryCommand(slot: ExitSlot): Command {
           })
         );
       }
-      if (rest.length === 0 && !v.moves) {
+      if (rest.length === 0 && v.moves !== true) {
         cmd.outputHelp({ error: true });
         return 2;
       }
@@ -444,10 +463,10 @@ function buildMemoryCommand(slot: ExitSlot): Command {
   addSub(m, "mentions", slot, async () => {
     const summary = await readMentionSummary();
     if (!summary) {
-      console.error("no mentions kept yet: the night keeps them");
+      writeErr("no mentions kept yet: the night keeps them");
       return 1;
     }
-    console.log(JSON.stringify(summary));
+    writeOut(JSON.stringify(summary));
     return 0;
   });
 
@@ -460,7 +479,9 @@ function buildMemoryCommand(slot: ExitSlot): Command {
     { options: ["--days <n>", "--force"] }
   );
 
-  addSub(m, "observation [id]", slot, (id = "") => json(readObservation(id)));
+  addSub(m, "observation [id]", slot, (id: string = "") =>
+    json(readObservation(id))
+  );
 
   addSub(
     m,
@@ -556,7 +577,7 @@ function buildMemoryCommand(slot: ExitSlot): Command {
         cmd.outputHelp({ error: true });
         return 2;
       }
-      return v.json
+      return v.json === true
         ? json(readSourceUse(days))
         : printed(
             readSourceUse(days).then((u) => sourceUseText(u, days)),

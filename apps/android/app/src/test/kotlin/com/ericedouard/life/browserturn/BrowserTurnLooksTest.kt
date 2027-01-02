@@ -1,9 +1,13 @@
 package com.ericedouard.life.browserturn
 
+import com.ericedouard.life.browserturn.BrowserTurnAnswer.Applied
 import com.ericedouard.life.browserturn.BrowserTurnAnswer.Outcome
+import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -19,8 +23,10 @@ class BrowserTurnLooksTest {
     private fun look(
         url: String = "https://shop.example/pay", field: BrowserTurnFocusedField? = null,
         select: BrowserTurnSelect? = null, dialog: BrowserTurnDialog? = null, generation: String = "tab1:400x760",
+        applied: Applied? = null,
     ) = BrowserTurnAnswer(
         Outcome.Waiting,
+        applied = applied,
         view = BrowserTurnView(
             generation, 400.0, 760.0, "", url, "shop.example", dialog = dialog, select = select, focusedField = field,
         ),
@@ -108,5 +114,62 @@ class BrowserTurnLooksTest {
         looks.follow()
         assertEquals(listOf("Press", "Key", null, null), sent.map { it?.javaClass?.simpleName })
         assertEquals(Outcome.Closed, looks.flow.ended)
+    }
+
+    @Test fun whatHeDoesCutsShortALookThatOnlyReadsAndNeverOneThatActs() = runBlocking {
+        val sent = mutableListOf<BrowserTurnAction?>()
+        val ended = mutableListOf<BrowserTurnAction?>()
+        val landed = CompletableDeferred<BrowserTurnAnswer>()
+        val looks = BrowserTurnLooks(CoroutineScope(Dispatchers.Unconfined)) { action, _ ->
+            sent += action
+            when (sent.size) {
+                1 -> look()
+                // An idle look that would never come back.
+                2 -> CompletableDeferred<BrowserTurnAnswer>().await()
+                3 -> landed.await().also { ended += action }
+                else -> BrowserTurnAnswer(Outcome.Closed)
+            }
+        }
+        val following = launch(Dispatchers.Unconfined) { looks.follow() }
+        looks.lookNow()
+        assertEquals("the idle look hangs", listOf(null, null), sent)
+        looks.act { it.press(1.0, 1.0) }
+        assertEquals("the press left at once", listOf(null, null, "Press"), sent.map { it?.javaClass?.simpleName })
+        assertFalse(looks.flow.isLost)
+        looks.act { it.press(2.0, 2.0) }
+        assertEquals("the press on its way goes on", 3, sent.size)
+        assertEquals("both are kept", 2, looks.flow.actions.size)
+        landed.complete(look(applied = Applied.Sent))
+        following.join()
+        assertEquals("once each, in order", listOf(1.0, 2.0), sent.filterIsInstance<BrowserTurnAction.Press>().map { it.x })
+        assertEquals(1, ended.size)
+    }
+
+    @Test fun whatNeverReachedThePageIsSaidUntilTheNextOneDoesOrThePageIsAnother() {
+        for (applied in listOf(Applied.Stale, Applied.Missed)) {
+            val two = open.press(1.0, 1.0).press(2.0, 2.0)
+            val missed = two.after(look(applied = applied), two.actions.first())
+            assertEquals("That tap didn’t land. Tap again.", missed.notLanded)
+            assertEquals("the next one still goes", 1, missed.actions.size)
+            assertNotNull("a look that only reads leaves it up", missed.after(look(), null).notLanded)
+            assertNull(missed.after(look(applied = Applied.Sent), missed.actions.first()).notLanded)
+            assertNull(missed.after(look(generation = "tab2:400x760"), missed.actions.first()).notLanded)
+        }
+        // Tapped on a picture since replaced: never sent, so said too.
+        val two = open.press(1.0, 1.0).press(2.0, 2.0)
+        val replaced = two.after(look(generation = "b", applied = Applied.Sent), two.actions.first())
+        assertEquals("That tap didn’t land. Tap again.", replaced.notLanded)
+        assertNull(replaced.after(look(generation = "c"), null).notLanded)
+        val scrolled = open.scroll(1.0, 1.0, 0.0, 9.0)
+        assertNull("a scroll says nothing", scrolled.after(look(applied = Applied.Stale), scrolled.actions.first()).notLanded)
+    }
+
+    @Test fun whatBecameOfAnActionIsReadAndNothingFromAnOlderOrALaterHost() {
+        fun read(more: String) = LifeAPI.json.decodeFromString<BrowserTurnAnswer>("""{"outcome":"waiting","why":""$more}""").applied
+        assertNull(read(""))
+        assertEquals(Applied.Sent, read(""","applied":"sent""""))
+        assertEquals(Applied.Stale, read(""","applied":"stale""""))
+        assertEquals(Applied.Missed, read(""","applied":"missed""""))
+        assertNull(read(""","applied":"of a later Life""""))
     }
 }

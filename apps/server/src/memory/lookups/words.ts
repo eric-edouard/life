@@ -13,12 +13,18 @@ import {
   turnsOverlapping,
 } from "../../voice-server/voice-turns";
 import { deletionsNow } from "../corrections/corrections";
+import type { Deletions } from "../corrections/deletions";
 import { isGone, messageRefOf, refKeyOf } from "../corrections/deletions";
 import {
   hiddenRecordWordsOf,
   isSourceHidden,
 } from "../corrections/hidden-sources";
 import { OWNER } from "../identity/read-truth";
+import type { VoiceDeletionScope } from "../index/voice-deletion-scope";
+import {
+  isVoiceTurnDeleted,
+  voiceDeletionScopeOf,
+} from "../index/voice-deletion-scope";
 import type { People } from "../people/read-people";
 import { readPeople } from "../people/read-people";
 import { withGuessesShown } from "../people/voice-guesses";
@@ -106,7 +112,7 @@ function pageOf(
   const shownOf = (page: readonly string[], end: number) =>
     asData([
       `${p.head}: ${from + 1}–${end} of ${p.total}`,
-      ...(p.note ? [p.note] : []),
+      ...(typeof p.note === "string" && p.note !== "" ? [p.note] : []),
       ...page,
       ...(end < p.total ? [`(more: fetch ${p.id} --from-turn ${end})`] : []),
     ]);
@@ -137,7 +143,7 @@ function pageOf(
 
 /** The import source an id is a conversation of (`<source>:<id>`), if any. */
 const importedSourceOf = (id: string) =>
-  SOURCES.find((s) => s.imported && id.startsWith(`${s.name}:`));
+  SOURCES.find((s) => s.imported === true && id.startsWith(`${s.name}:`));
 
 /**
  * A page of an imported conversation (`<source>:<id>`) whole, from its export copy: every turn of its latest version,
@@ -171,7 +177,7 @@ function wholeConversation(
   let isAskGone = false;
   const turns = whole.messages.filter((m) => {
     // An empty turn of his asks nothing: the reply after it still answers the words before.
-    if (!(m.text || m.tags?.length)) {
+    if (!(m.text || (m.tags?.length ?? 0) > 0)) {
       return false;
     }
     const isOwnDayGone = isDayGone(m.at);
@@ -216,7 +222,9 @@ export async function readFetch(
   open = readStore,
   within: FetchOptions = {}
 ): Promise<string> {
-  const isCut = Boolean(within.at || within.until);
+  const isCut =
+    (within.at !== undefined && within.at !== "") ||
+    (within.until !== undefined && within.until !== "");
   const turn = parseTurnRef(id);
   // A recording or an import of a source he hid from memory opens nothing, by its turn, its id or its unit.
   const imported = importedSourceOf(id);
@@ -236,7 +244,7 @@ export async function readFetch(
     return asData([`(${WITHIN_REFUSED})`]);
   }
   const whole = wholeConversation(id, fromTurn, limit, within.maxChars);
-  if (whole) {
+  if (typeof whole === "string" && whole !== "") {
     return whole;
   }
   const people = await readPeople();
@@ -265,7 +273,7 @@ export async function readFetch(
         open,
         within
       )
-    : await writtenPage(unit, fromTurn, limit, people, within.withMessageRefs);
+    : writtenPage(unit, fromTurn, limit, people, within.withMessageRefs);
   if (read === "hidden") {
     return asData([`(${hiddenRecordWordsOf(id)})`]);
   }
@@ -317,19 +325,19 @@ export async function readFetch(
 
 /** Where an imported unit's whole conversation is. */
 const wholeNoteOf = (unit?: Unit) =>
-  unit && sourceOf(unit.source).imported
+  unit && sourceOf(unit.source).imported === true
     ? `(the whole conversation: fetch ${unit.key})`
     : undefined;
 
 /** A chat or mail unit's lines, re-read from its source, a page of them. */
-async function writtenPage(
+function writtenPage(
   unit: Unit | undefined,
   from: number,
   limit: number,
   people: People,
   withMessageRefs = false
 ) {
-  const all = unit ? ((await unitLines(unit, people))?.lines ?? []) : [];
+  const all = unit ? (unitLines(unit, people)?.lines ?? []) : [];
   const refOf = (id: string) =>
     withMessageRefs &&
     unit !== undefined &&
@@ -357,7 +365,11 @@ async function fetchTurn(
     return asData(["(nothing found)"]);
   }
   const at = await findTurn(id, turn, open);
-  const lead = within.at || within.until ? Number.POSITIVE_INFINITY : LEAD;
+  const lead =
+    (typeof within.at === "string" && within.at !== "") ||
+    (typeof within.until === "string" && within.until !== "")
+      ? Number.POSITIVE_INFINITY
+      : LEAD;
   return at.found
     ? await readFetch(
         at.place.conversation,
@@ -437,6 +449,23 @@ async function spokenPage(
       unavailable: false,
     };
   }
+  const isTurnDeleted = (
+    t: { at: string; jobId: string; turnIndex: number },
+    d: Deletions,
+    s: VoiceDeletionScope
+  ) =>
+    isVoiceTurnDeleted(
+      {
+        allowCuts: true,
+        at: t.at,
+        conversationId: key,
+        jobId: t.jobId,
+        turnIndex: t.turnIndex,
+      },
+      d,
+      s
+    );
+  const scope = voiceDeletionScopeOf(deletions);
   const read =
     span && isEmptySpan(span)
       ? {
@@ -455,7 +484,7 @@ async function spokenPage(
               unavailable: false,
             };
           }
-          const turns = span
+          const rawTurns = span
             ? turnsOnUnitDay(
                 turnsOverlapping(
                   store,
@@ -470,15 +499,19 @@ async function spokenPage(
                 turnsBetween(store, key, unit?.start, unit?.end, names),
                 unit
               );
+          const turns = rawTurns.filter(
+            (t) => !isTurnDeleted(t, deletions, scope)
+          );
           const pending =
             meta !== null &&
             meta.isLive &&
             (meta.state === "uploaded" || meta.state === "transcribing");
           const first = turns[from];
-          const prior =
+          const prior = (
             span && first && limit > 0
               ? turnsBefore(store, key, first, LEAD + 1, unit?.start, unit?.end)
-              : turns.slice(Math.max(0, from - LEAD - 1), from);
+              : turns.slice(Math.max(0, from - LEAD - 1), from)
+          ).filter((t) => !isTurnDeleted(t, deletions, scope));
           return { pending, turns, prior, unavailable: false };
         }, open).catch(() => ({
           pending: false,
@@ -513,15 +546,19 @@ async function spokenPage(
       unavailable: false,
     };
   }
+  const latestScope = voiceDeletionScopeOf(latestDeletions);
   const visibleTurns = shown.filter(
-    (t) => !isGone(turnRef(t.jobId, t.turnIndex, t.at), latestDeletions)
+    (t) => !isTurnDeleted(t, latestDeletions, latestScope)
+  );
+  const visibleLead = lead.filter(
+    (t) => !isTurnDeleted(t, latestDeletions, latestScope)
   );
   const said = pageTranscript(
     visibleTurns,
     jobs,
     span,
     latestDeletions,
-    lead,
+    visibleLead,
     prior.length > LEAD
   );
   // A voice guess is shown here, in the display alone: the lines extraction and the episodes read never carry it.
@@ -655,13 +692,26 @@ async function spokenPageWithWait(
       unavailable: false,
     };
   }
+  const latestScope = voiceDeletionScopeOf(latestDeletions);
   return {
     ...read,
-    lines: read.lines.filter(
-      (l) =>
-        !isGone(l.ref, latestDeletions) &&
+    lines: read.lines.filter((l) => {
+      const parsed = parseTurnRef(l.ref);
+      return (
+        !isVoiceTurnDeleted(
+          {
+            allowCuts: true,
+            at: l.at,
+            conversationId: key,
+            jobId: parsed?.jobId,
+            turnIndex: parsed?.turnIndex,
+          },
+          latestDeletions,
+          latestScope
+        ) &&
         (latestDeletions.cuts.get(refKeyOf(l.ref))?.length ?? 0) ===
           (read.cutCounts.get(refKeyOf(l.ref)) ?? 0)
-    ),
+      );
+    }),
   };
 }

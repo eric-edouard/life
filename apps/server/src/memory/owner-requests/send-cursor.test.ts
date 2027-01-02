@@ -57,7 +57,7 @@ function fakeChat(name: "imessage" | "line", chat: string) {
     name,
     read: () => events,
     send: {
-      block: async () => undefined,
+      block: () => Promise.resolve(undefined),
       holds: (chats: string[]) => chats,
       limitMs: () => 30_000,
       ...(name === "line"
@@ -66,17 +66,23 @@ function fakeChat(name: "imessage" | "line", chat: string) {
               id.startsWith("$") ? readIdOf(Number(id.slice(3))) : id,
           }
         : {}),
-      refusal: async () => undefined,
+      refusal: () => Promise.resolve(undefined),
       send: (d: { reaction?: string; text?: string }) => {
         n += 1;
         // A bridged reaction is never a message; an iMessage tapback is a row, read as a reaction.
-        if (!d.reaction || name === "imessage") {
+        if (
+          typeof d.reaction !== "string" ||
+          d.reaction === "" ||
+          name === "imessage"
+        ) {
           events.push({
             at: new Date().toISOString(),
             chat,
             fromMe: true,
             id: readIdOf(n),
-            ...(d.reaction ? { isReaction: true as const } : {}),
+            ...(typeof d.reaction === "string" && d.reaction !== ""
+              ? { isReaction: true as const }
+              : {}),
             sender: "me",
             source: name,
             text: d.text ?? `Liked ${d.reaction}`,

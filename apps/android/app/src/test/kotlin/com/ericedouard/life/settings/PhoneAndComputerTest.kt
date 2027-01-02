@@ -6,7 +6,7 @@ import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.screen.ComputerScreen
-import ComputerSleep.Choice
+import com.ericedouard.life.settings.ComputerSleep.Choice
 import com.ericedouard.life.settings.phone.STILL_POLL_MILLIS
 import com.ericedouard.life.settings.phone.STILL_RETRY_MILLIS
 import com.ericedouard.life.settings.phone.watchComputerStills
@@ -25,7 +25,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.ericedouard.life.settings.phone.ComputerState
+import com.ericedouard.life.settings.ComputerState
 import com.ericedouard.life.settings.phone.LookChanges
 import com.ericedouard.life.settings.phone.SleptComputer
 import com.ericedouard.life.settings.phone.TextPart

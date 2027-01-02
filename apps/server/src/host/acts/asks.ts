@@ -131,7 +131,7 @@ export function timings(from = "", to = "9999", tasks = readTasks()) {
   return tasks
     .filter(
       (t) =>
-        !(t.ask.after.parent || isComplaint(t.ask)) &&
+        !(Boolean(t.ask.after.parent) || isComplaint(t.ask)) &&
         t.ask.at >= from &&
         t.ask.at < to
     )

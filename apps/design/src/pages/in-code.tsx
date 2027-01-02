@@ -13,6 +13,7 @@ import {
   Drawing,
   Header,
   kindHrefOf,
+  Section,
   StatusChip,
   slugOf,
   statusOf,
@@ -49,13 +50,18 @@ const typeOfValue = (v: unknown) => {
   return typeof v;
 };
 
+const isObject = (v: unknown): v is Record<string, unknown> =>
+  typeOfValue(v) === "object";
+
+const isSchema = (v: unknown): v is Schema => isObject(v);
+
 /** A schema read off a value, for a kind the server has no zod schema for: its form follows its example. */
 const inferOf = (v: unknown): Schema => {
   if (Array.isArray(v)) {
     return { items: v.length ? inferOf(v[0]) : {}, type: "array" };
   }
-  if (typeOfValue(v) === "object") {
-    const entries = Object.entries(v as object);
+  if (typeof v === "object" && v !== null) {
+    const entries = Object.entries(v);
     return {
       properties: Object.fromEntries(entries.map(([k, x]) => [k, inferOf(x)])),
       required: entries.map(([k]) => k),
@@ -67,7 +73,7 @@ const inferOf = (v: unknown): Schema => {
 
 const branchesOf = (s: Schema) => s.anyOf ?? s.oneOf;
 const fitsBranch = (s: Schema, v: unknown) =>
-  s.enum?.includes(v) ||
+  (s.enum?.includes(v) ?? false) ||
   s.const === v ||
   s.type === typeOfValue(v) ||
   (s.type === "integer" && typeof v === "number");
@@ -98,6 +104,7 @@ const defaultOf = (s: Schema): unknown => {
       return 0;
     case "boolean":
       return false;
+    case undefined:
     default:
       return null;
   }
@@ -151,7 +158,7 @@ function Field({ issues, label, onChange, path, schema, value }: FieldProps) {
       branches.find((b) => b.type !== "null") ??
       {})
     : schema;
-  const canBeNone = branches?.some((b) => b.type === "null");
+  const canBeNone = branches?.some((b) => b.type === "null") ?? false;
   let control: React.ReactNode;
   if (canBeNone && value === null) {
     control = (
@@ -250,7 +257,7 @@ function ListField({
   schema: s,
   value,
 }: FieldProps) {
-  const list = Array.isArray(value) ? value : [];
+  const list: unknown[] = Array.isArray(value) ? value : [];
   return (
     <div className="flex flex-1 flex-col gap-2">
       {list.map((item, i) => (
@@ -286,11 +293,11 @@ function ListField({
 
 /** An object: a control per field; an optional field absent shows as Add, present as removable. */
 function ObjectField({ issues, onChange, path, schema: s, value }: FieldProps) {
-  const object = (value ?? {}) as Record<string, unknown>;
+  const object: Record<string, unknown> = isObject(value) ? value : {};
   return (
     <div className="rounded-block bg-wash flex flex-1 flex-col gap-2 p-3">
       {Object.entries(s.properties ?? {}).map(([k, field]) => {
-        const isRequired = s.required?.includes(k);
+        const isRequired = s.required?.includes(k) ?? false;
         if (!(isRequired || k in object)) {
           return (
             <button
@@ -404,24 +411,6 @@ const DISCLOSURE: Record<string, Record<string, unknown>[]> = {
   ],
 };
 
-const isObject = (v: unknown): v is Record<string, unknown> =>
-  typeOfValue(v) === "object";
-
-function Section({
-  children,
-  title,
-}: {
-  children: React.ReactNode;
-  title: string;
-}) {
-  return (
-    <section className="flex flex-col gap-3">
-      <h2 className="text-heading text-muted m-0 font-semibold">{title}</h2>
-      {children}
-    </section>
-  );
-}
-
 function ComponentLink({ kind, value }: { kind: string; value: unknown }) {
   const link = componentLinkOf(kind, { props: value });
   const field = useRef<HTMLInputElement>(null);
@@ -438,7 +427,9 @@ function ComponentLink({ kind, value }: { kind: string; value: unknown }) {
         className={smallButton}
         onClick={() => {
           field.current?.select();
-          navigator.clipboard?.writeText(link);
+          if (window.isSecureContext) {
+            void navigator.clipboard.writeText(link).catch(() => undefined);
+          }
         }}
         type="button"
       >
@@ -456,7 +447,7 @@ function States({ page }: { page: ShownKindPage }) {
         <li className="flex flex-col gap-2" key={s.name}>
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <span className="text-row-line">{s.name}</span>
-            {s.planned ? (
+            {s.planned !== undefined && s.planned !== "" ? (
               <span className="text-faint text-meta">{s.planned}</span>
             ) : null}
             <button
@@ -476,17 +467,18 @@ function States({ page }: { page: ShownKindPage }) {
 }
 
 function KindPage({ page }: { page: ShownKindPage }) {
-  const schema = (page.schema as Schema | null) ?? inferOf(page.example);
+  const schema = isSchema(page.schema) ? page.schema : inferOf(page.example);
   const [value, setValue] = useState(() => page.example ?? defaultOf(schema));
   const issues = useIssues(page.kind, value);
   const params = schema.properties
     ? Object.entries(schema.properties).map(([name, s]) => ({
         name,
-        required: schema.required?.includes(name),
+        required: schema.required?.includes(name) ?? false,
         s,
       }))
     : [{ name: "(the value)", required: true, s: schema }];
   const { component } = page.entry;
+  const hasComponent = component !== undefined && component !== "";
   const props = propsOf(page, value);
   return (
     <div className="flex max-w-4xl flex-col gap-10">
@@ -501,9 +493,9 @@ function KindPage({ page }: { page: ShownKindPage }) {
         <div className="text-meta text-muted flex flex-wrap items-baseline gap-2">
           <StatusChip status={statusOf(page)} />
           <span>
-            {component ? `Drawn by ${component}` : "No design component"} ·{" "}
+            {hasComponent ? `Drawn by ${component}` : "No design component"} ·{" "}
             {page.drawn ? "the app has a view for it" : "no view in the app"}
-            {page.schema
+            {page.schema !== null && page.schema !== undefined
               ? ""
               : " · no zod schema: its form follows its example"}
           </span>
@@ -552,7 +544,7 @@ function KindPage({ page }: { page: ShownKindPage }) {
           </button>
         </Section>
         <Section title="Drawn by the library">
-          {component ? (
+          {hasComponent ? (
             <>
               <Drawing component={component} props={props} />
               {isObject(props)
@@ -566,7 +558,9 @@ function KindPage({ page }: { page: ShownKindPage }) {
                         props={{ ...props, ...d }}
                       />
                       <figcaption className="text-faint text-meta">
-                        {Object.entries(d).map(([k, v]) => `${k}: ${v}`)}
+                        {Object.entries(d).map(
+                          ([k, v]) => `${k}: ${String(v)}`
+                        )}
                       </figcaption>
                     </figure>
                   ))
@@ -583,7 +577,7 @@ function KindPage({ page }: { page: ShownKindPage }) {
         </p>
         <ComponentLink kind={page.kind} value={value} />
       </Section>
-      {page.entry.states?.length ? (
+      {(page.entry.states?.length ?? 0) > 0 ? (
         <Section title="Design states">
           <States page={page} />
         </Section>
@@ -593,7 +587,7 @@ function KindPage({ page }: { page: ShownKindPage }) {
 }
 
 export function InCode({ group, kind }: { group: string; kind?: string }) {
-  if (kind) {
+  if (kind !== undefined && kind !== "") {
     const page = pages.find((p) => p.kind === kind);
     return page ? (
       <KindPage key={kind} page={page} />

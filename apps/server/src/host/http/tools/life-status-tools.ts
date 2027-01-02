@@ -48,7 +48,7 @@ export const LIFE_STATUS_TOOLS = [
           "Also each job's record, with earlier failures, and each run's steps"
         ),
     }),
-    isLoadedAtStart: ["main", "host_update"],
+    isLoadedAtStart: ["host_update"],
     name: "read_life_status",
     run: ({ full }) => readStatusAnswer(full),
     says: "When something seems missing or stale: is Life working, how fresh is its memory, what runs next (JSON). Its parts have separate clocks; a missing record is `unknown`. `jobs` names what needs a look.",
@@ -110,7 +110,7 @@ export const LIFE_STATUS_TOOLS = [
     isHisOnly: true,
     name: "read_integrations",
     run: (_, caller) =>
-      isOwnersApp(caller) ? integrationsNow() : readAgentIntegrations(),
+      isOwnersApp(caller) ? integrationsNow() : readAgentIntegrations("tool"),
     says: [
       "What {{owner}} can turn on and where each stands, for setup (JSON array): group, name, privacy, requirements, `state`, `why`, `fixAt`/`openStep`, AI `howFarBack`.",
       [

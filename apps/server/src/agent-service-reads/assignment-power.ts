@@ -1,11 +1,13 @@
 import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 
+import { z } from "zod";
+
 import type { AgentPower } from "../core/agent-role";
+import { parseJsonWith } from "../core/json";
 import { AGENT_SERVICE_STORE } from "../core/paths";
 import { requestedWorkSince } from "../core/settings";
 import { openReadOnly } from "../core/sqlite";
-import type { MessagePayload } from "../events/events";
 import { MESSAGE_RECEIVED } from "../events/events";
 import { sourceRefOf } from "../memory/corrections/deletions";
 import { OWNER } from "../memory/identity/read-truth";
@@ -20,6 +22,7 @@ import { readPeople, withWakingSenders } from "../memory/people/read-people";
 import { parseRef } from "../memory/refs/refs";
 import { isReplyMatterKeyOf } from "../memory/replies/reply-matter";
 import { messageSenderOf } from "../memory/units/message-by-id";
+import { rolePolicyOf } from "./agent-role-policy";
 import type {
   AgentRow,
   AssignmentRow,
@@ -42,6 +45,21 @@ import { isHisOwn, MATTER_WOKE_EVENT } from "./wake-policy";
 /** What a matter's watch hears that no one wrote him: a payment, his arrival, a recorded conversation he was in. */
 const NO_MESSAGE = new Set(["payments", "places", "voice"]);
 
+const MessageEventRef = z.object({
+  id: z.string().optional(),
+  source: z.string().optional(),
+});
+
+const MatterWokeEventRef = z.object({
+  source: z
+    .object({
+      channel: z.string().optional(),
+      sourceRef: z.string().optional(),
+    })
+    .optional(),
+  why: z.string().optional(),
+});
+
 /**
  * The message event `e` tells of, as a ref: the one that came, or the one that woke its matter; none otherwise. Observer
  * news of a recorded turn is someone's words, so it counts as one, as does anything from a channel not named above.
@@ -50,16 +68,13 @@ export const messageRefOfEvent = (
   e: Pick<SelectedEvent, "name" | "payload">
 ): string | undefined => {
   if (e.name === MESSAGE_RECEIVED) {
-    const { id, source } = JSON.parse(e.payload) as Partial<MessagePayload>;
+    const { id, source } = parseJsonWith(e.payload, MessageEventRef, e.name);
     return sourceRefOf(source, id ?? "");
   }
   if (e.name !== MATTER_WOKE_EVENT) {
     return undefined;
   }
-  const { source, why } = JSON.parse(e.payload) as {
-    source?: { channel?: string; sourceRef: string };
-    why?: string;
-  };
+  const { source, why } = parseJsonWith(e.payload, MatterWokeEventRef, e.name);
   return why === "watch" && NO_MESSAGE.has(source?.channel ?? "")
     ? undefined
     : source?.sourceRef;
@@ -163,12 +178,9 @@ export const knownAssignmentPowerOf = (
       : typeof s.agent_id === "string"
         ? agentOf(db, s.agent_id)?.role
         : undefined;
-  if (
-    agentRole === "peers" ||
-    agentRole === "plugin_chat" ||
-    agentRole === "host_update"
-  ) {
-    return "reads";
+  const fixedPower = rolePolicyOf(agentRole)?.fixedPower;
+  if (fixedPower !== undefined) {
+    return fixedPower;
   }
   return s.opened_by === "owner" ? "full" : undefined;
 };

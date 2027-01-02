@@ -35,8 +35,12 @@ const turnIdOf = async (res: Response) =>
   TurnIdBody.parse(await res.json()).turnId;
 
 const dirs: string[] = [];
+const dbs: Database[] = [];
 
 afterEach(() => {
+  while (dbs.length > 0) {
+    dbs.pop()?.close();
+  }
   while (dirs.length > 0) {
     const dir = dirs.pop();
     if (dir !== undefined) rmSync(dir, { force: true, recursive: true });
@@ -47,6 +51,7 @@ function makeService(): { db: Database; service: AgentService } {
   const dir = mkdtempSync(join(tmpdir(), "life-t3-admit-"));
   dirs.push(dir);
   const db = new Database(join(dir, "agent-service.sqlite"));
+  dbs.push(db);
   db.exec(SCHEMA);
   return { db, service: { db, runtimes: { codex: fakeRuntime().runtime } } };
 }

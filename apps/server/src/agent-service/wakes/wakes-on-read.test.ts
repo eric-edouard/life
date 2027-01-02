@@ -19,7 +19,7 @@ import { register } from "../assignments/assignment-writes";
 import type { AgentService } from "../store/agent-service-writes";
 import { openAgentServiceStore } from "../store/agent-service-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
-import { asgOf, seeding } from "../test-support/test-agent-service";
+import { asgOf, matterView, seeding } from "../test-support/test-agent-service";
 
 // What `readRegisteredAgents` adds from the agent service's store: `wakesOn` while an agent waits, `statusSince` by status, the
 // chat names of the agent's own events, its open card and its wide net. Made-up agents, chats and a card.
@@ -58,7 +58,12 @@ test("an agent's read: wakesOn while it waits, [] otherwise, and statusSince by 
   const turn = (id: string, endedAt: string | null) =>
     seeding(agentService.db).run(
       "insert into turn (agent_id, assignment_id, cause, started_at, ended_at, outcome) values (?, ?, 'start', '2026-11-20T08:00:00.000Z', ?, ?)",
-      [id, asgOf(agentService, id), endedAt, endedAt ? "waited" : null]
+      [
+        id,
+        asgOf(agentService, id),
+        endedAt,
+        typeof endedAt === "string" && endedAt !== "" ? "waited" : null,
+      ]
     );
   const event = (id: string, chatName: string) =>
     seeding(agentService.db).run(
@@ -85,12 +90,10 @@ test("an agent's read: wakesOn while it waits, [] otherwise, and statusSince by 
   const matters = await import("../../memory/matters/matters");
   const book = spyOn(matters, "readMatterBook").mockResolvedValue([
     {
-      id: "matter_00000000c001",
+      ...matterView("matter_00000000c001", ["obs_00000000c001"]),
       name: "Test matter",
-      status: "moving",
-      steps: [{ ref: "obs_00000000c001" }],
     },
-  ] as never);
+  ]);
   const lost = register(agentService, {
     brief: "Test brief",
     folder,

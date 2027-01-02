@@ -281,7 +281,7 @@ export async function askRoutes(call: ModelCall): Promise<Answer> {
       // `router`: the last tried, which answered or failed last: the call's own (a key's order is not kept).
       fields: { ...fields, effort, router, spentByRouter, tokens },
     };
-    if (!answer.refusal) {
+    if (typeof answer.refusal !== "string" || answer.refusal === "") {
       return answer;
     }
     refusals.push(`${host}: ${answer.refusal}`);
@@ -357,7 +357,7 @@ async function askHost(
 ) {
   const { key, url } = ROUTERS[router];
   const secret = readRouterKey(key);
-  if (!secret) {
+  if (typeof secret !== "string" || secret === "") {
     throw failureOf("no_key", `${router} needs ${key}`);
   }
   const stalled = new AbortController();
@@ -474,9 +474,11 @@ function answerOf(
         ["stopped", stopped],
         ["not_json", notJson(router, reply.text)],
       ] as const
-    ).find(([, why]) => why) ?? [];
+    ).find(([, why]) => typeof why === "string" && why !== "") ?? [];
   return {
-    ...(refusal && { failure, refusal }),
+    ...(typeof refusal === "string" && refusal !== ""
+      ? { failure, refusal }
+      : {}),
     fields: {
       costUsd: u?.cost ?? undefined,
       host: isServedAsAsked ? host : "unknown",

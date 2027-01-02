@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 
-const listedTest = test.skipIf(!process.env.LIFE_LISTED);
+const listedTest = test.skipIf((process.env.LIFE_LISTED ?? "") === "");
 
 // Every flaky test of Dec 2026 waited on real time or the real machine: a fixed sleep, a timer, a real watcher or socket,
 // a duration read off the wall clock. Each passed idle and failed at load 40+. The owner's yes of 9 Dec 2026: banned.
@@ -99,8 +99,8 @@ const CAPS: Record<string, number> = {
   "apps/voice-server/src/routes/field-dictation.test.ts": 1,
   "apps/voice-server/src/routes/voice-notes.test.ts": 1,
   "apps/voice-server/src/speakers/upkeep.test.ts": 3,
-  "apps/voice-server/src/store/diagnostics.test.ts": 2,
-  "apps/voice-server/src/store/quiet-ranges.test.ts": 21,
+  "apps/voice-server/src/store/audio/quiet-ranges.test.ts": 21,
+  "apps/voice-server/src/store/housekeeping/diagnostics.test.ts": 2,
   "apps/voice-server/src/transcribe/job-results.test.ts": 2,
   "apps/voice-server/src/transcribe/job-worker-stop.test.ts": 1,
   "apps/voice-server/src/transcribe/jobs-speech.test.ts": 2,

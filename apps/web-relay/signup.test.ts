@@ -33,7 +33,10 @@ function fakeDns(txt: Txt = {}) {
       caa.set(name, record);
       return Promise.resolve();
     },
-    txt: typeof txt === "function" ? txt : async (host) => txt[host] ?? [],
+    txt:
+      typeof txt === "function"
+        ? txt
+        : (host) => Promise.resolve(txt[host] ?? []),
   };
   return { caa, dns };
 }
@@ -72,9 +75,11 @@ function deskWith(
     extra: { name?: string; accountUri?: string } = {}
   ) => {
     const accountUri = extra.accountUri ?? account;
-    const { challenge } = (await desk.answer({ op: "challenge" }, macId)) as {
-      challenge: string;
-    };
+    const challengeReply = await desk.answer({ op: "challenge" }, macId);
+    if (!("challenge" in challengeReply)) {
+      throw new Error("expected challenge");
+    }
+    const { challenge } = challengeReply;
     const made = makeAttestation(
       appId,
       clientDataHashOf(Buffer.from(challenge, "base64"), macId, accountUri)
@@ -97,7 +102,10 @@ function deskWith(
 
 it("relay-signup-random-name-caa: a signed-up Mac gets a random name, its CAA record naming its account, HTTP-01 only", async () => {
   const { caa, signUp, store } = deskWith();
-  const answer = (await signUp(mac)) as { address: string; name: string };
+  const answer = await signUp(mac);
+  if (!("address" in answer)) {
+    throw new Error("expected address answer");
+  }
   expect(answer.name).toMatch(RANDOM_NAME);
   expect(answer.address).toBe(`${answer.name}.hostedbyme.app`);
   expect(caa.get(answer.name)).toBe(
@@ -114,13 +122,13 @@ test("relay-signup-name-not-free: a picked name is checked live, then kept; a re
   expect(await signUp(mac, { name: "sam-notes" })).toMatchObject({
     name: "sam-notes",
   });
-  const taken = (await desk.answer(
+  const taken = await desk.answer(
     { name: "sam-notes", op: "check" },
     "b".repeat(64)
-  )) as {
-    status: string;
-    suggestions: string[];
-  };
+  );
+  if (!("status" in taken) || taken.status !== "taken") {
+    throw new Error("expected taken status");
+  }
   expect(taken.status).toBe("taken");
   expect(taken.suggestions).toHaveLength(3);
   expect(await signUp("b".repeat(64), { name: "sam-notes" })).toEqual({
@@ -195,9 +203,11 @@ it("relay-check-name-status: check answers blocked with its reason, malformed, a
 
 test("relay-signup-proof: a challenge is one Mac's, holds a day, and outlives nothing it isn't; a bad attestation or account is refused", async () => {
   const { desk, later } = deskWith();
-  const { challenge } = (await desk.answer({ op: "challenge" }, mac)) as {
-    challenge: string;
-  };
+  const challengeReply = await desk.answer({ op: "challenge" }, mac);
+  if (!("challenge" in challengeReply)) {
+    throw new Error("expected challenge");
+  }
+  const { challenge } = challengeReply;
   const ask = (over: object, from = mac) =>
     desk.answer(
       {
@@ -220,9 +230,11 @@ test("relay-signup-proof: a challenge is one Mac's, holds a day, and outlives no
     error: "challenge unknown or expired",
   });
   later(23 * 3_600_000);
-  expect(((await ask({})) as { error: string }).error).toStartWith(
-    "attestation refused"
-  );
+  const badAttest = await ask({});
+  if (!("error" in badAttest)) {
+    throw new Error("expected error");
+  }
+  expect(badAttest.error).toStartWith("attestation refused");
   later(2 * 3_600_000);
   expect(await ask({})).toEqual({ error: "challenge unknown or expired" });
   expect(await desk.answer({ op: "nope" }, mac)).toEqual({
@@ -269,9 +281,13 @@ test("relay-own-domain: an own domain is routed once its TXT record names the Ma
   ).toEqual({ error: "no address yet" });
   await signUp(mac);
   await signUp(other);
-  expect(
-    await desk.answer({ domain: "life.example.com", op: "own-domain" }, mac)
-  ).toMatchObject({ error: expect.stringContaining("TXT") });
+  const txtMismatch = await desk.answer(
+    { domain: "life.example.com", op: "own-domain" },
+    mac
+  );
+  expect("error" in txtMismatch && txtMismatch.error.includes("TXT")).toBe(
+    true
+  );
   expect(
     await desk.answer({ domain: "Life.Example.com", op: "own-domain" }, other)
   ).toEqual({ domain: "life.example.com" });
@@ -324,10 +340,11 @@ test("relay-empty-name-apex: empty name is refused without writing DNS, freshNam
     store,
   });
   const mac11 = "f".repeat(64);
-  const { challenge } = (await restarted.answer(
-    { op: "challenge" },
-    mac11
-  )) as { challenge: string };
+  const challenge11 = await restarted.answer({ op: "challenge" }, mac11);
+  if (!("challenge" in challenge11)) {
+    throw new Error("expected challenge");
+  }
+  const { challenge } = challenge11;
   const made = makeAttestation(
     appId,
     clientDataHashOf(Buffer.from(challenge, "base64"), mac11, account)
@@ -348,9 +365,10 @@ test("relay-empty-name-apex: empty name is refused without writing DNS, freshNam
 
   // After 7 days pass, the cap lifts cleanly.
   later(7 * 24 * 3_600_000 + 1000);
-  expect(await signUp(mac11)).toMatchObject({
-    address: expect.stringContaining(".hostedbyme.app"),
-  });
+  const afterCap = await signUp(mac11);
+  expect(
+    "address" in afterCap && afterCap.address.endsWith(".hostedbyme.app")
+  ).toBe(true);
   expect(desk).toBeDefined();
 });
 
@@ -402,10 +420,16 @@ test("relay-writes-bounded: a Mac with a sign-up waiting, or one past the writes
 });
 
 test("relay-signup-dns-outside-turn: a slow TXT lookup for one Mac's domain never holds up another Mac's sign-up", async () => {
-  const { desk, signUp, store } = deskWith(() => new Promise(() => undefined));
+  const { desk, signUp, store } = deskWith(
+    () =>
+      new Promise(() => {
+        // Never settles.
+      })
+  );
   store.add("sam", "b".repeat(64), account);
-  desk.answer({ domain: "example.com", op: "own-domain" }, "b".repeat(64));
-  expect(await signUp(mac)).toMatchObject({ name: expect.any(String) });
+  void desk.answer({ domain: "example.com", op: "own-domain" }, "b".repeat(64));
+  const signed = await signUp(mac);
+  expect("name" in signed && typeof signed.name === "string").toBe(true);
 });
 
 test("relay-alias: only the authenticated host adds one alias, charged and notified once, including retries after pause", async () => {

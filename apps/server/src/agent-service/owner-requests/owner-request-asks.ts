@@ -9,6 +9,7 @@ import {
   siblingOn,
 } from "../../agent-service-reads/agent-service-read";
 import { readAssignmentPower } from "../../agent-service-reads/assignment-power";
+import { lastToldAtOf } from "../../agent-service-reads/forwarded-ask-reads";
 import { requestAssignmentsOf } from "../../agent-service-reads/owner-request-assignment-reads";
 import { isRequestedAssignment } from "../../agent-service-reads/requested-work";
 import { clock } from "../../core/clock";
@@ -52,7 +53,6 @@ import {
 import { readPeople } from "../../memory/people/read-people";
 import type { AgentService } from "../store/agent-service-writes";
 import { markTurnHeard } from "../store/agent-service-writes";
-import { lastToldAtOf } from "../store/forwarded-ask-reads";
 import { owedNow } from "../store/handed-results";
 import { answeredAskProblemOf, isStandingAskCard } from "./answered-ask";
 import { readOwnerRequestHome } from "./owner-request-home";
@@ -145,7 +145,7 @@ export function assignmentRequestsOf(
     return [];
   }
   const mine = new Set(
-    s.id
+    typeof s.id === "string" && s.id !== ""
       ? [s.id]
       : db
           .query<{ id: string }, [string]>(
@@ -185,7 +185,7 @@ export const tickCardsOf = (
     return kept;
   }
   const cards = { all, owners: requestAssignmentsOf(db, all) };
-  if (all.every((d) => !d.agent || cards.owners.has(d.id))) {
+  if (all.every((d) => (d.agent ?? "") === "" || cards.owners.has(d.id))) {
     keptTickCards.set(db, cards);
   }
   return cards;
@@ -399,10 +399,13 @@ export async function submitAgentRequest(
   const id = s.agent_id;
   markTurnHeard(db, s);
   const isMine = (card?: string, of = s, list = agentQuestionsNow()) => {
-    const found = card ? list.find((d) => d.id === card) : undefined;
+    const found =
+      card !== undefined && card !== ""
+        ? list.find((d) => d.id === card)
+        : undefined;
     return found ? assignmentRequestsOf(db, of, [found]).length > 0 : false;
   };
-  if (withdraw) {
+  if (typeof withdraw === "string" && withdraw !== "") {
     const effectivePower = options?.power ?? (await readAssignmentPower(db, s));
     if (effectivePower !== "full") {
       throw notDone(
@@ -432,7 +435,7 @@ export async function submitAgentRequest(
       { refuseOwnerSteered: true }
     );
   }
-  if (keep) {
+  if (typeof keep === "string" && keep !== "") {
     const all = agentQuestionsNow();
     const held = all.find((d) => d.id === keep)?.contests;
     if (!isMine(held, s, all)) {
@@ -509,7 +512,11 @@ export async function submitAgentRequest(
     if (stop && onMatter !== matter) {
       throw notDone("the approval must be on the stopped turn's matter.");
     }
-    if (merging && !isMine(merging, home)) {
+    if (
+      typeof merging === "string" &&
+      merging !== "" &&
+      !isMine(merging, home)
+    ) {
       throw new Error(
         `Not done: ${merging} is not a request from assignment ${home.id}.`
       );
@@ -517,11 +524,18 @@ export async function submitAgentRequest(
     // Its assignment may have closed or moved to another agent while the ask was read. Any number of its cards may be
     // pending on one matter: the agent sees them in its context (the owner's decision of 19 Dec 2026).
     const now = assignmentOf(db, home.id);
-    if (!now || now.closed_at || now.agent_id !== home.agent_id) {
+    if (
+      !now ||
+      (now.closed_at ?? "") !== "" ||
+      now.agent_id !== home.agent_id
+    ) {
       throw new Error(`Not done: ${home.id} closed or moved; ask again.`);
     }
-    const sibling = onMatter && siblingOn(db, home, onMatter);
-    if (sibling) {
+    const sibling =
+      typeof onMatter === "string" && onMatter !== ""
+        ? siblingOn(db, home, onMatter)
+        : undefined;
+    if (typeof sibling === "string" && sibling !== "") {
       throw new Error(
         `Not done: ${on} is ${sibling}'s, another assignment of yours: ask on it from its own turn.`
       );
@@ -541,8 +555,13 @@ export async function submitAgentRequest(
     {
       ...ask,
       agent: id,
-      links: [...(link ? [link] : []), ...(ask.links ?? [])],
-      ...(subject ? { subject: ask.subject ?? subject } : {}),
+      links: [
+        ...(typeof link === "string" && link !== "" ? [link] : []),
+        ...(ask.links ?? []),
+      ],
+      ...(typeof subject === "string" && subject !== ""
+        ? { subject: ask.subject ?? subject }
+        : {}),
     },
     undefined,
     undefined,
@@ -585,7 +604,10 @@ export function readContestedRequest(
 ) {
   const all = agentQuestionsNow();
   const d = all.find((x) => x.id === id);
-  const held = d?.contests ? all.find((x) => x.id === d.contests) : undefined;
+  const held =
+    typeof d?.contests === "string" && d.contests !== ""
+      ? all.find((x) => x.id === d.contests)
+      : undefined;
   const checked = [d, held].filter((x): x is NonNullable<typeof x> =>
     Boolean(x)
   );

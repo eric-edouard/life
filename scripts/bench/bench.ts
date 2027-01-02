@@ -77,7 +77,7 @@ function summed<T>(all: T[]): T {
     if (typeof a === "number") {
       return (a + (b as number)) as T;
     }
-    if (!a || typeof a !== "object") {
+    if (a === null || typeof a !== "object") {
       return a;
     }
     return Object.fromEntries(
@@ -153,7 +153,7 @@ async function readDays(files: string[]) {
   if (!done) {
     throw new Error("a run holds this copy's lock");
   }
-  console.log(JSON.stringify(done));
+  process.stdout.write(`${JSON.stringify(done)}\n`);
 }
 
 /** One process in the bench's worktree, on one copy, with his engine or one model; its last stdout line is JSON. */
@@ -170,7 +170,7 @@ async function run(
         Object.entries(process.env).filter(([k]) => k !== "LIFE_LLM")
       ),
       LIFE_OWNER_DATA_DIR: data,
-      ...(llm ? { LIFE_LLM: llm } : {}),
+      ...(llm !== undefined && llm !== "" ? { LIFE_LLM: llm } : {}),
       // Its worktree's own state, whatever this process was given.
       LIFE_STATE_DIR: join(code, "derived"),
     },
@@ -334,7 +334,9 @@ async function bench(models: string[], runs: number, judge?: string) {
           }
         })
       );
-      console.log(factTable(rows, { answered: answered.length, days, facts }));
+      process.stdout.write(
+        `${factTable(rows, { answered: answered.length, days, facts })}\n`
+      );
     } finally {
       for (const dir of worktrees) {
         git(LIFE_CODE_DIR, ["worktree", "remove", "--force", dir]);
@@ -384,7 +386,7 @@ export function factTable(
       return `| ${r.label} | ${r.llm ?? "his engine"} | failed: ${r.error?.replaceAll("|", "/").slice(0, 200)} |||||||||`;
     }
     const t = r.timeline;
-    return `| ${r.label} | ${r.llm ?? "his engine"} | ${r.held.held}/${r.held.trues} | ${wrong(r.held)} | ${r.held.both} | ${versus(r, r.held.held)} | ${t.found}/${t.truth}, ${t.merged} merged, ${t.extra} extra, ${t.duplicates} dup, start ${t.start.ok}/${t.start.checked}, end ${t.end.ok}/${t.end.checked}, place ${t.place.ok}/${t.place.checked} | ${r.stated.held}/${r.stated.trues}, ${wrong(r.stated)} wrong, ${r.stated.both} kept both | ${r.memoryLines} | ${r.calls}${r.failed ? ` (${r.failed} failed)` : ""} | ${r.minutes} min | ${r.cost} |`;
+    return `| ${r.label} | ${r.llm ?? "his engine"} | ${r.held.held}/${r.held.trues} | ${wrong(r.held)} | ${r.held.both} | ${versus(r, r.held.held)} | ${t.found}/${t.truth}, ${t.merged} merged, ${t.extra} extra, ${t.duplicates} dup, start ${t.start.ok}/${t.start.checked}, end ${t.end.ok}/${t.end.checked}, place ${t.place.ok}/${t.place.checked} | ${r.stated.held}/${r.stated.trues}, ${wrong(r.stated)} wrong, ${r.stated.both} kept both | ${r.memoryLines} | ${r.calls}${r.failed !== undefined && r.failed !== 0 ? ` (${r.failed} failed)` : ""} | ${r.minutes} min | ${r.cost} |`;
   };
   return [
     `# Bench ${about.days.join(", ")} (${clock().toISOString().slice(0, 16)}Z, code ${git(LIFE_CODE_DIR, ["rev-parse", "--short", "HEAD"]).stdout.toString().trim()})`,
@@ -408,7 +410,7 @@ if (import.meta.main) {
       runs: { type: "string" },
     },
   });
-  if (values["read-days"]) {
+  if (values["read-days"] === true) {
     await readDays(positionals);
   } else {
     await spendGuard();

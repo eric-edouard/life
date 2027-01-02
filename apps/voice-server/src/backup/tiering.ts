@@ -156,16 +156,16 @@ export async function transcodeOpus(
       ],
       { env: childEnv, stderr: "pipe", stdout: "ignore" }
     );
-    let timedOut = false;
+    const state = { timedOut: false };
     const timer = setTimeout(() => {
-      timedOut = true;
+      state.timedOut = true;
       proc.kill();
     }, timeoutMs);
     const [code, stderr] = await Promise.all([
       proc.exited,
       new Response(proc.stderr).text(),
     ]).finally(() => clearTimeout(timer));
-    if (timedOut) {
+    if (state.timedOut) {
       throw new Error(`ffmpeg timed out after ${timeoutMs} ms`);
     }
     if (code !== 0) {
@@ -317,7 +317,7 @@ async function pruneColdPacks(
   }
   const keys = verified.map((pack) => pack.key);
   const snapshotId = await restic.archiveColdPacks(keys);
-  if (!snapshotId) {
+  if (snapshotId === null || snapshotId === "") {
     return {
       bytesSaved: 0,
       coldSnapshotId: null,

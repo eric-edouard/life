@@ -5,6 +5,7 @@ import { join } from "node:path";
 
 import { writeJson } from "../../core/files";
 import { LIFE_STATE_DIR } from "../../core/paths";
+import type { MatterView } from "../../memory/matters/matters";
 import type { Spend } from "../../memory/runs/spends";
 import { dayNow } from "../../memory/time/zone-store";
 import { expectWire } from "../../test-data/connector/wire-fixture";
@@ -28,7 +29,7 @@ const mockTurns = async (value: readonly Record<string, unknown>[]) => {
   return spyOn(agentService, "readAgentServiceStore").mockReturnValue({
     state: "ok",
     value,
-  } as never);
+  });
 };
 
 it("read_model_spending: a past month's days as held, billed and equivalent apart by provider and kind, today live, unsettled Voice work counted, the top matters by tokens and id, a pi turn billed apart", async () => {
@@ -124,14 +125,34 @@ it("read_model_spending: a past month's days as held, billed and equivalent apar
       tokens_out: 100,
     },
   ]);
-  const matters = spyOn(book, "readMatterBook").mockResolvedValue([
-    {
-      id: "matter_000000000001",
-      name: "Test shop fit-out",
-      steps: [{ ref: "obs_000000000001" }],
-    },
-  ] as never);
-  const people = spyOn(who, "readPeople").mockResolvedValue({} as never);
+  const testMatter: MatterView = {
+    areas: [],
+    hasOwnOpenStep: false,
+    id: "matter_000000000001",
+    important: false,
+    lifecycle: "open",
+    name: "Test shop fit-out",
+    openSteps: [],
+    owedTo: [],
+    projects: [],
+    status: "moving",
+    steps: [
+      {
+        at: "2020-02-01T10:00:00.000Z",
+        day: "2020-02-01",
+        kind: "to_do",
+        quote: "",
+        ref: "obs_000000000001",
+        text: "Test shop fit-out",
+      },
+    ],
+    waitingOn: [],
+    with: [],
+  };
+  const matters = spyOn(book, "readMatterBook").mockResolvedValue([testMatter]);
+  const people = spyOn(who, "readPeople").mockResolvedValue(
+    await who.readPeople()
+  );
   try {
     const answer = await readModelSpending("2020-02");
     expect(answer.days.map((d) => d.day)).toEqual(["2020-02-01", "2020-02-03"]);
@@ -358,5 +379,87 @@ describe("OpenRouter's credit and month end", () => {
     const on = await readAt("2020-06-05", 12.5, "2020-06-01", 0.5);
     expect(on?.memoryAndVoice.meteredUsageCost.amount).toBe(6.5);
     expect(on?.agents.meteredUsageCost?.amount).toBe(0.5);
+  });
+
+  it("does not poll OpenRouter /credits or /key when OpenRouter is inactive despite historical spend rows, and caches /key when active", async () => {
+    const { forgetCached } = await import("../../core/cached");
+    const spending = await import("../health/spending");
+    const zones = await import("../../memory/time/zone-store");
+    const llm = await import("../../models/llm");
+    const integrations = await import("../integrations/integrations");
+    const runtimeAuth = await import("../../models/runtime-auth");
+    forgetCached("openrouter key usage");
+    const engineSpy = spyOn(llm, "readEngine").mockReturnValue("claude");
+    const creditsSpy = spyOn(
+      integrations,
+      "readEngineCheckFor"
+    ).mockResolvedValue({
+      credits: 10,
+      host: "openrouter",
+      installed: true,
+      keys: [],
+      online: true,
+      signedIn: true,
+    });
+    const keyUsageSpy = spyOn(
+      runtimeAuth,
+      "readOpenRouterKeyUsage"
+    ).mockResolvedValue({ usageMonthly: 4.25 });
+    const spies = [
+      engineSpy,
+      creditsSpy,
+      keyUsageSpy,
+      spyOn(zones, "dayNow").mockReturnValue("2020-06-02"),
+      spyOn(spending, "readDaySpends").mockResolvedValue({
+        spends: [
+          {
+            at: "2020-06-01T10:00:00.000Z",
+            basis: "meteredUsageCost",
+            calls: 1,
+            hasCompleteCostData: true,
+            kind: "night",
+            provider: "openrouter",
+            usd: 1,
+          },
+        ],
+        unsettled: 0,
+      }),
+      await mockTurns([
+        {
+          agent_id: "agt_000000000001",
+          assignment_id: "asg_000000000001",
+          cost_usd: 0.25,
+          ended_at: "2020-06-01T11:00:00.000Z",
+          matter_id: null,
+          model: "pi:openrouter/deepseek/deepseek-v4.1-flash-1214",
+          runtime: "pi",
+          tokens_cached: 0,
+          tokens_in: 1000,
+          tokens_out: 100,
+        },
+      ]),
+    ];
+    try {
+      const inactive = await readModelSpending();
+      expect(creditsSpy).not.toHaveBeenCalled();
+      expect(keyUsageSpy).not.toHaveBeenCalled();
+      expect(inactive.openRouter?.memoryAndVoice.meteredUsageCost.amount).toBe(
+        1.75
+      );
+      expect(inactive.openRouter).not.toHaveProperty("creditLeft");
+      expect(inactive.openRouter).not.toHaveProperty("totalMonthly");
+
+      // Once OpenRouter is active, /credits and /key are fetched and /key is cached across reads.
+      engineSpy.mockReturnValue("openrouter");
+      const first = await readModelSpending();
+      const second = await readModelSpending();
+      expect(creditsSpy).toHaveBeenCalledTimes(2);
+      expect(keyUsageSpy).toHaveBeenCalledTimes(1);
+      expect(first.openRouter?.totalMonthly?.amount).toBe(4.25);
+      expect(second.openRouter?.totalMonthly?.amount).toBe(4.25);
+    } finally {
+      forgetCached("openrouter key usage");
+      for (const spy of spies) spy.mockRestore();
+    }
   });
 });

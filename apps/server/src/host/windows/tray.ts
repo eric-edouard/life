@@ -258,24 +258,31 @@ export function withFailures(
 export const trayMessageOf = (menu: TrayMenu, diagnostics: Diagnostics) =>
   JSON.stringify({ ...menu, diagnostics });
 
-/** The steps a tray click can ask the supervisor for: the menu's own clicks. */
-export type TrayClick =
-  | "agent-accounts"
-  | "connect-google"
-  | "messaging-sign-in"
-  | "move-life"
-  | "open-life"
-  | "pair-an-app"
-  | "quit"
-  | "set-up-life"
-  | "teach-your-voice";
+const TrayClickSchema = z.enum([
+  "agent-accounts",
+  "connect-google",
+  "messaging-sign-in",
+  "move-life",
+  "open-life",
+  "pair-an-app",
+  "quit",
+  "set-up-life",
+  "teach-your-voice",
+]);
 
-const CLICK =
-  /^\{"click":"(agent-accounts|connect-google|messaging-sign-in|move-life|open-life|pair-an-app|quit|set-up-life|teach-your-voice)"\}$/;
+/** The steps a tray click can ask the supervisor for: the menu's own clicks. */
+export type TrayClick = z.infer<typeof TrayClickSchema>;
+
+const ClickLine = z.object({ click: TrayClickSchema }).strict();
 
 /** The step a line from the tray asks for, or none when it is not a click of its own. */
 export function clickOf(line: string): TrayClick | undefined {
-  return CLICK.exec(line.trim())?.[1] as TrayClick | undefined;
+  try {
+    const parsed = ClickLine.safeParse(JSON.parse(line.trim()));
+    return parsed.success ? parsed.data.click : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** A click under one of Life's own failures. */

@@ -123,12 +123,30 @@ const handoffOf = (
 // Ask Life's handed-work and assignment-read agent tool server helpers (`forward_owner_ask_to_agent`, `read_assignment`): routes his words or
 // questions to an active agent's open assignment and reads an assignment's record as data.
 
-/** Why `agent` takes no handoff (not active, or the main session itself), or nothing. */
+/** Why `agent` takes no handoff (missing, built-in role, stopped or ended), or nothing. */
 function notActiveOf({ db }: AgentService, agent: string) {
   const a = agentOf(db, agent);
-  return a?.status !== "active" || a.role !== null
-    ? { error: `Not done: ${agent} is not an active agent of his.` }
-    : undefined;
+  if (a === null) {
+    return {
+      error: `Not done: no registered agent "${agent}" found. Call \`read_registered_agents\` to list active workers, or start one with \`change_registered_agent\` (\`start\`).`,
+    };
+  }
+  if (a.role !== null) {
+    return {
+      error: `Not done: ${agent} is a built-in role (${a.role}), not a worker agent you can hand work to. Call \`read_registered_agents\` to pick an active worker, or start one with \`change_registered_agent\` (\`start\`).`,
+    };
+  }
+  if (a.status === "stopped") {
+    return {
+      error: `Not done: ${agent} is stopped. Resume it with \`change_registered_agent\` (\`resume\`) or start a new worker (\`start\`).`,
+    };
+  }
+  if (a.status !== "active") {
+    return {
+      error: `Not done: ${agent} is ${a.status}, not active. Start a new worker with \`change_registered_agent\` (\`start\`), or call \`read_registered_agents\` for active workers.`,
+    };
+  }
+  return undefined;
 }
 
 /**
@@ -213,9 +231,15 @@ export async function forwardOwnerAskToAgent(
   kind: HandedKind = "other",
   reportsTo?: string,
   matter?: string,
-  context?: string
+  context?: string,
+  interrupt?: boolean
 ) {
   const { db } = agentService;
+  if (interrupt === true && (to === undefined || to === "")) {
+    return {
+      error: "Not done: `interrupt` requires `to` naming an open assignment.",
+    };
+  }
   const initialRefusal = notActiveOf(agentService, agent);
   if (initialRefusal) {
     return initialRefusal;
@@ -291,7 +315,7 @@ export async function forwardOwnerAskToAgent(
       error: `Not done: ${reportsTo} is not another open assignment that can take the result.`,
     };
   }
-  const told = await handOn(agentService, destination, said, kind, {
+  const told = handOn(agentService, destination, said, kind, {
     context,
     entry:
       entryOfTurn(agentService, turn) === undefined
@@ -301,6 +325,18 @@ export async function forwardOwnerAskToAgent(
     ref,
     reportsTo,
   });
+  let interrupted = false;
+  if (interrupt === true) {
+    const running = openTurn(db, agent);
+    if (running?.assignment_id === destination) {
+      interrupted = await stopAndSettleOpenTurn(
+        agentService,
+        agent,
+        "cut",
+        running
+      );
+    }
+  }
   eyesOn(agentService, turn);
   const kept = readLedgerAskById(told)?.after.context;
   return {
@@ -312,6 +348,7 @@ export async function forwardOwnerAskToAgent(
         context:
           "not added: these words were already handed here with an earlier note",
       }),
+    ...(interrupted ? { interrupted: true } : {}),
     kind,
     next: nextOfHanded(db, agent, destination),
     ...(kind === "redraft"
@@ -516,8 +553,15 @@ function assignmentPickupOf(
 export function assignmentRecordOf({ db }: AgentService, id: string) {
   const s = assignmentOf(db, id);
   const a = s && agentOf(db, s.agent_id);
-  if (!(s && a) || a.role !== null) {
-    return { error: `Not done: ${id} is not an assignment of his agents.` };
+  if (!(s && a)) {
+    return {
+      error: `Not done: ${id} is not a known assignment (pass an \`asg_…\` id from a forward receipt or answered question; use \`read_matter\` or \`read_registered_agents\` to look up open work).`,
+    };
+  }
+  if (a.role !== null) {
+    return {
+      error: `Not done: ${id} belongs to built-in role ${a.role}, not a worker assignment (pass a worker \`asg_…\` id from a forward receipt or \`read_registered_agents\`).`,
+    };
   }
   const stored =
     s.matter_id !== null && s.matter_id !== ""

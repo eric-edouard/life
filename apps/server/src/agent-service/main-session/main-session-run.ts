@@ -296,7 +296,7 @@ export async function runMainAsk(
             last.heard,
             state,
             last.entry,
-            isOwnFailure && !turnState.isDispatched,
+            isOwnFailure === true && !turnState.isDispatched,
             handle.abort.signal.aborted,
             ranInstanceId
           );
@@ -381,9 +381,10 @@ export async function runMainAsk(
         },
       },
       dispatch: async ({ signal, turn }) => {
+        const isAborted = (): boolean => signal.aborted;
         claimedTurn = turn;
         turnsIn(db).set(turn, state);
-        if (signal.aborted) {
+        if (isAborted()) {
           throw new PrePromptCancelled("cancelled");
         }
         const isolated = isIsolatedAccess();
@@ -401,7 +402,7 @@ export async function runMainAsk(
           readDraftChat(ask.screen),
           isolated ? undefined : agentService.computerNow?.(),
         ]);
-        if (signal.aborted) {
+        if (isAborted()) {
           throw new PrePromptCancelled("cancelled");
         }
         const message = messageOf(
@@ -491,7 +492,14 @@ export async function runMainAsk(
           stopped.resolve();
           // Never waited on past its end: a runtime that ignores it has its session stopped (`endOfMainTurn`).
           await Promise.race([
-            runtime.cancel(run.ref).catch(() => undefined),
+            runtime.cancel(run.ref).catch((error: unknown) => {
+              log("agent-service.runtime", {
+                ...errorOf(error),
+                ok: false,
+                ref: run.ref,
+                what: "cancel",
+              });
+            }),
             run.ended,
             Bun.sleep(STOP_WAIT),
           ]);
@@ -499,17 +507,14 @@ export async function runMainAsk(
         handle.phase = "running";
         handle.moved ??= Promise.withResolvers<void>();
         handle.cancelRun = cancelRun;
-        handle.steer = steerOf(
-          db,
-          runtime,
-          run.ref,
-          state,
-          turn,
-          accessMode,
-          () => digest.restateOpenItems(run.ref)
-        );
+        handle.steer = steerOf(db, runtime, run.ref, state, turn, accessMode, {
+          beginSteer: () => digest.beginSteer(run.ref),
+          openItems: digest.openItems,
+          recordOpenItems: (holds) => digest.recordOpenItems(run.ref, holds),
+          restateOpenItems: () => digest.restateOpenItems(run.ref),
+        });
         handle.launched?.resolve();
-        if (signal.aborted) {
+        if (isAborted()) {
           await cancelRun();
         }
         return {
@@ -531,7 +536,8 @@ export async function runMainAsk(
     }
     if (result.kind === "refused") {
       // Only his Stop reads as his; any other refusal before the prompt is Life's own, its reason logged.
-      if (handle.abort.signal.aborted) {
+      const isHandleAborted = (): boolean => handle.abort.signal.aborted;
+      if (isHandleAborted()) {
         return failBeforeTurn(STOPPED, true);
       }
       if (result.reason === "cancelled") {

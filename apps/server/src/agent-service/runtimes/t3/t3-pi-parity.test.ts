@@ -12,6 +12,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import { embeddedT3Dir } from "../../../core/platform";
 import { REAL_T3_CLIENT_DEPS, t3ClientOf } from "./t3-client";
 import {
@@ -35,6 +37,15 @@ afterAll(() => rmSync(dir, { force: true, recursive: true }));
 
 const TOOL = "mcp__fake_tools__echo";
 const sentinel = (k: string) => `SENTINEL-${k}-9P`;
+
+const ChatBodySchema = z.object({
+  messages: z.array(
+    z.object({ content: z.unknown().optional(), role: z.string() })
+  ),
+  tools: z
+    .array(z.object({ function: z.object({ name: z.string() }) }))
+    .optional(),
+});
 
 interface ChatMessage {
   content?: unknown;
@@ -69,7 +80,7 @@ function fakeModel() {
       if (!new URL(req.url).pathname.endsWith("/chat/completions")) {
         return Response.json({ data: [] });
       }
-      const body: ChatBody = await req.json();
+      const body: ChatBody = ChatBodySchema.parse(await req.json());
       heard.push(body);
       const text = JSON.stringify(body.messages);
       const wantsTool =
@@ -193,7 +204,7 @@ function personalSetup(piHome: string, userHome: string, work: string) {
 function freePort() {
   const s = Bun.serve({ fetch: () => new Response(), port: 0 });
   const port = s.port ?? 0;
-  s.stop(true);
+  void s.stop(true);
   return port;
 }
 
@@ -211,7 +222,7 @@ const requestsOf = (heard: ChatBody[], k: string) =>
     )
   );
 
-test.skipIf(!(BUILT && PI))(
+test.skipIf((BUILT ?? "") === "" || (PI ?? "") === "")(
   "Pi on the embedded T3: each thread's host instructions in its own system prompt, a settings MCP server listed and called, and nothing of a person's own Pi setup loaded",
   async () => {
     const model = fakeModel();
@@ -373,7 +384,7 @@ test.skipIf(!(BUILT && PI))(
     } finally {
       client.close();
       await t3.stop();
-      model.server.stop(true);
+      await model.server.stop(true);
     }
   },
   180_000

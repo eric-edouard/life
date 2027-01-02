@@ -58,6 +58,7 @@ import com.ericedouard.life.ui.OnMore
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
 import com.ericedouard.life.ui.body
+import com.ericedouard.life.ui.newMessagesWords
 import com.ericedouard.life.ui.rememberIsFarUp
 import com.ericedouard.life.ui.small
 import kotlinx.coroutines.delay
@@ -246,7 +247,9 @@ internal fun Spinner(says: String, modifier: Modifier = Modifier) =
 
 /** How much of the thread is under what he sees: measured while the last row is on screen, guessed from the rows on
  * screen beyond that. */
-private val LazyListState.belowPx: Int get() = layoutInfo.belowPx
+internal val LazyListState.belowPx: Int get() = layoutInfo.belowPx
+/** More than a screen above the newest words. */
+internal val LazyListState.isFarUp: Boolean get() = layoutInfo.run { belowPx > viewportEndOffset - afterContentPadding }
 private val LazyListLayoutInfo.belowPx: Int
     get() {
         val shown = visibleItemsInfo

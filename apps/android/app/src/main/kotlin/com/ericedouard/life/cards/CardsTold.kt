@@ -7,42 +7,14 @@ import com.ericedouard.life.answers.DraftReadyNotification
 import com.ericedouard.life.answers.PushLevel
 import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.answers.SaidOutcome
-import com.ericedouard.life.pairing.PairingStore
+import com.ericedouard.life.connector.TokenStore
+import com.ericedouard.life.push.CardNotices
 import kotlinx.serialization.json.Json
-
-/** The cards' notifications on this phone (`SystemCardNotices`), one per card. */
-interface CardNotices {
-    /** The card as it is now, in its own place. `alerts`: it makes its sound, or pops up. */
-    fun post(ask: RequestThreadItem, alerts: Boolean)
-
-    /** What his answer from it did, quietly in its place: it answers nothing more. `isUnderWay`: it says only that the answer left. */
-    fun say(ref: String, outcome: SaidOutcome, isUnderWay: Boolean = false)
-
-    /** The version of each card a notification still asks, by the card's ref, or `UNDER_WAY`: never one that says an outcome. */
-    fun asking(): Map<String, String>
-
-    /** The draft-ready digest kept on the active notification for `ref`, if it was posted as a draft-ready notice. */
-    fun draftReadyKept(ref: String): DraftReadyNotification.Kept? = null
-
-    /** Takes down those of `refs`, together: what heads their stack goes with the last of it. */
-    fun remove(refs: Set<String>)
-
-    /** A push says the cards of these push ids are answered or withdrawn: those that still ask go. */
-    fun removePushed(pushIds: Set<String>)
-
-    /** Takes all of them down. */
-    fun clear()
-
-    companion object {
-        /** In a version's place: his answer left, and the phone ended the app before it heard how it went. */
-        const val UNDER_WAY = ""
-    }
-}
 
 /** The cards this phone has seen decided, on disk among what belongs to the pairing (`PairingStore.OF_PAIRING`): refs, never
  * words. Under the pairing's lock, as `ToldStore`. Each is told at most once, and only if Life then let it ring (`pushLevel`); of those
  * that come together, after an outage or an update of his computer, only the loudest rings. */
-class CardsTold(private val prefs: SharedPreferences, private val pairing: PairingStore, private val notices: CardNotices) {
+class CardsTold(private val prefs: SharedPreferences, private val pairing: TokenStore, private val notices: CardNotices) {
     /** The service read `page`. A first look notifies nothing. */
     fun notify(pairingId: String, page: CardsSnapshot) = tell(pairingId, page, isInFront = false)
 

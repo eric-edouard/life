@@ -18,7 +18,7 @@ export function buildComputerCommand(slot: ExitSlot): Command {
           cmd: Command
         ) => {
           if (opts.languages === undefined && opts.capable === undefined) {
-            console.log(JSON.stringify(await readComputer()));
+            process.stdout.write(`${JSON.stringify(await readComputer())}\n`);
             return 0;
           }
           if (
@@ -26,10 +26,8 @@ export function buildComputerCommand(slot: ExitSlot): Command {
             (opts.capable === "true" || opts.capable === "false")
           ) {
             const names = z.array(z.string()).parse(JSON.parse(opts.languages));
-            console.log(
-              JSON.stringify(
-                setupLanguageModeOf(names, opts.capable === "true")
-              )
+            process.stdout.write(
+              `${JSON.stringify(setupLanguageModeOf(names, opts.capable === "true"))}\n`
             );
             return 0;
           }

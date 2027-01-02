@@ -11,14 +11,14 @@ import { connect, migrateDb } from "@voice/db";
 import { parseScriptArgs } from "../../../scripts/shared/script-cli";
 import { pendantOggOpus } from "../src/cut/audio";
 import { storeFragment } from "../src/cut/index";
-import { memoryAudioStore } from "../src/store/audio-store";
+import { memoryAudioStore } from "../src/store/audio/audio-store";
+import { jobWorker } from "../src/transcribe/index";
 import {
   fakeSpeechService,
   spokenTurn,
   spokenWord,
   testConfig,
-} from "../src/test-support/testing";
-import { jobWorker } from "../src/transcribe/index";
+} from "../test-support/testing";
 
 const { positionals } = parseScriptArgs({
   allowPositionals: true,

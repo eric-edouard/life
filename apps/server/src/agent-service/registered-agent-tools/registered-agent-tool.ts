@@ -1,5 +1,6 @@
 import type { z } from "zod";
 
+import { supportsIsolatedRole } from "../../agent-service-reads/agent-role-policy";
 import type {
   AgentRow,
   AssignmentRow,
@@ -20,7 +21,10 @@ import type {
 /** No turn rule: the main session's turn check alone. */
 export const ANY_TURN: TurnRules = {};
 /** Parks the turn (`set_assignment_wake_conditions`). */
-export const PARKS_TURN: TurnRules = { waitsForQuestion: true };
+export const PARKS_TURN: TurnRules = {
+  waitsForQuestion: true,
+  waitsForSteeredWords: true,
+};
 /** Ends the work, an act on his words (`finish_assignment`). */
 export const ENDS_WORK: TurnRules = {
   isActOf: () => true,
@@ -83,8 +87,9 @@ export const isReadsDoorOnly = (a: AgentRow | null): boolean =>
 export const isolatedToolRoleOf = (
   a: AgentRow | null
 ): { hasAgentContextTools: boolean } | undefined => {
-  if (a === null || a.status !== "active") return undefined;
-  if (a.role !== null && a.role !== "main") return undefined;
+  if (a === null || a.status !== "active" || !supportsIsolatedRole(a.role)) {
+    return undefined;
+  }
   return { hasAgentContextTools: a.role === null };
 };
 

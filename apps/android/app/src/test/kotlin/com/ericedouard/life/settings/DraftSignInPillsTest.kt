@@ -8,10 +8,6 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import com.ericedouard.life.settings.phone.ComputerSystem
-import com.ericedouard.life.settings.phone.DraftSignIn
-import com.ericedouard.life.settings.phone.StepSheetPills
-import com.ericedouard.life.settings.phone.resolveStepSheetStage
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test

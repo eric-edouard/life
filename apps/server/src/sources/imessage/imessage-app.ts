@@ -1,6 +1,6 @@
-import { constants } from "node:fs";
-import { copyFile, mkdir, mkdtemp, rm } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { basename } from "node:path";
+
+import { z } from "zod";
 
 import { clock } from "../../core/clock";
 import { FULL_DISK, unreadable } from "../../core/file-access";
@@ -10,6 +10,7 @@ import {
   provenActsOf,
   readImessageAutomation,
 } from "../../core/imessage-automation";
+import { parseJsonWith } from "../../core/json";
 import { exec } from "../../core/proc";
 import { mayHaveGone, notSent } from "../../core/refused";
 import type { StoreShape } from "../../core/sqlite";
@@ -20,7 +21,11 @@ import {
   takesProblemOf,
   windowProblemOf,
 } from "../shared/chat-takes";
-import { APP_FILES_FOLDER, fileWaitMs } from "../shared/file-wait";
+import {
+  APP_FILES_FOLDER,
+  fileWaitMs,
+  withStagedFiles,
+} from "../shared/file-wait";
 import { isMailAddress } from "../shared/normalize";
 import { DB, messageIdOf, textFromAttributedBody, toAppleNs } from "./imessage";
 import type { CliRun } from "./imessage-app-automation";
@@ -88,6 +93,8 @@ export const MESSAGES_SEND_SHAPE: StoreShape = {
   message: ["ROWID", "guid", "date", "is_from_me", "text"],
 };
 
+const sentFilesSchema = z.array(z.string().nullable());
+
 export function messagesApp({
   acts = () => provenActsOf(readImessageAutomation(), automationBuildNow()),
   cli = CLI,
@@ -153,18 +160,24 @@ export function messagesApp({
     );
     const row = rows.find((r) =>
       "name" in what
-        ? (JSON.parse(r.files ?? "[]") as string[]).includes(what.name)
-        : (r.text || textFromAttributedBody(r.attributedBody)).trim() ===
-          what.text.trim()
+        ? parseJsonWith(
+            r.files ?? "[]",
+            sentFilesSchema,
+            "imessage sent files"
+          ).includes(what.name)
+        : (r.text !== null && r.text !== ""
+            ? r.text
+            : textFromAttributedBody(r.attributedBody)
+          ).trim() === what.text.trim()
     );
     // Messages writes the row before the message goes and sets `error` or `is_sent` later.
-    if (row?.error) {
+    if (row !== undefined && row.error !== 0) {
       throw notSent(`Messages reports error ${row.error}`);
     }
     if (row) {
       onShown?.(row.guid);
     }
-    if (row?.sent) {
+    if (row !== undefined && row.sent !== 0) {
       return row.guid;
     }
     if (performance.now() > end) {
@@ -200,7 +213,7 @@ export function messagesApp({
       guid,
       file ? what.path : what.text,
     ]);
-    if (r.killed || r.code !== 0) {
+    if (Boolean(r.killed) || r.code !== 0) {
       throw mayHaveGone("Messages didn't answer: read the chat");
     }
     const result = r.stdout?.trim();
@@ -223,28 +236,20 @@ export function messagesApp({
     );
   };
   /** Clones `file` into a fresh folder of its own Messages can read, sends it into chat `guid`, then removes the folder. */
-  const tellFile = async (
+  const tellFile = (
     guid: string,
     file: NonNullable<Outgoing["files"]>[number],
     onHanded: () => void,
     onShown: (guid: string) => void
-  ) => {
-    await mkdir(staging, { recursive: true });
-    const folder = await mkdtemp(join(staging, "send-"));
-    const name = basename(file.name);
-    try {
-      const path = join(folder, name);
-      await copyFile(file.path, path, constants.COPYFILE_FICLONE);
-      return await tell(
+  ) =>
+    withStagedFiles([file], { prefix: "send-", root: staging }, ([path = ""]) =>
+      tell(
         guid,
-        { name, path, size: file.size },
+        { name: basename(path), path, size: file.size },
         onHanded,
         onShown
-      );
-    } finally {
-      await rm(folder, { force: true, recursive: true });
-    }
-  };
+      )
+    );
   /** Each file of `d`, then its text, by osascript, into its chat, or the one its first part made: each waited for before the next, so a same-named file's row is never taken for the next (`from`). */
   const tellParts = async (
     d: Outgoing,
@@ -253,7 +258,7 @@ export function messagesApp({
   ) => {
     const parts = [
       ...(d.files ?? []).map((f) => ({ file: f })),
-      ...(d.text ? [{ text: d.text }] : []),
+      ...(d.text !== undefined && d.text !== "" ? [{ text: d.text }] : []),
     ];
     const ids: string[] = [];
     for (const [i, part] of parts.entries()) {
@@ -268,7 +273,11 @@ export function messagesApp({
       } catch (e) {
         throw ids.length === 0
           ? e
-          : laterPartFailed(e as Error, ids, parts.length);
+          : laterPartFailed(
+              e instanceof Error ? e : new Error(String(e)),
+              ids,
+              parts.length
+            );
       }
     }
     return ids;
@@ -286,7 +295,7 @@ export function messagesApp({
   /** The chat guid and message guid an act names, from the chat key and the id `read` gave. */
   const targetOf = (chat: string, id: string, no = DONE.no) => {
     const guid = guidOf(chat);
-    if (!guid) {
+    if (guid === undefined || guid === "") {
       throw no("Messages holds no chat for this handle");
     }
     return { guid, target: id.slice("imessage:".length) };
@@ -312,7 +321,11 @@ export function messagesApp({
           .map((r) => r.id)
       ),
     limitMs: (d) => {
-      const text = d.text || d.reaction ? HAND_OVER_MS + confirmMs : 0;
+      const text =
+        (d.text !== undefined && d.text !== "") ||
+        (d.reaction !== undefined && d.reaction !== "")
+          ? HAND_OVER_MS + confirmMs
+          : 0;
       return (d.files ?? []).reduce(
         (ms, f) => ms + HAND_OVER_MS + fileWaitMs(3 * confirmMs, f.size),
         text
@@ -341,7 +354,10 @@ export function messagesApp({
     refusal: (d: Outgoing) =>
       Promise.resolve(
         takesProblemOf(d, takes()) ??
-          (d.onMessage && !d.reaction && d.files
+          (d.onMessage !== undefined &&
+          d.onMessage !== "" &&
+          (d.reaction === undefined || d.reaction === "") &&
+          d.files
             ? "Messages replies carry text only"
             : undefined)
       ),
@@ -356,12 +372,26 @@ export function messagesApp({
       if (guid === undefined && !isNewChatHandle(d.chat)) {
         throw notSent("Messages holds no chat for this handle");
       }
-      if (guid !== undefined && d.onMessage && (d.reaction || d.text)) {
+      const hasReaction = d.reaction !== undefined && d.reaction !== "";
+      const hasText = d.text !== undefined && d.text !== "";
+      if (
+        guid !== undefined &&
+        d.onMessage !== undefined &&
+        d.onMessage !== "" &&
+        (hasReaction || hasText)
+      ) {
         const { target } = targetOf(d.chat, d.onMessage);
         return [
           messageIdOf(
-            d.reaction
-              ? await tapback("react", guid, target, d.reaction, SENT, once)
+            hasReaction
+              ? await tapback(
+                  "react",
+                  guid,
+                  target,
+                  d.reaction ?? "",
+                  SENT,
+                  once
+                )
               : await reply(guid, target, d.text ?? "", SENT, once)
           ),
         ];
@@ -385,7 +415,7 @@ export function messagesApp({
       await retract(guid, target, DELETED);
     },
     unsendLine: (_chat, sentAt, now) =>
-      windowProblemOf(takes(), "unsend", sentAt, now)
+      windowProblemOf(takes(), "unsend", sentAt, now) !== undefined
         ? undefined
         : "It is unsent for both of you; they see that you unsent a message.",
   };
@@ -414,5 +444,12 @@ export const messagesAppSend = (o: Options = {}): SendPath =>
 export async function readImessageTyping(chat: string, o: Options = {}) {
   const m = messagesApp(o);
   const guid = m.guidOf(chat);
-  return guid ? await m.isTyping(guid, DONE).catch(() => undefined) : undefined;
+  if (guid === undefined || guid === "") {
+    return undefined;
+  }
+  try {
+    return await m.isTyping(guid, DONE);
+  } catch {
+    return undefined;
+  }
 }

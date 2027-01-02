@@ -19,17 +19,37 @@ import {
 
 // The agent service health rules, each pure. Made-up matters, agents, requests for the owner and people.
 
-const matter = (id: string, over: Partial<MatterView> = {}) =>
-  ({
-    id,
-    lifecycle: "open",
-    name: `Matter ${id}`,
-    nextStep: { kind: "do", text: "Do it" },
-    projects: [],
-    status: "moving",
-    steps: [{ at: "2026-11-18T09:00:00.000Z", ref: `obs_${id}` }],
-    ...over,
-  }) as unknown as MatterView;
+const matter = (id: string, over: Partial<MatterView> = {}): MatterView => ({
+  areas: [],
+  hasOwnOpenStep: false,
+  id,
+  important: false,
+  lifecycle: "open",
+  name: `Matter ${id}`,
+  nextStep: {
+    at: "2026-11-18T09:00:00.000Z",
+    by: "life",
+    kind: "do",
+    text: "Do it",
+  },
+  openSteps: [],
+  owedTo: [],
+  projects: [],
+  status: "moving",
+  steps: [
+    {
+      at: "2026-11-18T09:00:00.000Z",
+      day: "2026-11-18",
+      kind: "to_do",
+      quote: "Do it",
+      ref: `obs_${id}`,
+      text: "Do it",
+    },
+  ],
+  waitingOn: [],
+  with: [],
+  ...over,
+});
 const running = matter("a");
 const done = matter("b", { lifecycle: "closed", status: "done" });
 const book = [running, done];
@@ -171,9 +191,16 @@ it("the number's row shows last night's only when one was written", () => {
 // Verdict on PR 841: the health rules found an agent's matter from its steps alone, so an agent on the running matter
 // he chose, sharing its step with a done one, read as idle. Each rule takes the chosen matter on a tie.
 it("an agent on the matter he chose, sharing its step with a done one, is at work; a card on it is not on an idle matter", () => {
-  const shared = [
-    { at: "2026-11-18T09:00:00.000Z", ref: "obs_shared" },
-  ] as unknown as MatterView["steps"];
+  const shared: MatterView["steps"] = [
+    {
+      at: "2026-11-18T09:00:00.000Z",
+      day: "2026-11-18",
+      kind: "to_do",
+      quote: "Do it",
+      ref: "obs_shared",
+      text: "Do it",
+    },
+  ];
   const tied = matterFinderOf([
     matter("over", { lifecycle: "closed", status: "done", steps: shared }),
     matter("chosen", { steps: shared }),

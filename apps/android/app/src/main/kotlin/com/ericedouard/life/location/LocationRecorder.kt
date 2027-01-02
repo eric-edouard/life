@@ -20,11 +20,8 @@ import android.location.LocationRequest
 import android.os.CancellationSignal
 import android.os.PowerManager
 import android.os.SystemClock
+import com.ericedouard.life.connector.attempt
 import com.ericedouard.life.maclink.Pairing
-import com.ericedouard.life.Store
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
@@ -35,11 +32,9 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-
-private suspend inline fun <T> attempt(block: () -> T): Result<T> =
-    runCatching(block).onFailure { if (it is CancellationException) currentCoroutineContext().ensureActive() }
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 
@@ -71,7 +66,14 @@ class LocationSwitch(private val prefs: SharedPreferences) {
  * is sent to that computer and kept until it is there (`FixStore`). The computer finds the stays in them itself
  * (`apps/voice-server/src/phone/location.ts`). */
 class LocationRecorder(
-    private val context: Context, private val store: Store, private val awake: PowerManager.WakeLock, private val isAllowed: () -> Boolean,
+    private val context: Context,
+    private val fixes: FixStore,
+    private val isLocationEnabled: () -> Boolean,
+    private val isPendantPaused: () -> Boolean,
+    private val activeVoicePairing: () -> Pairing?,
+    private val voiceHttp: (Pairing) -> OkHttpClient,
+    private val awake: PowerManager.WakeLock,
+    private val isAllowed: () -> Boolean,
 ) {
     private val looked = Channel<Unit>(Channel.CONFLATED)
 
@@ -82,13 +84,13 @@ class LocationRecorder(
 
     suspend fun run() {
         while (true) {
-            val isLocating = isAllowed() && store.locationSwitch.isEnabled.value
+            val isLocating = isAllowed() && isLocationEnabled()
             awake.acquire(AWAKE_MILLIS)
-            val computer = store.pairing.pairing
+            val computer = activeVoicePairing()
             // Wi-Fi and cells first; the satellites only when those can't tell.
             if (isLocating && computer != null && isWanted(computer)) attempt {
                 (fix(LocationRequest.QUALITY_BALANCED_POWER_ACCURACY) ?: fix(LocationRequest.QUALITY_HIGH_ACCURACY))
-                    ?.let { found -> store.fixes.add(found) { isWanted(computer) } }
+                    ?.let { found -> fixes.add(found) { isWanted(computer) } }
             }
             attempt { send() }
             // Paused, it still wakes by the alarm: the next fix after he resumes can't wait for the phone to be awake.
@@ -101,9 +103,9 @@ class LocationRecorder(
 
     /** Whether a fix for `computer` is still one to take and keep. */
     private fun isWanted(computer: Pairing) =
-        store.locationSwitch.isEnabled.value && context.mayLocate() &&
-            !(store.pendant.recorder != null && store.pendantAlerts.saysPaused) &&
-            store.pairing.pairing?.isSameComputer(computer) == true
+        isLocationEnabled() && context.mayLocate() &&
+            !isPendantPaused() &&
+            activeVoicePairing()?.isSameComputer(computer) == true
 
     /** One try, `TRY_MILLIS` at most; null when location is off, or the fix is too vague. */
     @SuppressLint("MissingPermission")
@@ -120,8 +122,8 @@ class LocationRecorder(
     }
 
     private suspend fun send() {
-        val pairing = store.pairing.pairing ?: return
-        sendFixes(store.fixes, pairing, store.voiceHttp(pairing))
+        val pairing = activeVoicePairing() ?: return
+        sendFixes(fixes, pairing, voiceHttp(pairing))
     }
 
     /** Lets the phone sleep until the next fix. A coroutine's `delay` stands still while it sleeps, and two hours without a fix end a

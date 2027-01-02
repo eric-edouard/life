@@ -58,7 +58,7 @@ const call = (over: Partial<SourceEvent> = {}) => {
   const m = messagePayloadOf(e, people);
   return callMatchableOf({
     ...m,
-    people: m.person ? [m.person] : [],
+    people: m.person !== null && m.person !== "" ? [m.person] : [],
     until: e.at,
     video: false,
   });
@@ -290,7 +290,7 @@ test("an account filter takes any address of his account, aliases included, and 
   ];
   const mail = (account?: string) =>
     message({
-      ...(account ? { account } : {}),
+      ...(account !== undefined && account !== "" ? { account } : {}),
       chat: "mail:1",
       id: "mail:m1",
       source: "mail",

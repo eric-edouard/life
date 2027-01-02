@@ -184,7 +184,9 @@ it("a run that begins after its turn was closed counts no event as handed", asyn
   const { promise: begun, resolve: begin } = Promise.withResolvers<void>();
   watchTurnRun(agentService, turn, {
     begun,
-    ended: new Promise(() => undefined),
+    ended: new Promise(() => {
+      // Never settles.
+    }),
   });
   begin();
   await begun; // the watcher's then, registered first, has run
@@ -431,11 +433,13 @@ it("exact event selection & settlement: late same-instant events and replacement
   expect(eventRow(id, "evt_late_same_instant")?.handed).toBe(0);
 
   // Replacement row test: a withdrawn event re-inserted with the same event_id after selection is untouched.
+  const agentRow = agentOf(agentService.db, id);
+  if (!agentRow) {
+    throw new Error("missing agent");
+  }
   const turn = claimAgentTurn(agentService.db, {
     power: "full",
-    agent: agentOf(agentService.db, id) as NonNullable<
-      ReturnType<typeof agentOf>
-    >,
+    agent: agentRow,
     assignmentId: asg.id,
     cause: "event",
     selectedEvents: selectQueuedEvents(agentService.db, asg.id),

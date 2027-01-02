@@ -56,9 +56,14 @@ const live = [
   ...Object.values(APP_FOLDERS),
   join(homedir(), "Life"),
 ];
-if (!target || existsSync(out) || live.some(inside)) {
-  console.error(
-    "usage: bun scripts/e2e/demo.ts <a new folder, outside Life's data and state>"
+if (
+  target === undefined ||
+  target === "" ||
+  existsSync(out) ||
+  live.some(inside)
+) {
+  process.stderr.write(
+    "usage: bun scripts/e2e/demo.ts <a new folder, outside Life's data and state>\n"
   );
   process.exit(1);
 }
@@ -397,9 +402,9 @@ for (const d of [...DEMO, TAP]) {
       confidence: 0.9,
       date: day,
       id: observationIdOf(d, [type, text, quote, speaker, people]),
-      importance: when ? 3 : 2,
+      importance: when !== undefined && when !== "" ? 3 : 2,
       madeBy: { ...extract, unitHash: u.hash },
-      modality: when ? "plan" : "fact",
+      modality: when !== undefined && when !== "" ? "plan" : "fact",
       quote,
       schemaVersion: 1,
       source: { channel: d.source, ref: d.ref },
@@ -428,7 +433,10 @@ for (const d of [...DEMO, TAP]) {
     },
   ]);
   // A plan is a fact with its date, never an episode.
-  if (d.episode && !d.observations.some((f) => f[5])) {
+  if (
+    d.episode &&
+    !d.observations.some((f) => f[5] !== undefined && f[5] !== "")
+  ) {
     const { end, place, title } = d.episode;
     write(join(data, `memory/episodes/${day}.jsonl`), [
       {
@@ -438,9 +446,10 @@ for (const d of [...DEMO, TAP]) {
         id: `ep_${hex(day + title, 12)}`,
         importance: 1,
         madeBy: { ...madeBy, prompt: EPISODES_PROMPT },
-        people: d.episode.with
-          ? [{ ref: `person:${d.episode.with}`, role: "with" }]
-          : [],
+        people:
+          d.episode.with !== undefined && d.episode.with !== ""
+            ? [{ ref: `person:${d.episode.with}`, role: "with" }]
+            : [],
         place,
         schemaVersion: 1,
         start: d.at,
@@ -515,4 +524,4 @@ await execOk(
     },
   }
 );
-console.log(`LIFE_OWNER_DATA_DIR=${data} LIFE_STATE_DIR=${state}`);
+process.stdout.write(`LIFE_OWNER_DATA_DIR=${data} LIFE_STATE_DIR=${state}\n`);

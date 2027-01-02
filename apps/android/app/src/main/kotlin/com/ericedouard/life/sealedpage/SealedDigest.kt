@@ -1,15 +1,15 @@
 package com.ericedouard.life.sealedpage
 
+import com.ericedouard.life.connector.sha256Hex as digestSha256Hex
 import java.security.MessageDigest
 
 /** SHA-256 verification and short cache-key digests for sealed visuals and private artifact previews. */
 object SealedDigest {
     private val HEX_64 = Regex("^[0-9a-f]{64}$")
 
-    fun sha256Hex(bytes: ByteArray): String =
-        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+    fun sha256Hex(bytes: ByteArray): String = digestSha256Hex(bytes)
 
-    fun sha256Hex(text: String): String = sha256Hex(text.toByteArray(Charsets.UTF_8))
+    fun sha256Hex(text: String): String = digestSha256Hex(text)
 
     /** 16-char lowercase hex prefix of SHA-256 over UTF-8 HTML (matches iOS `RichVisualDigest.of`). */
     fun shortDigest(html: String): String = sha256Hex(html).substring(0, 16)

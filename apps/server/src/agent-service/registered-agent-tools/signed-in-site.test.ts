@@ -66,10 +66,10 @@ const acted: unknown[] = [];
 let isOffSite = false;
 let gate: Promise<void> | undefined;
 
-mock.module("../../memory/asks/sign-in-ready", () => ({
+void mock.module("../../memory/asks/sign-in-ready", () => ({
   canSignInNow: (): boolean => true,
 }));
-mock.module("../../host/site-sign-in/site-sign-in", () => ({
+void mock.module("../../host/site-sign-in/site-sign-in", () => ({
   signInOnSite: ({
     onClosed,
     url,
@@ -144,7 +144,7 @@ void mock.module("../../host/site-sign-in/file-elsewhere", () => ({
 }));
 
 class MadeUpOffSite extends Error {}
-mock.module("../../host/site-sign-in/signed-in-page", () => ({
+void mock.module("../../host/site-sign-in/signed-in-page", () => ({
   actOnSite: (_p: unknown, act: unknown): Promise<unknown> => {
     acted.push(act);
     return isOffSite
@@ -227,7 +227,7 @@ const VIEWS = [
   "withdrawn",
   "stranger",
   "codes",
-].map((k: string): unknown => matterView(`mat_site_${k}`, [`obs_site_${k}`]));
+].map((k: string) => matterView(`mat_site_${k}`, [`obs_site_${k}`]));
 
 interface Asked {
   agentService: AgentService;

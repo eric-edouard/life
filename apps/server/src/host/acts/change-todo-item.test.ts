@@ -446,7 +446,7 @@ test("concurrent changeTodoItem adds with the same title serialize to one backen
     const lockPath = join(LIFE_STATE_DIR, "todo-change.lock");
     mkdirSync(dirname(lockPath), { recursive: true });
     const owner = takeOwned(lockPath);
-    if (!owner) {
+    if (owner === null || owner === "") {
       throw new Error("could not take todo-change.lock");
     }
     let third: Promise<LedgerEntry>;

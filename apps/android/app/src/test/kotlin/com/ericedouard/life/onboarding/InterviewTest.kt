@@ -6,6 +6,7 @@ import com.ericedouard.life.thread.ThreadKit.Companion.asked
 import com.ericedouard.life.thread.ThreadKit.Companion.pageOf
 import com.ericedouard.life.thread.ThreadKit.Companion.until
 import org.junit.After
+import com.ericedouard.life.thread.isInterviewing
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull

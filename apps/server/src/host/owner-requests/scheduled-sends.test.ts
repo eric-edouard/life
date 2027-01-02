@@ -29,6 +29,7 @@ import {
   draftVisibilityOf,
   isShownTo,
 } from "../../memory/owner-requests/draft-visibility";
+import { MISSED_SCHEDULED_SEND } from "../../memory/owner-requests/owner-request-delivery";
 import {
   cardVersionOf,
   OwnerAnswerInput,
@@ -67,7 +68,6 @@ import { DRAFT_FILES_DIR, sweepDraftFiles } from "./draft-files";
 import { SEEN } from "./owner-request-push";
 import {
   fireDueScheduledSends,
-  MISSED_SCHEDULED_SEND,
   pushFailedScheduledSend,
   sendScheduledCard,
 } from "./scheduled-sends";
@@ -967,4 +967,71 @@ test("sendAtOnce and unschedule are refused for paired agent, main session, work
       via: "session",
     })
   ).rejects.toThrow(/only on his own answer/i);
+});
+
+test("scheduled send crossing sendAt + 2h while queued before beforeHandOff or before write lock never sends", async () => {
+  // 1. Starts firing within window, then clock crosses sendAt + 2h before `beforeHandOff`.
+  const asked1 = await submitScheduledDraft();
+  await answerWithResult(
+    asked1.id,
+    { cardVersion: storedCardVersionNow(asked1.id), options: ["send"] },
+    ownerAppCall,
+    "connector"
+  );
+  const justBeforeExpiry = new Date(Date.parse(SEND_AT) + 2 * HOUR - MIN);
+  const pastExpiry = new Date(Date.parse(SEND_AT) + 2 * HOUR + MIN);
+  fakeNow = justBeforeExpiry;
+
+  let handed = false;
+  sends.mockImplementationOnce(async (_draft, _id, steps) => {
+    // Advance clock past the 2h window while queued / readying send before `beforeHandOff`.
+    fakeNow = pastExpiry;
+    await steps.beforeHandOff?.();
+    handed = true;
+    return ["$ev_should_never_send"];
+  });
+
+  const pushes: Push[] = [];
+  await sendScheduledCard(asked1.id, {
+    notify: (p) => {
+      pushes.push(p);
+      return Promise.resolve(true);
+    },
+  });
+
+  expect(handed).toBe(false);
+  const after1 = readSubmittedRequestById(asked1.id, pastExpiry);
+  expect(after1?.state).toBe("open");
+  expect(after1?.sendStarted).toBeUndefined();
+  expect(after1?.notSent?.error).toBe(MISSED_SCHEDULED_SEND);
+  expect(pushes).toEqual([
+    {
+      kind: "requestForOwner.new",
+      level: "active",
+      pushId: pushIdOf(asked1.id),
+    },
+  ]);
+
+  // 2. Direct `answerSubmittedRequest` with `fromScheduled: "fire"` past sendAt + 2h fails closed under lock.
+  rmSync(OWNER_REQUESTS, { force: true });
+  fakeNow = BASE_NOW;
+  const asked2 = await submitScheduledDraft();
+  await answerWithResult(
+    asked2.id,
+    { cardVersion: storedCardVersionNow(asked2.id), options: ["send"] },
+    ownerAppCall,
+    "connector"
+  );
+  const callsBefore = sends.mock.calls.length;
+  await expect(
+    answerSubmittedRequest(asked2.id, ["send"], undefined, {
+      fromScheduled: "fire",
+      now: pastExpiry,
+      via: "connector",
+    })
+  ).rejects.toThrow(MISSED_SCHEDULED_SEND.replace(/^not sent: /, ""));
+  expect(sends).toHaveBeenCalledTimes(callsBefore);
+  expect(readSubmittedRequestById(asked2.id, pastExpiry)?.state).toBe(
+    "scheduled"
+  );
 });

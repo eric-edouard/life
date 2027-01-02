@@ -16,19 +16,19 @@ test("locked takes over a zero-byte lock and never releases a replacement holder
   rmSync(LOCK, { force: true });
   try {
     writeFileSync(LOCK, "");
-    let replacement: string | null = null;
+    const state: { replacement: string | null } = { replacement: null };
     const ran = await locked(() => {
       rmSync(LOCK, { force: true });
-      replacement = takeOwned(LOCK, "other-run");
+      state.replacement = takeOwned(LOCK, "other-run");
       return Promise.resolve("ok");
     });
     expect(ran).toBe("ok");
-    expect(replacement).not.toBeNull();
+    expect(state.replacement).not.toBeNull();
     expect(held(LOCK)).toMatchObject({
       note: "other-run",
       pid: String(process.pid),
     });
-    expect(releasePath(LOCK, replacement ?? undefined)).toBe(true);
+    expect(releasePath(LOCK, state.replacement ?? undefined)).toBe(true);
   } finally {
     rmSync(LOCK, { force: true });
   }
@@ -43,7 +43,9 @@ test("unlockedFor lets the run's lock go for the pass, waits out another holder,
         () => {
           seen.push(isLocked());
           const other = takeOwned(LOCK, "watcher");
-          setTimeout(() => releasePath(LOCK, other ?? undefined), 30);
+          setTimeout(() => {
+            releasePath(LOCK, other ?? undefined);
+          }, 30);
           return Promise.resolve("swept");
         },
         { everyMs: 10, waitMs: 1000 }
@@ -61,12 +63,12 @@ test("unlockedFor lets the run's lock go for the pass, waits out another holder,
 
 test("unlockedFor throws when the lock is never free again, the pass's error as its cause, and leaves another's lock alone", async () => {
   rmSync(LOCK, { force: true });
-  let other: string | null = null;
+  const state: { other: string | null } = { other: null };
   try {
     const failed = await locked(() =>
       unlockedFor(
         () => {
-          other = takeOwned(LOCK, "watcher");
+          state.other = takeOwned(LOCK, "watcher");
           return Promise.reject(new Error("sweep broke"));
         },
         { everyMs: 5, waitMs: 20 }
@@ -76,7 +78,7 @@ test("unlockedFor throws when the lock is never free again, the pass's error as 
     expect(((failed as Error).cause as Error).message).toBe("sweep broke");
     expect(held(LOCK)?.note).toBe("watcher");
   } finally {
-    releasePath(LOCK, other ?? undefined);
+    releasePath(LOCK, state.other ?? undefined);
     rmSync(LOCK, { force: true });
   }
 });
@@ -132,8 +134,9 @@ test("a night reads as processing from its start, through its unlocked sweep and
 
 test("lockedWhenFree waits for the night, then for the watcher, and lets both go when its run fails", async () => {
   const order: string[] = [];
+  const nightGate = Promise.withResolvers<void>();
   const night = nightLocked(async () => {
-    await Bun.sleep(40);
+    await nightGate.promise;
     order.push("night");
   });
   const waiting = lockedWhenFree(async () => {
@@ -143,9 +146,14 @@ test("lockedWhenFree waits for the night, then for the watcher, and lets both go
     expect(await nightLocked(() => Promise.resolve("ran"))).toBeNull();
     throw new Error("stopped");
   }, 5);
+  nightGate.resolve();
   await night;
   const watcher = takeOwned(LOCK, "watcher");
-  await Bun.sleep(30);
+  expect(watcher).not.toBeNull();
+  for (let i = 0; i < 400 && held(`${LOCK}.night.lock`) === null; i += 1) {
+    await Bun.sleep(5);
+  }
+  expect(held(`${LOCK}.night.lock`)).not.toBeNull();
   expect(order).toEqual(["night"]);
   releasePath(LOCK, watcher ?? undefined);
   await expect(waiting).rejects.toThrow("stopped");

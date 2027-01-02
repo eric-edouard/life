@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { expect, test } from "bun:test";
+import { afterEach, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,12 +16,20 @@ import { messagesAppSend, readImessageTyping } from "./imessage-app";
 import { proveAutomation } from "./imessage-automation-proof";
 
 const GOOD = { code: 0, killed: null, stderr: "" };
+const dbs: Database[] = [];
+
+afterEach(() => {
+  while (dbs.length > 0) {
+    dbs.pop()?.close();
+  }
+});
 
 /** A chat.db of made-up chats: two services share the handle +15550100, and the SMS one has the newer message. */
 function fixture() {
   const dir = mkdtempSync(join(tmpdir(), "imessage-app-"));
   const path = join(dir, "chat.db");
   const db = new Database(path);
+  dbs.push(db);
   db.run(`create table message (ROWID integer primary key, guid text, date integer, is_from_me integer, text text,
     attributedBody blob, error integer default 0, is_sent integer default 0)`);
   db.run(
@@ -83,17 +91,15 @@ function messages(
       ]);
       if (row.later) {
         const { later } = row;
-        setTimeout(
-          () =>
-            f.db.run(
-              "update message set error = ?, is_sent = ? where ROWID = ?",
-              [later.error ?? 0, later.sent ?? 0, id]
-            ),
-          60
-        );
+        setTimeout(() => {
+          f.db.run(
+            "update message set error = ?, is_sent = ? where ROWID = ?",
+            [later.error ?? 0, later.sent ?? 0, id]
+          );
+        }, 60);
       }
       f.db.run("insert into chat_message_join values (2, ?)", [id]);
-      if (row.file) {
+      if (row.file !== undefined && row.file !== "") {
         f.db.run("insert into attachment values (?, ?)", [id, row.file]);
         f.db.run("insert into message_attachment_join values (?, ?)", [id, id]);
       }
@@ -150,7 +156,9 @@ test("text goes into the newest chat of a handle, as argv only, and the matching
   const id = await path(f, m.run).send(
     { chat: "+15550100", text: 'say "hi"; rm -rf /' },
     "t",
-    (ids) => handed.push(ids)
+    (ids) => {
+      handed.push(ids);
+    }
   );
   expect(id).toEqual(["imessage:new-11"]);
   // Once after osascript exited 0, then once with its id, as its row shows.
@@ -352,7 +360,7 @@ test("a file is staged, sent first, confirmed by its name, and removed; then the
   const m = messages(f, { file: "a.png", text: "caption" });
   const run = (cmd: string[]) => {
     // The staged file is there while Messages reads it.
-    seen.push(existsSync(cmd.at(-1) as string) ? "there" : "missing");
+    seen.push(existsSync(cmd.at(-1) ?? "") ? "there" : "missing");
     return m.run(cmd);
   };
   // The second call's row has the text, not a file: play both rows from one stub.
@@ -580,11 +588,11 @@ function automated(f: ReturnType<typeof fixture>, inFront = false) {
     return guid;
   };
   const chatOf = (guid: string) =>
-    (
-      f.db.query("select ROWID as id from chat where guid = ?").get(guid) as {
-        id: number;
-      }
-    ).id;
+    f.db
+      .query<{ id: number }, [string]>(
+        "select ROWID as id from chat where guid = ?"
+      )
+      .get(guid)?.id ?? 0;
   const run = (cmd: string[], stdin?: string) => {
     calls.push(stdin === undefined ? cmd : [...cmd, `<${stdin}`]);
     const [program] = cmd;
@@ -598,16 +606,11 @@ function automated(f: ReturnType<typeof fixture>, inFront = false) {
       return Promise.resolve({ ...GOOD, stdout: "his clipboard" });
     }
     if (program === "osascript") {
-      const [guid, text] = cmd.slice(-2) as [string, string];
+      const [guid = "", text = ""] = cmd.slice(-2);
       row(chatOf(guid), text);
     }
     if (program === "imessage-cli") {
-      const [verb, chat, target, last] = cmd.slice(5) as [
-        string,
-        string,
-        string,
-        string,
-      ];
+      const [verb = "", chat = "", target = "", last = ""] = cmd.slice(5);
       const c = chat ? chatOf(chat) : 0;
       if (verb === "react" || verb === "unreact") {
         row(c, `Liked "${target}"`, {
@@ -844,7 +847,9 @@ test("imessage-automation-test-only-on-tap: an OS change empties the acts and no
       return l.run(cmd, stdin);
     }
     // It lands after the kill was handed back, on the next turn: a later poll reads it.
-    setImmediate(() => l.run(cmd, stdin));
+    setImmediate(() => {
+      void l.run(cmd, stdin);
+    });
     return Promise.resolve({ ...GOOD, killed: true });
   };
   await expect(
@@ -913,7 +918,7 @@ test("imessage-automation-test-net: text only in attributedBody and a received c
     "Not done: a check of Messages is already running"
   );
   const proof = await first;
-  expect(proof.every((p) => p.why)).toBe(true);
+  expect(proof.every((p) => p.why !== undefined && p.why !== "")).toBe(true);
   expect(sends).toBe(1);
   const written = readImessageAutomation();
   expect(written.testRows).toContain("imessage:copy-500");

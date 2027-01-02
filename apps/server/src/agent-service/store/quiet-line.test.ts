@@ -213,7 +213,7 @@ it("concurrent quiet-line updates on one assignment keep submission order", asyn
   ).mockImplementation((db, idArg, q, at) => {
     const r = realWrite(db, idArg, q, at);
     const rev = quietLineOf(db, idArg)?.rev;
-    if (rev) {
+    if (typeof rev === "string" && rev !== "") {
       revs.push(rev);
     }
     return r;
@@ -385,28 +385,29 @@ it("paused set_assignment_wake_conditions and queued replace_matter_work_notes c
   }
 });
 
-it.each(["missing table", "current query failure"])(
-  "agent reads a quiet line with %s",
-  (shape) => {
-    const { agentService, dir } = setup();
-    const id = register(agentService, {
-      brief: "Test: read quiet work",
-      folder: dir,
-      runtime: "fake",
-    });
-    if (shape === "current query failure") {
-      seeding(agentService.db).run(
-        "alter table quiet_line rename column doing to broken"
-      );
-      expect(() => lineOf(agentService.db, id)).toThrow(
-        "no such column: doing"
-      );
-      return;
-    }
-    seeding(agentService.db).run("drop table quiet_line");
-    expect(lineOf(agentService.db, id)).toEqual({ doing: null, eta: null });
-  }
-);
+it("agent reads a quiet line with missing table", () => {
+  const { agentService, dir } = setup();
+  const id = register(agentService, {
+    brief: "Test: read quiet work",
+    folder: dir,
+    runtime: "fake",
+  });
+  seeding(agentService.db).run("drop table quiet_line");
+  expect(lineOf(agentService.db, id)).toEqual({ doing: null, eta: null });
+});
+
+it("agent reads a quiet line with current query failure", () => {
+  const { agentService, dir } = setup();
+  const id = register(agentService, {
+    brief: "Test: read quiet work",
+    folder: dir,
+    runtime: "fake",
+  });
+  seeding(agentService.db).run(
+    "alter table quiet_line rename column doing to broken"
+  );
+  expect(() => lineOf(agentService.db, id)).toThrow("no such column: doing");
+});
 
 it("the quiet line's rules, in code: 80 characters, no link, no tool name; a refused line writes nothing", async () => {
   const t = setup();
@@ -428,11 +429,10 @@ it("the quiet line's rules, in code: 80 characters, no link, no tool name; a ref
       })
     )
   );
-  expect(refusals).toEqual([
-    expect.stringContaining("80"),
-    expect.stringContaining("no link"),
-    expect.stringContaining("no link"),
-    expect.stringContaining("names no tool"),
-  ]);
+  expect(refusals).toHaveLength(4);
+  expect(refusals[0]).toContain("80");
+  expect(refusals[1]).toContain("no link");
+  expect(refusals[2]).toContain("no link");
+  expect(refusals[3]).toContain("names no tool");
   expect(lineOf(t.agentService.db, id).doing).toBeNull();
 });

@@ -2,8 +2,14 @@ import { existsSync, readFileSync } from "node:fs";
 
 import { z } from "zod";
 
+import {
+  ISOLATED_MAIN_THREAD,
+  ISOLATED_READS_THREAD,
+  MAIN_THREAD,
+  READS_THREAD,
+  READS_THREAD_PREFIXES,
+} from "../../../agent-service-reads/t3-thread-class";
 import { writePrivate } from "../../../core/secret";
-import { MAIN_THREAD, READS_THREAD } from "../tool-guard";
 
 // The settings Life holds in the embedded T3 server's own settings file (`<base>/userdata/settings.json`, T3's server settings file,
 // `apps/server/src/config.ts` at the pin): each upstream feature that would start work without a turn Life authorized,
@@ -235,7 +241,7 @@ export const T3_SETTINGS_LIFE_HOLDS = {
   personalConfig: false,
   // Life's T3 patch 0006: a `reads` turn's thread runs with Codex's hosted web search off: its open-page fetch would let
   // work a stranger's words started send what it read to any address (Claude's reads turn refuses its WebSearch too).
-  hostedWebSearchOffThreads: [READS_THREAD],
+  hostedWebSearchOffThreads: READS_THREAD_PREFIXES,
   // Life's T3 patch 0006: the main session's Claude threads start without tools it has no use for, about a third of
   // their descriptions (the owner's ask of 23 Dec 2026): a claude.ai page the send guard refuses on every thread anyway,
   // a scripted workflow is a worker's, and a wakeup dies with the turn (`change_reminder` and a Matter's waits do that
@@ -248,9 +254,9 @@ export const T3_SETTINGS_LIFE_HOLDS = {
       ...PROVIDER_TOOLS_ALWAYS_REFUSED,
     ],
     [MAIN_THREAD]: MAIN_DISALLOWED_TOOLS,
-    "life-isolated-main-": MAIN_DISALLOWED_TOOLS,
+    [ISOLATED_MAIN_THREAD]: MAIN_DISALLOWED_TOOLS,
     [READS_THREAD]: READS_DISALLOWED_TOOLS,
-    "life-isolated-reads-": READS_DISALLOWED_TOOLS,
+    [ISOLATED_READS_THREAD]: READS_DISALLOWED_TOOLS,
   },
 } as const;
 

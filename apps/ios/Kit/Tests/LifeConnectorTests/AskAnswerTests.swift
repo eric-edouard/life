@@ -345,3 +345,53 @@ private func signInCard() throws -> RequestForOwner {
     #expect(presentation.done?.id == "paid")
     #expect(presentation.doneTitle == "Marked as paid")
 }
+
+@Test func signInWithoutAskingIsOffUnlessTheComputerSaysSoAndIsAskedByItsSwitch() throws {
+    func status(_ extra: String) throws -> VaultOnePassword.Status {
+        try JSONDecoder().decode(
+            VaultOnePassword.Status.self,
+            from: Data(#"{"connected":true,"opFound":true,"opSupported":true\#(extra)}"#.utf8))
+    }
+    #expect(try !status("").autoSignIn)
+    #expect(try status(#","autoSignIn":true"#).autoSignIn)
+    let sent = try JSONEncoder().encode(VaultOnePassword.AutoSignIn(enabled: true))
+    #expect(String(bytes: sent, encoding: .utf8) == #"{"enabled":true}"#)
+}
+
+@Test func aSignInLifeMadeByItselfSaysSo() throws {
+    func closed(via: String, title: String) throws -> RequestThreadItem {
+        let json = #"""
+            {"ref":"dec_1","isOpen":false,"state":"settled","requestForOwner":{"ref":"dec_1",
+            "cardVersion":"0000000000000000","group":"agent question","title":"\#(title)","question":"Sign in?",
+            "asker":"agent","needs":[{"kind":"signin","line":"Sign in","url":"https://example.com/login"}],
+            "options":[{"id":"signin","label":"Sign in","signsIn":true}],"clips":[],"likelyPeople":[],"links":[],
+            "answer":{"options":["signin"],"via":"\#(via)"}}}
+            """#
+        return try JSONDecoder.wire.decode(RequestThreadItem.self, from: Data(json.utf8))
+    }
+    #expect(
+        try closed(via: "auto", title: "November invoice").autoSignInLine
+            == "Signed in to example.com for November invoice")
+    #expect(try closed(via: "auto", title: "").autoSignInLine == "Signed in to example.com")
+    #expect(try closed(via: "connector", title: "November invoice").autoSignInLine == nil)
+}
+
+/// Only a handed-over page's https address opens in his own browser: never another scheme, nor a CAPTCHA's.
+@Test func aCheckoutAddressIsTakenOnlyOverHttpsAndOnAPage() throws {
+    func address(_ mode: String, _ url: String) throws -> URL? {
+        try decoded(
+            RequestForOwner.self,
+            #"{"ref":"dec_00000000c0ec","at":"2026-11-18T10:00:00.000Z","asker":"planner","kind":"agent question","group":"agent question","title":"Pay €42 at shop.example","question":"Finish checkout?","cardVersion":"v1","isWaitingOnOwner":true,"clips":[],"likelyPeople":[],"links":[],"options":[{"id":"paid","label":"I paid"}],"needs":[{"kind":"browser","mode":"\#(mode)","browser":"web_0123456789abcdef","site":"shop.example","checkoutUrl":\#(url),"line":"Page on shop.example"}]}"#
+        ).browserCheckoutURL
+    }
+    let cart = "https://shop.example/cart/12345:1"
+    #expect(try address("page", "\"\(cart)\"")?.absoluteString == cart)
+    #expect(try address("page", #""HTTPS://shop.example/c""#) != nil)
+    #expect(try address("captcha", "\"\(cart)\"") == nil)
+    for refused in [
+        #""http://shop.example/c""#, #""javascript:alert(1)""#, #""file:///etc/hosts""#, #""https:""#, #""""#, "7",
+        "null",
+    ] {
+        #expect(try address("page", refused) == nil, "\(refused)")
+    }
+}

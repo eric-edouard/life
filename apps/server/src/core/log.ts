@@ -1,17 +1,12 @@
-import { appendFileSync, chmodSync, mkdirSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { appendFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { writeHeapSnapshot } from "node:v8";
-import { isMainThread } from "node:worker_threads";
 
-import { SECOND } from "./clock";
 import { reportToDeveloper, runFailureOf } from "./developer-reporting";
 import { linesOf } from "./file-lines";
 import { filesIn } from "./files";
 import { ROLE_ASKERS } from "./life-names";
 import { logWriter } from "./log-line";
-import { LIFE_STATE_DIR, TEST } from "./paths";
-import { WINDOWS } from "./platform";
+import { LIFE_STATE_DIR } from "./paths";
 
 // One structured event log for everything Life does, so any failure can be traced for a year (the nightly drops older days):
 // derived/log/YYYY-MM-DD.jsonl, one JSON object per line, written through LogTape (`@logtape/logtape`): `time`, `level`,
@@ -39,6 +34,7 @@ export type LogKind =
   | "requestForOwner.unscheduled"
   | "requestForOwner.draft_edited"
   | "backup.staging-cleanup-failed"
+  | "browser-turn.step"
   | "agent-service.arrivals"
   | "agent-service.asks"
   | "unlock.try"
@@ -93,6 +89,7 @@ export type LogKind =
   | "live-voice.news-error"
   | "live-voice.people-unread"
   | "live-voice.plugins-converted"
+  | "live-voice.provider-lost"
   | "live-voice.session-error"
   | "live-voice.spent"
   | "live-voice.start-failed"
@@ -187,7 +184,7 @@ const lifeLine = logWriter("life", (line, time) => {
     appendFileSync(join(activeLogDir, logFileOf(time)), `${line}\n`);
   } catch {
     // Logging must never take the system down; stderr still has it.
-    console.error(line);
+    process.stderr.write(`${line}\n`);
   }
 });
 
@@ -227,111 +224,9 @@ export function log(kind: LogKind, fields: Record<string, unknown> = {}) {
   }
 }
 
-const HEAP_STEP_MB = 100;
-const RSS_FLOOR_MB = 200;
-/** The mark after a heap reading, and whether it moved `HEAP_STEP_MB` or more from the last one, up or down. */
-export const heapMarkOf = (markMb: number, nowMb: number) =>
-  Math.abs(nowMb - markMb) >= HEAP_STEP_MB
-    ? ([nowMb, true] as const)
-    : ([markMb, false] as const);
-
-const MB = 1024 * 1024;
-const TRIM_EVERY_TICKS = 60;
-
-/**
- * Whether a process is worth a trim: either its JS heap reached `HEAP_STEP_MB` and grew by at least
- * `min(left, HEAP_STEP_MB)` past what the last trim left alive (so large heaps cap garbage headroom at 100 MB instead
- * of doubling), or its RSS grew at least `HEAP_STEP_MB` past what the last trim left while exceeding the live JS heap
- * by at least `min(heap, HEAP_STEP_MB)` (reclaiming incremental-GC pinned pages without looping on native RSS).
- */
-export const isTrimDue = (
-  heapMb: number,
-  leftByLastTrimMb: number,
-  rssMb = 0,
-  leftRssByLastTrimMb = 0
-) =>
-  heapMb >=
-    Math.max(
-      HEAP_STEP_MB,
-      Math.min(2 * leftByLastTrimMb, leftByLastTrimMb + HEAP_STEP_MB)
-    ) ||
-  rssMb >=
-    Math.max(
-      RSS_FLOOR_MB,
-      Math.min(2 * heapMb, heapMb + HEAP_STEP_MB),
-      leftRssByLastTrimMb + HEAP_STEP_MB
-    );
-
-const NOT_A_NAME = /[^a-z0-9-]/g;
-/**
- * A developer's `kill -USR2 <pid>` writes this process's heap snapshot, to see what holds its memory. The file holds
- * what the process holds, his words and keys included, so it goes to his own temporary folder, readable by him alone:
- * outside the state folder, which exports and backups copy. Whoever asked for it deletes it. The process stops while
- * it is written (about 2 s per 100 MB of heap), so anything waiting on a lock it holds may answer busy.
- */
-function writeHeapSnapshotFile(command: string | undefined) {
-  try {
-    const name = (command ?? "life").replace(NOT_A_NAME, "");
-    const file = join(
-      tmpdir(),
-      `life-heap-${name}-${process.pid}.heapsnapshot`
-    );
-    writeHeapSnapshot(file);
-    chmodSync(file, 0o600);
-  } catch {
-    // A failed diagnostic must never take the process down.
-  }
-}
-
-/**
- * Tends this process's JavaScript heap, read each second. One `perf.heap` line each time it has moved 100 MB from its
- * last mark: the lines logged around a rise name the step that grew it, and a fall shows what a collection left alive
- * (numbers and the command's name only). Each minute a heap or bloated RSS worth it (`isTrimDue`) is trimmed:
- * `Bun.gc(true)` collects and `Bun.shrink()` hands the freed pages back to the system (`Bun.shrink()` alone leaves
- * incremental-GC pages pinned in RSS). A busy process otherwise keeps a whole-history pass's garbage for many minutes.
- */
-export function tendHeap(command: string | undefined) {
-  if (TEST) {
-    return;
-  }
-  if (!WINDOWS && isMainThread) {
-    process.on("SIGUSR2", () => writeHeapSnapshotFile(command));
-  }
-  let mark = 0;
-  let ticks = 0;
-  let left = 0;
-  let leftRss = 0;
-  let hasJustTrimmed = false;
-  setInterval(() => {
-    const { heapUsed, rss } = process.memoryUsage();
-    const heapMb = Math.round(heapUsed / MB);
-    // In a Bun worker thread, `rss` is process-wide: trim workers on their own `heapMb` alone so unrelated main-thread
-    // RSS growth never triggers worker GC storms.
-    const rssMb = isMainThread ? Math.round(rss / MB) : 0;
-    // A lower reading proves less is alive: a trim that landed mid-pass must not raise the bar for good.
-    left = hasJustTrimmed ? heapMb : Math.min(left, heapMb);
-    leftRss = hasJustTrimmed ? rssMb : Math.min(leftRss, rssMb);
-    hasJustTrimmed = false;
-    const [next, hasMoved] = heapMarkOf(mark, heapMb);
-    mark = next;
-    if (hasMoved) {
-      log("perf.heap", { command, heapMb, rssMb });
-    }
-    ticks += 1;
-    if (
-      ticks % TRIM_EVERY_TICKS === 0 &&
-      isTrimDue(heapMb, left, rssMb, leftRss)
-    ) {
-      hasJustTrimmed = true;
-      Bun.gc(true);
-      Bun.shrink();
-    }
-  }, SECOND).unref();
-}
-
 /** Whether a connector call came from one of his agents: its grant has an agent claim that is not a role's (`mcp.call`'s `agent`). */
 const isAgent = (agent: unknown) =>
   typeof agent === "string" && !ROLE_ASKERS.includes(agent);
 /** A call of his agent's daily review: `read_day` read by the agent, with no error (`shownDays`, read-open-items.ts). */
 export const isReviewCall = (e: Call) =>
-  e.tool === "read_day" && !e.error && isAgent(e.agent);
+  e.tool === "read_day" && e.error !== true && isAgent(e.agent);

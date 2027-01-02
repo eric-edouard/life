@@ -49,7 +49,7 @@ export default {
   ignorePatterns: [
     ".claude/**",
     "apps/ios/**",
-    "apps/voice-server/src/voices/plotly-4.0.0.min.js",
+    "apps/voice-server/assets/plotly-4.0.0.min.js",
     "docs/design/**",
     "docs/handoff/*.html",
   ],
@@ -186,7 +186,11 @@ export default {
     ...lifeRule(
       "no-raw-pragma-user-version",
       ["apps/server/src/**"],
-      ["apps/server/src/agent-service/store/store-step.ts", TESTS]
+      [
+        "apps/server/src/agent-service/store/store-step.ts",
+        "apps/server/src/agent-service-reads/agent-service-shape.ts",
+        TESTS,
+      ]
     ),
     ...lifeRule(
       "no-server-console",
@@ -212,9 +216,9 @@ export default {
         "apps/voice-server/src/backup/export.ts",
         "apps/voice-server/src/backup/restic.ts",
         "apps/voice-server/src/intelligence/intelligence.ts",
-        "apps/voice-server/src/store/audio-store.ts",
-        "apps/voice-server/src/store/error-reporting.ts",
-        "apps/voice-server/src/store/events.ts",
+        "apps/voice-server/src/store/audio/audio-store.ts",
+        "apps/voice-server/src/store/housekeeping/error-reporting.ts",
+        "apps/voice-server/src/store/housekeeping/events.ts",
         TESTS,
       ]
     ),

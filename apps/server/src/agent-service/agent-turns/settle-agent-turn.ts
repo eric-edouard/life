@@ -21,6 +21,8 @@ import { readAssignmentPower } from "../../agent-service-reads/assignment-power"
 import { handedAsksOf } from "../../agent-service-reads/handed-work-reads";
 import { reminderById } from "../../agent-service-reads/reminder-reads";
 import { isLookedBefore } from "../../agent-service-reads/reminder-schedule";
+import { hasUnreadMainQuestion } from "../../agent-service-reads/requested-work";
+import { isIsolatedThread } from "../../agent-service-reads/t3-thread-class";
 import { HIS_WORDS } from "../../agent-service-reads/wake-policy";
 import { clock } from "../../core/clock";
 import { commitPaths } from "../../core/git";
@@ -77,7 +79,7 @@ import {
 } from "./active-turns";
 import { recordFailedTurn, recordRan } from "./cannot-run-notices";
 import { readFailedStandingAsk } from "./failed-standing-ask";
-import { turnRuleOf } from "./turn-modes";
+import { nudgeTextOf, turnRuleOf } from "./turn-modes";
 
 // One settlement path for every agent service turn (clock wakes, Ask Life, reminders, move fencing, recovery): tracks active
 // in-process turns with their exact frozen/handed event rows and cancel hooks, marks a turn begun once, and settles
@@ -89,11 +91,12 @@ import { turnRuleOf } from "./turn-modes";
  */
 function commitAgentFiles(a: AgentRow, s: AssignmentRow) {
   const repo = settings().agentService?.agentsRepo;
-  if (!repo) {
+  if (typeof repo !== "string" || repo === "") {
     return;
   }
   const home = agentHomeOf(repo, a);
-  const inRepo = home ? pathInside(repo, home) : null;
+  const inRepo =
+    typeof home === "string" && home !== "" ? pathInside(repo, home) : null;
   if (inRepo === null) {
     return;
   }
@@ -112,12 +115,6 @@ function commitAgentFiles(a: AgentRow, s: AssignmentRow) {
     });
   }
 }
-
-const REMINDER =
-  "Before you stop, call `set_assignment_wake_conditions` (what you wait for, until when) or `finish_assignment`.";
-
-const SETTLE_REMINDER =
-  "Before you stop, call `settle_reminder`: `tell`, `quiet` or `wait`.";
 
 const now = () => clock().toISOString();
 
@@ -512,7 +509,7 @@ async function tryRemind(
     const targetSession = cur.session ?? curAgent?.session ?? null;
     if (
       isolatedMode ||
-      targetSession?.startsWith("life-isolated-") === true ||
+      isIsolatedThread(targetSession) ||
       activeTurnCredentialOf(db, t.id)?.isolated === true
     ) {
       return { kind: "skip_nudge" as const };
@@ -589,12 +586,14 @@ async function tryRemind(
       session: decision.session,
       turnId: t.id,
     });
-    const nudgeText =
-      decision.agent.role === "reminders"
-        ? SETTLE_REMINDER
-        : decision.agent.role === "peers"
-          ? "Call `reply_to_peer` once to answer this peer ask (or pass `askOwner: true` to ask the owner)."
-          : REMINDER;
+    const isReads =
+      isReadsSession(db, t.agent_id, decision.session) ||
+      activeTurnCredentialOf(db, t.id)?.power === "reads";
+    const nudgeText = nudgeTextOf(decision.agent.role, {
+      hasMatter: t.matter_id !== null,
+      hasUnreadQuestion: hasUnreadMainQuestion(db, { id: t.assignment_id }),
+      isReads,
+    });
     const run = await decision.runtime.send(
       sessionAgent,
       decision.session,
@@ -602,7 +601,7 @@ async function tryRemind(
     );
     // Another finalizer (e.g. move fencing) may have closed the turn while `runtime.send` was awaiting.
     const after = turnOf(db, t.id);
-    if (!after || after.ended_at) {
+    if (!after || (after.ended_at ?? "") !== "") {
       unwatchTurn(db, t.id);
       await stopOpenRun(agentService, decision.agent.id, {
         ...t,
@@ -662,9 +661,10 @@ export async function settleAgentTurn(
         return undefined;
       });
   const t = turnOf(db, turn);
-  const a = t && !t.ended_at && agentOf(db, t.agent_id);
-  const s = a && assignmentOf(db, t.assignment_id);
-  if (!(t && a && s)) {
+  const a =
+    t !== null && (t.ended_at ?? "") === "" ? agentOf(db, t.agent_id) : null;
+  const s = a !== null && t !== null ? assignmentOf(db, t.assignment_id) : null;
+  if (t === null || a === null || s === null) {
     unwatchTurn(db, turn);
     return false;
   }
@@ -688,18 +688,20 @@ export async function settleAgentTurn(
       lookingAt(r, clock()) === undefined ||
       // One look a ring, however it ends: it rings all the same.
       isLookedBefore(r.schedule));
-  if (
-    isReminderOver ||
-    (end.ok &&
-      (endsAs !== undefined ||
-        t.outcome === "waited" ||
+  const settledOutcome: TurnOutcome | undefined = isReminderOver
+    ? t.outcome === "waited"
+      ? "waited"
+      : "finished"
+    : end.ok
+      ? (endsAs ??
+        (t.outcome === "waited" ||
         t.outcome === "finished" ||
-        t.outcome === "replied"))
-  ) {
-    let outcome: TurnOutcome = endsAs ?? (t.outcome as TurnOutcome);
-    if (isReminderOver) {
-      outcome = t.outcome === "waited" ? "waited" : "finished";
-    }
+        t.outcome === "replied"
+          ? t.outcome
+          : undefined))
+      : undefined;
+  if (settledOutcome !== undefined) {
+    const outcome = settledOutcome;
     ended = [outcome, usage];
     closed = db.transaction(() => {
       // Only a look before a ring has anything to end.

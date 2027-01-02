@@ -1,5 +1,7 @@
 package com.ericedouard.life.press
 
+import com.ericedouard.life.connector.PressWording
+
 import com.ericedouard.life.FakePreferences
 import com.ericedouard.life.maclink.Pairing
 import com.ericedouard.life.connector.LifeOAuth
@@ -390,13 +392,13 @@ class PressTest {
         audio.recordPageEnd(boot = 1, pageIndex = 5, endsWithStopSession = false, hasAudio = true)
         assertNull(
             audio.pressWindow(40_000, null, "p") {
-                PressSilenceStatus(isNotRecording = true, newestPage = 6)
+                PressSilenceStatus(isNotRecording = true, newestPage = 6L)
             },
         )
         // With stop marker AND numbered NOT_RECORDING status with newest == 6 (page 5 + 1): cuts cleanly at last sound!
         audio.recordPageEnd(boot = 1, pageIndex = 5, endsWithStopSession = true, hasAudio = true)
         val proved = audio.pressWindowWithOutcome(40_000, null, "p") {
-            PressSilenceStatus(isNotRecording = true, newestPage = 6)
+            PressSilenceStatus(isNotRecording = true, newestPage = 6L)
         }
         assertEquals("silence_proof", proved.via)
         assertEquals(28_000L, proved.window!!.fromMs)
@@ -405,13 +407,13 @@ class PressTest {
         // Status says Recording (sound restarted and still open): must NOT cut early.
         assertNull(
             audio.pressWindow(40_000, null, "p") {
-                PressSilenceStatus(isNotRecording = false, newestPage = 6)
+                PressSilenceStatus(isNotRecording = false, newestPage = 6L)
             },
         )
         // Status says NOT_RECORDING but newest == 7 (page 6 was sealed in between): must NOT cut early.
         assertNull(
             audio.pressWindow(40_000, null, "p") {
-                PressSilenceStatus(isNotRecording = true, newestPage = 7)
+                PressSilenceStatus(isNotRecording = true, newestPage = 7L)
             },
         )
         // No status reply: must NOT cut early.
@@ -420,21 +422,21 @@ class PressTest {
         dictating = true
         assertNull(
             audio.pressWindow(40_000, null, "p") {
-                PressSilenceStatus(isNotRecording = true, newestPage = 6)
+                PressSilenceStatus(isNotRecording = true, newestPage = 6L)
             },
         )
         dictating = false
         ranges += QuietInterval("p", 28_000, 30_000)
         assertNull(
             audio.pressWindow(40_000, null, "p") {
-                PressSilenceStatus(isNotRecording = true, newestPage = 6)
+                PressSilenceStatus(isNotRecording = true, newestPage = 6L)
             },
         )
         ranges.clear()
         // If sound restarted and the new page arrives within 2 s, the last correction is never lost.
         val lateJob = async {
             audio.pressWindowWithOutcome(40_000, null, "p") {
-                PressSilenceStatus(isNotRecording = false, newestPage = 6)
+                PressSilenceStatus(isNotRecording = false, newestPage = 6L)
             }
         }
         yield()
@@ -513,7 +515,7 @@ class PressTest {
     }
 
     private val silent: suspend () -> PressSilenceStatus? = {
-        PressSilenceStatus(isNotRecording = true, newestPage = 7)
+        PressSilenceStatus(isNotRecording = true, newestPage = 7L)
     }
 
     @Test fun aLostPageBeforeTheSilenceNeverCutsItsWordsOff() = runBlocking {

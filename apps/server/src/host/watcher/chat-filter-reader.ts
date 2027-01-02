@@ -253,7 +253,7 @@ export function chatFilterReader(deps: ChatFilterDeps = chatFilterDepsNow()) {
       );
     };
     const rank = (e: ChatEntry) =>
-      readings[e.ref]?.matches.length
+      (readings[e.ref]?.matches.length ?? 0) > 0
         ? Number.POSITIVE_INFINITY
         : Date.parse(e.summary.last.at);
     return [...fold.entries.values()]

@@ -1,6 +1,7 @@
 import { NO_SIGN_IN_BROWSER } from "../../core/chrome";
 import { clock, MIN, realTime, SECOND } from "../../core/clock";
 import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import { abortError, isAbortError, throwIfAborted } from "../../core/proc";
 import { notDone, Refused } from "../../core/refused";
 import { refuseOutwardInCopy } from "../../core/replay";
@@ -122,6 +123,7 @@ const alreadyLinked = (n: Network) => {
 
 /** The run step of each reason a bridge gives for a link that failed through no act of his. */
 const LINK_FAILURES = new Map<unknown, string>([
+  ["FI.MAU.BRIDGE.LOGIN_DISCONNECTED", "bridge.link.disconnected"],
   ["FI.MAU.WHATSAPP.CLIENT_OUTDATED", "bridge.link.client-outdated"],
   ["FI.MAU.WHATSAPP.LOGIN_UNEXPECTED_EVENT", "bridge.link.disconnected"],
   ["FI.MAU.WHATSAPP.PAIR_ERROR", "bridge.link.pairing-failed"],
@@ -225,7 +227,16 @@ async function heldWait<A>(
   // Back after the wait was dropped: linked meanwhile (its step answered while he was away) is done.
   const logins = w
     ? undefined
-    : await readLogins(n.name, signal).catch(() => undefined);
+    : await readLogins(n.name, signal).catch((error: unknown) => {
+        if (!isAbortError(error)) {
+          log("run.error", {
+            ...errorOf(error),
+            network: n.name,
+            step: "bridge.wait-logins",
+          });
+        }
+        return undefined;
+      });
   throwIfAborted(signal);
   if (logins && !signInOf(logins)) {
     afterLinked(n);
@@ -239,7 +250,14 @@ async function heldWait<A>(
       submitLoginStep(n.name, { ...step, type: "display_and_wait" }, {}),
       codeTakenAt
     );
-    next.catch(() => undefined);
+    // Rejection is observed when `Promise.race` consumes `w.next`; attach a handler so an unconsumed wait never triggers unhandled rejection.
+    next.catch((error: unknown) => {
+      log("run.error", {
+        ...errorOf(error),
+        network: n.name,
+        step: "bridge.wait-next",
+      });
+    });
     w = {
       at: now,
       ...(codeTakenAt ? { codeTakenAt } : {}),
@@ -334,7 +352,7 @@ function appKeysStepOf(
 ) {
   const keys = n.appKeys;
   if (!keys) {
-    return;
+    return undefined;
   }
   const alternate = fallbackFor(n, chosenFlow);
   return {

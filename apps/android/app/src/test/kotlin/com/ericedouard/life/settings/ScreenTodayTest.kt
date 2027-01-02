@@ -1,6 +1,5 @@
 package com.ericedouard.life.settings
 
-import com.ericedouard.life.settings.phone.ComputerSystem
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.LifeAPI

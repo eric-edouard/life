@@ -69,7 +69,19 @@ export const SUBMIT_REQUEST_FOR_OWNER = sharedWrite({
   },
   // His phone's typed card is the connector's alone (`submitRequestAtConnector`); the agent tool server's `submitRequestForOwner` refuses one forced in.
   agentTool: { omit: ["typed"] },
-  omitForRole: { reader: ["withdraw"] },
+  omitForRole: {
+    main: ["answersAsk", "acknowledgeRecentMail", "keep", "merges"],
+    worker: ["said"],
+    reader: [
+      "withdraw",
+      "said",
+      "sendNow",
+      "reviewFiles",
+      "keep",
+      "merges",
+      "pluginActionProposalId",
+    ],
+  },
   allowedAgentRoles: ["main", "reader", "worker"],
   isLoadedAtStart: ["main", "reader", "worker"],
   input: OwnerRequestSubmission.extend({
@@ -482,13 +494,12 @@ export const OWNER_REQUEST_AND_CONVERSATION_TOOLS = [
         if (stopRevise === true) {
           return stopRevision(ref);
         }
-        return revise !== undefined && revise.length > 0
-          ? reviseDraftWithVersion(ref, revise, a.cardVersion)
-          : editDraftWithVersion(
-              ref,
-              edit as NonNullable<typeof edit>,
-              a.cardVersion
-            );
+        if (revise !== undefined && revise.length > 0) {
+          return reviseDraftWithVersion(ref, revise, a.cardVersion);
+        }
+        if (edit !== undefined) {
+          return editDraftWithVersion(ref, edit, a.cardVersion);
+        }
       }
       if (undo === true || rate !== undefined) {
         return afterAnswer(ref, { rate, undo });

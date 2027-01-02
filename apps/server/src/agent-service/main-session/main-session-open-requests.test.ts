@@ -5,6 +5,7 @@ import { clock, DAY } from "../../core/clock";
 import { setSettings } from "../../core/settings";
 import * as openRequests from "../../host/open-requests/open-requests";
 import { readCorrections } from "../../memory/corrections/corrections";
+import type { OpenRequestForOwner } from "../../memory/needs-owner/owner-request-model";
 import type { TestAgentService } from "../test-support/test-agent-service";
 import {
   askedOf,
@@ -36,15 +37,48 @@ const simulateAgentToolServer =
     t.fake.hear(r, { kind: "words", text: "**On it**." });
   };
 
+const stubOpenRequest = (
+  group: "agent question" | "guessed person",
+  ref: string
+): OpenRequestForOwner => ({
+  about: [],
+  asker: "life",
+  at: null,
+  cardVersion: "0000000000000000",
+  clips: [],
+  confirm: [],
+  contactsCard: null,
+  context: "",
+  deadline: null,
+  draft: null,
+  goal: null,
+  group,
+  isWaitingOnOwner: true,
+  kind: group === "guessed person" ? "person" : group,
+  lifeLinks: [],
+  likelyPeople: [],
+  links: [],
+  matter: null,
+  needs: [],
+  notSent: null,
+  onMatters: [],
+  onSilence: null,
+  options: [],
+  pushId: "0000000000000001",
+  question: "",
+  ref,
+  ridesOn: { matterIds: [], matters: 0, observations: 0, pages: 0 },
+  said: null,
+  since: null,
+  subject: ref,
+  title: "",
+});
+
 // Regression case main-session-later-check: his "ask me tomorrow" on a question of the open requests are his Later on it,
 // written by Life, never "tap Later".
 test("`correct_memory` `deferred` on a question of the open requests writes his Later on it, his words its note", async () => {
   const open = spyOn(openRequests, "readOpenRequestForOwner").mockResolvedValue(
-    {
-      group: "guessed person",
-      kind: "guessed person",
-      ref: "check:guessed-test",
-    } as never
+    stubOpenRequest("guessed person", "check:guessed-test")
   );
   try {
     const later = await asked(
@@ -54,7 +88,7 @@ test("`correct_memory` `deferred` on a question of the open requests writes his 
         said: "ask me tomorrow",
       })
     );
-    expect(later.answer).toEqual(
+    expect(later.answer as unknown).toEqual(
       reply("**On it**.", { acts: [{ kind: "done", what: "Put a card off" }] })
     );
     expect(open).toHaveBeenCalledWith("check:guessed-test");
@@ -97,11 +131,7 @@ test("`correct_memory` `deferred` on a question of the open requests writes his 
 // for good; an agent's card is answered with its own options, never dismissed.
 test("`correct_memory` `owner-request-dismissed` on one of Life's own questions writes it never asked again; an agent's card is refused", async () => {
   const open = spyOn(openRequests, "readOpenRequestForOwner").mockResolvedValue(
-    {
-      group: "guessed person",
-      kind: "guessed person",
-      ref: "check:guessed-test",
-    } as never
+    stubOpenRequest("guessed person", "check:guessed-test")
   );
   try {
     await asked(
@@ -120,11 +150,9 @@ test("`correct_memory` `owner-request-dismissed` on one of Life's own questions 
       ref: "check:guessed-test",
     });
     const before = readCorrections().length;
-    open.mockResolvedValue({
-      group: "agent question",
-      kind: "agent question",
-      ref: "dec_000000000001",
-    } as never);
+    open.mockResolvedValue(
+      stubOpenRequest("agent question", "dec_000000000001")
+    );
     await asked(
       "About Pay the test plumber?: I don't care",
       simulateAgentToolServer("correct_memory", {

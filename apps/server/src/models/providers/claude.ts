@@ -29,7 +29,7 @@ export function claudeQuotaOf(text: string, now = clock()): Quota | undefined {
   try {
     reply = JSON.parse(text);
   } catch {
-    return;
+    return undefined;
   }
   const parsed = z
     .object({
@@ -40,7 +40,7 @@ export function claudeQuotaOf(text: string, now = clock()): Quota | undefined {
     })
     .safeParse(reply);
   if (!parsed.success) {
-    return;
+    return undefined;
   }
   let fullest: Quota | undefined;
   for (const match of parsed.data.result.matchAll(QUOTA_LINE)) {
@@ -92,13 +92,9 @@ export const claudeInstalled = (program: string) =>
 /** `cliEnv()` on the Claude Code login under `configDir` (none: its default login). */
 export const claudeEnvOf = (configDir?: string): Record<string, string> => ({
   ...cliEnv(),
-  ...(WINDOWS
-    ? {
-        CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
-        ENABLE_CLAUDEAI_MCP_SERVERS: "false",
-        CLAUDE_CODE_AUTO_CONNECT_IDE: "0",
-      }
-    : {}),
+  CLAUDE_CODE_AUTO_CONNECT_IDE: "0",
+  CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+  ENABLE_CLAUDEAI_MCP_SERVERS: "false",
   ...(configDir === undefined ? {} : { CLAUDE_CONFIG_DIR: configDir }),
 });
 
@@ -167,7 +163,9 @@ async function askClaude(call: ModelCall) {
     "claude",
     () => [
       ...[claudeProgram(), "-p", "--model", llm.model, "--verbose"],
-      ...(llm.effort ? ["--effort", llm.effort] : []),
+      ...(typeof llm.effort === "string" && llm.effort !== ""
+        ? ["--effort", llm.effort]
+        : []),
       ...["--input-format", "stream-json", "--output-format", "stream-json"],
       ...["--tools", "", "--strict-mcp-config", "--setting-sources", ""],
       ...["--no-session-persistence", "--system-prompt", system],
@@ -209,10 +207,6 @@ async function askClaude(call: ModelCall) {
     text: res.result,
   };
 }
-
-/** A model CLI's own `--version` line (Claude Code or Codex): a version probe, never a model call. */
-export const readModelCliVersion = (program: string) =>
-  exec([program, "--version"], { timeout: 30_000 });
 
 /**
  * Who the Claude Code program `program` is signed in as, by its own `auth status` under `configDir` (none: its default

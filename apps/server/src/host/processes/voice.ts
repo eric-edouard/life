@@ -35,6 +35,7 @@ import { connectorOrigin } from "../connector/connector-http";
 import { supervisedJob } from "../health/job-status";
 import { readBackupTarget } from "../platform/backup-target";
 import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
+import type { HostPlatform } from "../platform/host-platform-contract";
 import { nonHostRole } from "../platform/host-role";
 import { recordStarting } from "../platform/speech-install";
 import {
@@ -60,12 +61,7 @@ import {
   voiceSpeechModeOf,
 } from "./voice-launch";
 
-export type {
-  VoiceChild,
-  VoiceInputs,
-  VoiceLaunch,
-  VoicePaths,
-} from "./voice-launch";
+export type { VoiceInputs, VoicePaths } from "./voice-launch";
 export {
   canRunVoiceServerOf,
   canTranscribeOf,
@@ -78,13 +74,11 @@ export {
   SPEECH_NEEDS_SETUP_WHY,
   VOICE_CHILDREN,
   VOICE_LAUNCHES,
-  voiceLaunchFingerprintOf,
   voiceServerLaunchOf,
   voiceSpeechModeOf,
 } from "./voice-launch";
 
-const { isLoaded, keepRunning, logOf, plistOf, stopRunning } =
-  hostPlatform.launchd;
+const { isLoaded, keepRunning, plistOf, stopRunning } = hostPlatform.launchd;
 
 // Voice: the pendant pipeline's processes on this Mac (its server, speaker recognition, the embedder),
 // each a launchd job Life's helper installs (`voiceStart`), so a Life crash or quit never stops them: the server
@@ -169,7 +163,8 @@ export async function readVoiceInputs(
     extra,
     openRouterKey: readOpenRouterKey(),
     heyLifeTranscriber: current.voice?.heyLifeTranscriber,
-    publicUrl: origin ? `${origin}/voice` : VOICE_URL,
+    publicUrl:
+      origin !== undefined && origin !== "" ? `${origin}/voice` : VOICE_URL,
     recognizes: hostPlatform.canRecognizeHere(),
     recordingChoice: current.voice?.recordingChoice,
     secrets,
@@ -234,7 +229,7 @@ export const pairLinkOf = (
   `life://pair?${new URLSearchParams({
     code,
     life: origin,
-    ...(phoneProof && { phoneProof }),
+    ...(phoneProof !== undefined && phoneProof !== "" && { phoneProof }),
     ...(!macLink && activityProof !== undefined && { activityProof }),
     ...macLink,
   })}`;
@@ -399,7 +394,10 @@ export async function voiceStop(stop = stopRunning) {
 /** What a child is given of this process's environment (`PASSED`), with `own` over it. */
 export const passedWith = (own: Record<string, string>) => ({
   ...Object.fromEntries(
-    PASSED.flatMap((k) => (process.env[k] ? [[k, process.env[k]]] : []))
+    PASSED.flatMap((k) => {
+      const value = process.env[k];
+      return value !== undefined && value !== "" ? [[k, value]] : [];
+    })
   ),
   ...own,
 });
@@ -455,6 +453,12 @@ export async function voiceRun(
         uv: join(at.helpers, "uv"),
       });
     }
+    // Runtime stays strictly offline after install so speech inference never contacts Hugging Face.
+    Object.assign(env, {
+      HF_DATASETS_OFFLINE: "1",
+      HF_HUB_OFFLINE: "1",
+      TRANSFORMERS_OFFLINE: "1",
+    });
     recordStarting(identityHomeOf(at));
   }
   return {
@@ -486,19 +490,27 @@ export interface VoiceChildStatus {
  */
 export function voiceLineOf(
   children: Record<VoiceChild, VoiceChildStatus>,
-  answering: boolean
+  answering: boolean,
+  keepsVoice: HostPlatform["keepsVoice"] = "launchd"
 ) {
   const all = Object.entries(children);
-  const why = all.find(([, c]) => c.why && c.why !== "off")?.[1].why;
-  if (why) {
+  const why = all.find(
+    ([, c]) => c.why !== null && c.why !== "" && c.why !== "off"
+  )?.[1].why;
+  if (why !== undefined && why !== null && why !== "") {
     return why;
   }
-  const down = all
-    .filter(([, c]) => !c.why && c.state !== "running")
-    .map(([name]) => name);
   if (!answering) {
     return "Not answering";
   }
+  if (keepsVoice === "supervisor") {
+    return "Running";
+  }
+  const down = all
+    .filter(
+      ([, c]) => (c.why === null || c.why === "") && c.state !== "running"
+    )
+    .map(([name]) => name);
   return down.length > 0
     ? `Running; not running: ${down.join(", ")}`
     : "Running";
@@ -542,42 +554,52 @@ export async function isVoiceAnswering(
  * each job's log. Never a secret, never the build (a binary's hash on a 5-second poll). What stops it being read (a
  * secrets file or server.env others can read) is its line alone.
  */
-export async function voiceStatus(at = voicePathsHere(), isOwn = isOwnLife()) {
+export async function voiceStatus(
+  at = voicePathsHere(),
+  isOwn = isOwnLife(),
+  platform: HostPlatform = hostPlatform
+) {
   let inputs: VoiceInputs;
   try {
     inputs = await readVoiceInputs(
       at,
       readVoiceSecrets(),
       () => Promise.resolve(""),
-      async () => undefined
+      () => Promise.resolve(undefined)
     );
   } catch (error) {
-    return { line: (error as Error).message };
+    return { line: errorOf(error).error };
   }
-  const [children, answering] = await Promise.all([
-    Promise.all(
-      VOICE_CHILDREN.map(async (c) => {
-        const launch = VOICE_LAUNCHES[c](inputs);
-        const why = typeof launch === "object" ? null : (launch ?? "off");
-        const state = isOwn
-          ? await hostPlatform.launchd.readJobState(jobOf(c))
-          : undefined;
-        return [c, { state: state ?? null, why }] as const;
-      })
-    ).then(
-      (entries) =>
-        Object.fromEntries(entries) as Record<VoiceChild, VoiceChildStatus>
-    ),
+  const readChildStatus = async (c: VoiceChild): Promise<VoiceChildStatus> => {
+    const launch = VOICE_LAUNCHES[c](inputs);
+    const why = typeof launch === "object" ? null : (launch ?? "off");
+    const state =
+      isOwn && platform.keepsVoice === "launchd"
+        ? await platform.launchd.readJobState(jobOf(c))
+        : undefined;
+    return { state: state ?? null, why };
+  };
+  const [embedder, identity, server, answering] = await Promise.all([
+    readChildStatus("embedder"),
+    readChildStatus("identity"),
+    readChildStatus("server"),
     isOwn ? isVoiceAnswering() : Promise.resolve(false),
   ]);
+  const children: Record<VoiceChild, VoiceChildStatus> = {
+    embedder,
+    identity,
+    server,
+  };
   return {
     answering,
     /** Whether Life's own backup is set: voice's backups go there. */
     backupSet: isOn("backup"),
     backups: inputs.backups,
     chatgpt: hasVoiceCodexLogin(),
-    line: voiceLineOf(children, answering),
-    logs: Object.fromEntries(VOICE_CHILDREN.map((c) => [c, logOf(jobOf(c))])),
+    line: voiceLineOf(children, answering, platform.keepsVoice),
+    logs: Object.fromEntries(
+      VOICE_CHILDREN.map((c) => [c, platform.launchd.logOf(jobOf(c))])
+    ),
     openRouterKey: inputs.openRouterKey !== undefined,
     speakers: voiceSpeechModeOf(inputs) !== undefined && inputs.speakers,
     ...(canTranscribeOf(inputs)

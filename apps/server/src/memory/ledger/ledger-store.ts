@@ -16,7 +16,8 @@ function todoKeyOf(e: LedgerEntry): string | null {
   }
   if (
     "item" in e &&
-    e.item &&
+    e.item !== null &&
+    e.item !== undefined &&
     typeof e.item === "object" &&
     "key" in e.item &&
     typeof e.item.key === "string"

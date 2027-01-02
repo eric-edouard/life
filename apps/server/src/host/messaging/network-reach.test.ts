@@ -125,7 +125,7 @@ describe("messaging integration evidence", () => {
           [
             "whatsapp",
             {
-              canReconnectFromPhone: true,
+              canReconnectFromPhone: true as const,
               ok: false,
               signedIn: false,
               text: "logged out",
@@ -134,13 +134,13 @@ describe("messaging integration evidence", () => {
           [
             "line",
             {
-              canReconnectFromPhone: true,
+              canReconnectFromPhone: true as const,
               ok: false,
               signedIn: false,
               text: "signed out",
             },
           ],
-        ]) as never,
+        ]),
         failingStores: new Map(),
         isHomeserverMissing: undefined,
         fullDiskAccess: "done",

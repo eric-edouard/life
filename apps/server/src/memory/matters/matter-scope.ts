@@ -52,6 +52,15 @@ export function readScopeOfMatter(id: string | null | undefined) {
   return scopeOf(m, (p) => areas.get(p));
 }
 
+/** The scope keys of project `id`'s own work: the project, then its area; none when no scope of his is set. */
+export function readScopeOfProject(id: string) {
+  if (settings().agentService?.scopes === undefined) {
+    return [];
+  }
+  const areas = readProjectAreas();
+  return scopeOf({ projects: [id] }, (p) => areas.get(p));
+}
+
 /** His choice for the first of `scope`'s keys that names one: what a worker for it starts on. */
 export const scopeSelectionOf = (scope: readonly string[]) =>
   scope

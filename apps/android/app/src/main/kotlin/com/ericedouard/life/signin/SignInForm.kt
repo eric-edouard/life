@@ -1,5 +1,7 @@
 package com.ericedouard.life.signin
 
+import com.ericedouard.life.browserturn.ApprovalKind
+
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -35,7 +37,7 @@ import androidx.compose.ui.unit.dp
 import com.ericedouard.life.answers.Need
 import com.ericedouard.life.browserturn.BrowserTurnSnapshot
 import com.ericedouard.life.browserturn.BrowserTurnStep
-import com.ericedouard.life.browserturn.SOLVE_THE_CAPTCHA
+import com.ericedouard.life.browserturn.CaptchaHeading
 import com.ericedouard.life.browserturn.browserTurnCaption
 import com.ericedouard.life.settings.SwitchRow
 import com.ericedouard.life.settings.fieldColors
@@ -103,20 +105,23 @@ fun SignInForm(
             BasicText("Signed in to $site", spoken, style = body(brand.ink))
             return@Column
         }
-        BasicText(
-            when (flow.step) {
-                Step.Login -> "Sign in to $site"
-                Step.Approval -> if (flow.approval?.kind == ApprovalKind.Redirect) {
-                    "Allow opening ${flow.approval.targetHost}?"
-                } else {
-                    "Confirm you're signed in?"
-                }
-                Step.Captcha -> SOLVE_THE_CAPTCHA
-                Step.Code -> "Enter the code $site sent you"
-            },
-            Modifier.semantics { heading() },
-            style = heading(brand.ink),
-        )
+        when (flow.step) {
+            Step.Captcha -> CaptchaHeading(flow.notLanded)
+            Step.Login, Step.Approval, Step.Code -> BasicText(
+                when (flow.step) {
+                    Step.Login -> "Sign in to $site"
+                    Step.Approval -> if (flow.approval?.kind == ApprovalKind.Redirect) {
+                        "Allow opening ${flow.approval.targetHost}?"
+                    } else {
+                        "Confirm you're signed in?"
+                    }
+                    Step.Code -> "Enter the code $site sent you"
+                    Step.Captcha -> ""
+                },
+                Modifier.semantics { heading() },
+                style = heading(brand.ink),
+            )
+        }
         flow.said?.let { BasicText(it, spoken, style = small(brand.flag)) }
         if (flow.isBusy) {
             BasicText("Signing in on your computer…", spoken, style = body(brand.muted))
@@ -170,6 +175,7 @@ fun SignInForm(
                     isActive = true,
                     said = flow.said,
                     cardVersion = flow.cardVersion,
+                    notLanded = flow.notLanded,
                 ),
                 onFollow = { signIns.followBrowserTurn(ref) },
                 onPress = { x, y -> signIns.pressBrowserTurn(ref, x, y) },

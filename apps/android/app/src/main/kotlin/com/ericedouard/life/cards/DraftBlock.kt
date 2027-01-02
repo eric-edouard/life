@@ -23,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -66,19 +67,19 @@ import com.ericedouard.life.ui.small
 import com.ericedouard.life.ui.title
 
 /** Provided by `MainActivity` so `cards/DraftBlock.kt` renders formatted chat text without importing `messaging/`. */
+// At most 9 parameters: the Compose compiler crashes on a composable lambda with 10.
 val LocalChatFormattedText = staticCompositionLocalOf<@Composable (
     text: String,
     formatting: List<String>,
     channel: String?,
     style: TextStyle,
     ink: Color,
-    linkColour: Color,
-    mentionColour: Color,
+    linkAndMentionColour: Color,
     mentionNames: List<String>,
     showLinkDestinations: Boolean,
     modifier: Modifier,
 ) -> Unit> {
-    { text, _, _, style, _, _, _, _, _, modifier -> BasicText(text, modifier = modifier, style = style) }
+    { text, _, _, style, _, _, _, _, modifier -> BasicText(text, modifier = modifier, style = style) }
 }
 
 /** The draft's fields `DraftBlock` (and its photo gallery) draws, verbatim. A draft holding any other that goes out
@@ -173,7 +174,7 @@ private fun ChatDraft(
                 Bubble(isMine = true, spoken, look(isDrafted = false).alpha(if (own.isGoing) 0.6f else 1f)) {
                     LocalChatFormattedText.current(
                         words, draft.formatting, draft.channel, body(brand.ink), brand.ink,
-                        brand.ai, brand.ai, emptyList(), true, Modifier,
+                        brand.ai, emptyList(), true, Modifier,
                     )
                 }
             }
@@ -214,7 +215,6 @@ private fun OutgoingDraft(
                 body(brand.ink),
                 brand.ink,
                 brand.ai,
-                brand.ai,
                 emptyList(),
                 true,
                 Modifier,
@@ -245,7 +245,6 @@ private fun OutgoingDraft(
                     draft.channel,
                     body(brand.ink),
                     brand.ink,
-                    brand.ai,
                     brand.ai,
                     mentionNames,
                     true,
@@ -300,7 +299,6 @@ private fun MailDraft(
                     body(brand.ink),
                     brand.ink,
                     brand.ai,
-                    brand.ai,
                     mentionNames,
                     true,
                     Modifier.weight(1f),
@@ -338,7 +336,6 @@ private fun Received(line: ChatLine, clock: HisClock, formatting: List<String>, 
                 channel,
                 body(brand.ink),
                 brand.ink,
-                brand.ai,
                 brand.ai,
                 emptyList(),
                 false,
@@ -479,5 +476,21 @@ fun EarlierDraftRow(
             BasicText(words, style = body(brand.ink).copy(fontWeight = FontWeight.SemiBold))
             BasicText(why, style = small(brand.muted))
         }
+    }
+}
+
+/** A long draft's first lines; his own message in its place stands in their room. */
+@Composable
+internal fun ClippedWords(preview: String, own: OwnInPlace?) {
+    val style = body(Brand.current.ink)
+    Box {
+        BasicText(
+            preview, if (own == null) Modifier else Modifier.alpha(0f).clearAndSetSemantics {},
+            style = style, maxLines = 4, overflow = TextOverflow.Ellipsis,
+        )
+        if (own != null) BasicText(
+            own.words.joinToString("\n"), Modifier.matchParentSize().alpha(if (own.isGoing) 0.6f else 1f),
+            style = style, overflow = TextOverflow.Ellipsis,
+        )
     }
 }

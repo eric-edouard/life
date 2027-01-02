@@ -5,11 +5,7 @@ import { join } from "node:path";
 import { importJWK, SignJWT } from "jose";
 import { z } from "zod";
 
-import {
-  forgetRingingPhone,
-  isPhoneRinging,
-  recordRinging,
-} from "../../agent-service-reads/reminder-ringing";
+import { isPhoneRinging } from "../../agent-service-reads/reminder-ringing";
 import { clock, DAY } from "../../core/clock";
 import { OWNER_ASKER } from "../../core/life-names";
 import {
@@ -39,6 +35,10 @@ import {
   updateOAuthState,
 } from "../connector/oauth-store";
 import type { Stored } from "../connector/oauth-store";
+import {
+  forgetRingingPhone,
+  recordRinging,
+} from "../connector/reminder-ringing-writes";
 import { readOpenRequestForOwner } from "../open-requests/open-requests";
 import {
   faceIdOutcomeOf,
@@ -364,6 +364,19 @@ test("signed callers on the public port: both tool doors, device powers, revoke 
       { fromNotification: true, words: "Hello" },
     ]) {
       expect((await call(mac, "ask_life", args)).wire.join(" ")).toContain(
+        "only his phone"
+      );
+    }
+    const ordinary = await bearer("ordinary", {});
+    for (const args of [
+      { fromNotification: true, words: "Hello" },
+      {
+        cancelReason: "spoken_cancelled",
+        stop: true,
+        wakeStart: clock().toISOString(),
+      },
+    ]) {
+      expect((await call(ordinary, "ask_life", args)).wire.join(" ")).toContain(
         "only his phone"
       );
     }

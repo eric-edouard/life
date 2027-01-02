@@ -27,7 +27,9 @@ export type PersonalParts = Partial<Record<ReadPart, PersonalPart>>;
 /** What `now` says of the parts an add-on supplies: those with something to say, in their order. */
 export const offersOf = (personal: PersonalParts) =>
   Object.entries(personal).flatMap(([part, x]) =>
-    x?.about ? [{ about: x.about, part: part as ReadPart }] : []
+    typeof x.about === "string" && x.about !== ""
+      ? [{ about: x.about, part: part as ReadPart }]
+      : []
   );
 
 /** What `partLines` is made from: the lines each part holds, and the dated entries it pages. */
@@ -67,9 +69,10 @@ export const evidenceRead = (o: PartInputs, span?: string): Read =>
 /** The entries a part shows: newest first by whole days, as many as fit with its fixed lines (at least a day). */
 export function paged(o: PartInputs, items: Dated[], fixed: string[]) {
   const sorted = items.toSorted((a, b) => b.day.localeCompare(a.day));
-  const left = o.before
-    ? sorted.filter((t) => t.day < (o.before as string))
-    : sorted;
+  const left =
+    typeof o.before === "string" && o.before !== ""
+      ? sorted.filter((t) => t.day < (o.before as string))
+      : sorted;
   const room = PART_CHARS - fixed.join("\n").length;
   const fit = within(left, room, (t) => t.line.length + 1).length;
   return newestDays(sorted, (t) => t.day, Math.max(1, fit), o.before);
@@ -87,21 +90,27 @@ export function evidenceLines(o: PartInputs) {
   const { next, taken } = paged(
     o,
     [...o.timeline, ...(o.named ?? [])]
-      .filter((t) => !o.span || t.day.startsWith(o.span))
+      .filter(
+        (t) =>
+          typeof o.span !== "string" ||
+          o.span === "" ||
+          t.day.startsWith(o.span)
+      )
       .toSorted((a, b) => b.day.localeCompare(a.day)),
     []
   );
   const lines = (kind: Dated["kind"]) =>
     taken.filter((t) => t.kind === kind).map((t) => t.line);
-  const heading = `Evidence${o.span ? ` in ${o.span}` : ""}${o.before ? `, before ${o.before}` : ""}:`;
-  const older = o.ref
-    ? nextReads([
-        readOf(o)(
-          { before: next, part: "evidence", span: o.span },
-          "older evidence"
-        ),
-      ])
-    : [`Older: the same call with \`before\` ${next}.`];
+  const heading = `Evidence${typeof o.span === "string" && o.span !== "" ? ` in ${o.span}` : ""}${typeof o.before === "string" && o.before !== "" ? `, before ${o.before}` : ""}:`;
+  const older =
+    typeof o.ref === "string" && o.ref !== ""
+      ? nextReads([
+          readOf(o)(
+            { before: next, part: "evidence", span: o.span },
+            "older evidence"
+          ),
+        ])
+      : [`Older: the same call with \`before\` ${next}.`];
   return {
     body: [
       heading,
@@ -111,7 +120,8 @@ export function evidenceLines(o: PartInputs) {
       ...section(recordedTitle(o.heard), lines("conversation")),
     ],
     next,
-    older: next ? older : ["(nothing older)"],
+    older:
+      typeof next === "string" && next !== "" ? older : ["(nothing older)"],
   };
 }
 
@@ -151,7 +161,7 @@ export function heardEvidence(o: PartInputs) {
   return {
     evidence: [...body, "", ...o.held()],
     heard: [...new Set(o.heard.map((h) => h.name))].map((n) => ({ name: n })),
-    ...(next ? { nextBefore: next } : {}),
+    ...(typeof next === "string" && next !== "" ? { nextBefore: next } : {}),
   };
 }
 

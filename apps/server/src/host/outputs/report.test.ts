@@ -101,54 +101,61 @@ test("an ask reads as his words to Orbit, a low-confidence one says so", () => {
   expect(entryLine(ask("low"))).toStartWith("to Orbit (low confidence) ←");
 });
 
-const night = (facts: number) =>
-  ({
-    acted: { actions: [], problems: [] },
-    agents: [],
-    archive: "Archive: no failure",
-    backup: "Last backup: 2026-10-15 05:00, 5.5 GB",
-    birthdays: [],
-    requestsForOwner: [],
-    done: [],
-    episodes: {
-      agreement: { agreement: 0.75, labeled: 40 },
-      episodes: 6,
-      model: "codex/m/high",
-      people: [{ name: "Pim", relation: "the plumber" }],
-      read: 2,
-      units: 9,
+const night = (
+  facts: number
+): Night & { paged: NonNullable<Night["paged"]> } => ({
+  acted: { actions: [], problems: [] },
+  agents: [],
+  archive: "Archive: no failure",
+  backup: "Last backup: 2026-10-15 05:00, 5.5 GB",
+  birthdays: [],
+  requestsForOwner: [],
+  done: [],
+  episodes: {
+    agreement: {
+      agreement: 0.75,
+      labeled: 40,
+      missing: 0,
+      precision: null,
+      recall: null,
     },
-    extracted: { added: 2, model: "codex/m/high", read: 3, retired: 1 },
-    files: {
-      copied: 1,
-      described: 4,
-      failed: 1,
-      missing: ["pdftotext"],
-      read: 2,
-    },
-    from: "2026-10-12",
-    keyObservations: Array.from({ length: facts }, (_, i) => ({
-      id: `obs_${i}`,
-      page: "Shop",
-      text: `fact ${i}`,
-    })),
-    marked: [],
-    paged: {
-      changes: [{ added: 2, moved: 1, page: "Shop", removed: 0 }],
-      corrections: 0,
-      dropped: ["inf_glazier"],
-      model: "codex/m/medium",
-      retired: 1,
-    },
-    quota: "Codex quota: 40% used, resets 2026-10-27 08:16",
-    retired: 1,
-    screen:
-      "Screens yesterday: Mac 6 h 10 (09:05–23:40), Phone 2 h 20 (08:00–22:10)",
-    spent: [
-      "Model use, backfill of 2026-10-16 13:00: under 1% of the quota, 812k tokens (600k cached)",
-      "Model use, this night: +3% of the quota, 2.1M tokens (1.4M cached)",
-    ],
-  }) as unknown as Night & { paged: NonNullable<Night["paged"]> };
+    episodes: 6,
+    model: "codex/m/high",
+    people: [{ name: "Pim", relation: "the plumber" }],
+    read: 2,
+    units: 9,
+  },
+  extracted: { model: "codex/m/high", read: 3 },
+  files: {
+    copied: 1,
+    described: 4,
+    failed: 1,
+    missing: ["pdftotext"],
+    read: 2,
+  },
+  from: "2026-10-12",
+  keyObservations: Array.from({ length: facts }, (_, i) => ({
+    id: `obs_${i}`,
+    page: "Shop",
+    text: `fact ${i}`,
+  })),
+  marked: [],
+  observed: 2,
+  paged: {
+    changes: [{ added: 2, moved: 1, page: "Shop", removed: 0 }],
+    corrections: 0,
+    dropped: ["inf_glazier"],
+    model: "codex/m/medium",
+  },
+  quota: "Codex quota: 40% used, resets 2026-10-27 08:16",
+  retired: 1,
+  screen:
+    "Screens yesterday: Mac 6 h 10 (09:05–23:40), Phone 2 h 20 (08:00–22:10)",
+  spent: [
+    "Model use, backfill of 2026-10-16 13:00: under 1% of the quota, 812k tokens (600k cached)",
+    "Model use, this night: +3% of the quota, 2.1M tokens (1.4M cached)",
+  ],
+});
 
 test("the success email includes every fact, counts pages and lists models once", () => {
   const { subject, text, html } = successReport(
@@ -534,7 +541,7 @@ test("nightly-report-by-email: the page is always kept, its email tried once a n
 
 // 19 Dec 2026: a suite run showed him a real "STUCK" lock notification.
 test("a report kept on the Mac during a test run writes its page but never notifies his real Mac", async () => {
-  const spawned = spyOn(proc, "execOk").mockResolvedValue(undefined as never);
+  const spawned = spyOn(proc, "execOk").mockResolvedValue("");
   try {
     const page = await sendReport(
       "test/on-mac",

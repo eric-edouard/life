@@ -35,18 +35,14 @@ import { Reporting } from "./reporting-consent";
 
 export {
   countBucketOf,
-  DiagnosticContext,
   durationBucketOf,
   HostUpdateFailureCause,
-  InstallActiveEvent,
   type ProviderDiagnostic,
   providerDiagnosticOf,
-  RepeatBucket,
   repeatBucketOf,
   runFailureOf,
   type SettingToggledKey,
   UiFailureEvent,
-  UiSurface,
   VoiceStage,
 } from "./developer-reporting-events";
 export { Consent, Reporting } from "./reporting-consent";
@@ -518,25 +514,26 @@ const sendToDeveloper = (payload: {
   ) {
     return;
   }
-  const request: Promise<void> = fetch("https://eu.i.posthog.com/i/v0/e/", {
-    method: "POST",
-    redirect: "error",
-    credentials: "omit",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ...payload, ...projectKey }),
-    signal: AbortSignal.timeout(DEADLINE),
-  })
-    .then(async (response: Response): Promise<void> => {
+  const request: Promise<void> = (async (): Promise<void> => {
+    await Promise.resolve();
+    try {
+      const response = await fetch("https://eu.i.posthog.com/i/v0/e/", {
+        method: "POST",
+        redirect: "error",
+        credentials: "omit",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...payload, ...projectKey }),
+        signal: AbortSignal.timeout(DEADLINE),
+      });
       await response.body?.cancel();
-    })
-    .catch((): void => {
+    } catch {
       /* Offline reports expire here. */
-    })
-    .finally((): void => {
+    } finally {
       pending = pending.filter(
         (item: Promise<void>): boolean => item !== request
       );
-    });
+    }
+  })();
   pending.push(request);
 };
 

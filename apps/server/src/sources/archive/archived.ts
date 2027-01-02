@@ -106,7 +106,9 @@ export function newestArchived(
     return {
       at: rows[0]?.at ?? null,
       parts: rows.flatMap((r) =>
-        r.label ? [{ at: r.at, label: r.label }] : []
+        r.label !== undefined && r.label !== ""
+          ? [{ at: r.at, label: r.label }]
+          : []
       ),
     };
   } finally {
@@ -145,7 +147,7 @@ export const isPhoneNumber = (name: string): boolean =>
  */
 export const shownPhoneOf = (name: string) => {
   const digits = PHONE.exec(name.replace(PHONE_MARKS, ""))?.[1];
-  if (!digits) {
+  if (digits === undefined) {
     return name;
   }
   const code = codeLengthOf(digits);
@@ -160,8 +162,13 @@ export const shownPhoneOf = (name: string) => {
 };
 
 /** A chat's name as stored, without direction marks; none when that leaves nothing. */
-export const chatNameOf = (name: string | null | undefined) =>
-  name ? stripDirectionMarks(name).trim() || null : null;
+export const chatNameOf = (name: string | null | undefined) => {
+  if (name === null || name === undefined || name === "") {
+    return null;
+  }
+  const trimmed = stripDirectionMarks(name).trim();
+  return trimmed === "" ? null : trimmed;
+};
 
 /**
  * A chat's name as he reads it (`chatNameOf`), without a bridge's tag or an account id, a bare "+" number grouped;
@@ -169,7 +176,7 @@ export const chatNameOf = (name: string | null | undefined) =>
  */
 export const shownChatNameOf = (name: string | null | undefined) => {
   const clean = chatNameOf(name)?.replace(NAME_NOISE, "").trim();
-  return clean ? shownPhoneOf(clean) : null;
+  return clean !== undefined && clean !== "" ? shownPhoneOf(clean) : null;
 };
 
 interface ProvenTitleHit {
@@ -385,7 +392,7 @@ export function readArchivedMessageAt(
   const path = archiveDb(source, archive);
   const parts = idPartsOf(source, id, atLastSlash);
   if (!(parts && existsSync(path))) {
-    return;
+    return undefined;
   }
   const db = openReadOnly(path);
   try {
@@ -396,8 +403,12 @@ export function readArchivedMessageAt(
       )
       .get(parts.chat, parts.key);
     if (
-      !at?.first &&
-      db.query("select 1 from sqlite_master where name = 'reactions'").get()
+      (at?.first ?? "") === "" &&
+      db
+        .query<unknown, []>(
+          "select 1 from sqlite_master where name = 'reactions'"
+        )
+        .get() !== null
     ) {
       at = db
         .query<{ first: string | null; last: string | null }, [string, string]>(
@@ -405,9 +416,9 @@ export function readArchivedMessageAt(
         )
         .get(parts.chat, parts.key);
     }
-    return at?.first && at.last
-      ? { first: at.first, last: at.last }
-      : undefined;
+    const first = at?.first ?? "";
+    const last = at?.last ?? "";
+    return first !== "" && last !== "" ? { first, last } : undefined;
   } finally {
     db.close();
   }
@@ -436,11 +447,12 @@ export function incomingArchived(
   const db = openReadOnly(archiveDb(source, archive));
   try {
     return db.transaction(() => {
-      const end = db
-        .query<{ end: number }, []>(
-          "select coalesce(max(rowid), 0) + 1 as end from messages"
-        )
-        .get()?.end as number;
+      const end =
+        db
+          .query<{ end: number }, []>(
+            "select coalesce(max(rowid), 0) + 1 as end from messages"
+          )
+          .get()?.end ?? 1;
       const rule = readRule?.(archive);
       const rows = db
         .query<

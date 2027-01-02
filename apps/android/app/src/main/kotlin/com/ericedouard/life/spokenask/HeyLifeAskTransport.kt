@@ -50,6 +50,7 @@ internal class HeyLifeAskTransport(
                     wakeStart = Instant.ofEpochMilli(send.wakeStartMs),
                     speechStart = Instant.ofEpochMilli(send.speechStartMs),
                     screen = heard?.takeIf { it.first == send.askId }?.second,
+                    byTap = if (send.byTap) true else null,
                     closed = if (send.isClosed) true else null,
                     isPartlyUnconfirmed = if (send.isPartlyUnconfirmed) true else null,
                 ),

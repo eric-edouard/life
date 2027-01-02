@@ -2,8 +2,10 @@ import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 
 import { readCorrections } from "../../memory/corrections/corrections";
+import type { MatterStepNow } from "../../memory/matters/matter-steps";
 import { openStepsOf } from "../../memory/matters/matter-steps";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
+import type { MatterView } from "../../memory/matters/matters";
 import * as matters from "../../memory/matters/matters";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { correct } from "../../test-data/connector/correct-at-connector";
@@ -19,7 +21,11 @@ import {
 // 19 Nov 2026 (review C, B7 and R1): the phone decided which steps were open and sent only its obs_ ones, so a
 // matter's to-do items stayed open while it said "Marked as done", and one of to-do items only was refused.
 
-const step = (ref: string, kind: string, ending?: object) => ({
+const step = (
+  ref: string,
+  kind: MatterStepNow["kind"],
+  ending?: MatterStepNow["ending"]
+): MatterStepNow => ({
   at: "2026-11-10T10:00:00.000Z",
   day: "2026-11-10",
   kind,
@@ -28,10 +34,17 @@ const step = (ref: string, kind: string, ending?: object) => ({
   text: "it",
   ...(ending ? { ending } : {}),
 });
-const matter = {
+const matter: MatterView = {
+  areas: [],
+  hasOwnOpenStep: false,
   id: "matter_aaaaaaaaaaaa",
+  important: false,
   lifecycle: "open",
   name: "Mend the boiler",
+  openSteps: [],
+  owedTo: [],
+  projects: [],
+  status: "moving",
   steps: [
     step("ep_000000000001", "episode"),
     step("obs_000000000001", "promise"),
@@ -47,12 +60,30 @@ const matter = {
     }),
     step("entry_000000000001", "todo_item"),
   ],
+  waitingOn: [],
+  with: [],
 };
-let book: ReturnType<typeof spyOn>;
-let tick: ReturnType<typeof spyOn>;
+interface BookSpy {
+  mockResolvedValue: (value: MatterView[]) => unknown;
+  mockRestore: () => void;
+}
+interface TickSpy {
+  mock: { calls: unknown[][] };
+  mockImplementation: (
+    fn: (
+      keys: readonly string[],
+      said: string,
+      kind: "deleted" | "done" | "remove" | "restore" | "undone",
+      onTicked?: (done: number, of: number, key: string) => void
+    ) => Promise<Awaited<ReturnType<typeof todo.changeMatterTodoItems>>>
+  ) => unknown;
+  mockRestore: () => void;
+}
+let book: BookSpy;
+let tick: TickSpy;
 beforeEach(() => {
   rmSync(CORRECTIONS, { force: true });
-  book = spyOn(matters, "readMatterBook").mockResolvedValue([matter] as never);
+  book = spyOn(matters, "readMatterBook").mockResolvedValue([matter]);
   tick = spyOn(todo, "changeMatterTodoItems").mockResolvedValue([]);
 });
 afterEach(() => {
@@ -105,7 +136,9 @@ test("a whole matter dropped by its id: its to-do items removed, not ticked, its
     undefined,
     {
       reader: { clientId: "test", kind: "app" as const },
-      report: (s) => reported.push(s),
+      report: (s) => {
+        reported.push(s);
+      },
     }
   );
   expect(tick).toHaveBeenCalledWith(
@@ -142,19 +175,13 @@ test("two to-do items ticked: a plan with a limit, one report per tick, then rec
       ...matter,
       steps: [...matter.steps, step("entry_000000000002", "todo_item")],
     },
-  ] as never);
-  tick.mockImplementation(
-    (keys: string[], _said: string, _kind: string, onTicked: never) => {
-      for (const [i, k] of keys.entries()) {
-        (onTicked as (a: number, b: number, c: string) => void)(
-          i + 1,
-          keys.length,
-          k
-        );
-      }
-      return Promise.resolve([]);
+  ]);
+  tick.mockImplementation((keys, _said, _kind, onTicked) => {
+    for (const [i, k] of keys.entries()) {
+      onTicked?.(i + 1, keys.length, k);
     }
-  );
+    return Promise.resolve([]);
+  });
   const reported: Record<string, unknown>[] = [];
   await correct(
     {
@@ -164,7 +191,9 @@ test("two to-do items ticked: a plan with a limit, one report per tick, then rec
     undefined,
     {
       reader: { clientId: "test", kind: "app" as const },
-      report: (s) => reported.push(s),
+      report: (s) => {
+        reported.push(s);
+      },
     }
   );
   expect(reported[0]).toEqual({
@@ -231,10 +260,10 @@ test("with no words of his, the to-do items' ask says the words are Life's, and 
 
 test("his word on one step closes that step alone: a step a link ended still waits on it", async () => {
   const written = await endByHisWord(
-    openStepsOf(matter as never, "obs_000000000002"),
+    openStepsOf(matter, "obs_000000000002"),
     "Done on its card."
   );
-  expect(tick.mock.calls.map((c: unknown[]) => c[0])).toEqual([[]]);
+  expect(tick.mock.calls.map((c) => c[0])).toEqual([[]]);
   expect(written).toHaveLength(1);
   expect(readCorrections()).toMatchObject([
     {
@@ -245,18 +274,13 @@ test("his word on one step closes that step alone: a step a link ended still wai
   ]);
   // A step already retired is not open to his word: nothing to close, nothing written.
   expect(
-    await endByHisWord(openStepsOf(matter as never, "obs_000000000003"), "x")
+    await endByHisWord(openStepsOf(matter, "obs_000000000003"), "x")
   ).toEqual([]);
 });
 
 // His Drop (21 Nov 2026): its to-do items removed from his list, never ticked; its observations outdated as dropped.
 test("his Drop removes the step's to-do items and records the observations as dropped", async () => {
-  await endByHisWord(
-    openStepsOf(matter as never),
-    "Drop on its card.",
-    undefined,
-    true
-  );
+  await endByHisWord(openStepsOf(matter), "Drop on its card.", undefined, true);
   expect(tick).toHaveBeenCalledWith(
     ["entry_000000000001"],
     "Drop on its card.",
@@ -301,7 +325,7 @@ test("a closed matter reopened by its id: unticks its items, writes events and a
   await expect(correct({ correction: reopen, kind: "memory" })).rejects.toThrow(
     "is open"
   );
-  const closed = {
+  const closed: MatterView = {
     ...matter,
     lifecycle: "closed",
     steps: [
@@ -347,7 +371,9 @@ test("a closed matter reopened by its id: unticks its items, writes events and a
     undefined,
     {
       reader: { clientId: "test", kind: "app" as const },
-      report: (s) => reported.push(s),
+      report: (s) => {
+        reported.push(s);
+      },
     }
   );
   expect(tick).toHaveBeenCalledWith(
@@ -413,7 +439,7 @@ test("his matter-holder word holds and hands back a matter Life works on; nothin
     await expect(correct(word("owner"), "agt_000000000001")).rejects.toThrow(
       "an agent's words are not his"
     );
-    book.mockResolvedValue([{ ...matter, lifecycle: "closed" }] as never);
+    book.mockResolvedValue([{ ...matter, lifecycle: "closed" }]);
     await expect(correct(word("owner"))).rejects.toThrow("is closed");
     expect(lines()).toBe(seeded + 2);
   } finally {
@@ -475,7 +501,7 @@ test("his matter-later word snoozes a matter to his time or defers it until some
     await expect(correct(later(), "agt_000000000001")).rejects.toThrow(
       "an agent's words are not his"
     );
-    book.mockResolvedValue([{ ...matter, lifecycle: "closed" }] as never);
+    book.mockResolvedValue([{ ...matter, lifecycle: "closed" }]);
     await expect(correct(later())).rejects.toThrow("is closed");
   } finally {
     rmSync(MATTER_LOG, { force: true });
@@ -590,7 +616,7 @@ test("partially-ended-open-reopen-noop: an open book view refuses Reopen even wh
       ...matter,
       lifecycle: "open",
       steps: [
-        matter.steps[1],
+        step("obs_000000000001", "promise"),
         step("obs_000000000004", "promise", {
           at: "2026-12-01T10:00:00Z",
           by: "record",
@@ -598,7 +624,7 @@ test("partially-ended-open-reopen-noop: an open book view refuses Reopen even wh
         }),
       ],
     },
-  ] as never);
+  ]);
   await expect(
     correct({
       correction: { kind: "matter-reopened", matter: matter.id },

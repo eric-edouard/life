@@ -1,7 +1,7 @@
 package com.ericedouard.life.settings.phone
 
 import com.ericedouard.life.settings.ComputerSleep
-
+import com.ericedouard.life.settings.ComputerStepSheet
 import com.ericedouard.life.settings.SettingsReminders
 
 import com.ericedouard.life.connector.OutOfReachReason
@@ -134,22 +134,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
+import com.ericedouard.life.settings.ComputerState
+import com.ericedouard.life.settings.LaptopPicture
+import com.ericedouard.life.computerState
+import com.ericedouard.life.connectionWord
+import com.ericedouard.life.isLifeReached
 import com.ericedouard.life.dictation.SpeechSetup
-
-/** Whether Life answers this phone; null until it was asked. */
-internal val App.isLifeReached: Boolean?
-    get() = when {
-        thread.outOfReachSince != null || store.settingsModel.problem != null -> false
-        store.settingsModel.view != null -> true
-        else -> null
-    }
-
-internal val App.connectionWord: String? get() = connectionWord(isLifeReached)
-
-private fun connectionWord(isReached: Boolean?) = when (isReached) { true -> "Connected"; false -> "Not connected"; null -> null }
-
-/** His computer as every screen says it now. */
-internal val App.computerState: ComputerState get() = ComputerState.of(store.settingsModel.view, isLifeReached, sleptComputer.isAsleep)
 
 /**
  * Whether his computer sleeps since his Sleep now: until its settings are read again, so what is said next is how it woke. It
@@ -177,39 +167,6 @@ class SleptComputer(private val scope: CoroutineScope, private val goingMillis: 
         going?.cancel()
         sleptAt = null
         isGoing = false
-    }
-}
-
-/** What the phone knows of his computer now, never guessed. */
-data class ComputerState(
-    val power: Power = Power.Unknown,
-    /** Null where Life can't tell: Windows, or nothing read yet. */
-    val isLocked: Boolean? = null,
-    val battery: Int? = null,
-) {
-    enum class Power { Awake, Asleep, Unknown }
-
-    /** Null when Life didn't say. */
-    val words: String?
-        get() = when (power) {
-            Power.Asleep -> "Asleep"
-            Power.Unknown -> null
-            Power.Awake -> "Awake" + when (isLocked) { true -> " and locked"; false -> " and unlocked"; null -> "" } +
-                (battery?.let { ", $it% battery" } ?: "")
-        }
-
-    /** Its line under its name: how it is, or else whether it answers. */
-    fun line(isReached: Boolean?): String? = words ?: when (isReached) {
-        false -> "Not connected"
-        true -> "State unknown"
-        null -> null
-    }
-
-    companion object {
-        fun of(view: SettingsView?, isReached: Boolean?, isAsleep: Boolean): ComputerState =
-            if (isAsleep) ComputerState(Power.Asleep)
-            else if (view == null || isReached != true) ComputerState()
-            else ComputerState(Power.Awake, view.hostScreen?.isLocked ?: view.hostUnlock?.isLocked, view.hostPower?.battery)
     }
 }
 

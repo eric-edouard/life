@@ -2,6 +2,8 @@ import type { Database } from "bun:sqlite";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+import { z } from "zod";
+
 import { clock, MIN, realTime } from "../../core/clock";
 import { isSameStamp, readFileStamp } from "../../core/file-stamp";
 import { checkHostTakeover } from "../../core/host-lease";
@@ -220,9 +222,14 @@ function factOf(
   const source = claim.source.name;
   const chat = chatRefOf(source, claim.chat);
   if (e.type === "m.typing") {
-    const users = (
-      (e.content as { user_ids?: string[] } | undefined)?.user_ids ?? []
-    ).filter((u) => u !== deps.owner);
+    const rawUsers =
+      typeof e.content === "object" &&
+      e.content !== null &&
+      "user_ids" in e.content &&
+      Array.isArray(e.content.user_ids)
+        ? e.content.user_ids.filter((u): u is string => typeof u === "string")
+        : [];
+    const users = rawUsers.filter((u) => u !== deps.owner);
     const typing = users.length > 0 ? deps.namesOf(room, users) : [];
     return { changes: ["typing"], chat, source, typing };
   }
@@ -498,7 +505,10 @@ export function changedPass(
     const stored = syncCursorOf(db, s.name);
     const { chats, to } =
       stored !== undefined && stored !== ""
-        ? drainChanged(s.messaging, JSON.parse(stored))
+        ? drainChanged(
+            s.messaging,
+            z.record(z.string(), z.number()).parse(JSON.parse(stored))
+          )
         : { chats: new Set<string>(), to: s.messaging.end() };
     const facts = [...chats].map((chat) => {
       const [newest] = s.messaging.page(chat, {}, 1);
@@ -516,9 +526,9 @@ export function changedPass(
           : {}),
       };
     });
-    recordChatChanges(db, deps, facts, () =>
-      setCursor(db, s.name, JSON.stringify(to))
-    );
+    recordChatChanges(db, deps, facts, () => {
+      setCursor(db, s.name, JSON.stringify(to));
+    });
     for (const fact of facts) {
       void notifyPluginEvent({
         at: fact.newest?.at ?? clock().toISOString(),
@@ -552,7 +562,9 @@ export function inPlacePass(
       .all(s.name)
       .map((r) => [
         r.chat,
-        JSON.parse(r.fingerprint) as { print: string; through: string },
+        z
+          .object({ print: z.string(), through: z.string() })
+          .parse(JSON.parse(r.fingerprint)),
       ])
   );
   const moved = [...prints].filter(([c, p]) => stored.get(c)?.print !== p);

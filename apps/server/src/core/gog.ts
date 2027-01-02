@@ -33,7 +33,7 @@ export type GogRunner = (
  */
 export function gogKeyringPassword(): string | undefined {
   const own = process.env.GOG_KEYRING_PASSWORD?.trim();
-  if (own) {
+  if (typeof own === "string" && own !== "") {
     return own;
   }
   const kept = existsSync(SECRETS.gogKeyring)
@@ -58,7 +58,10 @@ const BOOLEAN_FLAGS = new Set([
 ]);
 
 /** The client Life's OAuth credentials and tokens live under (gog's `--client`), unless a process names its own. */
-export const gogClient = () => process.env.GOG_CLIENT?.trim() || "life";
+export const gogClient = () => {
+  const client = process.env.GOG_CLIENT?.trim();
+  return typeof client === "string" && client !== "" ? client : "life";
+};
 
 /**
  * The one way Life runs `gog` (his accounts, the calendar, Gmail, Google Tasks, Contacts): its command line and
@@ -77,12 +80,14 @@ export function gogCall(
     GOG_KEYRING_BACKEND: "file",
   };
   const password = gogKeyringPassword();
-  if (password) {
+  if (typeof password === "string" && password !== "") {
     env.GOG_KEYRING_PASSWORD = password;
   }
   const signingIn = kind === "auth" && args[0] === "add";
   const own = [
-    ...(account ? [`--account=${account}`] : []),
+    ...(typeof account === "string" && account !== ""
+      ? [`--account=${account}`]
+      : []),
     "--json",
     ...(signingIn ? [] : ["--no-input"]),
   ];
@@ -93,7 +98,7 @@ export function gogCall(
   const split = args.find(
     (a) => isFlag(a) && !a.includes("=") && !BOOLEAN_FLAGS.has(a)
   );
-  if (split) {
+  if (typeof split === "string" && split !== "") {
     throw new Error(
       `gog: write ${split} as --name=value: its value would be cut off behind "--".`
     );
@@ -170,9 +175,9 @@ export async function gogJson<T>(
 ): Promise<T> {
   const [cmd, { env }] = gogCall(kind, account, args);
   const r = await run(cmd, { env, timeout });
-  if (r.killed || r.code !== 0) {
+  const isKilled = Boolean(r.killed);
+  if (isKilled || r.code !== 0) {
     const output = (r.stderr || r.stdout).trim().slice(-300);
-    const isKilled = Boolean(r.killed);
     const fallback = isKilled
       ? "gog didn't answer"
       : `gog exited with code ${r.code}`;
@@ -226,10 +231,7 @@ const SCOPE_PROBES: { args: string[]; kind: GogKind; scope: string }[] = [
   { args: ["list", "--max=1"], kind: "contacts", scope: CONTACTS_SCOPE },
 ];
 
-/** How gog words Google's 403 for a scope not granted: `insufficientPermissions`. */
-const INSUFFICIENT = /insufficient/i;
-
-/** The scopes Life reads that Google refused `address` (a probe answering "insufficient"); throws when a probe could not establish its grant. */
+/** Only a confirmed scope refusal counts. An inconclusive read throws, even when stderr mentions permissions. */
 export async function readRefusedScopes(
   address: string,
   run?: GogRunner
@@ -239,7 +241,7 @@ export async function readRefusedScopes(
       gogJson(p.kind, address, [...p.args, "--readonly"], run).then(
         () => [],
         (e: unknown) => {
-          if (INSUFFICIENT.test(e instanceof Error ? e.message : String(e))) {
+          if (e instanceof GoogleAccessRefused && e.reason === "google_scope") {
             return [p.scope];
           }
           throw new Error("Could not check Google permissions. Try again.", {
@@ -274,7 +276,7 @@ const TOKEN_REFUSED =
 /** The accounts in that answer, one per address it holds. */
 export function googleAccountsOf(answer: AccountsAnswer): GoogleAccount[] {
   return (answer.accounts ?? []).flatMap((a) =>
-    a.email
+    typeof a.email === "string" && a.email !== ""
       ? [
           {
             address: a.email,
@@ -397,19 +399,26 @@ export function readAccountsShortOfGrant(
   return cached(
     "google grants",
     6 * HOUR,
-    () =>
-      Promise.all(
-        accounts
-          .filter((a) => a.valid)
-          .map(async (a) =>
-            (await readRefusedScopes(a.address, run)).length ? [a.address] : []
-          )
-      ).then(
-        (probes) => probes.flat(),
-        () => null
-      ),
+    () => readAccountsShortOfGrantAfresh(accounts, run),
     key,
     MIN
+  );
+}
+
+/** Read the grants without consulting or replacing the status cache. */
+export function readAccountsShortOfGrantAfresh(
+  accounts: GoogleAccount[],
+  run?: GogRunner
+) {
+  return Promise.all(
+    accounts
+      .filter((a) => a.valid)
+      .map(async (a) =>
+        (await readRefusedScopes(a.address, run)).length ? [a.address] : []
+      )
+  ).then(
+    (probes) => probes.flat(),
+    () => null
   );
 }
 
@@ -439,7 +448,8 @@ export async function readGoogleAccountsAfresh(
   run?: GogRunner
 ): Promise<GoogleAccount[] | undefined> {
   // No password means no keyring yet, so no account: the first `connectGoogle` makes it, and until then this is no call.
-  if (!gogKeyringPassword()) {
+  const password = gogKeyringPassword();
+  if (typeof password !== "string" || password === "") {
     return [];
   }
   try {

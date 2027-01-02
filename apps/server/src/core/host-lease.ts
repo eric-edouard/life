@@ -47,6 +47,10 @@ export const ParkedState = z
     lifeSnapshotId: z.string().min(1).optional(),
     parkedAt: z.string().datetime(),
     repository: z.string().min(1),
+    vaultItemsSha256: z
+      .string()
+      .regex(/^[0-9a-f]{64}$/u)
+      .optional(),
     version: z.literal(1),
     voiceSnapshotId: z.string().min(1).optional(),
   })

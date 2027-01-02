@@ -136,7 +136,11 @@ test("lines from any line, across the kept blocks, after appends, a partial line
   expect(largestRead(() => expect(page(path, 3000)).toEqual([]))).toBe(0);
   // An unaligned line reads its one block.
   const block = Buffer.byteLength(`${lines.slice(1024, 2048).join("\n")}\n`);
-  expect(largestRead(() => page(path, 1500, 1))).toBe(block);
+  expect(
+    largestRead(() => {
+      page(path, 1500, 1);
+    })
+  ).toBe(block);
   appendFileSync(path, `${line(3000)}\n${line(3001)}`);
   expect(readLineCount(path)).toBe(3001);
   expect(page(path, 2999)).toEqual([line(2999), line(3000)]);
@@ -357,8 +361,8 @@ test("concurrent appendJsonl racers on a torn tail preserve all committed rows a
     Array.from({ length: 6 }, () => "READY")
   );
   for (const { p } of procs) {
-    p.stdin.write("go\n");
-    p.stdin.end();
+    await p.stdin.write("go\n");
+    await p.stdin.end();
   }
   expect(await Promise.all(procs.map(({ p }) => p.exited))).toEqual(
     Array.from({ length: 6 }, () => 0)
@@ -665,7 +669,9 @@ test("appended folds use consumed-byte weights without inspecting or copying the
     rows: [] as number[],
   };
   const start = () => fold;
-  const add = (acc: typeof fold, row: { n: number }) => acc.rows.push(row.n);
+  const add = (acc: typeof fold, row: { n: number }) => {
+    acc.rows.push(row.n);
+  };
   const weights = spyOn(BoundedCache.prototype, "set");
   try {
     appendJsonl(path, Row, [{ n: 1 }]);

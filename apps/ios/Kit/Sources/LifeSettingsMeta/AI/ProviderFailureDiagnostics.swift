@@ -273,6 +273,16 @@ public enum ProviderFailureDiagnostics {
                 source: .fallback
             )
         }
+        // Life's own typed refusal names what stopped this ask; another account's quota, or Memory AI's, did not.
+        if context.failureAction == .signInOnComputer {
+            return ProviderDiagnosis(
+                summary:
+                    "Your AI account was signed out when you asked. Once you’re signed in on your computer, ask again.",
+                settingsSlug: "computer/setup",
+                actionLabel: "Open computer setup",
+                source: .fallback
+            )
+        }
         if let memoryAlert = context.alerts.first(where: {
             if case .memoryAIStopped = $0 { return true }
             return false
@@ -321,11 +331,9 @@ public enum ProviderFailureDiagnostics {
             )
         }
         switch context.failureAction {
-        case .signInOnComputer, .openAIAccounts, .setUpAI:
+        case .openAIAccounts, .setUpAI:
             return ProviderDiagnosis(
-                summary: context.failureAction == .signInOnComputer
-                    ? "Your AI provider is signed out on your computer. Sign in again there, then ask again."
-                    : "Your AI account needs a check on your computer. Open its setup there.",
+                summary: "Your AI account needs a check on your computer. Open its setup there.",
                 settingsSlug: "computer/setup",
                 actionLabel: "Open computer setup",
                 source: .fallback
@@ -337,7 +345,7 @@ public enum ProviderFailureDiagnostics {
                 actionLabel: "Choose agent AI",
                 source: .fallback
             )
-        case .unknown, nil:
+        case .signInOnComputer, .unknown, nil:
             break
         }
         return ProviderDiagnosis(

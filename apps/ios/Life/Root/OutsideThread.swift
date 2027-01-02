@@ -90,6 +90,8 @@ enum OutsideThread {
     case computerScreen(ComputerScreenPresentation? = nil)
     /// Full-screen handed-over browser turn (`BrowserTurnPage`): checkout, 3-D Secure bank check, works while locked.
     case browserTurn(BrowserTurnPresentation)
+    /// A checkout in his own browser, over its card (`SafariPage`): closing it answers nothing.
+    case checkoutPage(URL)
     /// One file, full page (his ask's or a card's), the system's Quick Look of it.
     case file(FilePresentation)
     /// One private artifact preview, pushed from a `life:artifact:<id>/<rev>` link (`ArtifactPreviewPage`).
@@ -304,6 +306,7 @@ extension OutsideThread {
     var front: AnyHashable { pages.front }
     /// Nothing over Settings' pages: no modal, or only the Settings sheet holding them.
     var isSettingsUncovered: Bool { modals.last.map { $0.what.modalNavigation == .settings } ?? true }
+    func settingsLinkStand(pagesOver: Int? = nil) -> SettingsLinkStand { pages.settingsLinkStand(pagesOver: pagesOver) }
     /// Whether `layer` (a tab's root by its name, a page by its id) is on top of its own tab, in front or beside it: its
     /// room for the tabs is live (`CompactTabsSlot`).
     func isFrontLayer(_ layer: String) -> Bool {
@@ -607,6 +610,7 @@ struct ModalLevel: ViewModifier {
                 let page = AnyView(
                     sheetEnvironment.apply(
                         to: sheetPage(shown.what)
+                            .environment(\.isInNavigationStack, false)
                             .presentedPage(shown.what) { door.closeModal(from: level) }
                             .scrollEdgeEffectStyle(.soft, for: .vertical)
                             .modifier(Self(level: level + 1)),
@@ -625,6 +629,7 @@ struct ModalLevel: ViewModifier {
                             door.closeModal(from: level)
                             if !attachments.isEmpty { picked(attachments) }
                         }
+                        .environment(\.isInNavigationStack, false)
                         .id(shown.id)
                         .modifier(Self(level: level + 1)),
                         life: life, door: door, pageZoom: zoom)
@@ -632,6 +637,7 @@ struct ModalLevel: ViewModifier {
                     let page = AnyView(
                         sheetEnvironment.apply(
                             to: sheetPage(shown.what)
+                                .environment(\.isInNavigationStack, false)
                                 // A link that replaces an open sheet starts afresh, never on the old one's state.
                                 .id(shown.id)
                                 .presentedPage(shown.what) { door.closeModal(from: level) }
@@ -726,11 +732,13 @@ struct ModalLevel: ViewModifier {
                 savedCards: BrowserTurnSavedCards(
                     saved: life.savedCards, additions: { life.vaultAdditions }, now: life.now),
                 send: { try await life.browserTurn($0, for: $1) },
+                stream: { try await life.streamBrowserTurn(of: presentation.card, viewport: $0, for: $1, hear: $2) },
                 sendCard: { await life.fillBrowserTurnCard($0, for: $1) },
                 answerRequest: { request, paired, onState in
                     await life.answerOnComputerScreen(request, for: paired, settled: onState)
                 }
             ) { door.closeModal(from: level) }
+        case .checkoutPage(let url): SafariPage(url: url) { door.closeModal(from: level) }
         case .messageVersions(let message):
             MessageVersionsSheet(message: message).fittedSheet()
         case .leavePluginChat(let session, let keep):

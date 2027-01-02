@@ -1,4 +1,7 @@
 import { describe, expect, it, test } from "bun:test";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { checkRetiringMerge } from "../gates/retiring";
 import { execGhWithRetry, isRateLimitError } from "./door-helpers";
@@ -10,6 +13,8 @@ import {
   isStaticGateReadOnly,
   isStrictPath,
   mergeArgs,
+  parseRestPrJson,
+  readLockedPublicationBase,
   reviewEvidenceOf,
 } from "./merge-pr";
 
@@ -158,7 +163,9 @@ test("gh retry handles rate limits with backoff and skips plain 403/404", () => 
         : { code: 0, stderr: "", stdout: "merged" };
     },
     maxAttempts: 4,
-    sleep: (ms) => delays.push(ms),
+    sleep: (ms) => {
+      delays.push(ms);
+    },
   });
   expect(ok.code).toBe(0);
   expect(calls).toBe(3);
@@ -469,7 +476,26 @@ const withReviewer = (who?: string): string =>
 describe("strict work admits an independent reviewer", () => {
   it("reads strict paths from .work-on-code.json, honouring its exclusions", () => {
     expect(isStrictPath("scripts/doors/merge-pr.ts")).toBe(true);
+    expect(isStrictPath("scripts/doors/merge-pr.test.ts")).toBe(true);
+    expect(isStrictPath("scripts/gates/foo.test.ts")).toBe(true);
     expect(isStrictPath(".github/workflows/portable.yml")).toBe(true);
+    expect(isStrictPath("prompts/ask-qr-page.v3.md")).toBe(true);
+    expect(
+      isStrictPath("apps/server/src/agent-service/wakes/wake-order.ts")
+    ).toBe(true);
+    expect(isStrictPath("apps/server/src/host/http/server.ts")).toBe(true);
+    expect(isStrictPath("apps/server/src/host/connector/tools.ts")).toBe(true);
+    expect(isStrictPath("scripts/release/release.ts")).toBe(true);
+    expect(
+      isStrictPath("apps/server/src/agent-service/wakes/wake-order.test.ts")
+    ).toBe(false);
+    expect(isStrictPath("apps/server/src/host/http/server.test.tsx")).toBe(
+      false
+    );
+    expect(isStrictPath("apps/server/src/host/connector/tools.test.ts")).toBe(
+      false
+    );
+    expect(isStrictPath("prompts/rechecks/ask-qr-page.json")).toBe(false);
     expect(isStrictPath("scripts/release/ota-server.ts")).toBe(false);
     expect(isStrictPath("apps/server/src/core/clip-words.ts")).toBe(false);
   });
@@ -603,5 +629,129 @@ describe("post-wait PR precondition re-check", () => {
     expect(isStaticGateReadOnly(true, true)).toBe(true);
     expect(isStaticGateReadOnly(false, false)).toBe(true);
     expect(isStaticGateReadOnly(false, true)).toBe(true);
+  });
+
+  it("reads the locked admitted base from LIFE_PUBLICATION_RECORD only when phase, PR, branch and SHA match", () => {
+    const dir = mkdtempSync(join(tmpdir(), "life-merge-rec-"));
+    try {
+      const recordPath = join(dir, "life-publication.json");
+      const freshBase = "2222222222222222222222222222222222222222";
+      writeFileSync(
+        recordPath,
+        JSON.stringify({
+          base: freshBase.toUpperCase(),
+          branch: "main",
+          head: HEAD,
+          phase: "preparing",
+          target: "42",
+        })
+      );
+      expect(readLockedPublicationBase(recordPath, "42", "main")).toBe(
+        freshBase
+      );
+      expect(
+        readLockedPublicationBase(recordPath, "99", "main")
+      ).toBeUndefined();
+      expect(
+        readLockedPublicationBase(recordPath, "42", "production")
+      ).toBeUndefined();
+      expect(
+        readLockedPublicationBase(undefined, "42", "main")
+      ).toBeUndefined();
+      expect(
+        readLockedPublicationBase(join(dir, "missing.json"), "42", "main")
+      ).toBeUndefined();
+
+      writeFileSync(
+        recordPath,
+        JSON.stringify({
+          base: freshBase,
+          branch: "main",
+          head: HEAD,
+          phase: "publishing",
+          target: "42",
+        })
+      );
+      expect(
+        readLockedPublicationBase(recordPath, "42", "main")
+      ).toBeUndefined();
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
+});
+
+describe("REST PR parsing and zero GraphQL calls on merge door", () => {
+  const restPr = (overrides: Record<string, unknown> = {}): string =>
+    JSON.stringify({
+      base: { ref: "main", repo: { full_name: "acme/life" }, sha: BASE },
+      body: "Summary",
+      draft: false,
+      head: { ref: "feat/test", repo: { full_name: "acme/life" }, sha: HEAD },
+      html_url: "https://github.com/acme/life/pull/42",
+      mergeable: true,
+      merged: false,
+      number: 42,
+      state: "open",
+      title: "Test PR",
+      user: { login: "alice" },
+      ...overrides,
+    });
+
+  it("maps REST fields, mergeable states, PR states and cross-repo safety", () => {
+    const open = parseRestPrJson(restPr());
+    expect(open).toEqual({
+      author: { login: "alice" },
+      baseRefName: "main",
+      body: "Summary",
+      headRefName: "feat/test",
+      headRefOid: HEAD,
+      headRepository: { nameWithOwner: "acme/life" },
+      isCrossRepository: false,
+      isDraft: false,
+      mergeable: "MERGEABLE",
+      number: 42,
+      state: "OPEN",
+      title: "Test PR",
+      url: "https://github.com/acme/life/pull/42",
+    });
+
+    expect(
+      parseRestPrJson(restPr({ merged: true, state: "closed" }))?.state
+    ).toBe("MERGED");
+    expect(
+      parseRestPrJson(restPr({ merged: false, state: "closed" }))?.state
+    ).toBe("CLOSED");
+    expect(parseRestPrJson(restPr({ mergeable: false }))?.mergeable).toBe(
+      "CONFLICTING"
+    );
+    expect(parseRestPrJson(restPr({ mergeable: null }))?.mergeable).toBe(
+      "UNKNOWN"
+    );
+    expect(parseRestPrJson(restPr({ mergeable: undefined }))?.mergeable).toBe(
+      "UNKNOWN"
+    );
+    expect(parseRestPrJson(restPr({ draft: true }))?.isDraft).toBe(true);
+    expect(parseRestPrJson(restPr({ body: null }))?.body).toBe("");
+    expect(
+      parseRestPrJson(
+        restPr({
+          head: { ref: "feat", repo: { full_name: "fork/life" }, sha: HEAD },
+        })
+      )?.isCrossRepository
+    ).toBe(true);
+    expect(
+      parseRestPrJson(restPr({ head: { ref: "feat", repo: null, sha: HEAD } }))
+        ?.isCrossRepository
+    ).toBe(true);
+    expect(parseRestPrJson("not json")).toBeUndefined();
+  });
+
+  it("issues zero gh pr view or gh repo view GraphQL calls in merge door sources", () => {
+    for (const file of ["merge-pr.ts", "publication.py", "door-helpers.ts"]) {
+      const src = readFileSync(join(import.meta.dir, file), "utf8");
+      expect(src).not.toMatch(/["']pr["']\s*,\s*["']view["']/u);
+      expect(src).not.toMatch(/["']repo["']\s*,\s*["']view["']/u);
+    }
   });
 });

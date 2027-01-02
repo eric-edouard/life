@@ -61,7 +61,7 @@ export function sourceRefOf(channel: string | undefined, ref: string): string {
   if (ref.startsWith("msg:") || ref.startsWith("file:")) {
     return ref;
   }
-  if (channel && channel !== "voice") {
+  if (typeof channel === "string" && channel !== "" && channel !== "voice") {
     return messageRefOf(channel, ref);
   }
   const t = parseTurnRef(ref);
@@ -238,17 +238,19 @@ export const deletedEventsOf = (
               ? {
                   reaction: {
                     ...e.reaction,
-                    onText: e.reaction.onId
-                      ? deletedWordsOf(
-                          e.reaction.onId,
-                          deletedWordsOf(
-                            messageRefOf(name, e.reaction.onId),
-                            e.reaction.onText ?? "",
+                    onText:
+                      typeof e.reaction.onId === "string" &&
+                      e.reaction.onId !== ""
+                        ? deletedWordsOf(
+                            e.reaction.onId,
+                            deletedWordsOf(
+                              messageRefOf(name, e.reaction.onId),
+                              e.reaction.onText ?? "",
+                              d
+                            ),
                             d
-                          ),
-                          d
-                        )
-                      : undefined,
+                          )
+                        : undefined,
                   },
                 }
               : {}),
@@ -302,7 +304,7 @@ export interface ReadFrom {
   id: string;
   ref?: string | null;
   unit?: string;
-  unitHash?: string;
+  unitHash?: string | null;
 }
 
 /**
@@ -313,14 +315,18 @@ export interface ReadFrom {
 export const isDeleted = (r: ReadFrom, d: Deletions) => {
   const ref = r.ref ?? "";
   const qualified =
-    r.channel && ref !== "" ? sourceRefOf(r.channel, ref) : undefined;
+    typeof r.channel === "string" && r.channel !== "" && ref !== ""
+      ? sourceRefOf(r.channel, ref)
+      : undefined;
   return (
     isGone(r.id, d) ||
     (ref !== "" && (isGone(ref, d) || isCut(ref, d))) ||
     (qualified !== undefined &&
       (isGone(qualified, d) || isCut(qualified, d))) ||
     (r.unit !== undefined && r.unit !== "" && isGone(r.unit, d)) ||
-    (r.unitHash !== undefined && d.oldHashes.has(r.unitHash))
+    (r.unitHash !== undefined &&
+      r.unitHash !== null &&
+      d.oldHashes.has(r.unitHash))
   );
 };
 

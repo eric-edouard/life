@@ -61,9 +61,13 @@ IMMUTABLE_EVIDENCE_FILES = {
     "scripts/gates/inline-regression-cases.json",
 }
 BEHAVIOUR_RENAMES = "scripts/gates/behaviour-renames.json"
-APPROVED_DRIFT = "scripts/gates/approved-drift.json"
+APPROVED_DRIFT_DIR = "scripts/gates/approved-drift/"
 APPROVED_DRIFT_FIELD = re.compile(r'^\s*"(after|before|key|ruling)":')
-VENDOR_MIN = "apps/voice-server/src/voices/plotly-4.0.0.min.js"
+def is_approved_drift(path):
+    return path.startswith(APPROVED_DRIFT_DIR) and path.endswith(".json")
+
+
+VENDOR_MIN = "apps/voice-server/assets/plotly-4.0.0.min.js"
 
 WEB_RELAY_FILES = {
     "apps/web-relay/relay.ts",
@@ -99,7 +103,7 @@ DOORS_ORDINARY_PROSE = re.compile(
 SPENDING_PATH = re.compile(
     r"spending|money-tools|spends(?:\.test)?\.ts|run-log|source-use|"
     r"agent-tools\.ts|fixtures/(?:wire/life|design)/read_(?:model_spending|matter|registered_agents)|"
-    r"^docs/(?:SCHEMA|glossary|operations)\.md$"
+    r"^docs/(?:SCHEMA|glossary|operations)\.md$|^docs/glossary/[^/]+\.md$"
 )
 SPENDING_LINE = re.compile(
     r'amountOf\(|basis["\']?\s*:|meteredUsageCost|estimatedListPriceCost|hasCompleteCostData|'
@@ -190,7 +194,7 @@ def disposition(path, line, match):
         return "regenerate"
     if IDENTITY.search(line[:match.start()]):
         return "persistent identity"
-    if path.endswith(("-baseline.json", "approved-drift.json", ".min.js")):
+    if path.endswith(("-baseline.json", ".min.js")) or is_approved_drift(path):
         return "review evidence or vendor"
     if match[0] == "finish" and other_finish(path, line) and not line[:match.start()].endswith("__"):
         return "unrelated verb"
@@ -259,9 +263,9 @@ def signature(records):
 def evidence(path, line, match):
     if path == "apps/server/src/test-data/model-stage-fixtures.json" and line.lstrip().startswith('"previousText":'):
         return "history"  # Each original text is also tested against its frozen v1 digest.
-    if path.startswith(HISTORY) or path in {
+    if path.startswith(HISTORY) or is_approved_drift(path) or path in {
         "scripts/gates/behaviour-renames.json", "prompts/rechecks/cli-only-digest-change.json",
-        "scripts/gates/approved-drift.json", "scripts/gates/behaviour-baseline.json",
+        "scripts/gates/behaviour-baseline.json",
     }:
         return "history"
     if path in CHECKS or path in {"scripts/gates/naming.test.ts", "scripts/gates/prompt-source-contracts.test.ts"}:
@@ -271,7 +275,7 @@ def evidence(path, line, match):
         return "persistent identity"
     if "_" in match[0] or before.endswith("__"):
         return "active"
-    if other_finish(path, line) or path == "apps/voice-server/src/voices/plotly-4.0.0.min.js":
+    if other_finish(path, line) or path == "apps/voice-server/assets/plotly-4.0.0.min.js":
         return "unrelated literal"
     if (before.endswith(('"', "'", "`")) and after.lstrip("\\").startswith(before[-1]) or
             re.search(r"\b(?:tool|call|invoke|nor|refuses?|both)\s+$", before, re.I) and not after.startswith("()") or
@@ -433,7 +437,7 @@ def classify_shared_evidence(path, line, start, token, context, drift_field=None
         key_end = json_key_end(line)
         if key_end >= 0 and start < key_end:
             return "immutable_evidence", "behaviour-rename-frozen-key"
-    if path == APPROVED_DRIFT and drift_field in {"before", "ruling", "retired_key"}:
+    if is_approved_drift(path) and drift_field in {"before", "ruling", "retired_key"}:
         return "immutable_evidence", "approved-drift-frozen-evidence"
     if token in context["inline_case_ids"]:
         return "immutable_evidence", "opaque-inline-regression-case-id"
@@ -588,7 +592,7 @@ def desk_inventory(paths, context=None, expected_evidence=None):
         drift_field = None
         drift_is_removal = False
         for number, line in enumerate(text.splitlines(), 1):
-            if path == APPROVED_DRIFT:
+            if is_approved_drift(path):
                 fm = APPROVED_DRIFT_FIELD.match(line)
                 if fm:
                     field_name = fm.group(1)
@@ -650,6 +654,7 @@ def request_patch(paths):
     for path in paths:
         if not (path.startswith("apps/server/src/") and path.endswith(".ts") or
                 path.startswith("docs/") and path.count("/") == 1 and path.endswith(".md") or
+                path.startswith(("docs/glossary/", "docs/product/", "docs/security/")) and path.endswith(".md") or
                 path in {"scripts/gates/names.test.ts", "scripts/gen/prompt-catalog.ts"}):
             continue
         text = Path(path).read_text()

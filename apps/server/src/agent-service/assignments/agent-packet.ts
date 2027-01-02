@@ -159,7 +159,7 @@ type PacketMatter = NonNullable<
 
 /** `label: value` as one line, or nothing when there is no value. */
 const fieldOf = (label: string, value: string | undefined) =>
-  value ? [`${label}: ${value}`] : [];
+  value !== undefined && value !== "" ? [`${label}: ${value}`] : [];
 
 const ROLE_LABELS: Record<keyof NonNullable<PacketMatter["people"]>, string> = {
   owedTo: "Owed to",
@@ -169,7 +169,7 @@ const ROLE_LABELS: Record<keyof NonNullable<PacketMatter["people"]>, string> = {
 
 /** A party as a person reads it: name, what they are to him, then the ref tools take. Its picture id is left out. */
 const partyLineOf = (p: Party) =>
-  `${p.name}${p.line ? ` (${p.line})` : ""}${p.kind === "organization" ? ", an organization" : ""}, ${p.ref}`;
+  `${p.name}${p.line !== undefined && p.line !== "" ? ` (${p.line})` : ""}${p.kind === "organization" ? ", an organization" : ""}, ${p.ref}`;
 
 /** A style's head line names its digest, which no tool needs: left out; `none` says no writing was read yet. */
 const NO_STYLE_HEAD = / \(styleDigest: none\):$/;
@@ -196,13 +196,12 @@ const endingOf = ({ ending }: PacketStep) => {
  * its goal and next step, its people, how he writes to them and its steps; ids the tools take kept, picture ids, icons and
  * style digests left out.
  */
+const roleLabels = new Map<string, string>(Object.entries(ROLE_LABELS));
+
 function matterLinesOf(m: PacketMatter) {
   const next = m.nextStep;
   const people = Object.entries(m.people ?? {}).flatMap(([role, list]) =>
-    list.map(
-      (p) =>
-        `- ${ROLE_LABELS[role as keyof typeof ROLE_LABELS]}: ${partyLineOf(p)}`
-    )
+    list.map((p) => `- ${roleLabels.get(role) ?? role}: ${partyLineOf(p)}`)
   );
   const styles = m.communicationStyles
     .map((l) =>
@@ -217,7 +216,7 @@ function matterLinesOf(m: PacketMatter) {
     ...fieldOf(
       "Next step",
       next &&
-        `${next.text} (${[next.kind, next.by && `by ${next.by}`, next.waitsOn && `waits on ${next.waitsOn}`].filter(Boolean).join(", ")})`
+        `${next.text} (${[next.kind, next.by && `by ${next.by}`, next.waitsOn !== undefined && next.waitsOn !== "" ? `waits on ${next.waitsOn}` : undefined].filter(Boolean).join(", ")})`
     ),
     ...fieldOf(
       "Next step's context",
@@ -226,7 +225,8 @@ function matterLinesOf(m: PacketMatter) {
     ...fieldOf("Due", m.dueOn),
     ...fieldOf(
       "Outcome",
-      m.outcome && `${m.outcome}${m.endedAt ? ` (${m.endedAt})` : ""}`
+      m.outcome &&
+        `${m.outcome}${m.endedAt !== undefined && m.endedAt !== "" ? ` (${m.endedAt})` : ""}`
     ),
     ...fieldOf(
       "Project",
@@ -242,16 +242,23 @@ function matterLinesOf(m: PacketMatter) {
     ...m.steps.map((x) => {
       const tags = [
         x.kind,
-        x.by && `from ${x.by}`,
-        x.channel && `on ${x.channel}`,
-        x.with &&
-          (typeof x.with === "string"
+        x.by !== undefined && x.by !== "" ? `from ${x.by}` : undefined,
+        x.channel !== undefined && x.channel !== ""
+          ? `on ${x.channel}`
+          : undefined,
+        x.with !== undefined && x.with !== ""
+          ? typeof x.with === "string"
             ? `with ${x.with}`
-            : `with ${x.with.name}, ${x.with.ref}`),
-        x.when && `when ${x.when}`,
-        x.priority && `priority ${x.priority}`,
-        x.urgent && "urgent",
-        x.askAgainAt && `ask again ${x.askAgainAt}`,
+            : `with ${x.with.name}, ${x.with.ref}`
+          : undefined,
+        x.when !== undefined && x.when !== "" ? `when ${x.when}` : undefined,
+        x.priority !== undefined && x.priority !== ""
+          ? `priority ${x.priority}`
+          : undefined,
+        x.urgent === true ? "urgent" : undefined,
+        x.askAgainAt !== undefined && x.askAgainAt !== ""
+          ? `ask again ${x.askAgainAt}`
+          : undefined,
         endingOf(x),
       ].filter(Boolean);
       return `- ${x.at} ${x.ref} (${tags.join(", ")}): ${x.text}${x.quote ? ` "${x.quote}"` : ""}`;

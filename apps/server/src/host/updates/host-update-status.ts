@@ -300,7 +300,15 @@ export function takeHostUpdateCheck(dir = folder, now = realTime()) {
     return false;
   }
   const at = stat.size <= 32 ? readJson(file) : undefined;
-  unlinkSync(file);
+  try {
+    whileBusy(() => unlinkSync(file));
+  } catch (error) {
+    if (
+      !(error instanceof Error && "code" in error && error.code === "ENOENT")
+    ) {
+      throw error;
+    }
+  }
   return (
     typeof at === "number" &&
     Number.isSafeInteger(at) &&

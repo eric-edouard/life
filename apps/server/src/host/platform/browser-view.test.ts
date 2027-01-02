@@ -97,9 +97,9 @@ const makeFakePage = ({
   return { mouseEvents, page: { send, session: "s1" } };
 };
 
-test("a drag whose end misses the CAPTCHA frame dispatches zero mouse events", async () => {
+test("a drag whose end misses the CAPTCHA frame dispatches zero mouse events and reports missed", async () => {
   const { mouseEvents, page } = makeFakePage({ endMisses: true });
-  const view = await lookAtCaptchaView(
+  const looked = await lookAtCaptchaView(
     page,
     {
       fromX: 20,
@@ -111,13 +111,31 @@ test("a drag whose end misses the CAPTCHA frame dispatches zero mouse events", a
     },
     () => false
   );
-  expect(view?.generation).toBe(GENERATION);
+  expect(looked.applied).toBe("missed");
+  expect(looked.view?.generation).toBe(GENERATION);
+  expect(mouseEvents).toEqual([]);
+});
+
+test("a stale generation press dispatches zero mouse events and reports stale", async () => {
+  const { mouseEvents, page } = makeFakePage();
+  const looked = await lookAtCaptchaView(
+    page,
+    {
+      generation: "doc-0:older:0:0:300:80",
+      kind: "press",
+      x: 50,
+      y: 40,
+    },
+    () => false
+  );
+  expect(looked.applied).toBe("stale");
+  expect(looked.view?.generation).toBe(GENERATION);
   expect(mouseEvents).toEqual([]);
 });
 
 test("a valid hit-tested drag dispatches move, press, stepped drag moves, and release", async () => {
   const { mouseEvents, page } = makeFakePage();
-  const view = await lookAtCaptchaView(
+  const looked = await lookAtCaptchaView(
     page,
     {
       fromX: 20,
@@ -129,13 +147,36 @@ test("a valid hit-tested drag dispatches move, press, stepped drag moves, and re
     },
     () => false
   );
-  expect(view?.generation).toBe(GENERATION);
+  expect(looked.applied).toBe("sent");
+  expect(looked.view?.generation).toBe(GENERATION);
   expect(mouseEvents[0]?.type).toBe("mouseMoved");
   expect(mouseEvents[1]?.type).toBe("mousePressed");
   expect(mouseEvents.at(-1)?.type).toBe("mouseReleased");
   expect(
     mouseEvents.filter((e) => e.type === "mouseMoved" && e.buttons === 1).length
   ).toBeGreaterThanOrEqual(8);
+});
+
+test("subsequent presses on the same CAPTCHA generation skip the initial ready sleep", async () => {
+  const { page } = makeFakePage();
+  const t1 = performance.now();
+  const first = await lookAtCaptchaView(
+    page,
+    { generation: GENERATION, kind: "press", x: 50, y: 40 },
+    () => false
+  );
+  const firstMs = performance.now() - t1;
+  const t2 = performance.now();
+  const second = await lookAtCaptchaView(
+    page,
+    { generation: GENERATION, kind: "press", x: 80, y: 40 },
+    () => false
+  );
+  const secondMs = performance.now() - t2;
+  expect(first.applied).toBe("sent");
+  expect(second.applied).toBe("sent");
+  expect(firstMs).toBeGreaterThanOrEqual(240);
+  expect(secondMs).toBeLessThan(firstMs - 80);
 });
 
 test("a mid-drag mouseMoved failure still dispatches mouseReleased in finally", async () => {
@@ -218,8 +259,9 @@ test("closeTab on the only open tab and select on a disabled option leave checko
     true
   );
   expect(closedTargets).toEqual([]);
-  expect(afterCloseTab?.host).toBe("shop.example");
-  expect(afterCloseTab?.isPopup).toBe(false);
+  expect(afterCloseTab?.applied).toBe("stale");
+  expect(afterCloseTab?.view?.host).toBe("shop.example");
+  expect(afterCloseTab?.view?.isPopup).toBe(false);
 
   const afterDisabledSelect = await lookAtPageView(
     browser,
@@ -228,5 +270,6 @@ test("closeTab on the only open tab and select on a disabled option leave checko
     { height: 760, width: 400 },
     true
   );
-  expect(afterDisabledSelect?.host).toBe("shop.example");
+  expect(afterDisabledSelect?.applied).toBe("missed");
+  expect(afterDisabledSelect?.view?.host).toBe("shop.example");
 });

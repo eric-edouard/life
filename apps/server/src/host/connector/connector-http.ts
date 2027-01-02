@@ -127,7 +127,7 @@ export function phonePairProblemOf(
   origin: string | undefined,
   { hasMacLink, windows }: { hasMacLink: boolean; windows: boolean }
 ): string | null {
-  if (!origin) {
+  if (origin === undefined || origin === "") {
     return "Life's connector is off. Turn it on before pairing your phone.";
   }
   if (!hostPlatformFor(windows).phoneNeedsReachableAddress) {
@@ -166,7 +166,7 @@ export function connectorOrigin() {
  */
 export function connector() {
   const origin = connectorOrigin();
-  if (!origin) {
+  if (origin === undefined || origin === "") {
     throw new Error(off("connector"));
   }
   return {
@@ -190,6 +190,8 @@ export const MAIN_SESSION_PATH = "/main-session";
 /** The agent tool server's path of his provider setup on the embedded T3 (`provider-setup-call.ts`), by the local key. */
 export const PLUGIN_CHAT_PATH = "/plugin-chat";
 export const PROVIDER_SETUP_PATH = "/t3-providers";
+/** The agent tool server's loopback check verifying live turn provenance before automatic sign-in types a password, by the local key. */
+export const AUTO_SIGN_IN_CHECK_PATH = "/auto-sign-in/check";
 /** The agent tool server's path where the gateway leaves what a voice answered without asking Life (`LiveVoiceExchange`), by the local key. */
 export const LIVE_VOICE_EXCHANGE_PATH = "/live-voice-exchange";
 /** The path on the agent tool server where his own T3 app's pairing credential is issued, by the local key. */

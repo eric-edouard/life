@@ -2,6 +2,7 @@ import { describe, expect, test as it, setSystemTime } from "bun:test";
 import { rm } from "node:fs/promises";
 
 import { assignmentOf } from "../../agent-service-reads/agent-service-read";
+import { readForwardedOwnerAsk } from "../../agent-service-reads/forwarded-ask-reads";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { ASK_TOLD } from "../../events/events";
 import { ask as recordAsk } from "../../host/acts/asks";
@@ -27,7 +28,6 @@ import {
 } from "../assignments/assignment-writes";
 import { receiveSpokenAndForwardedOwnerAsks } from "../main-session/spoken-and-told-ask-intake";
 import type { AgentService } from "../store/agent-service-writes";
-import { readForwardedOwnerAsk } from "../store/forwarded-ask-reads";
 import { setup } from "../test-support/test-agent-service";
 import { startOnHisWords } from "./agent-changes";
 
@@ -222,7 +222,7 @@ const readConsumerSummary = async (
   const { forwardedCount, forwardedWords } = await readForwardedOutcome(f);
   const day = await readDayParts(DAY);
   if (typeof day === "string") {
-    throw new Error(`expected day parts, got: ${day}`);
+    throw new TypeError(`expected day parts, got: ${day}`);
   }
   const nightActions = listedActionsForNight(f.ledger, new Date(NIGHT_ISO));
   const logRefs = new Set(

@@ -16,6 +16,10 @@ import type { Observation } from "../../records/observation";
 import type { Person } from "../../records/people-file";
 import { isUnderway } from "../../records/project";
 import type { Unit } from "../../records/unit";
+import {
+  hasDeletedSince,
+  refuseIfDeletedSince,
+} from "../corrections/corrections";
 import type { ObservationStatusInputs } from "../corrections/status-folds";
 import type { Truth } from "../identity/read-truth";
 import {
@@ -282,7 +286,8 @@ function newCorrections(ref: string, prev: Parsed, r: Run): Correction[] {
 
 async function buildOne(t: Target, r: Run, dir: string): Promise<BuiltPage> {
   const before = await readText(t.path);
-  const prev = before ? parsePage(before) : null;
+  const prev =
+    typeof before === "string" && before !== "" ? parsePage(before) : null;
   const added = prev ? newCorrections(t.ref, prev, r) : [];
   const everything = [...r.statusInputs.corrections, ...added];
   const known = knownOn(
@@ -410,6 +415,7 @@ async function buildOne(t: Target, r: Run, dir: string): Promise<BuiltPage> {
     sections: layout.live,
     today: r.today,
   };
+  refuseIfDeletedSince(r.step.now);
   const json = await r.step.ask({
     context: r.refs.context,
     dir,
@@ -477,7 +483,12 @@ function oftenBy(
 ) {
   const since = daysBefore(day, OFTEN_DAYS);
   const recent = units
-    .filter((u) => !u.drop && u.date >= since && u.date <= day)
+    .filter(
+      (u) =>
+        (typeof u.drop !== "string" || u.drop === "") &&
+        u.date >= since &&
+        u.date <= day
+    )
     .map((u) => unitNow(u, refOf));
   return (t: Target) => {
     // His page would count every unit: he is in all of them.
@@ -511,11 +522,11 @@ export async function pages(opts: PagesOptions) {
 
   const inputs = `${readPeopleStamp()}/${readChangeStamp([CLOSENESS, UNRESOLVED])}`;
   const stamp = (): string => `${inputs}/${readChangeStamp([PAGES])}`;
-  const [people, units, verdicts] = await Promise.all([
+  const [people, units] = await Promise.all([
     readPeople(),
     readUnits(daysBefore(day, OFTEN_DAYS)),
-    readVerdicts(),
   ]);
+  const verdicts = readVerdicts();
   const parsedPages = await readParsedPages();
   const current = await readPageObservations(peopleReadsOf(people), {
     ids: parsedPages.flatMap(({ meta }) =>
@@ -534,14 +545,15 @@ export async function pages(opts: PagesOptions) {
   } = await targets(current.observations, people);
   const refs = refContext(people, close, contextPeopleBy(levels));
   const { only, recordCorrections } = opts;
-  const chosen = only
-    ? all.filter(
-        (t) =>
-          t.ref === `person:${only}` ||
-          t.ref === `area:${only}` ||
-          (nameKey(only) !== "" && nameKey(t.name) === nameKey(only))
-      )
-    : all;
+  const chosen =
+    typeof only === "string" && only !== ""
+      ? all.filter(
+          (t) =>
+            t.ref === `person:${only}` ||
+            t.ref === `area:${only}` ||
+            (nameKey(only) !== "" && nameKey(t.name) === nameKey(only))
+        )
+      : all;
   const r: Run = {
     at: now.toISOString(),
     often: oftenBy(units, verdicts, day, people.refOf),
@@ -568,7 +580,8 @@ export async function pages(opts: PagesOptions) {
       async () => {
         const page = await buildOne(t, r, bdir);
         await recordCorrections(page.corrections);
-        if (page.text) {
+        if (typeof page.text === "string" && page.text !== "") {
+          refuseIfDeletedSince(now);
           await mkdir(join(t.path, ".."), { recursive: true });
           writeWhole(t.path, page.text);
         }
@@ -579,16 +592,20 @@ export async function pages(opts: PagesOptions) {
   );
   // A page no one keeps any more (a person no longer close, an area gone) leaves, his edits on it recorded first; git
   // keeps it. The report names them and why.
+  const isOnly = typeof only === "string" && only !== "";
   const gone = (
-    only ? [] : await removeOrphans(PAGES, new Set(all.map((t) => t.path)))
+    isOnly || hasDeletedSince(now)
+      ? []
+      : await removeOrphans(PAGES, new Set(all.map((t) => t.path)))
   ).flatMap(({ text }) => {
-    const parsed = text ? parsePage(text) : null;
+    const parsed =
+      typeof text === "string" && text !== "" ? parsePage(text) : null;
     return parsed ? [parsed] : [];
   });
   await recordCorrections(
     gone.flatMap((g) => newCorrections(g.meta.page, g, r))
   );
-  if (!only && step.stats.failed === 0) {
+  if (!isOnly && step.stats.failed === 0 && !hasDeletedSince(now)) {
     current.advance(stamp());
   }
   return {
@@ -637,7 +654,9 @@ export function changedSinceCommit(root = OWNER_DATA_DIR, dir = PAGES) {
       was ? generated(was) : perSection(),
       is ? generated(is) : perSection()
     );
-    return name && c.added + c.moved + c.removed > 0
+    return typeof name === "string" &&
+      name !== "" &&
+      c.added + c.moved + c.removed > 0
       ? [{ page: name, ...c }]
       : [];
   });

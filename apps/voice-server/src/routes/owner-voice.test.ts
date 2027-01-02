@@ -10,9 +10,6 @@ import {
 } from "@voice/db/schema";
 import { z } from "zod";
 
-import { createApp } from "../app";
-import { services } from "../services";
-import { merge, recognize } from "../speakers/index";
 import {
   auth,
   conversation,
@@ -23,8 +20,11 @@ import {
   transcript,
   turn,
   v,
-} from "../test-support/recognize-fixture";
-import { pendantOgg, testConfig } from "../test-support/testing";
+} from "../../test-support/recognize-fixture";
+import { pendantOgg, testConfig } from "../../test-support/testing";
+import { createApp } from "../app";
+import { services } from "../services";
+import { merge, recognize } from "../speakers/index";
 
 setUpRecognizeDb();
 const secret = "local-test-secret";

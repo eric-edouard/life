@@ -2,7 +2,7 @@ package com.ericedouard.life.thread
 
 import com.ericedouard.life.connector.AskedFrom
 
-import com.ericedouard.life.ReadCache
+import com.ericedouard.life.connector.ReadCache
 import com.ericedouard.life.answers.AnswerRecords
 import com.ericedouard.life.answers.WireInstant
 import com.ericedouard.life.answers.wireJson

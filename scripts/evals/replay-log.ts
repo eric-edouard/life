@@ -55,7 +55,7 @@ export const LIFE_COLUMN = "life";
 
 /** The column an intent's agent claim goes in: Life's for a registered agent, the outside agent's own name, else his app. Pure. */
 export const columnOf = (agent?: string) =>
-  agent?.startsWith("agt_") ? LIFE_COLUMN : (agent ?? "his app");
+  agent?.startsWith("agt_") === true ? LIFE_COLUMN : (agent ?? "his app");
 
 /**
  * The episodes' units at his data's commit `sha` (the window's last, which the cases were built on), by episode id:
@@ -112,10 +112,12 @@ export function readHermesSession(path: string, session: string): SessionRead {
       )
       .all(session);
     const answer = (
-      rows.findLast((r) => r.role === "assistant" && r.content)?.content ?? ""
+      rows.findLast(
+        (r) => r.role === "assistant" && r.content !== null && r.content !== ""
+      )?.content ?? ""
     ).trim();
     const calls = rows.flatMap((r) =>
-      r.tool_calls
+      r.tool_calls !== null && r.tool_calls !== ""
         ? (JSON.parse(r.tool_calls) as { function?: { name?: string } }[]).map(
             (c) => ({ args: "", tool: c.function?.name ?? "?", why: answer })
           )
@@ -258,7 +260,7 @@ export function decisionLogOf({
     for (const i of r.items) {
       const it = i as typeof i & { outcome?: string; what?: string };
       out.push(
-        `- ${i.dates.join(", ") || "no date"}, ${i.how}: ${it.what ?? ""}${it.outcome ? ` (${it.outcome})` : ""}`
+        `- ${i.dates.join(", ") || "no date"}, ${i.how}: ${it.what ?? ""}${it.outcome !== undefined && it.outcome !== "" ? ` (${it.outcome})` : ""}`
       );
     }
     out.push(
@@ -296,7 +298,7 @@ export function decisionLogOf({
         ...(lines.length
           ? lines.map(
               (l) =>
-                `- ${l.at}: ${l.text}${l.why ? `\n  - why: ${l.why.split("\n")[0]}` : ""}`
+                `- ${l.at}: ${l.text}${l.why !== undefined && l.why !== "" ? `\n  - why: ${l.why.split("\n")[0]}` : ""}`
             )
           : ["- nothing"]),
         ""

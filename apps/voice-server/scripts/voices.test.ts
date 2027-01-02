@@ -56,6 +56,7 @@ test("launcher activates only a map token, waits for it, opens fragment through 
   let authorization = "";
   let opened = "";
   let attempts = 0;
+  const lsofCommands: string[][] = [];
   try {
     const launch = {
       file,
@@ -81,7 +82,7 @@ test("launcher activates only a map token, waits for it, opens fragment through 
           return Promise.resolve(table);
         }
         if (cmd[0] === "lsof") {
-          expect(cmd).toContain("-nP");
+          lsofCommands.push(cmd);
           return Promise.resolve("p200\nn127.0.0.1:45678\n");
         }
         expect(cmd).toEqual(["osascript", "-"]);
@@ -94,6 +95,8 @@ test("launcher activates only a map token, waits for it, opens fragment through 
       },
     };
     await openVoices(launch);
+    expect(lsofCommands).toHaveLength(1);
+    expect(lsofCommands[0]).toContain("-nP");
     const token = authorization.replace("Bearer ", "");
     expect(await readFile(file, "utf-8")).toContain(sha256Hex(token));
     expect((await stat(file)).mode % 0o1000).toBe(0o600);
@@ -117,9 +120,7 @@ test("launcher activates only a map token, waits for it, opens fragment through 
 });
 
 test("unsafe listener or old build leaves the token and process unchanged; readiness failure never opens", async () => {
-  let changed = false;
-  let stopped = false;
-  let opened = false;
+  const effects = { changed: false, opened: false, stopped: false };
   const options = {
     readToken: () => Promise.resolve("test-map-bearer"),
     request: () => Promise.resolve(new Response(null, { status: 202 })),
@@ -130,24 +131,23 @@ test("unsafe listener or old build leaves the token and process unchanged; readi
       if (cmd[0] === "lsof") {
         return Promise.resolve("n*:45678");
       }
-      opened = true;
+      effects.opened = true;
       return Promise.resolve("");
     },
     stop: () => {
-      stopped = true;
+      effects.stopped = true;
     },
     update: () => {
-      changed = true;
+      effects.changed = true;
       return Promise.resolve(true);
     },
   };
   await expect(openVoices(options)).rejects.toThrow("loopback");
-  expect(changed || stopped || opened).toBe(false);
+  expect(effects).toEqual({ changed: false, opened: false, stopped: false });
   const run = (cmd: string[]) =>
     cmd[0] === "lsof" ? Promise.resolve("n127.0.0.1:45678") : options.run(cmd);
   await expect(openVoices({ ...options, run })).rejects.toThrow("no map");
-  expect(changed || stopped || opened).toBe(false);
-  expect(changed || stopped || opened).toBe(false);
+  expect(effects).toEqual({ changed: false, opened: false, stopped: false });
 });
 
 test("Keychain mints once, keeps the bearer out of argv, and fails closed on read/write errors", async () => {

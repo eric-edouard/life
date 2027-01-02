@@ -24,7 +24,6 @@ export function singleFlight<K = void>(round: (key: K) => Promise<void>) {
     runs.set(key, run);
     return run;
   };
-  const idle = () =>
-    Promise.all([...runs.values()].map((r) => r.catch(() => undefined)));
+  const idle = () => Promise.allSettled([...runs.values()]);
   return Object.assign(start, { idle });
 }

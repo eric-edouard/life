@@ -624,6 +624,7 @@ test("overview-press-then-read: a window already open shows what was just saved,
   try {
     writeSettings(SETTINGS, {
       ...before,
+      aiDeferred: true,
       backup: { repository: "/Volumes/Made up" },
       openAtLogin: true,
       sources: ["gmail"],
@@ -661,12 +662,14 @@ test("overview-press-then-read: a window already open shows what was just saved,
         backup: healthOf(overview, "backup"),
         fix: overview.computer.controls.find((c) => c.id === "screen-on-phone")
           ?.fix?.words,
+        gmailPrivacy: overview.sources.find((source) => source.id === "gmail")?.privacy,
         now: Object.fromEntries(
           nodes.flatMap((n) => n.controls.map((c) => [c.id, c.now]))
         ),
       };
     };
     const first = await nowOf();
+    expect(first.gmailPrivacy).toContain("until you choose one.");
     expect(first).toMatchObject({
       backup: "ok",
       now: { backup: "on", login: "on", "source:gmail": "shown" },
@@ -674,6 +677,7 @@ test("overview-press-then-read: a window already open shows what was just saved,
     expect(first.now).toHaveProperty(["app:Claude"]);
 
     setSettings({
+      aiDeferred: null,
       backup: { off: true, repository: "/Volumes/Made up" },
       host: { screenOnPhone: true },
       memory: { hiddenSources: ["gmail"] },
@@ -682,6 +686,7 @@ test("overview-press-then-read: a window already open shows what was just saved,
     apps = [];
     canSee = false;
     const after = await nowOf();
+    expect(after.gmailPrivacy).toContain("To understand it, Life sends what it reads to");
     expect(after).toMatchObject({
       backup: "off",
       fix: "Allow",
@@ -1143,4 +1148,35 @@ test("PR 2B: satelliteOverviewOf derives awake, sleeping, offline, paused, and u
     "MacBook Pro"
   );
   expect(macPhotos.choices.map((c) => c.id)).toEqual(["local", "satellite"]);
+});
+
+test("Remember the screen node reports missing Windows OCR language as broken and failed access probes as unknown", async () => {
+  const prev = readSettings().screen;
+  try {
+    setSettings({ screen: { remembersWords: true } });
+    const missingOcr = await read({ unreadLanguage: () => "French" }, true);
+    const ocrNode = missingOcr.sources.find((n) => n.id === "screen-words");
+    expect(ocrNode).toMatchObject({
+      health: "broken",
+      line: "No text reading",
+      status: "Needs text reading for French.",
+    });
+
+    const unchecked = await read(
+      {
+        screenAccess: () => Promise.resolve(undefined),
+        unreadLanguage: () => undefined,
+      },
+      true
+    );
+    const uncheckedNode = unchecked.sources.find(
+      (n) => n.id === "screen-words"
+    );
+    expect(uncheckedNode).toMatchObject({
+      health: "unknown",
+      line: "Not checked",
+    });
+  } finally {
+    setSettings({ screen: prev ?? null });
+  }
 });

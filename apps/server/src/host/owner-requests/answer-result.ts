@@ -242,7 +242,13 @@ async function answer(
     fromScheduled,
     heldNow: call.heldNow,
     isOwnerVerified:
-      via === "connector" && isOwnersApp(call) && a.ownerVerified === true
+      via === "connector" &&
+      a.ownerVerified === true &&
+      (proposed?.options.some(
+        (o) => o.unlocksHost === true && a.options.includes(o.id)
+      ) === true
+        ? call.isHisPhone === true
+        : isOwnersApp(call))
         ? true
         : undefined,
     look: lookForDone,
@@ -299,7 +305,7 @@ async function answer(
   if (isCurrentAnswerOf(ref, done)) {
     forgetTaps(ref);
     if (
-      answerKey ||
+      (answerKey !== undefined && answerKey !== "") ||
       (start as { state?: string } | null)?.state !== "not_started"
     ) {
       rememberTap(tapKey, result);
@@ -360,7 +366,7 @@ export function oneAnswerAtATime(
     }
   };
   // Its caller observes its rejection; this end only forgets it.
-  entry.result.then(forget, forget);
+  void entry.result.then(forget).catch(forget);
   return entry.result;
 }
 
@@ -442,7 +448,7 @@ export const reviseDraftWithVersion = async (
   words: string,
   cardVersion: string | undefined
 ) => {
-  if (!cardVersion) {
+  if (cardVersion === undefined || cardVersion === "") {
     throw cardMoved(STALE_WORDS);
   }
   const known = liveOwnerQuestionOf(ref);

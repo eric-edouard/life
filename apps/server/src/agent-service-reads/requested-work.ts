@@ -10,7 +10,7 @@ import {
   requestedWorkSince,
   settings,
 } from "../core/settings";
-import { WORK_REPORTED } from "../events/events";
+import { MAIN_QUESTION, WORK_REPORTED } from "../events/events";
 import { refKeyOf } from "../memory/corrections/deletions";
 import {
   isStandingAskOf,
@@ -30,6 +30,7 @@ import type {
 } from "./agent-service-read";
 import {
   agentOf,
+  assignmentOf,
   eventRefOf,
   openAssignments,
   readCursor,
@@ -127,7 +128,11 @@ const initiativeEvents = (
       return Date.parse(ownerAt) >= Date.parse(period.requestedSince);
     if (seenAt !== undefined) return Date.parse(seenAt) >= cutoff;
     if (wakePolicyOf(e.name).isSettledAt) {
-      return Date.parse(JSON.parse(e.payload).at) >= cutoff;
+      return (
+        Date.parse(
+          parseJsonWith(e.payload, z.object({ at: z.string() }), e.name).at
+        ) >= cutoff
+      );
     }
     return Date.parse(e.receivedAt) >= cutoff;
   });
@@ -279,11 +284,11 @@ export const isPendingOwnerStart = (
       isRegistrationAssignment(db, s.agent_id, s.id) &&
       agentOf(db, s.agent_id)?.role === null &&
       Date.parse(agentOf(db, s.agent_id)?.created_at ?? "") >= cutoff)) &&
-  !db
-    .query(
+  db
+    .query<unknown, [string]>(
       "select 1 from turn where assignment_id = ? and begun_at is not null limit 1"
     )
-    .get(s.id);
+    .get(s.id) === null;
 
 /**
  * An assignment the agent service opened on a reply matter while his "Draft my replies" is on: his standing ask, so it
@@ -414,11 +419,11 @@ export const requestedWakeOf = (
     (!boundary &&
       Date.parse(s.opened_at) >= cutoff &&
       isStandingReplyAskOf(s) &&
-      !db
-        .query(
+      db
+        .query<unknown, [string]>(
           "select 1 from turn where assignment_id = ? and begun_at is not null limit 1"
         )
-        .get(s.id));
+        .get(s.id) === null);
   // A standing ask brings along its message's other wake, heard by a wait that no longer holds: one turn reads both.
   const isAsked = (e: SelectedEvent): boolean =>
     e.name === MATTER_WOKE_EVENT &&
@@ -540,11 +545,11 @@ export const canResumeWork = (
     return (
       previous?.assignment_id === s.id &&
       previous.matter_id === s.matter_id &&
-      !db
-        .query(
+      db
+        .query<unknown, [string, number, string, string | null]>(
           "select 1 from turn where session = ? and id < ? and begun_at is not null and (assignment_id <> ? or matter_id is not ?) limit 1"
         )
-        .get(session, turn, s.id, s.matter_id)
+        .get(session, turn, s.id, s.matter_id) === null
     );
   }
   return (
@@ -552,11 +557,11 @@ export const canResumeWork = (
     previous.matter_id === s.matter_id &&
     previous.id > (readBoundary(db, s.id)?.turn ?? 0) &&
     Date.parse(previous.started_at) >= Date.parse(since) &&
-    !db
-      .query(
+    db
+      .query<unknown, [string, number, string, string | null]>(
         "select 1 from turn where session = ? and id < ? and (assignment_id <> ? or matter_id is not ?) limit 1"
       )
-      .get(session, turn, s.id, s.matter_id)
+      .get(session, turn, s.id, s.matter_id) === null
   );
 };
 
@@ -595,3 +600,40 @@ export const isClosedSubject = (
   matterNow?: (id: string) => string
 ): boolean =>
   typeof s.matter_id === "string" && isClosedMatter(s.matter_id, matterNow);
+
+/** Visible `main_question` ids for assignment `assignmentId` under requests-only mode (undefined when unrestricted). */
+export const visibleMainQuestionIdsOf = (
+  db: Database,
+  assignmentId: string
+): string[] | undefined => {
+  if (ownerWorkSince() === undefined) {
+    return undefined;
+  }
+  const s = assignmentOf(db, assignmentId);
+  return s
+    ? requestedWakeOf(db, s)
+        .events.filter((e) => e.name === MAIN_QUESTION)
+        .map((e) => e.eventId)
+    : [];
+};
+
+/** Whether open assignment `s` holds an unread, unsettled visible `main_question` row. Pure read. */
+export function hasUnreadMainQuestion(db: Database, s: { id: string }) {
+  const visible = visibleMainQuestionIdsOf(db, s.id);
+  return Boolean(
+    db
+      .query(
+        `select 1 from main_question mq
+         where mq.assignment_id = ?1 and mq.read_at is null
+         and (?2 = '' or mq.id in (select value from json_each(nullif(?2, ''))))
+         and not exists (select 1 from assignment s where s.id = mq.assignment_id and s.closed_at is not null)
+         and not exists (select 1 from event e where e.assignment_id = mq.assignment_id and e.event_id = mq.id and (e.consumed_at is not null or e.dropped_at is not null))
+         and not exists (select 1 from turn t where (?3 = '' or julianday(mq.asked_at) >= julianday(?3)) and t.assignment_id = mq.assignment_id and t.started_at >= mq.asked_at and t.begun_at is not null and t.ended_at is not null and (t.outcome is null or t.outcome not in ('cut', 'failed')))`
+      )
+      .get(
+        s.id,
+        visible === undefined ? "" : JSON.stringify(visible),
+        requestedWorkSince() ?? ""
+      )
+  );
+}

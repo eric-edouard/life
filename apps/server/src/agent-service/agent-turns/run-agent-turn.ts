@@ -1,3 +1,4 @@
+import { supportsIsolatedRole } from "../../agent-service-reads/agent-role-policy";
 import type {
   AgentRow,
   SelectedEvent,
@@ -321,7 +322,15 @@ async function finishLaunchedTurn(
       if (ref !== null && ref.length > 0) {
         await runtimeFor(agentService, options.agent.runtime)
           ?.stop(ref)
-          .catch(() => undefined);
+          .catch((error: unknown) => {
+            log("agent-service.runtime", {
+              ...errorOf(error),
+              ok: false,
+              ref,
+              turn,
+              what: "stop",
+            });
+          });
       }
     } else {
       await dispatched.cancel();
@@ -516,7 +525,7 @@ export async function runAgentTurn(
     const isolated = activeTurnCredentialOf(db, turn)?.isolated === true;
     if (
       isolated !== (readSettings().agentAccess === "isolated") ||
-      (isolated && options.agent.role !== null && options.agent.role !== "main")
+      (isolated && !supportsIsolatedRole(options.agent.role))
     )
       throw new PrePromptCancelled(
         "This work cannot start with the selected access.",

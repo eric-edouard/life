@@ -423,7 +423,10 @@ async function situationTargets() {
   const recent = readRecentEpisodesForPeople(
     [OWNER, ...subjects],
     DAYS,
-    people
+    people,
+    0,
+    undefined,
+    { includeStale: true }
   );
   const { facts, loose } = await readFactsOf(recent, people);
   const all = withoutDeletedWords(recent, facts, deletionsNow());
@@ -452,7 +455,7 @@ const callOf = (
     page: { ref: t.ref, text: shown.page },
     // To tell what repeats from what is new (its prompt part is cut while the add-on is off).
     ...(shown.persona === undefined ? {} : { persona: shown.persona }),
-    ...(shown.story
+    ...(typeof shown.story === "string" && shown.story !== ""
       ? { story: { ref: `${t.ref}/story`, text: shown.story } }
       : {}),
     today: shown.today,
@@ -460,7 +463,9 @@ const callOf = (
   /** What a part may cite: never a unit or a fact, which no reader resolves. */
   citable: new Set([
     t.ref,
-    ...(shown.story ? [`${t.ref}/story`] : []),
+    ...(typeof shown.story === "string" && shown.story !== ""
+      ? [`${t.ref}/story`]
+      : []),
     ...t.episodes.map((m) => m.id),
   ]),
 });

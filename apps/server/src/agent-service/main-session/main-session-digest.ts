@@ -21,10 +21,12 @@ import type {
 } from "../../host/matters/running-matters-call";
 import type { RunningMatter } from "../../memory/needs-owner/matter-list";
 import { localDate } from "../../memory/time/zone-store";
+import type { NotConnected } from "../../memory/units/sources";
+import { notConnected } from "../../memory/units/sources";
 import type { Run } from "../contracts/contract";
 import type { AgentService } from "../store/agent-service-writes";
 import { openItemsDigestOf } from "./main-session-open-items";
-import type { ToldLines } from "./main-session-open-items";
+import type { ToldLines, ToldOpenItems } from "./main-session-open-items";
 import {
   toldPrintOf,
   situationDigestOf,
@@ -190,12 +192,42 @@ export const latestCallsTextOf = (
 /** Told lines' fingerprints by id, in a JSON file's shape. */
 const Prints = z.array(z.tuple([z.string(), z.string()]));
 
+/** Unconnected Life sources, fingerprinted so fresh/compacted sessions hear them once and warm sessions hear only changes. Pure. */
+const notConnectedDigestOf = (
+  missing: readonly NotConnected[],
+  before: string | undefined
+) => {
+  const json = JSON.stringify(missing);
+  const print = toldPrintOf(json);
+  if (before === print) {
+    return { holds: print, text: "" };
+  }
+  if (missing.length === 0) {
+    return {
+      holds: print,
+      text:
+        before === undefined
+          ? ""
+          : "All Life sources (messages, mail, calendar) are now connected.\n\n",
+    };
+  }
+  const head =
+    before === undefined
+      ? "Not connected on this Life"
+      : "Not connected on this Life (changed since last told)";
+  return {
+    holds: print,
+    text: `${head} (data; a step needing one waits for the owner to connect it; each \`connectAt\` opens that page in Life):\n${asDataOf("not_connected", json)}\n\n`,
+  };
+};
+
 /** What the main session was last told, by its ref. On disk, for a restart resumes the same session, which still holds it. */
 const Told = z.object({
   chats: z.record(z.string(), z.string()).optional(),
   /** The session's newest compaction when it was told (`Runtime.session`): after another one, it holds a summary of this. */
   compaction: z.string().optional(),
   lines: Prints.optional(),
+  notConnected: z.string().optional(),
   open: z
     .object({ questions: Prints, reminders: Prints, skills: Prints })
     .optional(),
@@ -280,6 +312,7 @@ export async function mainSessionDigest(
   const before = toldTo(session, compaction);
   let isForgotten = false;
   let isSteered = false;
+  let inFlight = 0;
   const forget = () => {
     isForgotten = true;
     forgetTold();
@@ -303,6 +336,22 @@ export async function mainSessionDigest(
     db,
     before?.open ?? (session === null ? undefined : "restated")
   );
+  let currentOpen: typeof open.holds | undefined = open.holds;
+  const clearOpenOnDisk = (ref: string) => {
+    if (isForgotten) {
+      return;
+    }
+    const kept = readTold(ref);
+    if (kept) {
+      keepTold({ ...kept, open: undefined });
+    }
+  };
+  const invalidateOpenItems = (ref: string) => {
+    isSteered = true;
+    currentOpen = undefined;
+    clearOpenOnDisk(ref);
+  };
+  const missing = notConnectedDigestOf(notConnected(), before?.notConnected);
   const page = situation && situationDigestOf(situation, before?.situation);
   const agentByMatter = rows
     ? new Map(
@@ -325,6 +374,15 @@ export async function mainSessionDigest(
       latestCallsTextOf(latest.calls, before?.chats !== undefined)
     : "";
   return {
+    /** Holds open-items restatement on disk while a steer is in flight; overlapping steers invalidate delta tracking. */
+    beginSteer: (ref: string) => {
+      inFlight += 1;
+      if (inFlight > 1) {
+        isSteered = true;
+        currentOpen = undefined;
+      }
+      clearOpenOnDisk(ref);
+    },
     /** Never rejects: the turn itself reports a run that never began or broke (`main-turn-end.ts`). */
     follow: async (run: Pick<Run, "begun" | "ended"> & { ref: string }) => {
       const [begun] = await Promise.allSettled([run.begun]);
@@ -334,7 +392,8 @@ export async function mainSessionDigest(
           chats: latest?.seen ?? before?.chats,
           compaction: compaction ?? undefined,
           lines: lines && [...lines],
-          open: isSteered ? undefined : open.holds,
+          notConnected: missing.holds,
+          open: isSteered || inFlight > 0 ? undefined : currentOpen,
           ref: run.ref,
           situation: page ? page.holds : before?.situation,
         });
@@ -348,14 +407,33 @@ export async function mainSessionDigest(
     /** Running matter `id`'s name, from the rows this digest read: current, his hidden sources and deletions out; none for another ref. */
     matterNameOf: (id: string | undefined) =>
       rows?.matters.find((m) => m.id === id)?.name,
-    /** A steer tells the running session these lists whole, taken or not: what it then holds is not known, so the next digest gives them whole. */
-    restateOpenItems: (ref: string) => {
-      isSteered = true;
-      const kept = readTold(ref);
-      if (kept) {
-        keepTold({ ...kept, open: undefined });
+    /** The running turn's current open-items fingerprints, or undefined while a steer is in flight or after invalidation. */
+    openItems: (): ToldOpenItems | undefined =>
+      inFlight > 0 || isSteered || currentOpen === undefined
+        ? undefined
+        : {
+            questions: new Map(currentOpen.questions),
+            reminders: new Map(currentOpen.reminders),
+            skills: new Map(currentOpen.skills),
+          },
+    /** Advances the open-items fingerprints after a clean mid-turn steer delivered their delta. */
+    recordOpenItems: (ref: string, holds: typeof open.holds) => {
+      inFlight = Math.max(0, inFlight - 1);
+      if (!isForgotten && !isSteered && inFlight === 0) {
+        currentOpen = holds;
+        const kept = readTold(ref);
+        if (kept) {
+          keepTold({ ...kept, open: holds });
+        }
+        return;
       }
+      invalidateOpenItems(ref);
     },
-    text: `${page?.text ?? ""}${digest?.text ?? ""}${latestText}${open.text}`,
+    /** A steer failed or landed unsure: what the session holds is no longer known, so the next steer or digest gives open items whole. */
+    restateOpenItems: (ref: string) => {
+      inFlight = Math.max(0, inFlight - 1);
+      invalidateOpenItems(ref);
+    },
+    text: `${page?.text ?? ""}${digest?.text ?? ""}${latestText}${open.text}${missing.text}`,
   };
 }

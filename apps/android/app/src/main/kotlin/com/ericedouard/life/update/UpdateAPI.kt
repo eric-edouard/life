@@ -6,7 +6,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.messaging.target
+import com.ericedouard.life.settings.ComputerSystem
 
 /** Android's own newest version comes with the answer, never the iPhone's. */
 private const val PATH = "/host-update?phone=android"
@@ -208,3 +208,11 @@ suspend fun LifeAPI.hostUpdate(answer: String? = null): HostUpdateReply {
         else -> throw LifeError.Failed("Life answered ${reply.code}.", reply.code)
     }
 }
+
+fun computerSystemOf(platform: HostUpdate.Platform?): ComputerSystem = when (platform) {
+    HostUpdate.Platform.Mac -> ComputerSystem.Mac
+    HostUpdate.Platform.Windows -> ComputerSystem.Windows
+    null -> ComputerSystem.Unknown
+}
+
+fun ComputerSystem.Companion.of(platform: HostUpdate.Platform?): ComputerSystem = computerSystemOf(platform)

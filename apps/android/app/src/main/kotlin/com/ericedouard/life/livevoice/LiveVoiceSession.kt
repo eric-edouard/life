@@ -31,7 +31,8 @@ interface LiveVoiceTransport {
     suspend fun sendInput(conversation: String, n: Int, pcm: ByteArray? = null, text: String? = null): Boolean
     /** Sends what is on screen (`POST /live-voice/screen`). */
     suspend fun sendScreen(conversation: String, screen: AskedFrom): LiveVoiceScreenResult = LiveVoiceScreenResult.Accepted
-    suspend fun endConversation(conversation: String)
+    /** `byDevice`: the phone's own sound ended it, not the owner's End. */
+    suspend fun endConversation(conversation: String, byDevice: Boolean)
 }
 
 /** Real transport backed by [LifeAPI] over the Mac link. */
@@ -51,8 +52,8 @@ class LifeLiveVoiceTransport(private val api: () -> LifeAPI?) : LiveVoiceTranspo
     override suspend fun sendScreen(conversation: String, screen: AskedFrom): LiveVoiceScreenResult =
         api()?.sendLiveVoiceScreen(conversation, screen) ?: LiveVoiceScreenResult.Failed
 
-    override suspend fun endConversation(conversation: String) {
-        api()?.endLiveVoice(conversation)
+    override suspend fun endConversation(conversation: String, byDevice: Boolean) {
+        api()?.endLiveVoice(conversation, byDevice)
     }
 }
 
@@ -253,7 +254,7 @@ class LiveVoiceSession(
                     if (isStale(gen)) return@withLock AudioStartResult.Failed
                     audio.start(
                         onPcm = { chunk, rms -> onMicChunk(gen, chunk, rms) },
-                        onSystemEnd = { finish(gen, notice = null, notifyServer = true) },
+                        onSystemEnd = { finish(gen, notice = null, notifyServer = true, byDevice = true) },
                     ).also { result ->
                         // `end()` while the microphone was still opening cancels this job, so nothing after this block runs:
                         // the late microphone is closed here.
@@ -691,7 +692,13 @@ class LiveVoiceSession(
         else finish(gen, notice = CONNECTION_LOST_NOTICE, notifyServer = false)
     }
 
-    private fun finish(gen: Long, notice: String?, notifyServer: Boolean, step: LiveVoiceStep? = null) {
+    private fun finish(
+        gen: Long,
+        notice: String?,
+        notifyServer: Boolean,
+        byDevice: Boolean = false,
+        step: LiveVoiceStep? = null,
+    ) {
         val activeConversation: String?
         val stJob: Job?
         val sJob: Job?
@@ -748,7 +755,7 @@ class LiveVoiceSession(
         }
         if (notifyServer && activeConversation != null) {
             scope.launch(ioDispatcher + NonCancellable) {
-                runCatching { transport.endConversation(activeConversation) }
+                runCatching { transport.endConversation(activeConversation, byDevice) }
             }
         }
     }

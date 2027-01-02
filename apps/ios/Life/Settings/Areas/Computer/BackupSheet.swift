@@ -103,7 +103,10 @@ struct BackupSheet: View {
                 FinishAtComputer(step: .backup, opensAtOnce: finishing.asks) { finishedAtComputer() }
             } else {
                 BackupHead(state: state, reason: settings.value?.setupStep(at: "backup")?.reason) {
+                    LastKnownLine()
                     computer(state)
+                    // Its buttons wait for the computer: why, beside them.
+                    if let why = reachability.whyOutOfReach { SettingsNoteLine(text: why) }
                     RemindAgain(ids: ["backup"], about: "When backup stops")
                 }
             }
@@ -114,14 +117,23 @@ struct BackupSheet: View {
                 finishing = (true, false)
             }
         }
+        .motion(Motion.standard, value: reachability.isOutOfReach)
         .sheetScroll { SheetHeader(close: close) }
         .fittedSheet()
         .task { await refreshBackup() }
+        .onChange(of: reachability.isOutOfReach) { _, isAway in
+            if !isAway { refreshBackInReach() }
+        }
     }
 
     private func finishedAtComputer() {
         finishing = (false, false)
         Task { await refreshHostBackup() }
+    }
+
+    private func refreshBackInReach() {
+        guard !isKeepingHostKey else { return }
+        Task { await refreshBackup() }
     }
 
     private func refreshBackup() async {
@@ -141,14 +153,16 @@ struct BackupSheet: View {
             if canOfferPhoneCustody {
                 voluntaryPhoneCustody
             } else {
-                SettingsFactRow(title: "Computer", detail: state.words, isFlagged: state.needsHim)
+                SettingsFactRow(
+                    title: "Computer", detail: state.words, isFlagged: state.needsHim && !reachability.isOutOfReach)
                 Button("Set up backup") { finishing = (true, true) }
                     .buttonStyle(.pill(.filled))
                     .disabled(reachability.isOutOfReach)
                     .accessibilityIdentifier(AID.macStep(FinishStep.backup.rawValue))
             }
         case .broken:
-            SettingsFactRow(title: "Computer", detail: state.words, isFlagged: state.needsHim)
+            SettingsFactRow(
+                title: "Computer", detail: state.words, isFlagged: state.needsHim && !reachability.isOutOfReach)
             Button("Fix backup") { finishing = (true, true) }
                 .buttonStyle(.pill(.filled))
                 .disabled(reachability.isOutOfReach)
@@ -218,7 +232,9 @@ struct BackupSheet: View {
 
     private func refreshHostBackup() async {
         guard PhoneServices.canKeepBackupKey else { return }
-        hostOffer = await life.readHostBackup()
+        let offer = await life.readHostBackup()
+        // Out of reach says nothing of the offer: what he was doing with it stays.
+        if offer != nil || !reachability.isOutOfReach { hostOffer = offer }
     }
 
     private func keepOnPhone(in folder: HostBackup.Folder) {

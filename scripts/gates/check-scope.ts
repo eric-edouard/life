@@ -60,7 +60,8 @@ export const readRenames = (
 // App-level contributor instructions are not build inputs.
 const APP_GUIDE =
   /^apps\/(?:ios|voice-(?:server|identity))\/(?:AGENTS|CLAUDE)\.md$/u;
-const PRIVACY_DOC = /^(?:docs\/|PRIVACYAND)?SECURITY\.md$/u;
+const PRIVACY_DOC =
+  /^(?:(?:docs\/|PRIVACYAND)?SECURITY\.md|docs\/security\/[^/]+\.md)$/u;
 const INSTRUCTIONS =
   /^(?:AGENTS\.md|CONTRIBUTING\.md|docs\/(?:operations|builders|architecture)\.md)$/u;
 const UTILITY =
@@ -89,15 +90,19 @@ const RELEASE_FILES = new Set([
   "scripts/gates/check-trees.ts",
   "scripts/gates/exemptions.ts",
   "scripts/gates/retiring.ts",
+  "scripts/shared/diff-hunks.ts",
   "scripts/shared/release-markers.ts",
   "scripts/doors/publication.py",
   "scripts/doors/door-measure.ts",
   "scripts/doors/door-measure-checks.ts",
   "scripts/doors/promotion.ts",
+  "scripts/doors/promotion-steps.ts",
   "scripts/doors/promotion-io.ts",
   "scripts/doors/promotion-candidate.ts",
+  "scripts/doors/promotion-candidate-hunks.ts",
   "scripts/doors/promotion-approval.ts",
   "scripts/doors/promotion-repair.ts",
+  "scripts/doors/promotion-repair-report.ts",
   "scripts/doors/promotion-run.ts",
   "scripts/doors/promotion-state.ts",
   "tools/promote.sh",
@@ -431,7 +436,7 @@ export const renamesOf = (nameStatus: string) =>
   nameStatus
     .split("\n")
     .map((line) => line.split("\t"))
-    .filter(([status]) => status?.startsWith("R"))
+    .filter(([status]) => status?.startsWith("R") === true)
     .map(([status = "R0", from = "", to = ""]) => ({
       from,
       similarity: Number(status.slice(1)),

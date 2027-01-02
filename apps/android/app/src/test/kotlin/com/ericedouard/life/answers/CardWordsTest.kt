@@ -103,4 +103,18 @@ class CardWordsTest {
         assertFalse(card.takesLater)
         assertEquals("paid", card.browserPageDone?.id)
     }
+
+    /** Only a handed-over page's https address opens in his own browser: never another scheme, nor a CAPTCHA's. */
+    @Test fun aCheckoutAddressIsTakenOnlyOverHttpsAndOnAPage() {
+        fun address(mode: String, url: String) = decoded<RequestForOwner>(
+            """{"ref":"dec_2","cardVersion":"v1","group":"agent question","title":"Pay €42 at shop.example","question":"Finish checkout?","asker":"worker","clips":[],"likelyPeople":[],"links":[],
+            "options":[{"id":"paid","label":"I paid"}],
+            "needs":[{"kind":"browser","mode":"$mode","line":"Page on shop.example","browser":"web_0123456789abcdef","site":"shop.example","checkoutUrl":$url}]}""",
+        ).browserCheckoutUrl
+        assertEquals("https://shop.example/cart/12345:1", address("page", "\"https://shop.example/cart/12345:1\""))
+        assertNull(address("captcha", "\"https://shop.example/cart/12345:1\""))
+        for (refused in listOf("\"http://shop.example/c\"", "\"javascript:alert(1)\"", "\"file:///etc/hosts\"", "\"https:\"", "\"\"", "null")) {
+            assertNull(refused, address("page", refused))
+        }
+    }
 }

@@ -1,13 +1,16 @@
 const TRAILING_SEP = /[\\/]+$/;
 
-const DRIVE_LETTERS = [..."DEFGHIJKLMNOPQRSTUVWXYZ"];
+const DRIVE_LETTERS = "DEFGHIJKLMNOPQRSTUVWXYZ".split("");
 
 export const windowsCloudFolders = (
   home: string,
   env: Record<string, string | undefined>
 ) => {
   const oneDrives = ["OneDrive", "OneDriveConsumer", "OneDriveCommercial"]
-    .flatMap((name) => (env[name] ? [env[name]] : []))
+    .flatMap((name) => {
+      const value = env[name];
+      return value !== undefined && value !== "" ? [value] : [];
+    })
     .filter((path, i, all) => all.indexOf(path) === i);
   // Windows' own separator, whatever system this runs on: these are Windows paths.
   const mine = home.replace(TRAILING_SEP, "");

@@ -268,7 +268,7 @@ test("a morning's swap keeps what the copy appended since the last: a grown file
   expect(
     ownTailsOf(dir, sizes)
       .map(([p, b]) => [p, b.toString()])
-      .toSorted()
+      .toSorted(([a = ""], [b = ""]) => a.localeCompare(b))
   ).toEqual([
     ["instructions.jsonl", '{"id":"ins_1"}\n'],
     ["requests-for-owner.jsonl", '{"id":"dec_2"}\n'],
@@ -278,7 +278,10 @@ test("a morning's swap keeps what the copy appended since the last: a grown file
 test("a Life card's preview is not an intent; its ask and an outside agent's card are", () => {
   const card = (agent: string, previewed?: boolean) => ({
     agent,
-    args: { question: "Send it?", ...(previewed ? { previewed } : {}) },
+    args: {
+      question: "Send it?",
+      ...(previewed === true ? { previewed } : {}),
+    },
     at: "2026-03-02T08:00:00.000Z",
     tool: "submit_request_for_owner",
   });
@@ -462,7 +465,30 @@ test("replay refuses a window starting before the 6 Dec enrichment commit and al
   }
 });
 
-test("upgradeCopy renames matter-icons.jsonl to icon-picks.jsonl when only the old file exists", async () => {
+test("upgradeCopy gives a card stored with the retired microphone icon today's icon, and leaves other lines alone", () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-replay-upgrade-"));
+  const requests = join(dir, "memory", "requests-for-owner.jsonl");
+  mkdirSync(join(dir, "memory"));
+  const other = '{"kind":"withdrawn","note":"microphone"}';
+  const card = (icon: string) =>
+    JSON.stringify({ kind: "asked", plugin: { facts: [{ icon }] } });
+  writeFileSync(requests, `${card("microphone")}\n${other}\n`);
+  const prevClock = process.env.LIFE_REPLAY_CLOCK;
+  process.env.LIFE_REPLAY_CLOCK = join(dir, "clock");
+  try {
+    upgradeCopy(dir);
+    expect(readFileSync(requests, "utf8")).toBe(`${card("chat")}\n${other}\n`);
+  } finally {
+    if (prevClock === undefined) {
+      delete process.env.LIFE_REPLAY_CLOCK;
+    } else {
+      process.env.LIFE_REPLAY_CLOCK = prevClock;
+    }
+    rmSync(dir, { force: true, recursive: true });
+  }
+});
+
+test("upgradeCopy renames matter-icons.jsonl to icon-picks.jsonl when only the old file exists", () => {
   const dir = mkdtempSync(join(tmpdir(), "life-replay-upgrade-"));
   const memory = join(dir, "memory");
   mkdirSync(memory);
@@ -472,7 +498,7 @@ test("upgradeCopy renames matter-icons.jsonl to icon-picks.jsonl when only the o
   const prevClock = process.env.LIFE_REPLAY_CLOCK;
   process.env.LIFE_REPLAY_CLOCK = join(dir, "clock");
   try {
-    await upgradeCopy(dir);
+    upgradeCopy(dir);
     expect(existsSync(join(memory, "matter-icons.jsonl"))).toBe(false);
     expect(readFileSync(join(memory, "icon-picks.jsonl"), "utf8")).toBe(
       oldLine

@@ -1,4 +1,4 @@
-import { expect, setSystemTime, test } from "bun:test";
+import { afterEach, expect, setSystemTime, test } from "bun:test";
 
 import {
   agentOf,
@@ -15,6 +15,10 @@ import {
   withMatters,
 } from "../test-support/test-agent-service";
 import { setupOversight } from "../test-support/test-oversight";
+
+afterEach(() => {
+  setSystemTime();
+});
 
 const { applied, agentService, folder, nextWords } = setupOversight();
 const worker = register(agentService, {

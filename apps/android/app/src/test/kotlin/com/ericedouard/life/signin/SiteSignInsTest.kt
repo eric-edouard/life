@@ -3,8 +3,10 @@ package com.ericedouard.life.signin
 import com.ericedouard.life.FakePreferences
 import com.ericedouard.life.answers.OwnerCheck.Outcome
 import com.ericedouard.life.answers.RequestForOwner
+import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.answers.decoded
 import com.ericedouard.life.answers.passed
+import com.ericedouard.life.answers.wireJson
 import com.ericedouard.life.cards.signInHere
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.LifeAPI
@@ -13,6 +15,7 @@ import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.signin.SiteSignIns.Flow
 import com.ericedouard.life.signin.SiteSignIns.Step
 import java.util.Collections
+import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -21,7 +24,9 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.jsonObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -123,6 +128,40 @@ class SiteSignInsTest {
         following.join()
         assertEquals(3, acted().size)
         assertFalse("the password is asked and sent once", sent.any { it.first == "/sign-in" })
+    }
+
+    /** Over the real client: a press never waits behind a look that only reads, and a press on its way is never cut. */
+    @Test fun aPressCutsShortAnIdleLookAndNeverAPressOnItsWay() = with { life, signIns, _ ->
+        val view = """"view":{"generation":"a","width":300,"height":400,"picture":"AAEC"}"""
+        val isHung = CountDownLatch(1)
+        val mayEnd = CountDownLatch(1)
+        suspend fun until(what: (Flow) -> Boolean) = withTimeout(10_000) { signIns.flows.first { what(it.getValue("dec_1")) }.getValue("dec_1") }
+        fun presses() = sent.toList().filter { "\"action\"" in it.second }
+        life.signIn = { path, body ->
+            sent += path to body
+            when {
+                "\"action\"" in body && presses().size == 2 -> 200 to """{"outcome":"waiting","why":"",$view,"applied":"missed"}"""
+                "\"action\"" in body -> 200.also { Thread.sleep(300) } to """{"outcome":"waiting","why":"",$view,"applied":"sent"}"""
+                sent.size == 2 -> {
+                    isHung.countDown()
+                    mayEnd.await()
+                    200 to """{"outcome":"waiting","why":"",$view}"""
+                }
+                else -> 200 to """{"outcome":"waiting","why":"",$view}"""
+            }
+        }
+        signIns.open(card, Step.Captcha)
+        val following = launch { signIns.followBrowserTurn("dec_1") }
+        withTimeout(10_000) { withContext(Dispatchers.IO) { isHung.await() } }
+        signIns.pressBrowserTurn("dec_1", 1.0, 1.0)
+        signIns.pressBrowserTurn("dec_1", 2.0, 2.0)
+        val landed = until { it.actions.isEmpty() }
+        assertNull("no news of the connection", landed.said)
+        assertEquals("That tap didn’t land. Tap again.", landed.notLanded)
+        assertEquals("once each", listOf("1.0", "2.0"), presses().map { it.second.substringAfter("\"x\":").substringBefore(",") })
+        mayEnd.countDown()
+        life.signIn = { _, _ -> 200 to """{"outcome":"solved","why":""}""" }
+        following.join()
     }
 
     @Test fun aCaptchaHisComputerNoLongerHoldsStartsOver() = with { _, signIns, says ->
@@ -235,10 +274,32 @@ class SiteSignInsTest {
             assertEquals("Not connected", api.readOnePassword().line)
             assertEquals("Connected, For Life, op 2.30.0", api.connectOnePassword("made-up-token").line)
             assertFalse(api.disconnectOnePassword().connected)
+            // A computer that says nothing of it reads as off.
+            assertFalse(api.setOnePasswordAutoSignIn(true).autoSignIn)
         }
         assertEquals(
-            listOf("/vault/1password" to "", "/vault/1password/connect" to """{"token":"made-up-token"}""", "/vault/1password/disconnect" to "{}"), sent,
+            listOf("/vault/1password" to "", "/vault/1password/connect" to """{"token":"made-up-token"}""", "/vault/1password/disconnect" to "{}", "/vault/1password/auto-sign-in" to """{"enabled":true}"""), sent,
         )
+    }
+
+    @Test fun signInWithoutAskingIsReadFromTheStatus() {
+        val status = wireJson.decodeFromString<OnePassword>("""{"connected":true,"opFound":true,"opSupported":true,"autoSignIn":true}""")
+        assertTrue(status.autoSignIn)
+    }
+
+    @Test fun aSignInLifeMadeByItselfSaysSo() {
+        fun closed(via: String, title: String) = RequestThreadItem.of(
+            wireJson.parseToJsonElement(
+                """{"ref":"dec_1","isOpen":false,"state":"settled","requestForOwner":{"ref":"dec_1","cardVersion":"v1",
+                "group":"agent question","title":"$title","question":"Sign in?","asker":"agent",
+                "needs":[{"kind":"signin","line":"Sign in","url":"https://example.com/login"}],
+                "options":[{"id":"signin","label":"Sign in","signsIn":true}],"clips":[],"likelyPeople":[],"links":[],
+                "answer":{"options":["signin"],"via":"$via"}}}""",
+            ).jsonObject,
+        )!!
+        assertEquals("Signed in to example.com for November invoice", closed("auto", "November invoice").autoSignInLine)
+        assertEquals("Signed in to example.com", closed("auto", "").autoSignInLine)
+        assertNull(closed("connector", "November invoice").autoSignInLine)
     }
 
     @Test fun aTypedLoginIsOfferedOnceItSignedInThenUsedByHisTap() = with { _, signIns, says ->

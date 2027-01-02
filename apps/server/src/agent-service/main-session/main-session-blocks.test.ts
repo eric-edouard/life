@@ -10,6 +10,7 @@ import { readCorrections } from "../../memory/corrections/corrections";
 import * as findRefs from "../../memory/lookups/find-refs";
 import { readUnmergedMatters } from "../../memory/matters/matter-index-reads";
 import * as matters from "../../memory/matters/matters";
+import type { OpenRequestForOwner } from "../../memory/needs-owner/owner-request-model";
 import * as openByIdModule from "../../memory/reads/open-by-id";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
 import { BLOCKS, blockGuideOf } from "../../wire/answer-blocks";
@@ -21,6 +22,7 @@ import {
   askedOf,
   callAgentToolOf,
   flush,
+  matterView,
   setup,
 } from "../test-support/test-agent-service";
 import { checkedTextOf } from "./main-session-lines";
@@ -30,13 +32,60 @@ import { checkedTextOf } from "./main-session-lines";
 
 let t: TestAgentService;
 
+const stubThreadRequest = (ref: string): OpenRequestForOwner => ({
+  about: [],
+  asker: "life",
+  at: null,
+  cardVersion: "0000000000000000",
+  clips: [],
+  confirm: [],
+  contactsCard: null,
+  context: "",
+  deadline: null,
+  draft: null,
+  goal: null,
+  group: "your move",
+  isWaitingOnOwner: true,
+  kind: "your move",
+  lifeLinks: [],
+  likelyPeople: [],
+  links: [],
+  matter: null,
+  needs: [],
+  notSent: null,
+  onMatters: [],
+  onSilence: null,
+  options: [],
+  pushId: "0000000000000001",
+  question: "",
+  ref,
+  ridesOn: { matterIds: [], matters: 0, observations: 0, pages: 0 },
+  said: null,
+  since: null,
+  subject: ref,
+  title: "",
+});
+
 /** His thread's read holding `asks` (open, no Later, unless said), the asks an `items` block may name. */
 const threadHolding = (
   asks: { isOpen?: boolean; later?: string; ref: string }[]
 ) =>
   spyOn(lifeThread, "readLifeConversation").mockResolvedValue({
-    items: asks.map((a) => ({ isOpen: true, kind: "ask", later: null, ...a })),
-  } as never);
+    askJoinGapMs: 0,
+    deleted: undefined,
+    earlier: null,
+    items: asks.map((a) => ({
+      at: "2026-11-10T10:00:00.000Z",
+      isOpen: true,
+      kind: "ask" as const,
+      later: null,
+      requestForOwner: stubThreadRequest(a.ref),
+      state: "needs_you" as const,
+      timeZone: undefined,
+      ...a,
+    })),
+    version: "v1",
+  });
 beforeEach(() => {
   t = setup();
   t.agentService.runtimes = { claude: t.fake.runtime };
@@ -79,14 +128,13 @@ const callRegisteredAgentTool = (id: string, name: string, args: unknown) =>
 
 /** A made-up running matter with one open promise, as the matter book gives it. */
 const lawyer = {
-  id: "matter_bbbbbbbbbbbb",
-  lifecycle: "open",
+  ...matterView("matter_bbbbbbbbbbbb", []),
   name: "Pay the test lawyer",
   steps: [
     {
       at: "2026-11-10T10:00:00.000Z",
       day: "2026-11-10",
-      kind: "promise",
+      kind: "promise" as const,
       quote: "I'll pay the lawyer",
       ref: "obs_000000000002",
       text: "Pay the lawyer",
@@ -101,9 +149,7 @@ const fenced = (kind: string, body: unknown) =>
 // His word that a payment is made ("I paid the lawyer") ends the matter by his word (`endByHisWord`), his words its
 // note; his question at a place ("I'm at the shop, what do I need again?") answers the next step under its matter's item.
 test("“I paid the lawyer” closes the matter's open steps with his words; “what do I need again?” answers under the matter's item; an item that opens nothing is dropped", async () => {
-  const book = spyOn(matters, "readMatterBook").mockResolvedValue([
-    lawyer,
-  ] as never);
+  const book = spyOn(matters, "readMatterBook").mockResolvedValue([lawyer]);
   try {
     const paid = await asked("I paid the lawyer this morning", async (r) => {
       expect(
@@ -210,9 +256,7 @@ test("an items block with one ref that opens nothing among open ones is drawn wi
 // items-asks-the-phone-holds (#2750): the server drew refs his phone holds no row for (a check off his thread, a step by
 // its observation, a matter's thread), so the block came up short on his screen.
 test("items-asks-the-phone-holds: an items block keeps the asks his thread holds and its matters, drops the rest", async () => {
-  const book = spyOn(matters, "readMatterBook").mockResolvedValue([
-    lawyer,
-  ] as never);
+  const book = spyOn(matters, "readMatterBook").mockResolvedValue([lawyer]);
   const open = threadHolding([
     { ref: "fix:signed-out/line" },
     { later: "2026-12-10T08:00:00Z", ref: "fix:signed-out/mail" },
@@ -265,9 +309,9 @@ describe("owner evidence", () => {
       ).toContain("already_open");
       t.fake.hear(r, { kind: "words", text: "Tracking." });
     });
-    expect(readUnmergedMatters()).toContainEqual(
-      expect.objectContaining({ title: name, goal })
-    );
+    expect(
+      readUnmergedMatters().some((m) => m.title === name && m.goal === goal)
+    ).toBe(true);
     expect(await Bun.file(MATTER_LOG).text()).toContain('"said":"Yes"');
     await asked("Sure", async (r) => {
       expect(
@@ -278,12 +322,11 @@ describe("owner evidence", () => {
       ).toContain("opened");
       t.fake.hear(r, { kind: "words", text: "Okay." });
     });
-    expect(readUnmergedMatters()).toContainEqual(
-      expect.objectContaining({
-        title: "Arrange delivery",
-        goal: "Arrange delivery",
-      })
-    );
+    expect(
+      readUnmergedMatters().some(
+        (m) => m.title === "Arrange delivery" && m.goal === "Arrange delivery"
+      )
+    ).toBe(true);
   });
 });
 
@@ -294,7 +337,7 @@ test("a question to an agent returns its reply as data; an act refuses `said` ta
     folder: t.dir,
     runtime: "claude",
   });
-  if (!ownAssignmentOf(t.agentService.db, plumber)) {
+  if ((ownAssignmentOf(t.agentService.db, plumber) ?? "") === "") {
     openAssignment(t.agentService, plumber, { openedBy: "owner" });
   }
   const place = ownAssignmentOf(t.agentService.db, plumber) ?? "";

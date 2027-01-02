@@ -1,7 +1,5 @@
 import type { Database } from "bun:sqlite";
 
-import { z } from "zod";
-
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
 import {
   agentOf,
@@ -17,16 +15,17 @@ import {
   CARD_RESULTS_CURSOR,
   cardResultsOf,
   handedAsksOf,
+  handedCursorJoin,
   handedRecordName,
   hasMovedSince,
   hasUnreadResult,
   owedWorkOf,
+  parseHandedRecord,
   readAwaitedResults,
   reportingWorkOf,
 } from "../../agent-service-reads/handed-work-reads";
 import { currentSubjectOf } from "../../agent-service-reads/requested-work";
 import { clock } from "../../core/clock";
-import { parseJsonWith } from "../../core/json";
 import type { NotificationSound } from "../../core/notification-sound";
 import { ASK_TOLD, WORK_REPORTED } from "../../events/events";
 import { isPending } from "../../memory/owner-requests/draft-contest";
@@ -37,34 +36,6 @@ import { insertLateReplyEntry } from "./thread-writes";
 
 // The result owed on work handed on from his thread: delivered once, to the conversation it came from or to the one
 // assignment responsible for the whole. Each write runs in its caller's transaction.
-
-const HandedRecordSchema: z.ZodType<HandedRecord> = z.object({
-  ask: z.string(),
-  card: z
-    .object({
-      id: z.string(),
-      isFailure: z.literal(true).optional(),
-      isQuiet: z.literal(true).optional(),
-      refs: z.array(z.string()),
-      text: z.string(),
-    })
-    .optional(),
-  deliveredAt: z.string().optional(),
-  failureToldAt: z.string().optional(),
-  reportsTo: z.string().optional(),
-  result: z
-    .object({
-      at: z.string(),
-      isFailure: z.boolean(),
-      readAt: z.string().nullable(),
-      text: z.string(),
-    })
-    .optional(),
-  stoppedAt: z.string().optional(),
-});
-
-const parseHandedRecord = (raw: string): HandedRecord =>
-  parseJsonWith(raw, HandedRecordSchema, "handed record");
 
 const saveRecord = (
   db: Database,
@@ -153,7 +124,7 @@ export const markHandedStopped = (
   const rows = db
     .query<{ ask: string; record: string | null }, [number, string, string]>(
       `select h.ask, c.value as record from handed_work h
-        left join cursor c on c.name = 'work:' || h.entry_id || ':' || h.ask
+        ${handedCursorJoin("left")}
         where h.entry_id = ?1 and h.assignment_id = ?2 and h.kind = ?3`
     )
     .all(entry, assignment, kind);
@@ -500,7 +471,7 @@ export function moveHandedWork(db: Database, ask: string, to: string): void {
   const row = db
     .query<{ from: string; record: string }, [string]>(
       `select h.assignment_id as [from], c.value as record from handed_work h
-        join cursor c on c.name = 'work:' || h.entry_id || ':' || h.ask where h.ask = ?`
+        ${handedCursorJoin()} where h.ask = ?`
     )
     .get(ask);
   if (row === null || row.from === to) {

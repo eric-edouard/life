@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import process from "node:process";
 
 import { git as runGitProc } from "@life/server/src/core/git";
@@ -211,7 +212,7 @@ const fetchRemoteBase = (
 /** Fetches `origin/<baseRefName>` and verifies remote squash reachability, first parent, tree, subject and trace. */
 export const verifyRemoteSquash = (t: MergeTarget, sha: string): string[] => {
   if (!isFullSha(sha)) {
-    return [`remote squash SHA "${sha}" is not a 40-hex SHA`];
+    return [`remote squash SHA "${String(sha)}" is not a 40-hex SHA`];
   }
   const base = fetchRemoteBase(t.cwd ?? ".", t.baseRefName);
   if (typeof base === "string") {
@@ -505,48 +506,151 @@ export const checkPostWaitPrPreconditions = (
   return problems;
 };
 
-const PrViewSchema = z.object({
-  author: z.object({ login: z.string().optional() }).optional(),
-  baseRefName: z.string().optional(),
-  body: z.string().optional(),
-  closingIssuesReferences: z.array(z.object({ number: z.number() })).optional(),
-  headRefName: z.string().optional(),
-  headRefOid: z.string().optional(),
-  headRepository: z.object({ nameWithOwner: z.string().optional() }).optional(),
-  isCrossRepository: z.boolean().optional(),
-  mergeable: z.string().optional(),
+const RestPrSchema = z.object({
+  base: z
+    .object({
+      ref: z.string().optional(),
+      repo: z
+        .object({ full_name: z.string().nullable().optional() })
+        .nullable()
+        .optional(),
+      sha: z.string().optional(),
+    })
+    .optional(),
+  body: z.string().nullable().optional(),
+  draft: z.boolean().optional(),
+  head: z
+    .object({
+      ref: z.string().optional(),
+      repo: z
+        .object({ full_name: z.string().nullable().optional() })
+        .nullable()
+        .optional(),
+      sha: z.string().optional(),
+    })
+    .optional(),
+  html_url: z.string().optional(),
+  mergeable: z.boolean().nullable().optional(),
+  merged: z.boolean().optional(),
   number: z.number().optional(),
   state: z.string().optional(),
-  title: z.string().optional(),
-  url: z.string().optional(),
+  title: z.string().nullable().optional(),
+  user: z
+    .object({ login: z.string().nullable().optional() })
+    .nullable()
+    .optional(),
 });
 
-type PrViewData = z.infer<typeof PrViewSchema>;
+export interface PrRestData {
+  author: { login?: string };
+  baseRefName: string;
+  body: string;
+  headRefName: string;
+  headRefOid: string;
+  headRepository?: { nameWithOwner?: string };
+  isCrossRepository: boolean;
+  isDraft: boolean;
+  mergeable: "CONFLICTING" | "MERGEABLE" | "UNKNOWN";
+  number?: number;
+  state: string;
+  title: string;
+  url?: string;
+}
 
-const PR_VIEW_FIELDS =
-  "author,baseRefName,body,closingIssuesReferences,headRefName,headRefOid,headRepository,isCrossRepository,mergeable,number,state,title,url";
+const mapRestState = (state: string | undefined, merged?: boolean): string => {
+  const lower = (state ?? "").toLowerCase();
+  if (lower === "open") {
+    return "OPEN";
+  }
+  if (lower === "closed") {
+    return merged === true ? "MERGED" : "CLOSED";
+  }
+  return lower.toUpperCase();
+};
 
-const snapshotOfPr = (data: PrViewData): PrSnapshot => ({
-  baseRefName:
-    data.baseRefName !== undefined && data.baseRefName !== ""
-      ? data.baseRefName
-      : "main",
-  body: data.body ?? "",
-  headRefOid: (data.headRefOid ?? "").toLowerCase(),
-  mergeable: data.mergeable ?? "",
-  state: data.state ?? "",
-  title: data.title ?? "",
-});
+const mapRestMergeable = (
+  mergeable: boolean | null | undefined
+): "CONFLICTING" | "MERGEABLE" | "UNKNOWN" => {
+  if (mergeable === true) {
+    return "MERGEABLE";
+  }
+  if (mergeable === false) {
+    return "CONFLICTING";
+  }
+  return "UNKNOWN";
+};
 
-const PR_REFETCH_TIMEOUT_MS = 15_000;
-
-const parsePrViewJson = (raw: string): PrViewData | undefined => {
+export const parseRestPrJson = (raw: string): PrRestData | undefined => {
   try {
-    const parsed = PrViewSchema.safeParse(JSON.parse(raw));
-    return parsed.success ? parsed.data : undefined;
+    const parsed = RestPrSchema.safeParse(JSON.parse(raw));
+    if (!parsed.success) {
+      return undefined;
+    }
+    const d = parsed.data;
+    const headRepo = d.head?.repo?.full_name ?? undefined;
+    const baseRepo = d.base?.repo?.full_name ?? undefined;
+    const isCrossRepository =
+      headRepo === undefined ||
+      headRepo === "" ||
+      baseRepo === undefined ||
+      baseRepo === "" ||
+      headRepo.toLowerCase() !== baseRepo.toLowerCase();
+    return {
+      author: { login: d.user?.login ?? undefined },
+      baseRefName: d.base?.ref ?? "",
+      body: d.body ?? "",
+      headRefName: d.head?.ref ?? "",
+      headRefOid: d.head?.sha ?? "",
+      headRepository:
+        headRepo === undefined ? undefined : { nameWithOwner: headRepo },
+      isCrossRepository,
+      isDraft: Boolean(d.draft),
+      mergeable: mapRestMergeable(d.mergeable),
+      number: d.number,
+      state: mapRestState(d.state, d.merged),
+      title: d.title ?? "",
+      url: d.html_url,
+    };
   } catch {
     return undefined;
   }
+};
+
+const snapshotOfPr = (data: PrRestData): PrSnapshot => ({
+  baseRefName: data.baseRefName !== "" ? data.baseRefName : "main",
+  body: data.body,
+  headRefOid: data.headRefOid.toLowerCase(),
+  mergeable: data.mergeable,
+  state: data.state,
+  title: data.title,
+});
+
+const PR_REFETCH_TIMEOUT_MS = 15_000;
+const PR_NUMBER_INPUT = /^(?:https?:\/\/[^/]+\/[^/]+\/[^/]+\/pull\/|#)?(\d+)$/u;
+
+/** Reads the locked admitted base SHA recorded by `publication.py` under `flock`. */
+export const readLockedPublicationBase = (
+  recordPath: string | undefined,
+  pr: string,
+  baseRefName: string
+): string | undefined => {
+  if (recordPath === undefined || recordPath === "") {
+    return undefined;
+  }
+  try {
+    const raw = parseJson(readFileSync(recordPath, "utf8"));
+    if (
+      raw?.phase === "preparing" &&
+      String(raw.target) === pr &&
+      raw.branch === baseRefName &&
+      isFullSha(raw.base)
+    ) {
+      return raw.base.toLowerCase();
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
 };
 
 /** Static dispatch/wait is restricted strictly to `--prepare` (outside the publication lock); locked merges and `--check-only` are verify-only. */
@@ -555,35 +659,61 @@ export const isStaticGateReadOnly = (
   hasPriorErrors: boolean
 ): boolean => !prepare || hasPriorErrors;
 
-const readPrViewSafe = (pr: string): PrViewData | undefined => {
-  const res = execGhWithRetry(["pr", "view", pr, "--json", PR_VIEW_FIELDS], {
-    exec: (cmd) => execSyncResult(cmd, { timeout: PR_REFETCH_TIMEOUT_MS }),
-  });
-  return res.code === 0 ? parsePrViewJson(res.stdout) : undefined;
+const readPrRestSafe = (
+  prNumber: string,
+  repository: string
+): PrRestData | undefined => {
+  const res = execGhWithRetry(
+    ["api", `repos/${repository}/pulls/${prNumber}`],
+    {
+      exec: (cmd) => execSyncResult(cmd, { timeout: PR_REFETCH_TIMEOUT_MS }),
+    }
+  );
+  return res.code === 0 ? parseRestPrJson(res.stdout) : undefined;
 };
 
 const main = (): void => {
   const { checkOnly, ignoreBase, pr, prepare } = parseMergeArgs();
-  const data = parsePrViewJson(gh("pr", "view", pr, "--json", PR_VIEW_FIELDS));
-  if (data === undefined) {
-    process.stderr.write(`gh pr view ${pr} returned invalid PR JSON\n`);
-    process.exit(1);
-  }
-  const closingIssues = (data.closingIssuesReferences ?? []).map(
-    (i: { number: number }): string => String(i.number)
-  );
-  if (!(data.number && data.headRefOid)) {
-    console.error(`gh pr view ${pr} returned no PR number or headRefOid`);
-    process.exit(1);
+  const prNumber = PR_NUMBER_INPUT.exec(pr)?.[1];
+  if (prNumber === undefined) {
+    process.stderr.write(`Expected a numeric PR number, got: ${pr}\n`);
+    process.exit(2);
   }
   const repository = readRepository();
+  const data = parseRestPrJson(
+    gh("api", `repos/${repository}/pulls/${prNumber}`)
+  );
+  if (data === undefined) {
+    process.stderr.write(
+      `gh api repos/${repository}/pulls/${prNumber} returned invalid PR JSON\n`
+    );
+    process.exit(1);
+  }
+  if (
+    !(data.number !== undefined && data.number !== 0 && data.headRefOid !== "")
+  ) {
+    process.stderr.write(
+      `gh api repos/${repository}/pulls/${prNumber} returned no PR number or headRefOid\n`
+    );
+    process.exit(1);
+  }
   const files = readPrFiles(data.number, repository);
-  const body = data.body ?? "";
-  const baseRefName = data.baseRefName || "main";
+  const body = data.body;
+  const baseRefName = data.baseRefName !== "" ? data.baseRefName : "main";
   runOrExit(baseFetchOf(baseRefName, `refs/pull/${data.number}/head`));
   // FETCH_HEAD has one line per fetch: resolve the base explicitly, never depend on its order.
   const baseRef = `origin/${baseRefName}`;
-  const baseOid = runOrExit(["git", "rev-parse", baseRef]).trim().toLowerCase();
+  const lockedBaseOid =
+    checkOnly || prepare
+      ? undefined
+      : readLockedPublicationBase(
+          process.env.LIFE_PUBLICATION_RECORD,
+          String(data.number),
+          baseRefName
+        );
+  const baseOid =
+    lockedBaseOid ??
+    runOrExit(["git", "rev-parse", baseRef]).trim().toLowerCase();
   const readIssue = issueReaderOf(repository);
   const headRefOid = data.headRefOid.toLowerCase();
   const mergeBaseOid = runOrExit([
@@ -642,7 +772,6 @@ const main = (): void => {
       baseOid,
       baseRefName,
       body,
-      closingIssues,
       files,
       headRefOid,
       isOpenIssue: (id: string): boolean => readIssue(id).isOpen,
@@ -660,7 +789,7 @@ const main = (): void => {
       body,
       dispatchStaticWorkflow: staticReader.dispatchStaticWorkflow,
       files,
-      headRefName: data.headRefName ?? "",
+      headRefName: data.headRefName,
       headRefOid,
       headRepositoryNameWithOwner: data.headRepository?.nameWithOwner,
       isBaseShaStaticRed: staticReader.isBaseShaStaticRed,
@@ -673,7 +802,7 @@ const main = (): void => {
     });
     errors.push(...staticOutcome.errors);
     if (staticOutcome.waited && errors.length === 0) {
-      const refreshed = readPrViewSafe(pr);
+      const refreshed = readPrRestSafe(prNumber, repository);
       errors.push(
         ...checkPostWaitPrPreconditions(
           snapshotOfPr(data),
@@ -682,7 +811,8 @@ const main = (): void => {
       );
     }
   }
-  if (reportDoorResult("merge", data.url || pr, errors, checkOnly || prepare)) {
+  const prLabel = data.url !== undefined && data.url !== "" ? data.url : pr;
+  if (reportDoorResult("merge", prLabel, errors, checkOnly || prepare)) {
     if (
       checkOnly &&
       baseRefName === "main" &&
@@ -708,7 +838,7 @@ const main = (): void => {
   }
   const credits = creditLinesOf(
     readCommitAuthors(data.number, repository),
-    data.author?.login ?? ""
+    data.author.login ?? ""
   );
   const refApi = `repos/${repository}/git/ref/heads/${baseRefName}`;
   const currentBase = gh("api", refApi, "--jq", ".object.sha")
@@ -718,7 +848,7 @@ const main = (): void => {
     "base moved after retirement checks; check the new merged tree before merging";
   reportDoorResult(
     "merge",
-    data.url || pr,
+    prLabel,
     currentBase === baseOid ? [] : [moved],
     false
   );

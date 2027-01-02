@@ -56,6 +56,11 @@ describe("admission across all 5 Vault 3a routes", () => {
     }[] = [
       { method: "GET", path: "/vault/1password" },
       {
+        body: { enabled: true },
+        method: "POST",
+        path: "/vault/1password/auto-sign-in",
+      },
+      {
         body: { token: TOKEN },
         method: "POST",
         path: "/vault/1password/connect",
@@ -98,10 +103,13 @@ describe("Connect, status, Disconnect and secret hygiene", () => {
     // op missing
     const missing = makeFakeOp({ binary: undefined });
     const missingApp = admittedApp(missing.runner);
-    const stMissing = await (
-      await req(missingApp, "GET", "/vault/1password", "phone")
-    ).json();
+    const stMissing = z
+      .unknown()
+      .parse(
+        await (await req(missingApp, "GET", "/vault/1password", "phone")).json()
+      );
     expect(stMissing).toStrictEqual({
+      autoSignIn: false,
       connected: false,
       opFound: false,
       opSupported: false,
@@ -119,10 +127,13 @@ describe("Connect, status, Disconnect and secret hygiene", () => {
     // op too old
     const old = makeFakeOp({ version: "2.17.9" });
     const oldApp = admittedApp(old.runner);
-    const stOld = await (
-      await req(oldApp, "GET", "/vault/1password", "phone")
-    ).json();
+    const stOld = z
+      .unknown()
+      .parse(
+        await (await req(oldApp, "GET", "/vault/1password", "phone")).json()
+      );
     expect(stOld).toStrictEqual({
+      autoSignIn: false,
       connected: false,
       opFound: true,
       opSupported: false,
@@ -216,6 +227,7 @@ describe("Connect, status, Disconnect and secret hygiene", () => {
     expect(connected.status).toBe(OK);
     const connectedJson: unknown = await connected.json();
     expect(connectedJson).toStrictEqual({
+      autoSignIn: false,
       connected: true,
       opFound: true,
       opSupported: true,
@@ -236,6 +248,7 @@ describe("Connect, status, Disconnect and secret hygiene", () => {
     const disc = await req(app, "POST", "/vault/1password/disconnect", "phone");
     expect(disc.status).toBe(OK);
     expect(await disc.json()).toStrictEqual({
+      autoSignIn: false,
       connected: false,
       opFound: true,
       opSupported: true,
@@ -316,9 +329,13 @@ describe("matches route, 60 s cache, and absence from other reads", () => {
         .length;
 
     // First match read calls op item list once
-    const m1 = await (
-      await req(app, "POST", "/sign-in/matches", "phone", { ref: id })
-    ).json();
+    const m1 = z
+      .unknown()
+      .parse(
+        await (
+          await req(app, "POST", "/sign-in/matches", "phone", { ref: id })
+        ).json()
+      );
     expect(m1).toStrictEqual({
       matches: [
         {

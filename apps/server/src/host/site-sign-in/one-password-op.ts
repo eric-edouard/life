@@ -4,6 +4,8 @@ import { delimiter, join } from "node:path";
 
 import { z } from "zod";
 
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import { exec } from "../../core/proc";
 import { notDone } from "../../core/refused";
 import { hostPlatform } from "../platform/host-platform";
@@ -305,7 +307,12 @@ const runOp = async (
     return await runner.exec(args, { env, timeoutMs });
   } finally {
     await rm(configDir, { force: true, recursive: true }).catch(
-      (): undefined => undefined
+      (error: unknown) => {
+        log("run.error", {
+          ...errorOf(error),
+          step: "site-sign-in.op-cleanup",
+        });
+      }
     );
   }
 };
@@ -436,7 +443,7 @@ const matchesForOrigin = (
       itemVersion: item.version,
       source: "1password",
       title: item.title,
-      ...(hint ? { username: hint } : {}),
+      ...(hint !== undefined && hint !== "" ? { username: hint } : {}),
       vaultId: item.vault.id,
     });
   }
@@ -469,8 +476,9 @@ const extractOnePasswordOtp = (stdout: string): string => {
 
 /**
  * Validates a revealed `op item get` answer against the requested id, vault, version, Login category, and exact card
- * origin, then reads password and username by `purpose` (falling back to `cardAccount` for username; refusing when
- * neither is present).
+ * origin, then reads password and username by `purpose` (falling back to `cardAccount` for username unless
+ * `requireItemUsername` is set; when `requireItemUsername` is set, the item must carry its own username and match
+ * `cardAccount` when the card names one).
  */
 const extractOnePasswordCredentials = (
   item: OpItemDetail,
@@ -480,7 +488,8 @@ const extractOnePasswordCredentials = (
     origin: string;
     vaultId: string;
   },
-  cardAccount?: string
+  cardAccount?: string,
+  options: { requireItemUsername?: boolean } = {}
 ): {
   account: string;
   hasOtp: boolean;
@@ -521,10 +530,28 @@ const extractOnePasswordCredentials = (
     )
     ?.value?.trim();
   const fallbackUser = cardAccount?.trim();
+  if (options.requireItemUsername === true) {
+    if (itemUser === undefined || itemUser === "") {
+      throw notDone("that 1Password login has no username.");
+    }
+    if (
+      fallbackUser !== undefined &&
+      fallbackUser !== "" &&
+      itemUser !== fallbackUser
+    ) {
+      throw notDone("that 1Password login is for a different account.");
+    }
+    return {
+      account: itemUser,
+      hasOtp: hasUniqueOnePasswordOtp(item),
+      password,
+      secrets: fieldSecretsOf(item),
+    };
+  }
   const account =
-    itemUser && itemUser.length > 0
+    itemUser !== undefined && itemUser.length > 0
       ? itemUser
-      : fallbackUser && fallbackUser.length > 0
+      : fallbackUser !== undefined && fallbackUser.length > 0
         ? fallbackUser
         : undefined;
   if (account === undefined) {

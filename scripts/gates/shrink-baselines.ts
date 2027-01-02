@@ -1,6 +1,6 @@
 // Shrinks stale gate baselines strictly downward (never raises a count or adds a key).
 // Usage: bun scripts/gates/shrink-baselines.ts [--patch] [lint|fallow|dupes|sg|swiftlint ...]
-// lint prunes `lint-suppressions.json` in place (bun lint --prune-suppressions); --patch covers fallow and dupes.
+// lint prunes `scripts/gates/lint-suppressions/*.json` in place; --patch covers fallow and dupes.
 
 import { readFile } from "node:fs/promises";
 
@@ -11,7 +11,6 @@ import { execSyncResult, parseScriptArgs } from "../shared/script-cli";
 import { isSwiftFile } from "./check-scope";
 import { findingCountsOf, shrinkBaselineOf } from "./findings-baseline";
 import {
-  LINT_COMMAND,
   readDupeFindings,
   readFallowFindings,
   TS_BASELINES,
@@ -104,7 +103,13 @@ if (isPatchMode) {
     gates.map((gate: string): Promise<number> => {
       const command =
         gate === "lint"
-          ? [...LINT_COMMAND, "--quiet", "--prune-suppressions"]
+          ? [
+              "bun",
+              "scripts/gates/ts-static.ts",
+              "lint",
+              "--quiet",
+              "--prune-suppressions",
+            ]
           : ["bun", "run", `check:${gate}`];
       const proc = Bun.spawn(command, {
         env,

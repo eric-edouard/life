@@ -12,6 +12,7 @@ extension OutsideThread: TabbedPage {
         default: nil
         }
     }
+    var isReconnect: Bool { if case .reachComputer = self { true } else { false } }
     /// Messaging's own pages open on it; every other page on the tab it is opened from.
     var tab: AppTab? {
         switch self {
@@ -41,7 +42,7 @@ extension OutsideThread: TabbedPage {
             .ownWords, .savedWords, .privacySheet, .phoneSheet, .pendantSheet, .settingsAsk,
             .pendantPair, .pendantReplace, .pendantLightGuide, .confirm, .filesPicker,
             .loginSources, .loginSource, .loginImport, .addCard, .photos, .camera, .computerScreen, .browserTurn,
-            .messageVersions,
+            .checkoutPage, .messageVersions,
             .pluginAnnotation, .leavePluginChat, .forward, .sendRecovery, .pairOtherOptions, .gallery:
             false
         }

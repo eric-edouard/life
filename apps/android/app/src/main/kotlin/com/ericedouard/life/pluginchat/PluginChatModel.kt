@@ -10,6 +10,7 @@ import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.files.FileItem
 import com.ericedouard.life.files.ThreadFile
+import com.ericedouard.life.files.readPluginChatFile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope

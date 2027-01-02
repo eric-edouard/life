@@ -99,9 +99,12 @@ export function nearbyVoices() {
             )
           : [];
       for (const { assignment, model, vector } of read) {
+        if (assignment.personId === null) {
+          continue;
+        }
         kept.get(assignment.jobId)?.push({
           model,
-          personId: assignment.personId as string,
+          personId: assignment.personId,
           source: assignment.source,
           vector,
         });
@@ -124,7 +127,9 @@ function nameFromNearby(
 ) {
   const missed = results.filter(
     (r): r is Recognition & { vector: Vector } =>
-      !(r.personId || r.isStranger) && r.vector !== null
+      (r.personId === null || r.personId === "") &&
+      !r.isStranger &&
+      r.vector !== null
   );
   if (missed.length === 0) {
     return;
@@ -133,9 +138,11 @@ function nameFromNearby(
   const voices = [
     ...nearby.read(db, jobId),
     ...results.flatMap((r) =>
-      r.personId &&
-      r.vector &&
-      r.model &&
+      r.personId !== null &&
+      r.personId !== "" &&
+      r.vector !== null &&
+      r.model !== null &&
+      r.model !== "" &&
       !r.isStranger &&
       (r.score ?? 0) >= RECOGNITION.nearbyReference &&
       (r.margin ?? 0) >= RECOGNITION.margin

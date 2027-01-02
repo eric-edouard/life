@@ -35,7 +35,7 @@ export function streamPluginChat<T>(opts: {
           if (force || clock().getTime() >= refresh) {
             seen = opts.getRevision();
             const chat = await opts.readState();
-            if (!chat) break;
+            if (chat === null) break;
             const line = JSON.stringify({ chat });
             if (force || line !== last) {
               controller.enqueue(enc.encode(`${line}\n`));

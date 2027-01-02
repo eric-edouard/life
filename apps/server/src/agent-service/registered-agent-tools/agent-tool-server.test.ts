@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { McpServer } from "@modelcontextprotocol/server";
+import { z } from "zod";
 
 import {
   currentAssignmentOf,
@@ -113,11 +114,18 @@ async function call(id: string, key: string, name: string, args: object) {
   );
   const body = await res.text();
   const data = body.split("\n").find((l) => l.startsWith("data:"));
+  const McpCallResult = z.object({
+    result: z.object({
+      content: z.array(z.object({ text: z.string() })),
+      isError: z.boolean(),
+    }),
+  });
   const result = res.ok
-    ? (JSON.parse(data ? data.slice(5) : body).result as {
-        content: { text: string }[];
-        isError: boolean;
-      })
+    ? McpCallResult.parse(
+        JSON.parse(
+          typeof data === "string" && data !== "" ? data.slice(5) : body
+        )
+      ).result
     : null;
   return { result, status: res.status, text: result?.content[0]?.text };
 }
@@ -212,7 +220,9 @@ test("submit_request_for_owner asks as the agent service, stamped with the agent
   const other = agent();
   const key = turnKeyOf(id);
   const first = await submitRequestForOwner(id, key, planAsk("Test: bake?"));
-  const dec = JSON.parse(first.text ?? "{}").id as string;
+  const dec = z
+    .object({ id: z.string() })
+    .parse(JSON.parse(first.text ?? "{}")).id;
   const asked = agentQuestionsNow().find((d) => d.id === dec);
   expect(asked).toMatchObject({
     agent: id,
@@ -254,7 +264,9 @@ test("an agent's card submits directly in one call and returns shown", async () 
   const card = planAsk("Test: bake the cake?");
   const before = agentQuestionsNow().length;
   const first = await call(id, key, "submit_request_for_owner", card);
-  const res = JSON.parse(first.text ?? "{}");
+  const res = z
+    .object({ id: z.string(), shown: z.string() })
+    .parse(JSON.parse(first.text ?? "{}"));
   expect(res.id).toMatch(OWNER_REQUEST_ID);
   expect(res.shown).toContain("Card: a test\nTest: bake the cake?");
   expect(res.shown).toContain("[Tell the agent…]");
@@ -274,7 +286,9 @@ test("a worker's agent tool server marks only its reads read-only, and wraps the
     ]);
   }
   const asked = await submitRequestForOwner(id, key, planAsk("Test: data?"));
-  const requestId = JSON.parse(asked.text ?? "{}").id as string;
+  const requestId = z
+    .object({ id: z.string() })
+    .parse(JSON.parse(asked.text ?? "{}")).id;
   const read = await call(id, key, "read_contested_request", { requestId });
   expect(read.text).toStartWith('<life-data from="read_contested_request"');
   const packet = await call(id, key, "read_agent_turn_context", {});
@@ -433,9 +447,9 @@ test("the spending stop inside a turn: under it nothing; at it the line, the tur
     expect(await (await spent(turnKey, 1.5)).json()).toEqual({
       stop: null,
     });
-    const { stop } = (await (await spent(turnKey, 2.5)).json()) as {
-      stop: string;
-    };
+    const { stop } = z
+      .object({ stop: z.string() })
+      .parse(await (await spent(turnKey, 2.5)).json());
     expect(stop).toContain("past its spending stop of 2.00");
     expect(
       service.db
@@ -511,8 +525,9 @@ test("a matter's cap is its latest budget: at it the line offers one more step f
             [usd, at, t]
           );
         const spent = async (usd: number) =>
-          ((await (await spending(id, usd)).json()) as { stop: string | null })
-            .stop;
+          z
+            .object({ stop: z.string().nullable() })
+            .parse(await (await spending(id, usd)).json()).stop;
         const first = turn("first");
         // Its cap, not 2% of the month's 100 dollars.
         expect(await spent(4)).toBeNull();
@@ -645,11 +660,30 @@ describe("a read-only turn's reads", () => {
       const data = (await r.text())
         .split("\n")
         .find((l) => l.startsWith(prefix));
-      const tools: {
-        annotations?: { readOnlyHint?: boolean };
-        name: string;
-      }[] =
-        JSON.parse(data ? data.slice(prefix.length) : "{}").result?.tools ?? [];
+      const ToolsResult = z.object({
+        result: z
+          .object({
+            tools: z
+              .array(
+                z.object({
+                  annotations: z
+                    .object({ readOnlyHint: z.boolean().optional() })
+                    .optional(),
+                  name: z.string(),
+                })
+              )
+              .optional(),
+          })
+          .optional(),
+      });
+      const tools =
+        ToolsResult.parse(
+          JSON.parse(
+            typeof data === "string" && data !== ""
+              ? data.slice(prefix.length)
+              : "{}"
+          )
+        ).result?.tools ?? [];
       expect(tools.map((t) => t.name)).toContain("read_day");
       expect(
         tools.filter((t) => t.annotations?.readOnlyHint !== true)

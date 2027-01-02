@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { clock } from "@life/server/src/core/clock";
 import { git, gitOut } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
+import { z } from "zod";
 
 import { parseScriptArgs } from "../shared/script-cli";
 import {
@@ -56,7 +57,12 @@ export {
 const LINE_CAPS = "scripts/gates/line-caps.json";
 const RETIRING = "scripts/gates/retiring.json";
 const EXEMPTIONS = "scripts/gates/exemptions.json";
-const APPROVED_DRIFT_PATH = "scripts/gates/approved-drift.json";
+const APPROVED_DRIFT_DIR = "scripts/gates/approved-drift";
+const LINT_SUPPRESSIONS_DIR = "scripts/gates/lint-suppressions";
+const ShardedRecordSchema = z.record(z.string(), z.unknown());
+const ShardedDriftSchema = z.array(
+  z.object({ key: z.string().optional(), ruling: z.string().optional() })
+);
 
 const retiringKey = (entry: RetiringEntry) =>
   JSON.stringify([entry.issue ?? null, entry.args]);
@@ -86,6 +92,89 @@ const unlistedOf = (
       !rows.some((r) => r.gate === gate && r.path === path && r.match === match)
   );
 
+const shardPathsOf = (files: readonly string[], dir: string): string[] => {
+  const prefix = `${dir}/`;
+  return files
+    .filter((file) => file.startsWith(prefix) && file.endsWith(".json"))
+    .toSorted((a, b) => a.localeCompare(b));
+};
+
+const readShardedObject = (
+  read: ReadAt,
+  side: Side,
+  dir: string,
+  files: readonly string[]
+): {
+  duplicates: string[];
+  value: Record<string, unknown> | undefined;
+} => {
+  const shards = shardPathsOf(files, dir)
+    .map((path) => ({ path, raw: read(side, path) }))
+    .filter(
+      (item): item is { path: string; raw: string } => item.raw !== undefined
+    );
+  if (shards.length === 0) {
+    return { duplicates: [], value: undefined };
+  }
+  const merged: Record<string, unknown> = {};
+  const owner = new Map<string, string>();
+  const duplicates: string[] = [];
+  for (const { path, raw } of shards) {
+    const parsed = ShardedRecordSchema.parse(JSON.parse(raw));
+    for (const [key, value] of Object.entries(parsed)) {
+      const existing = owner.get(key);
+      if (existing !== undefined) {
+        duplicates.push(
+          `${dir}: duplicate key "${key}" in ${existing} and ${path}`
+        );
+      } else {
+        owner.set(key, path);
+        merged[key] = value;
+      }
+    }
+  }
+  return { duplicates, value: merged };
+};
+
+const readShardedDrift = (
+  read: ReadAt,
+  side: Side,
+  dir: string,
+  files: readonly string[]
+): {
+  duplicates: string[];
+  rows: { key?: string; ruling?: string }[] | undefined;
+} => {
+  const shards = shardPathsOf(files, dir)
+    .map((path) => ({ path, raw: read(side, path) }))
+    .filter(
+      (item): item is { path: string; raw: string } => item.raw !== undefined
+    );
+  if (shards.length === 0) {
+    return { duplicates: [], rows: undefined };
+  }
+  const rows: { key?: string; ruling?: string }[] = [];
+  const owner = new Map<string, string>();
+  const duplicates: string[] = [];
+  for (const { path, raw } of shards) {
+    const parsed = ShardedDriftSchema.parse(JSON.parse(raw));
+    for (const row of parsed) {
+      if (typeof row.key === "string") {
+        const existing = owner.get(row.key);
+        if (existing !== undefined) {
+          duplicates.push(
+            `${dir}: duplicate key "${row.key}" in ${existing} and ${path}`
+          );
+        } else {
+          owner.set(row.key, path);
+        }
+      }
+      rows.push(row);
+    }
+  }
+  return { duplicates, rows };
+};
+
 /** Every rise between the base and the head across the registered inventories. Pure over `read`. */
 export function baselineRisesOf(
   read: ReadAt,
@@ -93,7 +182,8 @@ export function baselineRisesOf(
   headFiles: () => string[],
   countAtBase: (args: string[]) => number,
   /** Each moved file's old path, by its new one; read only when the head has a new zone. */
-  readMoves: () => ReadonlyMap<string, string>
+  readMoves: () => ReadonlyMap<string, string>,
+  baseFiles: () => string[] = headFiles
 ): string[] {
   const problems: string[] = [];
   const headRows = parseExemptions(
@@ -248,7 +338,7 @@ export function baselineRisesOf(
         .filter(([from]) => from in base.boundaries)
         .flatMap(([from, allow]) =>
           allow
-            .filter((to) => !base.boundaries[from]?.includes(to))
+            .filter((to) => base.boundaries[from]?.includes(to) !== true)
             .filter((to) => !isZoneSplit(base.boundaries, origins, from, to))
             .map((to) => `${from}->${to}`)
         ),
@@ -260,17 +350,50 @@ export function baselineRisesOf(
       )
     );
   }
-  const drift = both(read, APPROVED_DRIFT_PATH);
-  if (drift) {
-    const count = (raw: string) =>
-      (JSON.parse(raw) as { ruling?: string }[]).filter((line) =>
-        line.ruling?.startsWith(UNAUDITED)
-      ).length;
+  const baseLint = readShardedObject(
+    read,
+    "base",
+    LINT_SUPPRESSIONS_DIR,
+    baseFiles()
+  );
+  const headLint = readShardedObject(
+    read,
+    "head",
+    LINT_SUPPRESSIONS_DIR,
+    headFiles()
+  );
+  problems.push(...headLint.duplicates);
+  if (baseLint.value !== undefined && headLint.value !== undefined) {
     problems.push(
       ...risesOf(
-        count(drift.base),
-        count(drift.head),
-        `${APPROVED_DRIFT_PATH} ${UNAUDITED} lines`,
+        baseLint.value,
+        headLint.value,
+        LINT_SUPPRESSIONS_DIR,
+        existedAtBase
+      )
+    );
+  }
+  const baseDrift = readShardedDrift(
+    read,
+    "base",
+    APPROVED_DRIFT_DIR,
+    baseFiles()
+  );
+  const headDrift = readShardedDrift(
+    read,
+    "head",
+    APPROVED_DRIFT_DIR,
+    headFiles()
+  );
+  problems.push(...headDrift.duplicates);
+  if (baseDrift.rows !== undefined && headDrift.rows !== undefined) {
+    const count = (rows: { ruling?: string }[]) =>
+      rows.filter((line) => line.ruling?.startsWith(UNAUDITED) === true).length;
+    problems.push(
+      ...risesOf(
+        count(baseDrift.rows),
+        count(headDrift.rows),
+        `${APPROVED_DRIFT_DIR} ${UNAUDITED} lines`,
         () => true
       )
     );
@@ -319,7 +442,7 @@ export function datedProblemsOf(read: ReadAt, today: string): DatedProblems {
     const isNew =
       baseRetKeys !== undefined &&
       !baseRetKeys.has(retiringKey(e)) &&
-      !baseRetPats?.has(retiringPatternKey(e));
+      baseRetPats?.has(retiringPatternKey(e)) !== true;
     (isNew ? blocking : listed).push(msg);
   }
   return { blocking, listed };
@@ -332,7 +455,7 @@ export function readerOf(
   cwd = LIFE_CODE_DIR
 ): ReadAt {
   return (side, path) => {
-    if (side === "head" && !headRef) {
+    if (side === "head" && (headRef === undefined || headRef === "")) {
       const at = join(cwd, path);
       return existsSync(at) ? readFileSync(at, "utf-8") : undefined;
     }
@@ -351,7 +474,9 @@ export const filesOf = (ref?: string, cwd = LIFE_CODE_DIR) => {
     files ??= gitOut(
       cwd,
       // NUL-separated: git would quote a name with non-ASCII letters, and no pattern would match it.
-      ref ? ["ls-tree", "-r", "-z", "--name-only", ref] : ["ls-files", "-z"]
+      ref !== undefined && ref !== ""
+        ? ["ls-tree", "-r", "-z", "--name-only", ref]
+        : ["ls-files", "-z"]
     )
       .split("\0")
       .filter(Boolean);
@@ -370,7 +495,8 @@ export const checkBaselinesMerge = (
     existedAtOf(base, cwd),
     filesOf(tree, cwd),
     countAtOf(base, cwd),
-    () => readRenames(cwd, base, tree)
+    () => readRenames(cwd, base, tree),
+    filesOf(base, cwd)
   );
   return rises.length === 0 ? rises : [...rises, RISE_NEEDS_OWNER];
 };
@@ -410,12 +536,13 @@ if (import.meta.main) {
       existedAtOf(base),
       filesOf(),
       countAtOf(base),
-      () => readRenames(LIFE_CODE_DIR, base)
+      () => readRenames(LIFE_CODE_DIR, base),
+      filesOf(base)
     ),
     ...dated.blocking,
   ];
   if (problems.length > 0) {
-    console.error(problems.join("\n"));
+    process.stderr.write(`${problems.join("\n")}\n`);
     process.exit(1);
   }
 }

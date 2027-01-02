@@ -1,6 +1,7 @@
 import { sessionOpeningOf } from "../../agent-service-reads/agent-reads";
 import { isSessionClearOfDeletions } from "../../agent-service-reads/deleted-content-sessions";
 import { undeliveredWork } from "../../agent-service-reads/handed-work-reads";
+import { isIsolatedThread } from "../../agent-service-reads/t3-thread-class";
 import type { Exchange } from "../../agent-service-reads/thread-reads";
 import {
   exchangesBefore,
@@ -9,6 +10,8 @@ import {
   SPOKEN_KEY,
 } from "../../agent-service-reads/thread-reads";
 import { asDataOf } from "../../core/data-tag";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import { readSettings } from "../../core/settings";
 import { wakePartsOf } from "../../core/wake-words";
 import { isGoneOf, spokenAsksOf } from "../../host/life-thread/life-thread";
@@ -226,10 +229,6 @@ export function missedExchangesOf(
 export const isIsolatedAccess = (): boolean =>
   readSettings().agentAccess === "isolated";
 
-/** Whether a native session ref belongs to an isolated worker (`life-isolated-` prefix). */
-const isIsolatedSessionRef = (ref: string | null | undefined): boolean =>
-  typeof ref === "string" && ref.startsWith("life-isolated-");
-
 /**
  * Whether main session `session` may go on: not isolated, not ended since it opened (`endFullSession`) and holding none
  * of the words he deleted (`isSessionClearOfDeletions`: nothing can take them out of its history). A changed brief ends
@@ -240,7 +239,7 @@ export const isSessionCurrent = (
   agent: string,
   session: string
 ): boolean =>
-  !isIsolatedSessionRef(session) &&
+  !isIsolatedThread(session) &&
   sessionOpeningOf(db, agent, session) !== undefined &&
   isSessionClearOfDeletions(db, agent, session);
 
@@ -255,10 +254,10 @@ export async function sessionForAsk(
   a: { id: string; session: string | null },
   isolated = isIsolatedAccess()
 ): Promise<{ compaction?: string | null; ref: string | null }> {
-  if (!a.session) {
+  if (a.session === null || a.session === "") {
     return { ref: null };
   }
-  if (isolated || isIsolatedSessionRef(a.session)) {
+  if (isolated || isIsolatedThread(a.session)) {
     return { ref: null };
   }
   const now = await runtime.session(a.session).catch(() => null);
@@ -268,6 +267,13 @@ export async function sessionForAsk(
   if (isSessionCurrent(db, a.id, a.session)) {
     return { compaction: now && now.compaction, ref: a.session };
   }
-  await runtime.stop(a.session).catch(() => undefined);
+  await runtime.stop(a.session).catch((error: unknown) => {
+    log("agent-service.runtime", {
+      ...errorOf(error),
+      ok: false,
+      session: a.session,
+      what: "stop",
+    });
+  });
   return { ref: null };
 }

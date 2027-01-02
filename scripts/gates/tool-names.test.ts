@@ -17,7 +17,7 @@ import {
   textOf,
 } from "./gate-source.test";
 
-const listedTest = test.skipIf(!process.env.LIFE_LISTED);
+const listedTest = test.skipIf((process.env.LIFE_LISTED ?? "") === "");
 
 const TOOL_MENTION = /\btools?(?:\s+(?:called|named))?\s*:?\s*$/i;
 const BACKTICKED_NAME = /`([a-z][a-z0-9_]*)(?:\([^`]*\))?`/g;
@@ -91,7 +91,9 @@ function toolDefinitionsOf(text: string) {
       }
       const value = props.find((prop) => nameOf(prop.key) === "name")?.value;
       const name = nameOf(value);
-      return name ? [constants.get(name) ?? name] : [];
+      return name !== undefined && name !== ""
+        ? [constants.get(name) ?? name]
+        : [];
     });
 }
 const embeddedT3ToolsOf = (text: string): string[] =>
@@ -174,7 +176,7 @@ function optionIdsOf(value: unknown): string[] {
   if (Array.isArray(value)) {
     return value.flatMap(optionIdsOf);
   }
-  if (!value || typeof value !== "object") {
+  if (value === null || typeof value !== "object") {
     return [];
   }
   return Object.entries(value).flatMap(([key, item]) =>
@@ -194,8 +196,11 @@ const stringsInDefinition = (file: string, definitions: string[]) => {
     .flatMap((node) => nodesIn(node))
     .flatMap((node) => {
       if (node.type === "ArrayExpression") {
-        return (node.elements as SyntaxNode[])
-          .filter((item) => item?.type === "StringLiteral")
+        return (node.elements as (SyntaxNode | null)[])
+          .filter(
+            (item): item is SyntaxNode =>
+              item !== null && item.type === "StringLiteral"
+          )
           .map((item) => item.value as string);
       }
       if (
@@ -290,10 +295,16 @@ test("tool names in shipped skills, descriptions, MCP instructions and prompts a
 });
 
 listedTest("tool names in the glossary are registered", () => {
-  const unregistered = toolReferencesOf(
-    readCode("docs/glossary.md"),
-    registered
-  ).filter((name) => !registered.has(name));
+  const glossary = repoFiles(
+    LIFE_CODE_DIR,
+    ["docs/glossary.md", "docs/glossary"],
+    [".md"]
+  )
+    .map((file) => readCode(file))
+    .join("\n");
+  const unregistered = toolReferencesOf(glossary, registered).filter(
+    (name) => !registered.has(name)
+  );
   expect(unregistered).toEqual([]);
 });
 

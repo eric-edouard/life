@@ -20,8 +20,7 @@ import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.format.DateFormat
 import android.util.TypedValue
-import androidx.core.net.toUri
-import com.ericedouard.life.MainActivity
+import com.ericedouard.life.connector.MainScreenIntent
 import com.ericedouard.life.R
 import com.ericedouard.life.answers.CardNotification
 import com.ericedouard.life.answers.DraftReadyNotification
@@ -35,7 +34,9 @@ import com.ericedouard.life.connector.LifeCredentials
 import com.ericedouard.life.push.NotificationSounds
 import com.ericedouard.life.push.NotificationWordingStore
 import com.ericedouard.life.push.PushKind
+import com.ericedouard.life.push.CardNotices
 import com.ericedouard.life.push.StandIns
+import com.ericedouard.life.push.cardChannel
 import com.ericedouard.life.ui.qrSquares
 import java.time.ZoneId
 import kotlinx.serialization.json.Json
@@ -197,7 +198,7 @@ class SystemCardNotices(
         return PendingIntent.getActivity(context, 0, view(link), PendingIntent.FLAG_IMMUTABLE)
     }
 
-    private fun view(link: String) = Intent(Intent.ACTION_VIEW, link.toUri(), context, MainActivity::class.java)
+    private fun view(link: String) = MainScreenIntent.view(context, link)
         .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
 
     /** Whether Android's expanded notification shows all of `body`: past its room it cuts the words without a sign he
@@ -270,16 +271,6 @@ class SystemCardNotices(
         private const val MOST_ACTIONS = 3
         private const val FACE_PIXELS = 216
     }
-}
-
-/** One per loudness, so each is his to change in Android's settings, Do Not Disturb included. */
-internal fun cardChannel(manager: NotificationManager, level: PushLevel): String {
-    val (name, importance) = when (level) {
-        PushLevel.NONE, PushLevel.PASSIVE -> "Needs you, quietly" to NotificationManager.IMPORTANCE_LOW
-        PushLevel.ACTIVE -> "Needs you" to NotificationManager.IMPORTANCE_DEFAULT
-        PushLevel.TIME_SENSITIVE -> "Needs you now" to NotificationManager.IMPORTANCE_HIGH
-    }
-    return "card-${level.wire}".also { manager.createNotificationChannel(NotificationChannel(it, name, importance)) }
 }
 
 /** All a tap is, in its intent's address: two taps never share one, so none is ever answered with another's version. */

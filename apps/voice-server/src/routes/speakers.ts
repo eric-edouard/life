@@ -343,20 +343,25 @@ export function speakerRoutes({
         }
         const objectKey = readJobObjectKey(db, jobId);
         // Audio waiting to go (`keeping/words-only.ts`) is never played: a phone would keep its own copy.
-        const bytes =
+        let bytes: Uint8Array | null;
+        if (
           typeof objectKey === "string" &&
           objectKey.length > 0 &&
           !isInHolding(objectKey)
-            ? await audio.get(objectKey).catch(() => undefined)
-            : null;
-        if (bytes === undefined) {
-          return c.json(
-            {
-              error: "audio_store_unavailable" as const,
-              message: "the audio store is unreachable",
-            },
-            502
-          );
+        ) {
+          try {
+            bytes = await audio.get(objectKey);
+          } catch {
+            return c.json(
+              {
+                error: "audio_store_unavailable" as const,
+                message: "the audio store is unreachable",
+              },
+              502
+            );
+          }
+        } else {
+          bytes = null;
         }
         if (!bytes) {
           return c.json(

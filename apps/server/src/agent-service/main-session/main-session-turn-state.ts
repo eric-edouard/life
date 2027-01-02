@@ -1,5 +1,9 @@
 import { firstThreadEntryOfTurn } from "../../agent-service-reads/agent-reads";
 import { turnOf } from "../../agent-service-reads/agent-service-read";
+import {
+  isAssistantEntry,
+  screenOf,
+} from "../../agent-service-reads/forwarded-ask-reads";
 import { isQuestionAskKey } from "../../agent-service-reads/open-questions";
 import { recentOwnerAsksBefore } from "../../agent-service-reads/thread-reads";
 import { digest } from "../../core/hash";
@@ -8,6 +12,7 @@ import type { NotificationSound } from "../../core/notification-sound";
 import { notDone } from "../../core/refused";
 import { hasDeletedSince } from "../../memory/corrections/corrections";
 import {
+  ASSISTANT_ASK_HELD,
   DELETED_HELD,
   TURNED_AWAY,
 } from "../../memory/owner-requests/owner-request-delivery";
@@ -21,7 +26,6 @@ import type {
 } from "../../wire/main-session-wire";
 import { hisOwnWordsOf } from "../../wire/main-session-wire";
 import type { AgentService } from "../store/agent-service-writes";
-import { isAssistantEntry, screenOf } from "../store/forwarded-ask-reads";
 import { keepThreadEntryAct } from "../store/thread-writes";
 import { askEntryOf, react, requestSendHoldOf } from "./thread-entries";
 
@@ -229,7 +233,7 @@ export function hisWordsIn(
     );
   }
   const fallback = state.words.at(-1)?.text.trim();
-  if (!fallback) {
+  if (fallback === undefined || fallback === "") {
     throw notDone("provide what he asked in `said`.");
   }
   return fallback;
@@ -349,17 +353,25 @@ export function sendHoldOf(
   const state = turn === undefined ? undefined : turnsIn(db).get(turn);
   const holding = (state && hisWordMatchOf(state, said)?.holding) ?? [];
   const isOneRequest = new Set(holding.map((w) => foldedOf(w.text))).size === 1;
-  const entries = (isOneRequest ? holding.slice(-1) : holding).map((w) =>
-    entryOfScope(db, w.ask)
-  );
+  const selected = isOneRequest ? holding.slice(-1) : holding;
+  const entries = selected.map((w) => entryOfScope(db, w.ask));
   return () => {
     try {
       if (entries.length === 0) {
         return TURNED_AWAY;
       }
+      if (
+        selected.some((w) => w.isFromConnectedAssistant === true) ||
+        state?.words.some((w) => w.isFromConnectedAssistant === true) === true
+      ) {
+        return ASSISTANT_ASK_HELD;
+      }
       for (const id of entries) {
         if (id === undefined) {
           return TURNED_AWAY;
+        }
+        if (isAssistantEntry(db, id)) {
+          return ASSISTANT_ASK_HELD;
         }
         const why = requestSendHoldOf(db, id);
         if (why !== undefined) {
@@ -452,7 +464,7 @@ export function changedOn(
     return changed;
   }
   const by =
-    turn !== undefined && turnsIn(agentService.db).get(turn)?.isTap
+    turn !== undefined && turnsIn(agentService.db).get(turn)?.isTap === true
       ? "edit:tap"
       : "edit:words";
   return [...new Set(changed?.map((c) => (c.startsWith("edit:") ? by : c)))];
@@ -517,7 +529,7 @@ export const screenKeyOf = (screen: unknown) => JSON.stringify(screen ?? null);
 
 /** The durable scope of one ask: its client key, else its thread entry. */
 export const askScopeOfAsk = (key: string | undefined, entry: number) =>
-  key ? `ask:${key}` : `entry:${entry}`;
+  key !== undefined && key !== "" ? `ask:${key}` : `entry:${entry}`;
 
 /**
  * The durable scope of an Ask Life turn's outgoing receipt: its client `ask_key` when present, else its `thread_entry`

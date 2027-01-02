@@ -161,10 +161,9 @@ struct Dictating: ViewModifier {
 
     private func restorePendingRecovery() {
         defer { run.keepUnsure(text) }
-        guard let targetKey: String = recoveryTargetKey else { return }
         guard
-            let pending: DictationRecoveryStore.PendingRecording = DictationRecoveryStore.shared.latestPending(
-                forTarget: targetKey)
+            let pending: DictationRecoveryStore.PendingRecording = run.dictation.recoveryTargets.lazy
+                .compactMap({ DictationRecoveryStore.shared.latestPending(forTarget: $0) }).first
         else { return }
         do {
             let pcm: Data = try DictationRecoveryStore.shared.loadPCM(id: pending.id)
@@ -177,6 +176,11 @@ struct Dictating: ViewModifier {
     private func configure(suspending: Bool = true) {
         if let sendStake { run.dictation.liveDestination = sendStake }
         run.dictation.recoveryTarget = recoveryTargetKey
+        run.dictation.earlierRecoveryTarget = { [weak cards = self.cards] target in
+            let prefix = "composer:draft:"
+            guard target.hasPrefix(prefix) else { return nil }
+            return cards?.earlierAnswerKey(String(target.dropFirst(prefix.count))).map { prefix + $0 }
+        }
         #if DEBUG && targetEnvironment(simulator)
             if let replay = E2EComposer.replay {
                 run.dictation.configure(

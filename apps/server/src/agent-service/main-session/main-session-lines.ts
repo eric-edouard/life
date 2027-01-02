@@ -51,7 +51,7 @@ async function readVisibleRequestsForOwner() {
   const held = "items" in t ? t.items : [];
   const refs = new Set<string>();
   for (const i of held) {
-    if (i.kind === "ask" && i.isOpen && !i.later) {
+    if (i.kind === "ask" && i.isOpen && (i.later ?? "") === "") {
       refs.add(i.ref);
       const req: unknown = i.requestForOwner;
       if (
@@ -81,7 +81,7 @@ export function logBlockCheck(
       block: kind,
       entry,
       ok: false,
-      ...(traceId ? { traceId } : {}),
+      ...(typeof traceId === "string" && traceId !== "" ? { traceId } : {}),
       what: "block.miss",
       why: c.why,
     });
@@ -91,7 +91,7 @@ export function logBlockCheck(
       dropped: c.dropped,
       entry,
       ok: true,
-      ...(traceId ? { traceId } : {}),
+      ...(typeof traceId === "string" && traceId !== "" ? { traceId } : {}),
       what: "block.trim",
     });
   }
@@ -194,7 +194,7 @@ async function readBlockCheck(
   catalog: number | undefined,
   reads: SharedReads
 ): Promise<BlockCheck> {
-  const b = isOpen ? { error: "open" } : parseBlock(f, catalog);
+  const b = isOpen === true ? { error: "open" } : parseBlock(f, catalog);
   if ("error" in b) {
     return { why: b.error };
   }
@@ -259,12 +259,15 @@ async function readBlockCheck(
   if (isList && bad.every(Boolean)) {
     return { why: "refs" };
   }
-  const dropped = all.filter((_, i) => bad[i]);
+  const dropped = all.filter((_, i) => bad[i] === true);
   const visual = visualOf(b);
   const contact = contactOf(b);
   let block: AnswerBlock = b;
-  if (isList) {
-    const kept = (b.body as string[]).filter((_, i) => !bad[i]);
+  if (b.kind === "items" || b.kind === "pictures") {
+    const rawBody = Array.isArray(b.body)
+      ? b.body.filter((x): x is string => typeof x === "string")
+      : [];
+    const kept = rawBody.filter((_, i) => bad[i] !== true);
     const isPictures = b.kind === "pictures";
     block = {
       ...b,
@@ -437,6 +440,74 @@ export function recordMainTurnSpan(
   });
 }
 
+const FAILED_LOAD_VERBS = ["Checking", "Reviewing", "Reading"];
+const STICKY_COMPLETED_VERBS = [
+  "Reading",
+  "Reviewing",
+  "Checking",
+  "Searching",
+  "Opening",
+  "Looking for",
+];
+
+type WorkingUpdate = Extract<Update, { kind: "working" }>;
+
+/**
+ * Shared state machine for active tool-call progress steps (`main-session-lines.ts`, `plugin-chat-turn.ts`):
+ * tracks concurrent tool calls, falls back to the newest remaining call or `"Couldn’t load"`, and clears when
+ * a non-reading action finishes.
+ */
+export function createToolStepTracker({
+  onClear,
+  onNewTool,
+  onStep,
+  shouldIgnoreFinish,
+}: {
+  onClear: () => void;
+  onNewTool?: () => void;
+  onStep: (step: ReturnType<typeof stepOf>) => void;
+  shouldIgnoreFinish?: () => boolean;
+}) {
+  const active = new Map<string, ReturnType<typeof stepOf>>();
+  return (u: WorkingUpdate): void => {
+    if (u.state === "in_progress" || u.state === "pending") {
+      if (!active.has(u.id)) {
+        onNewTool?.();
+      }
+      const stepArgs =
+        typeof u.args === "object" && u.args !== null && !Array.isArray(u.args)
+          ? Object.fromEntries(Object.entries(u.args))
+          : {};
+      const step = stepOf(u.title, stepArgs);
+      active.set(u.id, step);
+      onStep(step);
+      return;
+    }
+    const finished = active.get(u.id);
+    active.delete(u.id);
+    // Parallel work can finish in either order. Never rewind a reply already streaming.
+    if (!finished || shouldIgnoreFinish?.() === true) {
+      return;
+    }
+    const remaining = [...active.values()].at(-1);
+    if (remaining) {
+      onStep(remaining);
+      return;
+    }
+    if (u.state === "failed" && FAILED_LOAD_VERBS.includes(finished.verb)) {
+      onStep({ kind: "step", verb: "Couldn’t load", what: finished.what });
+      return;
+    }
+    // Reading includes reviewing the result. A failure or a finished action cannot be shown as ongoing.
+    if (
+      u.state !== "completed" ||
+      !STICKY_COMPLETED_VERBS.includes(finished.verb)
+    ) {
+      onClear();
+    }
+  };
+}
+
 export function hearAnswer(
   agentService: AgentService,
   entry: number,
@@ -458,7 +529,6 @@ export function hearAnswer(
   /** The last step said, until words or a block are said after it. */
   let lastStep: string | undefined;
   let isSaid = false;
-  const active = new Map<string, ReturnType<typeof stepOf>>();
   const say = (l: MainSessionLine) => {
     if (l.kind === "step") {
       lastStep = `${l.verb} ${l.what}`;
@@ -475,41 +545,6 @@ export function hearAnswer(
   const show = (step: ReturnType<typeof stepOf>): void => {
     if (`${step.verb} ${step.what}` !== lastStep) {
       say(step);
-    }
-  };
-  const finish = (id: string, state: string): void => {
-    const finished = active.get(id);
-    active.delete(id);
-    // Parallel work can finish in either order. Never rewind a reply already streaming.
-    if (!finished || lastStep === undefined) {
-      return;
-    }
-    const remaining = [...active.values()].at(-1);
-    if (remaining) {
-      show(remaining);
-      return;
-    }
-    if (
-      state === "failed" &&
-      ["Checking", "Reviewing", "Reading"].includes(finished.verb)
-    ) {
-      show({ kind: "step", verb: "Couldn’t load", what: finished.what });
-      return;
-    }
-    // Reading includes reviewing the result. A failure or a finished action cannot be shown as ongoing.
-    if (
-      state !== "completed" ||
-      ![
-        "Reading",
-        "Reviewing",
-        "Checking",
-        "Searching",
-        "Opening",
-        "Looking for",
-      ].includes(finished.verb)
-    ) {
-      lastStep = undefined;
-      say({ kind: "thinking" });
     }
   };
   /** Its words so far, kept when a tool call starts them again. */
@@ -611,8 +646,11 @@ export function hearAnswer(
         // A later message starts with a blank line: none over the first words of an answer.
         let t = isSaid ? text : text.trimStart();
         isSaid ||= t !== "";
-        const r = parts.length === 0 && !reaction && LIFE_REACTION.exec(t);
-        if (r) {
+        const r =
+          parts.length === 0 && (reaction ?? "") === ""
+            ? LIFE_REACTION.exec(t)
+            : null;
+        if (r !== null) {
           const [all, emoji = ""] = r;
           reaction = emoji;
           t = t.slice(all.length);
@@ -623,6 +661,22 @@ export function hearAnswer(
           say({ kind: "words", text: t });
         }
       }),
+  });
+  const handleWorking = createToolStepTracker({
+    onClear: () => {
+      lastStep = undefined;
+      say({ kind: "thinking" });
+    },
+    onNewTool: () => {
+      // A new call bounds the final answer. A completion cannot erase its first words.
+      splitter.end();
+      generation += 1;
+      keepSaid();
+      parts = [];
+      refs = [];
+    },
+    onStep: show,
+    shouldIgnoreFinish: () => lastStep === undefined,
   });
   return {
     hear(u: Update) {
@@ -635,21 +689,7 @@ export function hearAnswer(
         return;
       }
       if (u.kind === "working") {
-        if (u.state !== "in_progress" && u.state !== "pending") {
-          finish(u.id, u.state);
-          return;
-        }
-        if (!active.has(u.id)) {
-          // A new call bounds the final answer. A completion cannot erase its first words.
-          splitter.end();
-          generation += 1;
-          keepSaid();
-          parts = [];
-          refs = [];
-        }
-        const step = stepOf(u.title, (u.args ?? {}) as Record<string, unknown>);
-        active.set(u.id, step);
-        show(step);
+        handleWorking(u);
       }
     },
     get reaction() {
@@ -685,13 +725,13 @@ export async function checkedTextOf(
   const reads = readsOnce(undefined, (entryId, index) =>
     readThreadVisual(db, entryId, index)
   );
-  const parts: (string | Promise<string>)[] = [];
+  const parts: Promise<string>[] = [];
   const refs: string[] = [];
   const splitter = blockSplitter({
     block: (f, isOpen) => {
       const list = isMainSession ? matterListAnswer(f, isOpen) : undefined;
       if (list) {
-        parts.push(list);
+        parts.push(Promise.resolve(list));
         return;
       }
       parts.push(
@@ -704,7 +744,9 @@ export async function checkedTextOf(
         })
       );
     },
-    words: (t) => parts.push(t),
+    words: (t) => {
+      parts.push(Promise.resolve(t));
+    },
   });
   splitter.push(text);
   splitter.end();

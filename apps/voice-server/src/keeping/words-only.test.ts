@@ -24,19 +24,6 @@ import {
   voiceSamples,
 } from "@voice/db/schema";
 
-import { createApp } from "../app";
-import { oggOpusSeconds } from "../cut/audio";
-import { cut, storeFragment } from "../cut/cutter";
-import { services } from "../services";
-import { assign, merge } from "../speakers/index";
-import {
-  archivedAudioDigests,
-  readReferencedAudioKeys,
-} from "../store/archive";
-import { memoryAudioStore } from "../store/audio-store";
-import { recoverHolding } from "../store/holding";
-import { withHeldAudio } from "../store/holding-sweep";
-import { loadRecordingChoices } from "../store/recording-choices";
 import {
   fakeSpeechService,
   OWNER_TOKEN,
@@ -45,7 +32,20 @@ import {
   spokenWord,
   testConfig,
   testDb,
-} from "../test-support/testing";
+} from "../../test-support/testing";
+import { createApp } from "../app";
+import { oggOpusSeconds } from "../cut/audio";
+import { cut, storeFragment } from "../cut/cutter";
+import { services } from "../services";
+import { assign, merge } from "../speakers/index";
+import { memoryAudioStore } from "../store/audio/audio-store";
+import { loadRecordingChoices } from "../store/audio/recording-choices";
+import {
+  archivedAudioDigests,
+  readReferencedAudioKeys,
+} from "../store/housekeeping/archive";
+import { recoverHolding } from "../store/jobs/holding";
+import { withHeldAudio } from "../store/jobs/holding-sweep";
 
 const PENDANT = "limitless-pendant-1";
 const T0 = Date.parse("2026-12-01T10:00:00Z");

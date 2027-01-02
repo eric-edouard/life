@@ -82,11 +82,11 @@ test("a processing run fails at the processing step whose step failed anything, 
   const step = "memory.backfill";
   const rec = recordRun(step, {});
   const steps = trackProcessingSteps(rec);
-  await steps.step("triage", async () => ({ failed: 0 }));
+  await steps.step("triage", () => Promise.resolve({ failed: 0 }));
   rec.error("offline", { step: `${step}.push` });
   const failure = await steps
-    .step("extract", async () => ({ failed: 2 }))
-    .catch(steps.failed);
+    .step("extract", () => Promise.resolve({ failed: 2 }))
+    .catch((e: unknown) => steps.failed(e));
   rec.end(failure);
   expect(failure).toEqual({
     error: "2 failed",

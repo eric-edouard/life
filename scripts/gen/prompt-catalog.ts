@@ -207,7 +207,7 @@ export const CATALOG: Record<string, Entry> = {
     input:
       "Input: `instructions` (`LIVE_VOICE_PROMPT`, the last 6 exchanges from `readLifeConversation`); no names: the voice looks one up as it hears it (`lookUpNameForVoice`).",
     subgroup: "Briefs",
-    when: "When a live voice conversation opens (`readLiveVoiceContext`, `host/http/live-voice-context.ts`).",
+    when: "When a live voice conversation opens (`readLiveVoiceContext`, `host/http/live-voice/live-voice-context.ts`).",
   },
   "main-session": {
     frame: "brief",

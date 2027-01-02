@@ -16,25 +16,25 @@ import {
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 
-import { createApp } from "../app";
-import { services } from "../services";
-import { readProfiles, recognize } from "../speakers/index";
-import { expireVoiceSamples } from "../store/assignments";
-import { memoryAudioStore } from "../store/audio-store";
-import { setOwnerTimeZone } from "../store/owner-clock";
-import { setSwitches } from "../store/switches";
 import {
   auth,
   env,
   setUpRecognizeDb,
   v,
-} from "../test-support/recognize-fixture";
+} from "../../test-support/recognize-fixture";
 import {
   mapJob,
   oggOpus,
   seedTranscript,
   testConfig,
-} from "../test-support/testing";
+} from "../../test-support/testing";
+import { createApp } from "../app";
+import { services } from "../services";
+import { readProfiles, recognize } from "../speakers/index";
+import { memoryAudioStore } from "../store/audio/audio-store";
+import { setOwnerTimeZone } from "../store/housekeeping/owner-clock";
+import { setSwitches } from "../store/housekeeping/switches";
+import { expireVoiceSamples } from "../store/people/assignments";
 
 setUpRecognizeDb();
 

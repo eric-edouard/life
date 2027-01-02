@@ -5,6 +5,7 @@ import { join } from "node:path";
 
 import { sha256Hex } from "@life/server/src/core/hash";
 import { execOk, untilAnswers } from "@life/server/src/core/proc";
+import { z } from "zod";
 
 import { buildServer } from "./build-server";
 
@@ -165,11 +166,15 @@ test("bundled voice-server runs via compiled helper (BUN_BE_BUN=1) isolated from
       expect(put.status).toBe(200);
       const labeled = await untilAnswers(
         async () => {
-          const state = await fetch(
-            `http://127.0.0.1:${port}/sources/omi-pendant/ingest`,
-            { headers: auth }
-          ).then((r) => r.json());
-          return (state.labeledUntil as string | null) ?? undefined;
+          const state = z
+            .object({ labeledUntil: z.string().nullable() })
+            .parse(
+              await fetch(
+                `http://127.0.0.1:${port}/sources/omi-pendant/ingest`,
+                { headers: auth }
+              ).then((r) => r.json())
+            );
+          return state.labeledUntil ?? undefined;
         },
         "the labeling pass",
         20_000,
@@ -206,9 +211,9 @@ test("bundled voice-server runs via compiled helper (BUN_BE_BUN=1) isolated from
       expect(JSON.parse(exported)).toMatchObject({
         ok: true,
       });
-      const manifest = await Bun.file(
-        join(dir, "export", "manifest.json")
-      ).json();
+      const manifest = z
+        .object({ files: z.record(z.string(), z.unknown()) })
+        .parse(await Bun.file(join(dir, "export", "manifest.json")).json());
       const exportedFiles = Object.keys(manifest.files).sort(byPath);
       expect(exportedFiles).toHaveLength(EXPORTED.length);
       for (const [index, pattern] of EXPORTED.entries()) {

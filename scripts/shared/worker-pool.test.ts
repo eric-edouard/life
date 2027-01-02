@@ -29,7 +29,7 @@ describe("worker-pool", (): void => {
     first.resolve();
     expect(await done).toStrictEqual([0, 2, 4]);
     expect(
-      await mapPool([], 2, async (n: number): Promise<number> => n)
+      await mapPool([], 2, (n: number): Promise<number> => Promise.resolve(n))
     ).toStrictEqual([]);
   });
 });

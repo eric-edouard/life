@@ -4,16 +4,16 @@ import { sha256Hex } from "@life/server/src/core/hash";
 import { transcriptionJobs } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
 
-import { createApp } from "../app";
-import type { QueueCache } from "../naming/index";
-import { services } from "../services";
-import { memoryAudioStore } from "../store/index";
 import {
   OWNER_TOKEN,
   seedConversation,
   testConfig,
   testDb,
-} from "../test-support/testing";
+} from "../../test-support/testing";
+import { createApp } from "../app";
+import type { QueueCache } from "../naming/index";
+import { services } from "../services";
+import { memoryAudioStore } from "../store/index";
 
 let env: ReturnType<typeof testDb>;
 beforeAll(() => {

@@ -163,8 +163,14 @@ const parseCodexFailureStage = (
   text: string
 ): { reason: CodexFailureReason; stage: CodexComponentStage } | undefined => {
   const match = STAGE_TAG_RE.exec(text);
-  const stage = match?.[1] ? STAGE_LOOKUP.get(match[1]) : undefined;
-  const reason = match?.[2] ? REASON_LOOKUP.get(match[2]) : undefined;
+  const stage =
+    typeof match?.[1] === "string" && match[1] !== ""
+      ? STAGE_LOOKUP.get(match[1])
+      : undefined;
+  const reason =
+    typeof match?.[2] === "string" && match[2] !== ""
+      ? REASON_LOOKUP.get(match[2])
+      : undefined;
   return stage && reason ? { reason, stage } : undefined;
 };
 

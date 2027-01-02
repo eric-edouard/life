@@ -27,6 +27,9 @@ export function latestValid(
 // name (the feed renders its chapters and TLDR with it).
 export function rendererFor(db: Db, conversationId: string) {
   const tokens = latestSummary(db, conversationId)?.result.speakerTokens;
-  const names = tokens?.length ? tokenNames(db, conversationId, tokens) : {};
+  const names =
+    tokens !== undefined && tokens.length > 0
+      ? tokenNames(db, conversationId, tokens)
+      : {};
   return (text: string) => renderSpeakers(text, names);
 }

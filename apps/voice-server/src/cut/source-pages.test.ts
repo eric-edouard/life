@@ -3,11 +3,12 @@ import { randomUUID } from "node:crypto";
 
 import type { PageRanges } from "@voice/db/schema";
 import { speechFragments, transcriptionJobs } from "@voice/db/schema";
+import { z } from "zod";
 
+import { OWNER_TOKEN, testConfig, testDb } from "../../test-support/testing";
 import { createApp } from "../app";
 import { services } from "../services";
-import { memoryAudioStore } from "../store/audio-store";
-import { OWNER_TOKEN, testConfig, testDb } from "../test-support/testing";
+import { memoryAudioStore } from "../store/audio/audio-store";
 
 let env: ReturnType<typeof testDb>;
 beforeAll(() => {
@@ -62,7 +63,8 @@ test("voice-blocks-from-cursor: held jobs and fragments overlap from inclusively
       headers: auth,
     });
     expect(response.status).toBe(200);
-    return (await response.json()).blocks;
+    return z.object({ blocks: z.unknown() }).parse(await response.json())
+      .blocks;
   };
   expect(await read("?from=10")).toEqual([
     {

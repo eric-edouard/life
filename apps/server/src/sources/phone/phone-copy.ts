@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import { clock } from "../../core/clock";
+import { parseJsonWith } from "../../core/json";
 import { log } from "../../core/log";
 import { APP_DATA } from "../../core/platform";
 import type { StoreShape } from "../../core/sqlite";
@@ -86,7 +87,9 @@ function nextPhoneCheckpointOf(p: {
   return {
     fresh: isFreshOpen ? (p.freshRows.at(-1)?.pk ?? p.top) : p.top,
     ...(openLap ? { lap: openLap } : {}),
-    ...(doneStamp ? { stamp: doneStamp } : {}),
+    ...(doneStamp !== undefined && doneStamp !== ""
+      ? { stamp: doneStamp }
+      : {}),
   };
 }
 
@@ -152,7 +155,11 @@ export function copyPhone(
         rows.flatMap(({ pk, ...r }) => {
           const parsed = Call.safeParse({
             ...r,
-            participants: JSON.parse(r.participants),
+            participants: parseJsonWith(
+              r.participants,
+              z.unknown(),
+              "phone participants"
+            ),
           });
           if (
             !(

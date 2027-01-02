@@ -5,15 +5,18 @@ import {
   cpSync,
   existsSync,
   mkdirSync,
-  readFileSync,
   renameSync,
   rmdirSync,
   rmSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
 
-import { rehomeRestoredAgentServiceNotes } from "../../agent-service-reads/store-copies";
-import { readJson, stageBeside } from "../../core/files";
+import {
+  readJson,
+  readJsonIfThere,
+  stageBeside,
+  whileBusy,
+} from "../../core/files";
 import { sha256Hasher, sha256Of } from "../../core/hash";
 import {
   AGENT_SERVICE_STORE,
@@ -45,6 +48,7 @@ import {
   readDataHead,
   rowsIn,
 } from "./export";
+import { rehomeRestoredAgentServiceNotes } from "./store-copies";
 
 // A Life export (`stage`, export.ts) put back: a new install's data, state and archive, and the agent service's notes files at the
 // paths its store names (refused over a different file there). All or nothing: refused at
@@ -66,7 +70,6 @@ const HERE: Install = {
   state: LIFE_STATE_DIR,
 };
 type Part = "archive" | "data" | "state";
-const PARTS = new Set<Part>(["state", "archive", "data"]);
 
 const short = (
   have: Record<string, number>,
@@ -76,13 +79,15 @@ const short = (
   Object.entries(want)
     .filter(([t, n]) => (exact ? have[t] !== n : (have[t] ?? 0) < n))
     .map(([t]) => t);
+const isPart = (value: string | undefined): value is Part =>
+  value === "archive" || value === "data" || value === "state";
 /** A manifest path's part (`data/x` is data's `x`; `notes/<asg>.md` an agent service notes file), and the path inside it; one that leaves its part is refused. */
-const partOf = (p: string) => {
+const partOf = (p: string): { part: Part | "notes"; path: string } => {
   const [part, ...rest] = p.split("/");
-  if (!(PARTS.has(part as Part) || part === "notes") || rest.includes("..")) {
+  if (!(isPart(part) || part === "notes") || rest.includes("..")) {
     throw new Error(`${p} is no path of an export: nothing was changed`);
   }
-  return { part: part as Part | "notes", path: rest.join("/") };
+  return { part, path: rest.join("/") };
 };
 
 /**
@@ -106,7 +111,14 @@ export async function putRestoredFiles(
         copyFileSync(n.from, n.to, constants.COPYFILE_EXCL);
         made.push(n);
       } catch (error) {
-        if ((error as { code?: string }).code !== "EEXIST") {
+        if (
+          !(
+            typeof error === "object" &&
+            error !== null &&
+            "code" in error &&
+            error.code === "EEXIST"
+          )
+        ) {
           throw error;
         }
         if ((await sha256Of(n.to)) !== n.sha256) {
@@ -146,8 +158,14 @@ function rowDigestOf(values: unknown[]) {
       hash.update(`S:${buf.byteLength}:`);
       hash.update(buf);
       hash.update("\0");
-    } else {
+    } else if (
+      typeof v === "number" ||
+      typeof v === "boolean" ||
+      typeof v === "bigint"
+    ) {
       hash.update(`${typeof v}:${String(v)}\0`);
+    } else {
+      hash.update(`${typeof v}:${JSON.stringify(v)}\0`);
     }
   }
   return hash.digest("hex");
@@ -445,10 +463,13 @@ async function recount(m: Manifest, at: Install, kept: boolean) {
   }
   for (const [p, want] of Object.entries(m.counts.rows)) {
     const { part, path } = partOf(p);
+    if (part === "notes") {
+      throw new Error(`${p} is no path of an export: nothing was changed`);
+    }
     const off =
       kept && part === "archive"
         ? []
-        : short(rowsIn(join(at[part as Part], path)), want, true);
+        : short(rowsIn(join(at[part], path)), want, true);
     if (off.length > 0) {
       throw new Error(
         `${p} is not as exported (${off.join(", ")}): nothing was changed`
@@ -460,7 +481,6 @@ async function recount(m: Manifest, at: Install, kept: boolean) {
 /** Compare with the verified bytes we actually install, including migrated and relocated internal paths. */
 async function putState(m: Manifest, staged: string, state: string) {
   const service = pathIn(LIFE_STATE_DIR, AGENT_SERVICE_STORE);
-  const settingsRel = pathIn(LIFE_STATE_DIR, SETTINGS);
   rehomeRestoredAgentServiceNotes(join(staged, service), state);
   const files = [];
   for (const f of m.files) {
@@ -477,10 +497,7 @@ async function putState(m: Manifest, staged: string, state: string) {
         files.push({ from, to, sha256: f.sha256, isProject: false });
         continue;
       }
-      const expected =
-        path === service || path === settingsRel
-          ? await sha256Of(from)
-          : f.sha256;
+      const expected = await sha256Of(from);
       if ((await sha256Of(to)) !== expected) {
         throw new Error(`${to} holds another file: nothing was changed`);
       }
@@ -494,7 +511,7 @@ async function putState(m: Manifest, staged: string, state: string) {
       continue;
     }
     mkdirSync(dirname(f.to), { recursive: true });
-    renameSync(f.from, f.to);
+    whileBusy(() => renameSync(f.from, f.to));
   }
 }
 
@@ -539,9 +556,10 @@ export async function restore(
     voiceArchivePath?: string;
   } = {}
 ) {
-  const read = JSON.parse(
-    readFileSync(join(dir, "manifest.json"), "utf-8")
-  ) as Manifest;
+  const read = readJsonIfThere<Manifest>(join(dir, "manifest.json"));
+  if (read === undefined) {
+    throw new Error(`${join(dir, "manifest.json")} is missing`);
+  }
   const m = restorableOf(read);
   const skipped = read.files.length - m.files.length;
   const kept = await refusal(dir, m, to);
@@ -584,9 +602,9 @@ export async function restore(
     : ["archive" as const, "data" as const]) {
     // Empty, checked above: a folder that isn't fails here, it is never removed.
     if (existsSync(to[p])) {
-      rmdirSync(to[p]);
+      whileBusy(() => rmdirSync(to[p]));
     }
-    renameSync(side[p], to[p]);
+    whileBusy(() => renameSync(side[p], to[p]));
   }
   encryptPathsIfWindowsEncrypted([to.data, to.state, to.archive], {
     machineDir: to === HERE ? undefined : dirname(to.data),

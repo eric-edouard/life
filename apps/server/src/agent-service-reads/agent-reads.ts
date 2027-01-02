@@ -51,7 +51,10 @@ const waitingInstantsOf = (
   isHeld?: ReturnType<typeof readIsHeld>
 ): { at: number; iso: string }[] => {
   const m = moveOn(db, s);
-  if ((m && !m.moved_at) || isClosedSubject(s, matterNow)) {
+  if (
+    (m !== undefined && (m.moved_at === null || m.moved_at === "")) ||
+    isClosedSubject(s, matterNow)
+  ) {
     return [];
   }
   const visible = wakingEventsOf(

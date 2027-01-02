@@ -282,12 +282,18 @@ it("addons-off-every-entry-point: every add-on in PERSONAL_ADD_ONS, off, starts 
   const began = spyOn(run, "begin");
   const readTables = spyOn(sources, "tables");
   try {
+    const pageAddOns = Object.entries(PERSONAL_ADD_ONS).flatMap(
+      ([addOn, spec]) =>
+        spec.kind === "page" ? [[addOn, spec.sections] as const] : []
+    );
+    expect(
+      pageAddOns.map(([addOn, sections]) => [
+        addOn,
+        sections.filter(isSectionOn),
+      ])
+    ).toStrictEqual(pageAddOns.map(([addOn]) => [addOn, []]));
     for (const [addOn, spec] of Object.entries(PERSONAL_ADD_ONS)) {
       if (spec.kind === "page") {
-        expect([addOn, spec.sections.filter(isSectionOn)]).toStrictEqual([
-          addOn,
-          [],
-        ]);
         continue;
       }
       await expect(

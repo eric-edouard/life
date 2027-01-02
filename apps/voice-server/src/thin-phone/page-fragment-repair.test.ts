@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 
 import {
   conversations as conversationsTable,
@@ -7,11 +7,11 @@ import {
 } from "@voice/db/schema";
 import { eq, sql } from "drizzle-orm";
 
+import { pageProcessingBench } from "../../test-support/page-processing-bench";
+import { storeTranscript } from "../../test-support/testing";
 import { cut } from "../cut/cutter";
-import { withdrawRows } from "../store/jobs";
-import { markDirty } from "../store/sources";
-import { pageProcessingBench } from "../test-support/page-processing-bench";
-import { storeTranscript } from "../test-support/testing";
+import { markDirty } from "../store/audio/sources";
+import { withdrawRows } from "../store/jobs/jobs";
 import { priceAdmission } from "../transcribe/mai-pricing";
 import { loadTurns } from "../transcribe/transcript";
 import { rebuildTurns } from "../transcribe/turns";
@@ -61,7 +61,7 @@ test("a fragment withdrawn while a pass stores another is cut again", async () =
   };
   await pages.run();
   // Its pages are in a fragment again.
-  const [[firstPage]] = kit.pages;
+  const firstPage = kit.pages[0][0];
   const holders = bench.db.all<{ id: string }>(
     sql`select f.id from speech_fragments f, json_each(f.pages) r
       where r.value ->> 0 <= ${firstPage} and r.value ->> 1 >= ${firstPage}`
@@ -100,23 +100,21 @@ test("a pass reads the archive by index: no page, piece, job or fragment table i
   await pages.run();
   // Every statement a later pass prepares (a fragment's worth of cutting), and its plan.
   const client = bench.db.$client;
-  const prepare = client.prepare.bind(client);
   const statements = new Set<string>();
-  const captured: ReturnType<typeof prepare>[] = [];
-  client.prepare = ((query: string) => {
-    statements.add(query);
-    const stmt = prepare(query);
-    captured.push(stmt);
-    return stmt;
-  }) as typeof client.prepare;
+  const prepareSpy = spyOn(client, "prepare");
   try {
     at.clock += 11 * 60_000;
     await pages.run();
   } finally {
-    client.prepare = prepare;
-    for (const stmt of captured) {
-      stmt.finalize();
+    for (const [query] of prepareSpy.mock.calls) {
+      statements.add(query);
     }
+    for (const result of prepareSpy.mock.results) {
+      if (result.type === "return") {
+        result.value.finalize();
+      }
+    }
+    prepareSpy.mockRestore();
   }
   const plan = (query: string): string[] => {
     const stmt = client.prepare<{ detail: string }, []>(

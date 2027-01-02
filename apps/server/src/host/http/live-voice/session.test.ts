@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 
+import * as logs from "../../../core/log";
 import type {
   LiveVoiceReport,
   LiveVoiceSessionParams,
@@ -38,11 +39,18 @@ function opened(
   const asks: unknown[] = [];
   const sent: string[] = [];
   const sockets: Bun.ServerWebSocket[] = [];
+  const drains: (() => void)[] = [];
+  const flushDrains = () => {
+    for (const done of drains.splice(0)) done();
+  };
   const server = Bun.serve({
     fetch: (req, srv) =>
       srv.upgrade(req) ? undefined : new Response("not ws", { status: 400 }),
     port: 0,
     websocket: {
+      close() {
+        flushDrains();
+      },
       message(ws, raw) {
         const text = String(raw);
         sent.push(text);
@@ -56,6 +64,9 @@ function opened(
         if (provider === "openai") {
           ws.send(JSON.stringify({ type: "session.created" }));
         }
+      },
+      pong() {
+        flushDrains();
       },
     },
   });
@@ -93,13 +104,31 @@ function opened(
     provider === "gemini"
       ? new GeminiLiveSession(params)
       : new OpenAILiveSession(params);
+  const ping = (ws: Bun.ServerWebSocket) =>
+    new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, 250);
+      drains.push(() => {
+        clearTimeout(timer);
+        resolve();
+      });
+      ws.ping();
+    });
+  const isWsOpen = (ws: Bun.ServerWebSocket | undefined) =>
+    ws?.readyState === 1;
   const says = async (...messages: unknown[]): Promise<void> => {
+    const ws = sockets.at(-1);
     for (const message of messages) {
-      sockets
-        .at(-1)
-        ?.send(typeof message === "string" ? message : JSON.stringify(message));
+      ws?.send(typeof message === "string" ? message : JSON.stringify(message));
     }
-    await Bun.sleep(20);
+    if (ws !== undefined && isWsOpen(ws)) {
+      await ping(ws);
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, 0);
+      });
+      if (isWsOpen(ws)) await ping(ws);
+    } else {
+      await Bun.sleep(20);
+    }
   };
   return {
     asks,
@@ -266,7 +295,7 @@ describe.each(PROVIDERS)("a %s conversation", (provider) => {
   });
 
   test("closing or cancelling an unconfirmed tool call never dispatches it", async () => {
-    const live = opened(provider, { timings: { askLifeHeardWaitMs: 40 } });
+    const live = opened(provider, { timings: { askLifeHeardWaitMs: 120 } });
     await live.session.start();
     if (provider === "gemini") {
       await live.says(...SAYS_WAIT[provider], ...ask("old"), {
@@ -279,7 +308,7 @@ describe.each(PROVIDERS)("a %s conversation", (provider) => {
       );
       live.session.end();
     }
-    await Bun.sleep(60);
+    await Bun.sleep(160);
     expect(live.asks).toEqual([]);
     live.session.end();
   });
@@ -751,10 +780,20 @@ describe.each(PROVIDERS)("a %s conversation", (provider) => {
   test("a socket that closes ends it once, and one closed while opening never starts", async () => {
     const live = opened(provider);
     await live.session.start();
-    live.sockets.at(-1)?.close();
-    await Bun.sleep(30);
-    live.session.end();
-    expect(live.ended()).toEqual([{ kind: "ended", reason: "provider" }]);
+    const lines = spyOn(logs, "log");
+    const lost = () =>
+      lines.mock.calls.filter(([kind]) => kind === "live-voice.provider-lost");
+    try {
+      live.sockets.at(-1)?.close(4001, "private words");
+      await Bun.sleep(30);
+      live.session.end();
+      expect(live.ended()).toEqual([{ kind: "ended", reason: "provider" }]);
+      expect(lost()).toEqual([
+        ["live-voice.provider-lost", { code: 4001, how: "closed" }],
+      ]);
+    } finally {
+      lines.mockRestore();
+    }
 
     const slow = opened(provider, { answers: false });
     const starting = slow.session.start().then(
@@ -766,4 +805,23 @@ describe.each(PROVIDERS)("a %s conversation", (provider) => {
     expect(await starting).toBe("refused");
     expect(slow.ended()).toEqual([]);
   });
+});
+
+test("the log keeps a provider error's code, never its words", async () => {
+  const lines = spyOn(logs, "log");
+  try {
+    const live = opened("openai");
+    await live.session.start();
+    await live.says({
+      error: { code: "session_expired", message: "private words" },
+      type: "error",
+    });
+    expect(
+      lines.mock.calls.filter(([kind]) => kind === "live-voice.provider-lost")
+    ).toEqual([
+      ["live-voice.provider-lost", { code: "session_expired", how: "error" }],
+    ]);
+  } finally {
+    lines.mockRestore();
+  }
 });

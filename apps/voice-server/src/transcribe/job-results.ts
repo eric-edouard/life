@@ -25,6 +25,7 @@ import { PARSER_VERSION, parseTranscript } from "./provider-transcript";
 import { rebuildTurnsIn } from "./turns";
 
 const NO_WORDS = { language_code: "und", language_probability: 0, words: [] };
+const hasRow = (row: unknown): boolean => row !== undefined && row !== null;
 
 // What follows a stored transcript beyond its words and grouping (services.ts: the voices read,
 // the phone's push, waiting reasons). Not awaited: a failure there is logged and left to the
@@ -51,11 +52,16 @@ export function complete(
   }
   const outcome = inTransaction(db, (tx) => {
     const updated = completeJobRow(tx, job, match, transcriptionId, billing);
-    if (!updated) {
+    if (!hasRow(updated)) {
       return "duplicate" as const;
     }
     insertJobTranscript(tx, job.id, transcript, PARSER_VERSION, raw);
-    if (job.sourceId && job.captureStart && job.captureEnd) {
+    if (
+      job.sourceId !== null &&
+      job.sourceId !== "" &&
+      job.captureStart &&
+      job.captureEnd
+    ) {
       markDirty(tx, [job.sourceId], [job.captureStart, job.captureEnd]);
     }
     rebuildTurnsIn(tx, job.id);
@@ -64,7 +70,7 @@ export function complete(
   });
   if (outcome === "applied") {
     // Its words landed: the range marked dirty above is regrouped once committed.
-    if (job.sourceId) {
+    if (job.sourceId !== null && job.sourceId !== "") {
       regroupAfterCommit(db, [job.sourceId]);
     }
     onCompleted(job).catch((error: unknown) =>
@@ -191,7 +197,7 @@ export function answered(
         state: "failed",
       });
       return;
-    default:
+    case "unknown":
       // Synchronous call may have been billed: fail immediately and never send again.
       onSend(db, send, {
         error: outcome.error,

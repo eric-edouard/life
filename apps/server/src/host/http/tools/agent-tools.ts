@@ -2,7 +2,6 @@ import { z } from "zod";
 
 import { hasAskFiles } from "../../../agent-service-reads/ask-files";
 import type { ShownReminder } from "../../../agent-service-reads/reminder-reads";
-import { ringingAnswerOf } from "../../../agent-service-reads/reminder-ringing";
 import { clock } from "../../../core/clock";
 import { reportToDeveloper } from "../../../core/developer-reporting";
 import { linesFrom } from "../../../core/line-stream";
@@ -39,6 +38,7 @@ import {
   MAIN_SESSION_PATH,
 } from "../../connector/connector-http";
 import { localKey } from "../../connector/local-key";
+import { ringingAnswerOf } from "../../connector/reminder-ringing-writes";
 import { isOwnersApp } from "../../connector/tool-call";
 import {
   hasAnyHidden,
@@ -92,6 +92,27 @@ export async function keepVoiceExchange(
     throw notDone(`the agent service refused: ${res.status}`);
   }
 }
+
+type NonAskReply = {
+  done: boolean;
+  ended?: boolean;
+  outcome?: string;
+  reminder?: ShownReminder | null;
+  spoke?: boolean;
+  why?: string;
+};
+
+const isNonAskReply = (value: unknown): value is NonAskReply =>
+  typeof value === "object" &&
+  value !== null &&
+  "done" in value &&
+  typeof value.done === "boolean";
+
+const isMainSessionLine = (value: unknown): value is MainSessionLine =>
+  typeof value === "object" &&
+  value !== null &&
+  "kind" in value &&
+  typeof value.kind === "string";
 
 /**
  * Hands `ask` to the agent service at `url`: with words or files (each uploaded first, `POST /files`), each line it streams goes to `report` and its answer is returned; with
@@ -147,14 +168,14 @@ export async function askLifeMainSession(
   }
   if (!isAskOf(ask)) {
     try {
-      return (await res.json()) as {
-        done: boolean;
-        ended?: boolean;
-        outcome?: string;
-        reminder?: ShownReminder | null;
-        spoke?: boolean;
-        why?: string;
-      };
+      const parsed: unknown = await res.json();
+      if (!isNonAskReply(parsed)) {
+        return error(
+          "Life’s agent service sent an unreadable response.",
+          "agent_service_unreachable"
+        );
+      }
+      return parsed;
     } catch (e) {
       return error(
         `Life’s agent service sent an unreadable response: ${errorOf(e).error}`,
@@ -165,7 +186,8 @@ export async function askLifeMainSession(
   try {
     for await (const text of linesFrom(res.body)) {
       // A blank line between two NDJSON records is nothing.
-      const line = text ? (JSON.parse(text) as MainSessionLine) : undefined;
+      const raw: unknown = text ? JSON.parse(text) : undefined;
+      const line = isMainSessionLine(raw) ? raw : undefined;
       if (line?.kind === "answer") {
         return line.answer;
       }
@@ -199,6 +221,7 @@ export const CHANGE_REGISTERED_AGENT = sharedWrite({
   allowedAgentRoles: ["main", "worker"],
   input: RegisteredAgentChange,
   isHisOnly: true,
+  isLoadedAtStart: ["main"],
   name: "change_registered_agent",
   run: async ({ said, ...change }, caller) => {
     if (caller.agent !== undefined && change.agent === caller.agent) {
@@ -258,6 +281,7 @@ export const AGENT_TOOLS = [
   connectorTool({
     access: "read",
     input: z.object({}),
+    isLoadedAtStart: ["main"],
     name: "read_registered_agents",
     paged: "agents",
     run: async () => withAgentSpending(await readRegisteredAgents()),
@@ -326,7 +350,7 @@ export const AGENT_TOOLS = [
         throw notDone("only his phone says he opened the app.");
       }
       if (
-        call.isMacApp === true &&
+        call.isHisPhone !== true &&
         (ask.fromNotification === true ||
           ask.cancelReason !== undefined ||
           ask.reminder?.due !== undefined)
@@ -354,6 +378,7 @@ export const AGENT_TOOLS = [
       if (
         (ask.wakeStart !== undefined ||
           ask.speechStart !== undefined ||
+          ask.byTap !== undefined ||
           ask.closed !== undefined ||
           ask.isPartlyUnconfirmed !== undefined) &&
         call.isHisPhone !== true
@@ -368,8 +393,8 @@ export const AGENT_TOOLS = [
         {
           ...ask,
           key: call.answerKey,
-          // His Mac's permissions aren't his phone's: left out of the prompt, never a reason to refuse his words.
-          ...(call.isMacApp === true ? { phoneChanges: undefined } : {}),
+          // Only his phone reports phone permission changes: strip for Mac app and connected assistants.
+          ...(call.isHisPhone !== true ? { phoneChanges: undefined } : {}),
         },
         (line) => call.report({ ...line, step: line.kind }),
         MAIN_SESSION_URL,

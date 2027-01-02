@@ -32,7 +32,7 @@ code:
   - apps/voice-server/src/push/apns.ts
   - apps/voice-server/src/push/life-activity.ts
   - apps/voice-server/src/routes/health.ts
-  - apps/voice-server/src/store/push-tokens.ts
+  - apps/voice-server/src/store/housekeeping/push-tokens.ts
 ---
 
 Sends only opaque IDs in standard pushes so the phone fetches text over an encrypted link, and encrypts iPhone Live Activity snapshots per phone.

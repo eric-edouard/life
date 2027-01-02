@@ -22,6 +22,7 @@ import { editDraftByHand } from "../../memory/needs-owner/hand-edit";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
+import { readPeople } from "../../memory/people/read-people";
 import type { EventFilter } from "../../records/registered-agent";
 import { closeAssignment } from "../agent-turns/recover-agent-turns";
 import { pollAnswers } from "../owner-requests/answer-poll";
@@ -122,8 +123,9 @@ it("an event from before an assignment was opened never wakes it", async () => {
     matchable: { channel: "whatsapp", chat: "Test Ana", fromMe: false },
     payload: {},
   });
+  const people = await readPeople();
   const wakes = (e: ReturnType<typeof event>) =>
-    agentWakesOf(agentService.db, mine ? [mine] : [], {} as never, [e]);
+    agentWakesOf(agentService.db, mine ? [mine] : [], people, [e]);
   // `waiting` opened the assignment now, T0: an event a minute older was heard before it.
   expect(wakes(event("before", ahead(-MIN)))).toEqual([]);
   expect(wakes(event("after", ahead(MIN)))).toEqual([
@@ -314,7 +316,7 @@ it("a matter's card takes its matter as subject (stored as its newest step), ref
     push: "none" as const,
     recommended: "yes",
     title: "a test",
-    ...(subject ? { subject } : {}),
+    ...(typeof subject === "string" && subject !== "" ? { subject } : {}),
   });
   await pastFirstRequest(agentService, row);
   await withMatters(MATTERS, async () => {
@@ -386,7 +388,7 @@ const yesNo = (subject?: string) => ({
   push: "none" as const,
   recommended: "yes",
   title: "a test",
-  ...(subject ? { subject } : {}),
+  ...(typeof subject === "string" && subject !== "" ? { subject } : {}),
 });
 
 async function twoAssignments() {
@@ -607,7 +609,7 @@ it("a wake lists the matter's steps the assignment was never shown: one learned 
 /** Wakes assignment `s` on its deadline, the book holding `views`, its agent's own waiting beyond: the wake's text. */
 async function deadlineWake(
   t: Awaited<ReturnType<typeof twoAssignments>>,
-  views: unknown[]
+  views: ReturnType<typeof matterView>[]
 ) {
   advance(2 * HOUR);
   writeWait(
@@ -694,7 +696,7 @@ it("a fresh turn counts as shown exactly the steps its packet held, though the m
   const book = spyOn(matters, "readMatterBook").mockImplementation(() => {
     reads += 1;
     const refs = Array.from({ length: reads }, (_, i) => `obs_f${i + 1}`);
-    return Promise.resolve([matterView("mat_f", refs)] as never);
+    return Promise.resolve([matterView("mat_f", refs)]);
   });
   try {
     const id = await started(t.agentService, "obs_f1");

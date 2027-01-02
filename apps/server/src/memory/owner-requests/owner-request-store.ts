@@ -53,7 +53,10 @@ function indexAskedCard(
 ) {
   const id = row.id as string;
   const d = row.draft;
-  const channel = d?.chat ? (d.channel ?? null) : null;
+  const channel =
+    d !== undefined && typeof d.chat === "string" && d.chat !== ""
+      ? (d.channel ?? null)
+      : null;
   putCard.run(
     id,
     seq,
@@ -61,12 +64,14 @@ function indexAskedCard(
     row.subject ?? null,
     row.matter ?? null,
     channel,
-    channel ? (d?.chat ?? null) : null,
+    typeof channel === "string" && channel !== "" ? (d?.chat ?? null) : null,
     row.contests ?? null,
     row.merges ?? null
   );
   for (const ref of [
-    ...(row.subject ? [row.subject] : []),
+    ...(typeof row.subject === "string" && row.subject !== ""
+      ? [row.subject]
+      : []),
     ...lifeRefsOf(row.context ?? ""),
   ]) {
     insRef.run(id, refKeyOf(ref));
@@ -91,7 +96,12 @@ function applySubmittedRequestRows<T>(
   const touched = new Map<string, { isWhole: boolean; rows: T[] }>();
   for (const raw of rows) {
     const row = raw as unknown as RawSubmittedRequestEvent;
-    if (!row.id || !row.kind) {
+    if (
+      typeof row.id !== "string" ||
+      row.id === "" ||
+      typeof row.kind !== "string" ||
+      row.kind === ""
+    ) {
       continue;
     }
     const { seq } = insLine.get(row.id, row.kind, JSON.stringify(row)) as {
@@ -218,7 +228,12 @@ function expandBySameChat<T>(
 ): boolean {
   const keys = new Map<string, Set<string>>();
   for (const c of byId.values()) {
-    if (c.channel && c.chat) {
+    if (
+      typeof c.channel === "string" &&
+      c.channel !== "" &&
+      typeof c.chat === "string" &&
+      c.chat !== ""
+    ) {
       const key = fold.chatKeyOf(c.channel, c.chat);
       if (!seen.has(key)) {
         seen.add(key);
@@ -351,7 +366,7 @@ export function readUnsettledRequestIds<T>(
   }, indexPath);
 }
 
-/** Returns IDs of request cards matching any ref in `refs` (by id, subject, or `owner_request_refs` context links). */
+/** Returns IDs of request cards matching any ref in `refs` (by id, subject, matter, or `owner_request_refs` context links). */
 export function readSubmittedRequestIdsForRefs<T>(
   refs: readonly string[],
   fold: SubmittedRequestFold<T>,
@@ -376,6 +391,11 @@ export function readSubmittedRequestIdsForRefs<T>(
         "select id from owner_request_cards where subject in (select value from json_each(?))"
       )
       .all(rawJson);
+    const byMatter = db
+      .query<{ id: string }, [string]>(
+        "select id from owner_request_cards where matter in (select value from json_each(?))"
+      )
+      .all(rawJson);
     const byRef = db
       .query<{ card: string }, [string]>(
         "select distinct card from owner_request_refs where ref in (select value from json_each(?))"
@@ -385,6 +405,7 @@ export function readSubmittedRequestIdsForRefs<T>(
       ...new Set([
         ...byCard.map((r) => r.id),
         ...bySubj.map((r) => r.id),
+        ...byMatter.map((r) => r.id),
         ...byRef.map((r) => r.card),
       ]),
     ];

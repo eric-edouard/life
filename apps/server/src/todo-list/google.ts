@@ -145,7 +145,10 @@ export function google(
   /** A list by its title; without one, his first (Google's default). */
   const listNamed = async (title?: string) => {
     const all = await lists();
-    const l = title ? all.find((x) => x.title === title) : all[0];
+    const l =
+      title !== undefined && title !== ""
+        ? all.find((x) => x.title === title)
+        : all[0];
     if (l) {
       return l;
     }
@@ -163,11 +166,11 @@ export function google(
       const id = validPart(r?.task?.id ?? "", "task id", UnconfirmedAdd);
       let error: string | undefined;
       for (const s of c.subtasks ?? []) {
-        await gog(["add", listId, ...taskArgs(s), `--parent=${id}`]).catch(
-          (e: unknown) => {
-            error ??= `partial: subtask: ${e instanceof Error ? e.message : String(e)}`;
-          }
-        );
+        try {
+          await gog(["add", listId, ...taskArgs(s), `--parent=${id}`]);
+        } catch (e: unknown) {
+          error ??= `partial: subtask: ${e instanceof Error ? e.message : String(e)}`;
+        }
       }
       return { error, id: `${listId}/${id}`, list: l.title };
     },
@@ -175,7 +178,7 @@ export function google(
     caption: () => "Google Tasks accepts dates only, without alarms.",
     done: async (id) => await gog(["done", ...split(id)]),
     async edit(id, f) {
-      if (f.subtasks?.length) {
+      if ((f.subtasks?.length ?? 0) > 0) {
         throw new Error("Google Tasks cannot edit subtasks");
       }
       await gog(["update", ...split(id), ...taskArgs(f)]);

@@ -86,7 +86,7 @@ const omit = (e: LogEvent | undefined) => {
     ...rest
   } = e;
   // An error leaves the Mac by its type only (a line before 21 Nov 2026 has none: `failed`); its words stay in the log.
-  return error || errorType
+  return Boolean(error) || Boolean(errorType)
     ? { ...rest, errorType: errorType ?? "failed" }
     : rest;
 };
@@ -175,11 +175,15 @@ export function useText(u: Use | null) {
   const t = u?.tokens ?? NONE;
   const tokens = [
     `${tokensText(t.input + t.output)} tokens (${tokensText(t.cached)} cached)`,
-    ...(u?.billedUsd ? [`$${u.billedUsd.toFixed(2)} billed`] : []),
-    ...(u?.equivalentUsd
+    ...(typeof u?.billedUsd === "number" && u.billedUsd !== 0
+      ? [`$${u.billedUsd.toFixed(2)} billed`]
+      : []),
+    ...(typeof u?.equivalentUsd === "number" && u.equivalentUsd !== 0
       ? [`≈ $${u.equivalentUsd.toFixed(2)} at list price, not billed`]
       : []),
-    ...(u?.notReported ? [`${u.notReported} not reported`] : []),
+    ...(typeof u?.notReported === "number" && u.notReported !== 0
+      ? [`${u.notReported} not reported`]
+      : []),
   ].join(", ");
   if (!u?.quota) {
     return tokens;
@@ -188,7 +192,7 @@ export function useText(u: Use | null) {
   if (p !== null) {
     return `${p < 1 ? "under 1%" : `+${p}%`} of the quota, ${tokens}`;
   }
-  const read = u?.quota?.before && u.quota.after;
+  const read = u.quota.before && u.quota.after;
   return `${read ? "the quota reset during it" : "quota not read"}, ${tokens}`;
 }
 
@@ -202,7 +206,10 @@ export function spendLines(
   night: { id: string; quota: Quota | undefined }
 ) {
   const used = recent
-    .filter((r) => (r.startedAt ?? "") >= since && r.use)
+    .filter(
+      (r) =>
+        (r.startedAt ?? "") >= since && r.use !== undefined && r.use !== null
+    )
     .toSorted((a, b) => (a.startedAt ?? "").localeCompare(b.startedAt ?? ""));
   const name = (r: Run) => r.step.replace("memory.", "");
   const passes = used.filter((r) => r.step === "memory.day");
@@ -215,7 +222,8 @@ export function spendLines(
         `Model use, ${passes.length} ${passes.length === 1 ? "pass" : "passes"} through the day: ${useText({ ...inPasses, quota: null })}`,
       ];
     }
-    return r.processingRun || r.step === "memory.day"
+    return (typeof r.processingRun === "string" && r.processingRun !== "") ||
+      r.step === "memory.day"
       ? []
       : [
           r.id === night.id && r.use
@@ -232,7 +240,7 @@ export function spendLines(
  * A run's use, derived from the log: its model calls (`model.run` lines with its run id) and its steps', and for a
  * metered run (`metered`, run.ts) the quota it logged as it started and ended (null while it runs).
  */
-function useOf(
+function usageOf(
   r: Run,
   callsBy: Map<string, Calls>,
   byId: Map<string, Run>
@@ -297,7 +305,7 @@ function outcomeOf(r: Run, lockSince: Date | null): Run["outcome"] {
     return failed ? "failed" : "ok";
   }
   const running = lockSince && (r.startedAt ?? "") >= lockSince.toISOString();
-  return running ? "running" : "unfinished";
+  return running === true ? "running" : "unfinished";
 }
 
 const blank = (id: string, step: string, startedAt: string | null): Run => ({
@@ -364,7 +372,7 @@ export function assembleRuns(events: LogEvent[], lockSince: Date | null) {
       continue;
     }
     const step = stepOf(e.step);
-    if (!e.run) {
+    if (typeof e.run !== "string" || e.run === "") {
       if (e.kind === "run.error") {
         orphans.push(e);
       }
@@ -382,8 +390,8 @@ export function assembleRuns(events: LogEvent[], lockSince: Date | null) {
   nest(list, orphans);
   const callsBy = modelCallsOf(events);
   for (const r of list) {
-    if (r.startedAt) {
-      r.use = useOf(r, callsBy, byId);
+    if (typeof r.startedAt === "string" && r.startedAt !== "") {
+      r.use = usageOf(r, callsBy, byId);
     }
   }
   return list;
@@ -399,8 +407,12 @@ export function modelCallsOf(
 ) {
   const by = new Map<string, Calls>();
   for (const e of events) {
-    const key = e.kind === "model.run" && e.run && groupOf(e);
-    const spends = key ? spendsOfLine(e, "daytime") : [];
+    const key =
+      e.kind === "model.run" && typeof e.run === "string" && e.run !== ""
+        ? groupOf(e)
+        : undefined;
+    const spends =
+      typeof key === "string" && key !== "" ? spendsOfLine(e, "daytime") : [];
     // A call is not reported once, whichever of its routers' tries sent no cost.
     const isNotReported = spends.some((s) => !s.hasCompleteCostData);
     for (const s of spends) {
@@ -462,8 +474,10 @@ export interface RunsQuery {
  */
 export async function runs(q: RunsQuery = {}, dir = LOG_DIR) {
   const limit = q.limit ?? PAGE;
-  const steps = new Set(q.steps?.length ? q.steps : PIPELINE);
-  const isShown = (r: Run) => q.everyStep || steps.has(r.step);
+  const steps = new Set(
+    (q.steps?.length ?? 0) > 0 && q.steps !== undefined ? q.steps : PIPELINE
+  );
+  const isShown = (r: Run) => q.everyStep === true || steps.has(r.step);
   const after = decode(q.cursor, z.tuple([z.string(), z.string()]), null);
   const days = await logDays(dir);
   const lock = processingSince();

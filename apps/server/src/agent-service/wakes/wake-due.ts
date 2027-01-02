@@ -35,6 +35,7 @@ import {
   readStandingAskOf,
   readIsHeld,
 } from "../../agent-service-reads/requested-work";
+import { isIsolatedThread } from "../../agent-service-reads/t3-thread-class";
 import { clock, MIN } from "../../core/clock";
 import { log } from "../../core/log";
 import { isOwnLife } from "../../core/platform";
@@ -166,7 +167,12 @@ async function isRefusedOnItsMatter(
   db: AgentService["db"],
   found: NonNullable<ReturnType<typeof dueOf>>
 ): Promise<boolean> {
-  if (!found.s.matter_id || found.s.opened_by === "owner" || found.rank === 0) {
+  if (
+    found.s.matter_id === null ||
+    found.s.matter_id === "" ||
+    found.s.opened_by === "owner" ||
+    found.rank === 0
+  ) {
     return false;
   }
   const matter = readMatterById(readMergedInto()(found.s.matter_id));
@@ -196,7 +202,7 @@ async function isRefusedOnItsMatter(
   ) {
     why = "stranger_inferred_matter";
   }
-  if (why) {
+  if (typeof why === "string" && why !== "") {
     log("agent-service.trust_boundary", {
       assignment: found.s.id,
       cause: found.cause,
@@ -319,9 +325,6 @@ async function wake(
 const isIsolatedAccess = (): boolean =>
   readSettings().agentAccess === "isolated";
 
-const isIsolatedSessionRef = (ref: string): boolean =>
-  ref.startsWith("life-isolated-");
-
 /**
  * The open session of assignment `s` that turn `turn` may resume, or null when it starts a fresh one: judged reminders
  * always start fresh (`readReminderPacket`), isolated turns and prior `life-isolated-` sessions never natively resume
@@ -352,7 +355,7 @@ const resumedSessionOf = (
     isReads
   );
   return candidate &&
-    !isIsolatedSessionRef(candidate.ref) &&
+    !isIsolatedThread(candidate.ref) &&
     canResumeWork(db, s, candidate.ref, turn) &&
     isReadsSession(db, s.agent_id, candidate.ref) === isReads &&
     isSessionClearOfDeletions(db, s.agent_id, candidate.ref)
@@ -442,9 +445,10 @@ async function dispatchWake(
     ...(requestedWorkSince() === undefined
       ? movedLinesOf(agentService, move)
       : []),
-    ...(said ? [said] : []),
+    ...(typeof said === "string" && said !== "" ? [said] : []),
     ...(computerNow === undefined ? [] : [computerNow]),
   ];
+  const isAborted = (): boolean => signal.aborted;
   const record =
     resumed === null
       ? null
@@ -457,7 +461,7 @@ async function dispatchWake(
           session: resumed.ref,
           turn,
         });
-  if (signal.aborted) {
+  if (isAborted()) {
     throw new PrePromptCancelled("cancelled");
   }
   const agent = sessionAgentFor(db, a, {
@@ -483,7 +487,7 @@ async function dispatchWake(
       ...sinceLineOf(since),
       ...unreadLinesOf(db, s),
     ].join("\n\n");
-    if (signal.aborted) {
+    if (isAborted()) {
       throw new PrePromptCancelled("cancelled");
     }
     const started = await runtime.start(agent, packet);
@@ -498,7 +502,7 @@ async function dispatchWake(
     events,
     [
       ...sinceLineOf(since),
-      ...(record ? [record] : []),
+      ...(typeof record === "string" && record !== "" ? [record] : []),
       ...moved,
       ...forwardedWordsOf(agentService, s, events),
     ],

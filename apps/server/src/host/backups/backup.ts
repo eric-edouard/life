@@ -12,7 +12,7 @@ import {
 import { dirname, join, resolve } from "node:path";
 
 import { clock, HOUR, MIN } from "../../core/clock";
-import { readJson, whileBusy, writeJson } from "../../core/files";
+import { isThere, readJson, whileBusy, writeJson } from "../../core/files";
 import {
   checkHostTakeover,
   isOtherHostActive,
@@ -36,6 +36,7 @@ import {
   interpretResticBackup,
   isLocalRepository,
   isNoResticRepository,
+  listResticSnapshots,
   parseResticSummary,
   parseResticTaggedSnapshotId,
   RESTIC_CHECK_ARGS,
@@ -45,7 +46,7 @@ import {
   resticForgetArgs,
 } from "../../core/restic";
 import { runWithResticLockRecovery } from "../../core/restic-locks";
-import { SECRETS, writeSecret } from "../../core/secret";
+import { publishPrivate, SECRETS } from "../../core/secret";
 import { expand, setSettings, settings } from "../../core/settings";
 import { localTime } from "../../memory/time/zone-store";
 import type { BackupStatus } from "../health/backup-status";
@@ -155,19 +156,48 @@ const passwordOf = (target: { password?: string }) =>
     ? { RESTIC_PASSWORD_COMMAND: target.password }
     : { RESTIC_PASSWORD_FILE: SECRETS.backupKey };
 
+const parseRecoveryKey = (raw: string): string | undefined =>
+  raw.trim() || undefined;
+
+function createOrReadRecoveryKey(): { created: boolean; key: string } {
+  const kept = readRecoveryKey();
+  if (kept !== undefined) return { created: false, key: kept };
+  const minted = randomBytes(32).toString("base64url");
+  const key = publishPrivate(
+    SECRETS.backupKey,
+    minted,
+    "create",
+    parseRecoveryKey
+  );
+  return { created: key === minted, key };
+}
+
 /** This computer's one recovery key: the one it has, else a new one. A key that can't be read throws, never replaced. */
 function recoveryKeyOf(): string {
-  const kept = readRecoveryKey();
-  if (kept !== undefined) return kept;
-  const key = randomBytes(32).toString("base64url");
-  writeSecret("backupKey", key);
-  return key;
+  return createOrReadRecoveryKey().key;
 }
 
 /** The recovery key for a new install, unconfirmed from the start when it is made here. */
 function recoveryKeyForNewInstall(): string {
-  if (readRecoveryKey() === undefined) writeFileSync(KEY_UNSAVED, "");
-  return recoveryKeyOf();
+  const { created, key } = createOrReadRecoveryKey();
+  if (created) {
+    mkdirSync(dirname(KEY_UNSAVED), { recursive: true });
+    try {
+      writeFileSync(KEY_UNSAVED, "", { flag: "wx" });
+    } catch (error) {
+      if (
+        !(
+          typeof error === "object" &&
+          error !== null &&
+          "code" in error &&
+          error.code === "EEXIST"
+        )
+      ) {
+        throw error;
+      }
+    }
+  }
+  return key;
 }
 
 /**
@@ -197,7 +227,7 @@ function startBackup(
   const dir = resolve(folder);
   const { repository } = backupSettingsOf(dir);
   const isFolder =
-    statSync(dir, { throwIfNoEntry: false })?.isDirectory() &&
+    statSync(dir, { throwIfNoEntry: false })?.isDirectory() === true &&
     !existsSync(repository);
   if (!isFolder) {
     throw new Error(`backup: needs a folder with no Life backup in it: ${dir}`);
@@ -221,10 +251,12 @@ function startBackup(
 }
 
 /** This computer's recovery key, or none: whether anyone keeps it elsewhere or not. */
-const readRecoveryKey = (): string | undefined =>
-  (existsSync(SECRETS.backupKey)
-    ? readFileSync(SECRETS.backupKey, "utf-8").trim()
-    : "") || undefined;
+const readRecoveryKey = (): string | undefined => {
+  if (!isThere(SECRETS.backupKey)) return undefined;
+  const key = readFileSync(SECRETS.backupKey, "utf-8").trim();
+  if (!key) throw new Error("backup: the recovery key file is empty");
+  return key;
+};
 
 /** The key he hasn't saved yet, for setup's window on this computer alone; refused once he said he saved it. */
 function readUnsavedKey(): string {
@@ -260,7 +292,7 @@ export function resticExecutor(
  */
 async function isBackupReady(runExec: typeof exec = exec): Promise<boolean> {
   const target = await readBackupTarget();
-  if (!target?.repository) {
+  if (target === undefined || target.repository === "") {
     return false;
   }
   // Setup polls this read-only check even while another process owns the repository.
@@ -303,9 +335,11 @@ function backupLine(now: Date, s = readBackup()): string {
     return "Backup: off";
   }
   const size = backupSize(s);
-  const last = s?.okAt ? `${localTime(s.okAt)}, ${size}` : "none";
+  const okAt = s?.okAt !== undefined && s.okAt !== "" ? s.okAt : undefined;
+  const last = okAt !== undefined ? `${localTime(okAt)}, ${size}` : "none";
   // No good snapshot in the last 48 h.
-  const isOverdue = !s?.okAt || now.getTime() - Date.parse(s.okAt) > 48 * HOUR;
+  const isOverdue =
+    okAt === undefined || now.getTime() - Date.parse(okAt) > 48 * HOUR;
   const leftOut =
     s?.projectFilesLeftOut &&
     `project files left out: ${s.projectFilesLeftOut.join(", ")}`;
@@ -432,7 +466,13 @@ async function snapshotAndQualify(
     cmd: string[]
   ) => Promise<{ code: number; stderr: string; stdout: string }>,
   missed: string[],
-  { env, staging }: { env: Record<string, string | undefined>; staging: string }
+  {
+    env,
+    staging,
+  }: {
+    env: Record<string, string | undefined>;
+    staging: string;
+  }
 ): Promise<{
   summary?: NonNullable<ReturnType<typeof parseResticSummary>>;
   verifyError?: string;
@@ -451,62 +491,32 @@ async function snapshotAndQualify(
   const snapshotId =
     r.rewrittenId !== r.originalId
       ? r.rewrittenId
-      : await findTaggedSnapshotId(r.originalId, run, missed);
+      : await findTaggedSnapshotId(r.originalId, env, run, missed);
   return snapshotId === undefined
     ? {}
     : { summary: { ...r.parsed, snapshot_id: snapshotId } };
 }
-/** Whether `entry` is a restic snapshot JSON record rewritten from `originalId`. */
-const hasOriginalSnapshotId = (
-  entry: unknown,
-  originalId: string
-): entry is { id: string; original: string } =>
-  typeof entry === "object" &&
-  entry !== null &&
-  "original" in entry &&
-  entry.original === originalId &&
-  "id" in entry &&
-  typeof entry.id === "string" &&
-  entry.id.length > 0;
-
-/** Matches a rewritten snapshot record in `restic snapshots --json` by its `original` ID. */
-const matchTaggedSnapshotId = (
-  stdout: string,
-  originalId: string
-): string | undefined => {
-  try {
-    const snapshots: unknown = JSON.parse(stdout);
-    const entries: unknown[] = Array.isArray(snapshots) ? snapshots : [];
-    const match = entries.find(
-      (entry): entry is { id: string; original: string } =>
-        hasOriginalSnapshotId(entry, originalId)
-    );
-    return match?.id;
-  } catch {
-    return undefined;
-  }
-};
 
 /** Looks up the rewritten snapshot ID by `original` when an older restic (`< 0.17.3`) omits `new_snapshot_id` from `tag --json`. */
 const findTaggedSnapshotId = async (
   originalId: string,
+  env: Record<string, string | undefined>,
   run: (cmd: string[]) => Promise<{ code: number; stdout: string }>,
   missed: string[]
 ): Promise<string | undefined> => {
-  const listed = await run([
+  let exitCode = -1;
+  const snapshots = await listResticSnapshots(
     "restic",
-    "snapshots",
-    "--json",
-    "--host",
-    "life",
-    "--tag",
-    `daily,life,${RESTIC_COMPLETE_TAG}`,
-  ]);
-  const matched =
-    listed.code === 0
-      ? matchTaggedSnapshotId(listed.stdout, originalId)
-      : undefined;
-  if (listed.code === 0 && matched === undefined) {
+    env,
+    { host: "life", tags: `daily,life,${RESTIC_COMPLETE_TAG}` },
+    async (cmd) => {
+      const r = await run(cmd);
+      exitCode = r.code;
+      return r;
+    }
+  );
+  const matched = snapshots?.find((s) => s.original === originalId)?.id;
+  if (exitCode === 0 && matched === undefined) {
     missed.push(
       `restic tag: could not find complete snapshot rewritten from ${originalId}`
     );
@@ -538,7 +548,7 @@ async function withStagedBackup(
       leftOut = (await runStage(staging, undefined, last)).projectFilesLeftOut;
     } catch (e) {
       discard.push("manifest.json");
-      const error = `staging: ${(e as Error).message}`;
+      const error = `staging: ${errorOf(e).error}`;
       try {
         writeJson(BACKUP_STATUS, {
           ...readJson<BackupStatus>(BACKUP_STATUS),

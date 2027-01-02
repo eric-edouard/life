@@ -36,7 +36,7 @@ afterEach(() => {
   setSettings({ budget: null, agentService: null });
 });
 
-it("his own ask never stops nor counts toward the stop; the main session's background turn stops, saying used, not billed", async () => {
+it("his own ask never stops nor counts toward the stop; the main session's background turn stops, saying used, not billed", () => {
   const { agentService } = setup();
   // A stop of 2.00: 2% of 100.
   setSettings({ budget: { monthlyUsd: 100 } });
@@ -53,26 +53,31 @@ it("his own ask never stops nor counts toward the stop; the main session's backg
   ) =>
     seeding(agentService.db).run(
       "insert into turn (agent_id, assignment_id, cause, started_at, begun_at, ended_at, outcome, cost_usd) values (?, ?, ?, ?, ?, ?, ?, ?)",
-      [agent, s.id, cause, at, at, ended, ended ? "ok" : null, cost]
+      [
+        agent,
+        s.id,
+        cause,
+        at,
+        at,
+        ended,
+        typeof ended === "string" && ended !== "" ? "ok" : null,
+        cost,
+      ]
     );
   // His asks and his question cost 5.00, past the stop: they count for nothing.
   turn(MAIN_ASK, at, 4);
   turn("main_question", at, 1);
   turn(MAIN_ASK);
-  expect(
-    await spendingStop.spendingStopInTurn(agentService, agent, 3)
-  ).toBeNull();
+  expect(spendingStop.spendingStopInTurn(agentService, agent, 3)).toBeNull();
   seeding(agentService.db).run(
     "update turn set ended_at = ? where ended_at is null",
     [at]
   );
   turn("event");
-  expect(
-    await spendingStop.spendingStopInTurn(agentService, agent, 1)
-  ).toBeNull();
-  expect(
-    await spendingStop.spendingStopInTurn(agentService, agent, 2.5)
-  ).toContain("This work has used 2.50 dollars");
+  expect(spendingStop.spendingStopInTurn(agentService, agent, 1)).toBeNull();
+  expect(spendingStop.spendingStopInTurn(agentService, agent, 2.5)).toContain(
+    "This work has used 2.50 dollars"
+  );
 });
 
 const seedFailedTurn = (
@@ -137,9 +142,9 @@ it("stop-loses-to-answer: his answer arriving while the spending stop is read ta
   seedFailedTurn(agentService, agent);
   setSettings({ budget: { monthlyUsd: 100 } });
   advance(10 * MIN);
-  duringSpendingRead(() =>
-    queue(agent, "dec_1.answered", OWNER_REQUEST_ANSWERED)
-  );
+  duringSpendingRead(() => {
+    queue(agent, "dec_1.answered", OWNER_REQUEST_ANSWERED);
+  });
   await wakeDue(agentService);
   expect(openTurn(agentService.db, agent)).toBeNull();
   await wakeDue(agentService);

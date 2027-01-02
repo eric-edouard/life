@@ -18,6 +18,10 @@ import {
   openTurn,
 } from "../../agent-service-reads/agent-service-read";
 import { readAssignmentPower } from "../../agent-service-reads/assignment-power";
+import {
+  MAIN_THREAD,
+  READS_THREAD,
+} from "../../agent-service-reads/t3-thread-class";
 import { sha256Hex } from "../../core/hash";
 import { setSettings, settings } from "../../core/settings";
 import { appendOwnerInstruction } from "../../memory/matters/apply-instruction";
@@ -40,11 +44,7 @@ import {
   revokeTurnCredential,
 } from "../runtimes/session-tool-credentials";
 import { resolveT3ThreadId } from "../runtimes/t3/t3-turn-lifecycle";
-import {
-  MAIN_THREAD,
-  READS_THREAD,
-  readsRefusalOf,
-} from "../runtimes/tool-guard";
+import { readsRefusalOf } from "../runtimes/tool-guard";
 import type { AgentService } from "../store/agent-service-writes";
 import { openAgentServiceStore, writing } from "../store/agent-service-writes";
 import { addAssignment, insertAgent } from "../store/agent-session-writes";

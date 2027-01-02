@@ -7,6 +7,7 @@ import {
   bridgeBlockOf,
   hasStates,
   readBlock,
+  readLogins,
   signInOf,
   startLogin,
   submitLoginStep,
@@ -104,7 +105,7 @@ test("a login goes step by step: his answers to each field, a code shown, until 
     const done = await submitLoginStep("testnet", shown, {});
     expect(done.complete?.user_login_id).toBe("u1");
   } finally {
-    server.stop();
+    await server.stop();
   }
   expect(seen.map((s) => s.path)).toEqual([
     "/_matrix/provision/v3/login/start/password",
@@ -122,4 +123,88 @@ test("a bridge just started has logins with no state yet: not settled until each
   expect(hasStates([{ state: { state_event: "" } }])).toBe(false);
   expect(hasStates([{ state: { state_event: "BAD_CREDENTIALS" } }])).toBe(true);
   expect(hasStates([])).toBe(true); // not linked is settled: bridgeBlockOf says so
+});
+
+test("readLogins and startLogin accept null optional fields from mautrix-go", async () => {
+  const server = Bun.serve({
+    fetch(req) {
+      const { pathname } = new URL(req.url);
+      if (pathname.endsWith("/whoami")) {
+        return Response.json({
+          logins: [
+            { state: null },
+            { state: { message: null, state_event: "CONNECTED" } },
+          ],
+        });
+      }
+      return Response.json({
+        complete: null,
+        cookies: null,
+        display_and_wait: null,
+        instructions: null,
+        login_id: "L",
+        step_id: "s1",
+        type: "user_input",
+        user_input: {
+          fields: [{ description: null, id: "email", name: null, type: null }],
+        },
+      });
+    },
+    hostname: "127.0.0.1",
+    port: 0,
+  });
+  const dir = join(BRIDGES, "nulltest");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(
+    join(dir, "config.yaml"),
+    `appservice:\n  port: ${server.port}\nprovisioning:\n  shared_secret: s3cret\n`
+  );
+  try {
+    const logins = await readLogins("nulltest");
+    expect(logins).toHaveLength(2);
+    expect(logins[0]?.state).toBeUndefined();
+    expect(logins[1]?.state?.message).toBeUndefined();
+    expect(logins[1]?.state?.state_event).toBe("CONNECTED");
+    const step = await startLogin("nulltest", "password");
+    expect(step.complete).toBeUndefined();
+    expect(step.instructions).toBeUndefined();
+    expect(step.user_input?.fields?.[0]?.id).toBe("email");
+    expect(step.user_input?.fields?.[0]?.name).toBeUndefined();
+  } finally {
+    await server.stop();
+  }
+});
+
+test("submitLoginStep accepts unknown bridge step types for callers to handle", async () => {
+  const server = Bun.serve({
+    fetch() {
+      return Response.json({
+        login_id: "L",
+        step_id: "passkey",
+        type: "webauthn",
+      });
+    },
+    hostname: "127.0.0.1",
+    port: 0,
+  });
+  const dir = join(BRIDGES, "unknowntype");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(
+    join(dir, "config.yaml"),
+    `appservice:\n  port: ${server.port}\nprovisioning:\n  shared_secret: s3cret\n`
+  );
+  try {
+    const next = await submitLoginStep(
+      "unknowntype",
+      { login_id: "L", step_id: "s1", type: "user_input" },
+      {}
+    );
+    expect(next).toEqual({
+      login_id: "L",
+      step_id: "passkey",
+      type: "webauthn",
+    });
+  } finally {
+    await server.stop();
+  }
 });

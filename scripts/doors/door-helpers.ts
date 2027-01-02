@@ -46,7 +46,9 @@ export const isBaseInHead = (base: string, head: string, cwd?: string) =>
 export function runOrExit(cmd: string[]): string {
   const proc = execSyncResult(cmd);
   if (proc.code !== 0) {
-    console.error(proc.stderr.trim() || `${cmd.join(" ")} failed`);
+    process.stderr.write(
+      `${proc.stderr.trim() || `${cmd.join(" ")} failed`}\n`
+    );
     process.exit(proc.code || 1);
   }
   return proc.stdout;
@@ -88,7 +90,9 @@ export function execGhWithRetry(
 export function runGhOrExit(args: string[]): string {
   const proc = execGhWithRetry(args);
   if (proc.code !== 0) {
-    console.error(proc.stderr.trim() || `gh ${args.join(" ")} failed`);
+    process.stderr.write(
+      `${proc.stderr.trim() || `gh ${args.join(" ")} failed`}\n`
+    );
     process.exit(proc.code || 1);
   }
   return proc.stdout;
@@ -110,7 +114,7 @@ export function parseMarkdown(body: string): {
     const m = FENCE.exec(text);
     const ticks = m?.[1] ?? "";
     if (fence) {
-      if (ticks.startsWith(fence) && !m?.[2]?.trim()) {
+      if (ticks.startsWith(fence) && (m?.[2]?.trim() ?? "") === "") {
         fence = "";
       }
       continue;
@@ -257,15 +261,35 @@ export const blockersOf = (lines: MarkdownLine[]): string[] =>
       (line) => `PR body line ${line.line} lists an unresolved blocking finding`
     );
 
-export const readRepository = () =>
-  runGhOrExit([
-    "repo",
-    "view",
-    "--json",
-    "nameWithOwner",
-    "--jq",
-    ".nameWithOwner",
-  ]).trim();
+const REPO_URL_STANDARD =
+  /^(?:https?|ssh):\/\/[^/]+\/([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/u;
+const REPO_URL_SCP = /^[^@/\s]+@[^:/\s]+:([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/u;
+const OWNER_REPO = /^[\w.-]+\/[\w.-]+$/u;
+
+export const parseRepositoryFromRemote = (
+  remoteUrl: string
+): string | undefined => {
+  const trimmed = remoteUrl.trim();
+  return (REPO_URL_STANDARD.exec(trimmed) ?? REPO_URL_SCP.exec(trimmed))?.[1];
+};
+
+export const readRepository = (): string => {
+  const envRepo = process.env.GH_REPO?.trim();
+  if (envRepo !== undefined && OWNER_REPO.test(envRepo)) {
+    return envRepo;
+  }
+  const remote = git(".", ["remote", "get-url", "origin"]);
+  if (remote.exitCode === 0) {
+    const parsed = parseRepositoryFromRemote(remote.stdout.toString());
+    if (parsed !== undefined) {
+      return parsed;
+    }
+  }
+  process.stderr.write(
+    "Could not determine GitHub owner/repo from GH_REPO or git remote origin\n"
+  );
+  return process.exit(1);
+};
 
 export const readPrFiles = (pr: number, repository: string) =>
   runGhOrExit([
@@ -286,22 +310,20 @@ export function reportDoorResult(
   checkOnly: boolean
 ): boolean {
   if (errors.length > 0) {
-    console.error(
-      [`Refusing to ${verb} ${label}:`, ...errors.map((e) => `  - ${e}`)].join(
-        "\n"
-      )
+    process.stderr.write(
+      `${[`Refusing to ${verb} ${label}:`, ...errors.map((e) => `  - ${e}`)].join("\n")}\n`
     );
     process.exit(1);
   }
   if (checkOnly) {
-    console.log(`OK: ${label} passes ${verb} checks`);
+    process.stdout.write(`OK: ${label} passes ${verb} checks\n`);
     return true;
   }
   return false;
 }
 
 const failMergeUsage = (reason: string): never => {
-  console.error(reason);
+  process.stderr.write(`${reason}\n`);
   process.exit(2);
 };
 
@@ -328,7 +350,7 @@ export const parseMergeArgs = (): {
   } = parsed.values;
   const [pr, ...extra] = parsed.positionals;
   // The door writes the squash commit itself: a caller's --body or a branch commit can't carry a closing keyword.
-  if (!pr || pr.startsWith("-") || extra.length > 0) {
+  if (pr === undefined || pr === "" || pr.startsWith("-") || extra.length > 0) {
     return failMergeUsage(usage);
   }
   if (ignoreBase && !checkOnly) {

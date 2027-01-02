@@ -8,7 +8,7 @@ import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { SOURCE_NAMES } from "../../apps/server/src/core/source-name";
 import { takesFrom, TEST_FILE } from "./gate-source.test";
 
-const listedTest = test.skipIf(!process.env.LIFE_LISTED);
+const listedTest = test.skipIf((process.env.LIFE_LISTED ?? "") === "");
 
 const FROM = /\bfrom\s+"(\.{1,2}\/[^"]+)"/g;
 const SPEC = /\bfrom\s+"([^"]+)"/g;
@@ -80,6 +80,8 @@ const MODEL_CALL_FILES = [
   "apps/server/src/models/providers/mock-completion.ts",
   // The outside replay proxy permits the single chat path after checking the route.
   "scripts/evals/replay-outside.ts",
+  // Replays a past turn in a sandbox, on a copy.
+  "scripts/evals/replay-turns.ts",
 ];
 // Files over 800 lines, each at its line count: 8 Nov 2026 debt audit (search.ts reached 1592 lines). Legacy total-line caps only shrink; a file leaves once it reaches 800 lines.
 const CAPS: Record<string, number> = {};
@@ -421,6 +423,7 @@ test("his settings have one writer: setSettings is imported by the gate and the 
     "apps/server/src/host/http/web-address.ts",
     "apps/server/src/host/settings/settings-gate.ts",
     "apps/server/src/host/setup/setup-reporting.ts",
+    "apps/server/src/host/site-sign-in/sign-in-by-his-word.ts",
     "apps/server/src/host/watcher/watch-jobs.ts",
   ]);
   expect(
@@ -644,12 +647,19 @@ listedTest(
 );
 // The agent service is the top layer (.claude/rules/one-way.md): nothing of Life imports it, so the night, the watcher and the connector run the same with it stopped (the agent service spec's W19). Fallow's zones cover the server; this covers the scripts too.
 const AGENT_SERVICE = "agent-service";
+/** The turn replay harness runs the agent service's own tools and packets on a sealed copy, so only these files may import it (the owner's yes of 2 Jan 2027). */
+const TURN_REPLAY_FILES = new Set([
+  "scripts/evals/replay-turns.ts",
+  "scripts/evals/turn-replay-mcp.test.ts",
+  "scripts/evals/turn-replay-mcp.ts",
+]);
 const outsideAgentServiceImportersOf = (files: Iterable<[string, string]>) =>
   [...files]
     .filter(
       ([f, text]) =>
         (f.startsWith("apps/server/src/") || f.startsWith("scripts/")) &&
         !f.startsWith("apps/server/src/agent-service/") &&
+        !TURN_REPLAY_FILES.has(f) &&
         AGENT_SERVICE_IMPORT.test(text)
     )
     .map(([f]) => f);

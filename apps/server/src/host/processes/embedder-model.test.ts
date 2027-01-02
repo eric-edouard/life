@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -751,5 +752,49 @@ describe("on-demand embedder download lifecycle (M7)", () => {
     const { WINDOWS_HOST } = await import("../platform/host-platform-windows");
     expect(WINDOWS_HOST.runsEmbedder).toBe(true);
     expect(WINDOWS_HOST.localVoiceLaunch(() => "launched")).toBe("launched");
+  });
+
+  test("cancelEmbedderModelDownload tolerates unremovable .part (Windows handle lock) and active cancel cleans up after writer closes", async () => {
+    const dir = scratch();
+    const spec = specFor("http://127.0.0.1:1/model.gguf");
+    const partPath = embedderPartPath(dir, spec);
+    // A directory at `partPath` makes `rmSync(partPath, { force: true })` fail with EISDIR/EPERM, mimicking a Windows lock.
+    mkdirSync(partPath, { recursive: true });
+    expect(() => cancelEmbedderModelDownload(dir, spec)).not.toThrow();
+    expect(existsSync(embedderCancelMarkerPath(dir, spec))).toBe(true);
+
+    // Cancelling an active streamed download waits for the writer to close and removes `.part` cleanly.
+    const activeDir = scratch();
+    const firstChunkSent = Promise.withResolvers<void>();
+    const server = startModelServer(() => {
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(PAYLOAD.subarray(0, 8));
+          firstChunkSent.resolve();
+        },
+      });
+      return new Response(body, {
+        headers: { "content-length": String(PAYLOAD.byteLength) },
+        status: 200,
+      });
+    });
+    try {
+      const activeSpec = specFor(server.url());
+      const running = ensureEmbedderModel({
+        allowedHosts: LOOPBACK_HOSTS,
+        allowLoopbackHttp: true,
+        diskHeadroomBytes: 0,
+        file: activeSpec,
+        freeDiskBytes: () => Promise.resolve(1024 * 1024),
+        modelsDir: activeDir,
+      });
+      await firstChunkSent.promise;
+      cancelEmbedderModelDownload(activeDir, activeSpec);
+      const outcome = await running;
+      expect(outcome).toEqual({ state: "cancelled" });
+      expect(existsSync(embedderPartPath(activeDir, activeSpec))).toBe(false);
+    } finally {
+      server.stop();
+    }
   });
 });

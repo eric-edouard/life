@@ -1,5 +1,9 @@
 package com.ericedouard.life.signin
 
+import com.ericedouard.life.browserturn.OnePasswordOtp
+
+import com.ericedouard.life.browserturn.SignInApproval
+
 import com.ericedouard.life.answers.Need
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.browserturn.BrowserTurnAction
@@ -7,6 +11,8 @@ import com.ericedouard.life.browserturn.BrowserTurnAnswer
 import com.ericedouard.life.browserturn.BrowserTurnView
 import com.ericedouard.life.browserturn.browserTurn
 import com.ericedouard.life.browserturn.endsBrowserTurn
+import com.ericedouard.life.browserturn.notLanded
+import com.ericedouard.life.browserturn.unlessHeActs
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.signin.SiteSignInAnswer.Outcome
@@ -56,6 +62,8 @@ class SiteSignIns(
         val actions: List<BrowserTurnAction> = emptyList(),
         /** A look his computer takes longer over: the site is checking what he did. */
         val isChecking: Boolean = false,
+        /** What he did never reached the picture: said until his next one does, or the picture is another. */
+        val notLanded: String? = null,
     )
 
     private val held = MutableStateFlow(emptyMap<String, Flow>())
@@ -132,9 +140,11 @@ class SiteSignIns(
             delay(CHECKS_AFTER_MS)
             change(ref) { it.copy(isChecking = true) }
         }
+        suspend fun ask() = life(flow.pairingId).browserTurn(ref, flow.cardVersion, action)
         val next: (Flow) -> Flow = try {
-            val answer = life(flow.pairingId).browserTurn(ref, flow.cardVersion, action);
-            { it.afterTurn(answer) }
+            val answer = if (action != null) ask() else unlessHeActs({ held.first { it[ref]?.actions?.isNotEmpty() == true } }) { ask() };
+            // Null, given up for what he did: no news of the page, nor of the connection.
+            { if (answer == null) it else it.afterTurn(answer, action) }
         } catch (e: LifeError) {
             { if (e.endsBrowserTurn) it.onStep(Step.Login, e.reason.replaceFirstChar(Char::uppercase)) else it.copy(said = e.reason) }
         }
@@ -175,6 +185,14 @@ class SiteSignIns(
                     signIn(card.ref, it.cardVersion, login.account.takeIf { account -> account != need.signInAccount }, read.words, staySignedIn)
                 }
             }
+        }
+    }
+
+    /** Resumes an already-waiting code or CAPTCHA step on `card` (for example from automatic sign-in). */
+    fun resumeWaiting(card: RequestForOwner, waiting: SiteSignInAnswer) {
+        open(card)
+        change(card.ref) { flow ->
+            if (flow.step == Step.Login && !flow.isBusy && !flow.isDone) flow.after(waiting) else flow
         }
     }
 
@@ -223,13 +241,16 @@ class SiteSignIns(
         if (request == null) onStep(Step.Login, "The approval details are missing. Start again.")
         else onStep(Step.Approval, explanation).copy(approval = request)
 
-    private fun Flow.afterTurn(answer: BrowserTurnAnswer): Flow {
+    private fun Flow.afterTurn(answer: BrowserTurnAnswer, sent: BrowserTurnAction?): Flow {
         val why = answer.why.replaceFirstChar(Char::uppercase).ifEmpty { "The site didn’t sign you in." }
         return when (answer.outcome) {
             BrowserTurnAnswer.Outcome.SignedIn, BrowserTurnAnswer.Outcome.Solved -> onStep(Step.Login, null).copy(isDone = true)
             BrowserTurnAnswer.Outcome.ApprovalNeeded -> awaitApproval(answer.approval, null)
             BrowserTurnAnswer.Outcome.CodeNeeded -> onStep(Step.Code, null).copy(onePasswordOtp = answer.onePasswordOtp)
-            BrowserTurnAnswer.Outcome.Waiting -> copy(step = Step.Captcha, said = null, view = answer.view ?: view)
+            BrowserTurnAnswer.Outcome.Waiting -> copy(
+                step = Step.Captcha, said = null, view = answer.view ?: view,
+                notLanded = answer.notLanded(sent, if (sent == null) actions else actions.drop(1), view?.generation, notLanded),
+            )
             BrowserTurnAnswer.Outcome.Closed, BrowserTurnAnswer.Outcome.TimedOut,
             BrowserTurnAnswer.Outcome.Failed, BrowserTurnAnswer.Outcome.Unknown -> onStep(Step.Login, why)
         }
@@ -245,6 +266,7 @@ class SiteSignIns(
             view = null,
             actions = emptyList(),
             isChecking = false,
+            notLanded = null,
         )
 
     private fun Flow.after(error: LifeError): Flow = when {

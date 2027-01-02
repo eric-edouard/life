@@ -4,11 +4,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.isMissingCalendar
-import com.ericedouard.life.matters.Matters
-import com.ericedouard.life.settings.SettingDetailPage
 import com.ericedouard.life.settings.SettingsModel
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPath
+import com.ericedouard.life.settings.SettingsPlace
 import com.ericedouard.life.shell.TabbedPages
 import kotlinx.coroutines.Job
 
@@ -23,15 +22,15 @@ fun RechecksCalendar(
     pages: TabbedPages,
     settings: SettingsModel,
     hasCardInThread: (String) -> Boolean,
-    matters: Matters,
+    readMatter: suspend (String) -> Unit,
     refreshThread: () -> Job,
 ) {
-    val isChoosing = pages.top.page is SettingDetailPage
+    val isChoosing = (pages.top.page as? SettingsPlace)?.isDetail == true
     // He may be back before his pick is saved: read again once it is.
     val calendar = settings.view?.setting("appointmentsCalendar")?.value
     LaunchedEffect(card.ref, isChoosing, calendar) {
         if (isChoosing || !card.isMissingCalendar) return@LaunchedEffect
         refreshThread().join()
-        if (!hasCardInThread(card.ref)) card.matter?.let { matters.read(it.id) }
+        if (!hasCardInThread(card.ref)) card.matter?.let { readMatter(it.id) }
     }
 }

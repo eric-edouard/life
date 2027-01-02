@@ -713,9 +713,10 @@ const inabilityOf = (
 /** Keeps why a new install could not be encrypted, when Windows never can: setup and Settings say so. */
 export function recordInability(
   machineDir = MACHINE_DIR,
-  ops = windowsEfsOps()
+  ops?: WinEfsOps
 ): void {
-  const reason = inabilityOf(machineDir, ops);
+  if (!WINDOWS && !ops) return;
+  const reason = inabilityOf(machineDir, ops ?? windowsEfsOps());
   if (reason === undefined) return;
   persistStatus(storageEncryptionStatusFileOf(machineDir), {
     at: clock().toISOString(),

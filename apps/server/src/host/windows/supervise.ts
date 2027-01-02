@@ -33,13 +33,13 @@ import {
   startChild,
   stopChild,
 } from "../platform/children";
-import {
-  isRootAlreadyEncrypted,
-  storageEncryptionEligibilityOf,
-} from "../platform/host-platform";
 import { supervisorJob } from "../platform/job-object";
 import { liftNeverSleep } from "../platform/never-sleep";
 import { letGoOfScreenOnWindows } from "../platform/screen-windows";
+import {
+  isRootAlreadyEncrypted,
+  storageEncryptionEligibilityOf,
+} from "../platform/storage-encryption-windows";
 import { readEmbedderModelStatus } from "../processes/embedder-model";
 import { readVoiceFingerprint } from "../processes/voice";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
@@ -241,8 +241,8 @@ async function readClicks(
 /** The supervisor itself: `life.exe` with no command, until he quits it from the tray. Windows only. */
 export async function superviseCommand(): Promise<number> {
   if (!WINDOWS) {
-    console.error(
-      "supervise is the Windows supervisor's: Life.app is the Mac's"
+    process.stderr.write(
+      "supervise is the Windows supervisor's: Life.app is the Mac's\n"
     );
     return 2;
   }
@@ -726,5 +726,7 @@ export async function superviseCommand(): Promise<number> {
   }
   await clicking;
   // Until he quits: the tray's click or a signal ends it (`quit`).
-  return await new Promise<number>(() => undefined);
+  return await new Promise<number>(() => {
+    // Waits until `quit` exits the process.
+  });
 }

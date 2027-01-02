@@ -2,6 +2,12 @@ package com.ericedouard.life.browserturn
 
 import android.graphics.BitmapFactory
 import android.util.Base64
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -10,10 +16,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.CircularProgressIndicator
@@ -23,6 +31,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -33,12 +42,17 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
@@ -52,14 +66,14 @@ import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
-const val SOLVE_THE_CAPTCHA = "Solve the CAPTCHA to continue"
-
 fun browserTurnCaption(site: String) = "Your taps go to $site, open in Life’s browser on your computer."
 
 /** Its picture; null when it can't be read. */
 internal fun BrowserTurnView.image(): ImageBitmap? = runCatching {
-    Base64.decode(picture, Base64.DEFAULT).let { BitmapFactory.decodeByteArray(it, 0, it.size) }?.asImageBitmap()
+    pageImage(Base64.decode(picture, Base64.DEFAULT))
 }.getOrNull()
+
+internal fun pageImage(jpeg: ByteArray): ImageBitmap? = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size)?.asImageBitmap()
 
 /** Pure UI state for an active browser turn so `browserturn` stays decoupled from feature stores. */
 data class BrowserTurnSnapshot(
@@ -70,7 +84,35 @@ data class BrowserTurnSnapshot(
     val isActive: Boolean = false,
     val said: String? = null,
     val cardVersion: String? = null,
+    val notLanded: String? = null,
 )
+
+/** The step's line, whose place a tap that didn't land takes: both keep their room, so the picture never moves and nothing
+ * covers it. One is gone before the other comes. */
+@Composable
+fun CaptchaHeading(notLanded: String?) {
+    val brand = Brand.current
+    val shown by animateFloatAsState(if (notLanded == null) -1f else 1f, tween(HEADING_MS), label = "captchaNotLanded")
+    // Kept while it fades, and its room before the first.
+    var last by remember { mutableStateOf("That drag didn’t land. Try again.") }
+    LaunchedEffect(notLanded) { if (notLanded != null) last = notLanded }
+    Box {
+        BasicText(
+            "Solve the CAPTCHA to continue",
+            Modifier.graphicsLayer { alpha = (-shown).coerceAtLeast(0f) }.then(
+                if (notLanded != null) Modifier.clearAndSetSemantics {} else Modifier.semantics { heading() },
+            ),
+            style = heading(brand.ink),
+        )
+        BasicText(
+            notLanded ?: last,
+            Modifier.graphicsLayer { alpha = shown.coerceAtLeast(0f) }.then(
+                if (notLanded == null) Modifier.clearAndSetSemantics {} else Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            ),
+            style = heading(brand.flag),
+        )
+    }
+}
 
 /** One shared inline browser-turn step on a card (`BrowserTurnStep.swift`): used by both sign-in CAPTCHAs and public
  * page CAPTCHAs. Supports taps and drags (slider CAPTCHAs) without layout shifts. */
@@ -133,7 +175,7 @@ fun PageBrowserTurn(
             BasicText("Done. Life is reading the site again.", spoken, style = body(brand.ink))
             return@Column
         }
-        if (!isOver) BasicText(SOLVE_THE_CAPTCHA, Modifier.semantics { heading() }, style = heading(brand.ink))
+        if (!isOver) CaptchaHeading(active.notLanded)
         active.said?.let { BasicText(it, spoken, style = small(brand.flag)) }
         if (isOver) {
             Pill("Try again", primary = false) { onOpen() }
@@ -144,7 +186,8 @@ fun PageBrowserTurn(
 }
 
 /** Interactive picture surface (`BrowserTurnSurface.swift`), reserving its box until the first picture lands and
- * forwarding taps and drags in the picture's own points. */
+ * forwarding taps and drags in the picture's own points, each marked at once. Only the first picture is waited for: he
+ * goes on tapping while his computer still answers. */
 @Composable
 private fun BrowserTurnSurface(
     snapshot: BrowserTurnSnapshot,
@@ -160,14 +203,22 @@ private fun BrowserTurnSurface(
     // The room a CAPTCHA's first box takes, until its picture is here.
     val width = view?.width ?: 304.0
     val height = view?.height ?: 78.0
-    val isWaiting = image == null || snapshot.isChecking
+    val isWaiting = image == null
     val pressed by rememberUpdatedState(onPress)
     val dragged by rememberUpdatedState(onDrag)
     var liveDrag by remember { mutableStateOf<Pair<Offset, Offset>?>(null) }
+    val haptics = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    // A tap taken, seen past his finger as it lifts, however soon his computer answers.
+    var lastTap by remember { mutableStateOf(Offset.Zero) }
+    val pulse = remember { Animatable(1f) }
     Box(
         Modifier.widthIn(max = width.dp).fillMaxWidth().aspectRatio((width / height).toFloat())
             .clip(RoundedCornerShape(Brand.control)).background(brand.card)
-            .semantics { contentDescription = words }
+            .semantics {
+                contentDescription = words
+                if (snapshot.isChecking) stateDescription = "Your computer is still answering"
+            }
             .pointerInput(width, height, isWaiting) {
                 if (isWaiting) return@pointerInput
                 val dragThresholdPx = 8.dp.toPx()
@@ -198,6 +249,7 @@ private fun BrowserTurnSurface(
                         if (!change.pressed) break
                     }
                     liveDrag = null
+                    haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                     val scaleToView = width / size.width
                     val clampX: (Float) -> Double = { (it * scaleToView).coerceIn(0.0, maxX) }
                     val clampY: (Float) -> Double = { (it * scaleToView).coerceIn(0.0, maxY) }
@@ -209,6 +261,11 @@ private fun BrowserTurnSurface(
                             clampY(last.y),
                         )
                     } else {
+                        lastTap = clampRoom(last)
+                        scope.launch {
+                            pulse.snapTo(0f)
+                            pulse.animateTo(1f, tween(PULSE_MS))
+                        }
                         pressed(clampX(last.x), clampY(last.y))
                     }
                 }
@@ -244,11 +301,22 @@ private fun BrowserTurnSurface(
                         cap = StrokeCap.Round,
                     )
                 }
-                if (isWaiting && image != null) drawRect(brand.card.copy(alpha = 0.5f))
+                if (pulse.value < 1f) {
+                    drawCircle(brand.ai.copy(alpha = 0.5f * (1f - pulse.value)), 12.dp.toPx() * (1f + pulse.value), lastTap)
+                }
                 drawContent()
             },
         contentAlignment = Alignment.Center,
     ) {
         if (isWaiting) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = brand.ink)
+        AnimatedVisibility(snapshot.isChecking && !isWaiting, Modifier.align(Alignment.TopEnd), enter = fadeIn(), exit = fadeOut()) {
+            CircularProgressIndicator(
+                Modifier.padding(4.dp).background(brand.card, CircleShape).padding(6.dp).size(14.dp),
+                strokeWidth = 2.dp, color = brand.ink,
+            )
+        }
     }
 }
+
+private const val PULSE_MS = 300
+private const val HEADING_MS = 400

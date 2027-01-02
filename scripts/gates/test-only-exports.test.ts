@@ -4,7 +4,7 @@ import { exec } from "@life/server/src/core/proc";
 
 import { isExempt } from "./exemptions";
 
-const listedTest = test.skipIf(!process.env.LIFE_LISTED);
+const listedTest = test.skipIf((process.env.LIFE_LISTED ?? "") === "");
 
 // Compound gate: no new production export used only by tests (test-only CLI wrappers, parse helpers, etc.).
 // Fallow's `--production --unused-exports` with `ignoreExportsUsedInFile: true` finds exports that have zero
@@ -18,7 +18,7 @@ interface UnusedExport {
 const TEST_SUPPORT = [
   "apps/server/src/test-data/",
   "apps/server/src/agent-service/test-support/",
-  "apps/voice-server/src/test-support/testing.ts",
+  "apps/voice-server/test-support/testing.ts",
 ];
 
 /** Pre-existing production exports imported only by tests; shrinking-only allowlist. */
@@ -26,7 +26,6 @@ const KNOWN_TEST_ONLY_EXPORTS = new Set([
   "apps/design/src/catalog.ts:STANDS",
   "apps/server/src/core/lock.ts:take",
   "apps/server/src/host/watcher/todo-list-changes.ts:todoLedgerOf",
-  "apps/server/src/memory/units/passages.ts:writePassages",
 ]);
 
 function isTestSupport(path: string) {

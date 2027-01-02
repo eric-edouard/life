@@ -12,7 +12,7 @@ only the folders above it.
 | `shared/`       | Small rules everyone needs: spans of time, sound file headers, voice vectors.        |
 | `store/`        | Every read and write of the database and the sound files.                            |
 | `phone/`        | Where the owner was, from the phone.                                                 |
-| `push/`         | Wakes the phone when there is news, and mails the owner when something is wrong.     |
+| `push/`         | Wakes the phone when there is news.                                                  |
 | `mac/`          | Asks the owner's Claude or ChatGPT, a few at a time.                                 |
 | `cut/`          | Cuts the sound into pieces worth transcribing.                                       |
 | `speakers/`     | Decides who spoke each turn.                                                         |
@@ -26,7 +26,6 @@ only the folders above it.
 | `wake/`         | Learns to hear "Hey Life" better.                                                    |
 | `reads/`        | What Life and the phone ask for: what is new, how things stand, what it cost.        |
 | `routes/`       | One file per subject of the API. It checks a request and passes it on, nothing more. |
-| `test-support/` | Made-up phones and sounds for the tests.                                             |
 
 The files at the root put it together: `services.ts` builds the parts, `app.ts` is the API, `index.ts` starts it, and
 `worker-urls.ts` names the files that run in their own thread.

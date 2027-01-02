@@ -308,8 +308,9 @@ export function ranked(
 export const sessionOf = (
   d: Omit<SubmittedRequestForOwner, "state"> & { session?: string }
 ) => {
-  const session = d.agent ? d.session : d.links[0];
-  return session ? { session } : {};
+  const session =
+    typeof d.agent === "string" && d.agent !== "" ? d.session : d.links[0];
+  return typeof session === "string" && session !== "" ? { session } : {};
 };
 
 type ClosingStep = Pick<MatterStepNow, "ref"> &
@@ -334,7 +335,11 @@ const openClosingStepsOf = <S extends ClosingStep>(v: {
           kind: s.kind,
         })
   );
-  if (fromSteps.length > 0 || !v.openSteps?.length) {
+  if (
+    fromSteps.length > 0 ||
+    v.openSteps === undefined ||
+    v.openSteps.length === 0
+  ) {
     return fromSteps;
   }
   return [...v.openSteps];

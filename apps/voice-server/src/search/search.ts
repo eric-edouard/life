@@ -92,10 +92,14 @@ export function cutPassages(turns: LoadedTurn[]): Passage[] {
     }
     const people = group.flatMap((t) => (t.person ? [t.person] : []));
     return {
-      capturedFrom: first.ref.capturedAt
-        ? new Date(first.ref.capturedAt)
-        : null,
-      capturedTo: last.endedAt ? new Date(last.endedAt) : null,
+      capturedFrom:
+        first.ref.capturedAt !== null && first.ref.capturedAt !== ""
+          ? new Date(first.ref.capturedAt)
+          : null,
+      capturedTo:
+        last.endedAt !== null && last.endedAt !== ""
+          ? new Date(last.endedAt)
+          : null,
       firstTurn: first.ref.turnIndex,
       jobId: first.ref.jobId,
       languageCode: first.languageCode,
@@ -349,14 +353,15 @@ export function searchFor(
       activeQueries += 1;
       let vector: number[] | undefined;
       try {
-        vector =
-          (await embedder.embed([redactSpokenSecrets(q.text)], "query").then(
+        vector = await embedder
+          .embed([redactSpokenSecrets(q.text)], "query")
+          .then(
             ([v]) => v,
             (error: unknown) => {
               reportError(db, "search query", error);
               return undefined;
             }
-          )) || undefined;
+          );
       } finally {
         activeQueries -= 1;
         if (activeQueries === 0 && queryWaiters.length > 0) {

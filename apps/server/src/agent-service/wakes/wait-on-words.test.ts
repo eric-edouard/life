@@ -1,5 +1,7 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test";
 
+import { z } from "zod";
+
 import { clock, HOUR, MIN } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
 import { FILES } from "../../memory/store/memory-paths";
@@ -86,7 +88,13 @@ test("a wait on words is woken by an unknown sender's matching message, any case
     .all();
   expect(queued.map((r) => r.event_id)).toEqual(["whatsapp:w2"]);
   // Facts only: the payload's keys are a message's facts, with no text under any name.
-  expect(Object.keys(JSON.parse(queued[0]?.payload ?? "{}")).sort()).toEqual([
+  expect(
+    Object.keys(
+      z
+        .record(z.string(), z.unknown())
+        .parse(JSON.parse(queued[0]?.payload ?? "{}"))
+    ).sort()
+  ).toEqual([
     "at",
     "chat",
 

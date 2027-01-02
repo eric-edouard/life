@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { isReplayedCopy } from "@life/server/src/core/clock";
 import { OWNER_DATA_DIR } from "@life/server/src/core/paths";
 import { isObject as isRow } from "@life/server/src/core/settings";
+import { convertedPluginIconLineOf } from "@life/server/src/host/updates/convert-retired-plugin-icons";
 
 import { linesOf } from "../../apps/server/src/core/file-lines";
 import { writeWhole } from "../../apps/server/src/core/files";
@@ -86,6 +87,11 @@ export function upgradeCopy(dir: string) {
     throw new Error("only a replayed copy is upgraded here");
   }
   renameVoiceSource(join(dir, "memory"));
+  // `convertRetiredPluginIcons` itself refuses Life's own folder, where the copies are.
+  rewriteLines(
+    join(dir, "memory", "requests-for-owner.jsonl"),
+    convertedPluginIconLineOf
+  );
   const oldIcons = join(dir, "memory", "matter-icons.jsonl");
   const newIcons = join(dir, "memory", "icon-picks.jsonl");
   if (existsSync(oldIcons) && !existsSync(newIcons)) {

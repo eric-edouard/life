@@ -75,6 +75,27 @@ export type NotVerified = (typeof NOT_VERIFIED)[number];
 
 /** Matches `apps/voice-identity/app.py` `MAX_SECONDS`: `clips_of` caps any embedded clip here. */
 const MAX_EMBED_SECONDS = 30;
+/**
+ * Interactive wake-mode cap per embedded turn: 5 s keeps full owner accuracy and 0% false accepts while cutting
+ * cold CPU MECT-B2 embed latency by 40–60% and matching early `prepareVerifiedHeyLife` slices for `embed_once` cache hits.
+ */
+const WAKE_MAX_EMBED_SECONDS = 5;
+
+const cappedWakeRangeOf = (
+  range: [number, number],
+  wakeWordStart?: number
+): [number, number] => {
+  const [start, end] = range;
+  if (end - start <= WAKE_MAX_EMBED_SECONDS) {
+    return range;
+  }
+  const anchor =
+    wakeWordStart !== undefined &&
+    wakeWordStart >= start + WAKE_MAX_EMBED_SECONDS - 1
+      ? Math.max(start, Math.min(wakeWordStart, end - WAKE_MAX_EMBED_SECONDS))
+      : start;
+  return [anchor, Math.min(end, anchor + WAKE_MAX_EMBED_SECONDS)];
+};
 
 export interface HeyLifeCandidates {
   candidates: CandidateSample[];
@@ -168,11 +189,27 @@ export function heyLifeCandidatesOf(
     for (const { turnIndex } of bestOtherBySpeaker.values()) {
       chosenTurns.add(turnIndex);
     }
+    const wakeStartByTurn = new Map<number, number>();
+    for (const m of validMatches) {
+      const start = words[m.firstWord]?.start;
+      if (start === undefined) continue;
+      const prev = wakeStartByTurn.get(m.turnIndex);
+      if (prev === undefined || start < prev) {
+        wakeStartByTurn.set(m.turnIndex, start);
+      }
+    }
     const candidates: CandidateSample[] = [...chosenTurns]
       .toSorted((a, b) => a - b)
       .flatMap((turnIndex) => {
         const range = rangesByTurn.get(turnIndex);
-        return range ? [{ range, turnIndex }] : [];
+        return range
+          ? [
+              {
+                range: cappedWakeRangeOf(range, wakeStartByTurn.get(turnIndex)),
+                turnIndex,
+              },
+            ]
+          : [];
       });
     if (candidates.length === 0) {
       return { why: "short_greeting" };
@@ -448,7 +485,7 @@ export function heyLifeOwnerTextOf(
 }
 
 /** Least audio worth comparing early, and least new audio before the same ask is heard again (seconds). */
-const EARLY_S = 10;
+const EARLY_S = 6;
 
 let early: AbortController | null = null;
 /** Checks at a speech end under way: nothing early starts beside one. */
@@ -481,11 +518,6 @@ export async function prepareVerifiedHeyLife(
   }
   const running = new AbortController();
   early = running;
-  earlyHeard.delete(from);
-  earlyHeard.set(from, seconds);
-  for (const ask of [...earlyHeard.keys()].slice(0, -EARLY_ASKS_KEPT)) {
-    earlyHeard.delete(ask);
-  }
   const start = performance.now();
   let turns = 0;
   // Counts and an error code only. A check that dropped it says so as `dropped`.
@@ -535,6 +567,13 @@ export async function prepareVerifiedHeyLife(
         return;
       }
       turns += 1;
+    }
+    if (turns > 0) {
+      earlyHeard.delete(from);
+      earlyHeard.set(from, seconds);
+      for (const ask of [...earlyHeard.keys()].slice(0, -EARLY_ASKS_KEPT)) {
+        earlyHeard.delete(ask);
+      }
     }
     told();
   } finally {

@@ -112,7 +112,7 @@ test("a reminded turn's billed cost and search cost each add up over its runs, a
       .get(id);
   };
   expect(await billedOver("obs_00000000b017", [0.1, 0.2])).toEqual({
-    cost_usd: expect.closeTo(0.3),
+    cost_usd: expect.closeTo(0.3) as unknown,
   });
   expect(await billedOver("obs_00000000b018", [null, 0.2])).toEqual({
     cost_usd: null,

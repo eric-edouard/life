@@ -142,7 +142,7 @@ async function readCachedFile(
   try {
     const size = (await make(tmp)) && existsSync(tmp) ? statSync(tmp).size : 0;
     if (!size || size > deps.ffmpegOutMax) {
-      return;
+      return undefined;
     }
     evict(deps.cacheDir, deps.cacheMax, size);
     renameSync(tmp, out);
@@ -169,7 +169,7 @@ async function ffmpegCapped(
     deps.ffmpegMs,
     deps.ffmpeg
   );
-  return made.code === 0 && !made.killed;
+  return made.code === 0 && made.killed === null;
 }
 
 /**
@@ -183,7 +183,7 @@ export async function posterInto(
   ffmpeg = binaryPathOf("ffmpeg")
 ) {
   const made = await firstFrameInto(path, out, THUMB_PX, ms, ffmpeg);
-  return made.code === 0 && !made.killed;
+  return made.code === 0 && made.killed === null;
 }
 
 /** How other audio and video become playable: AAC m4a, or a looping H.264 mp4 (even sides, as H.264 needs). */
@@ -219,39 +219,39 @@ async function preparePlayableFile(
     to = VIDEO;
   }
   if (!to) {
-    return;
+    return undefined;
   }
   const { args, ext, type } = to;
   const made = await readCachedFile(deps, named, "playable", ext, (out) =>
     ffmpegCapped(deps, path, args, out)
   );
-  return made ? { path: made, type } : undefined;
+  return made !== undefined ? { path: made, type } : undefined;
 }
 
 /**
  * The Lottie JSON entry of a `.was` (a zip), read in memory only: none past `WAS_ENTRIES` entries or `LOTTIE_MAX` bytes
  * unpacked, or with an entry name that climbs (`..`) or is absolute. No entry name is ever used as a path.
  */
-function wasJsonOf(zip: Buffer) {
+function wasJsonOf(zip: Buffer): Buffer | undefined {
   const end = zip.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
   if (end === -1) {
-    return;
+    return undefined;
   }
   const count = zip.readUInt16LE(end + 10);
   if (count > WAS_ENTRIES) {
-    return;
+    return undefined;
   }
   let at = zip.readUInt32LE(end + 16);
   let total = 0;
   let picked: { method: number; offset: number; size: number } | undefined;
   for (let n = 0; n < count; n += 1) {
     if (zip.readUInt32LE(at) !== 0x02_01_4b_50) {
-      return;
+      return undefined;
     }
     const nameLength = zip.readUInt16LE(at + 28);
     const name = zip.toString("utf8", at + 46, at + 46 + nameLength);
     if (name.startsWith("/") || name.split(SEPARATOR).includes("..")) {
-      return;
+      return undefined;
     }
     total += zip.readUInt32LE(at + 24);
     if (!picked && name.endsWith(".json") && !name.endsWith("manifest.json")) {
@@ -265,7 +265,7 @@ function wasJsonOf(zip: Buffer) {
       46 + nameLength + zip.readUInt16LE(at + 30) + zip.readUInt16LE(at + 32);
   }
   if (!picked || total > LOTTIE_MAX) {
-    return;
+    return undefined;
   }
   const local = picked.offset;
   const start =
@@ -296,8 +296,14 @@ async function readLottie(
         : ext === ".lottie"
           ? bytes
           : gunzipSync(bytes, { maxOutputLength: LOTTIE_MAX });
-    const lottie = json && JSON.parse(json.toString("utf8"));
-    return Array.isArray(lottie?.layers) ? JSON.stringify(lottie) : undefined;
+    const lottie: unknown =
+      json === undefined ? undefined : JSON.parse(json.toString("utf8"));
+    return lottie !== null &&
+      typeof lottie === "object" &&
+      "layers" in lottie &&
+      Array.isArray(lottie.layers)
+      ? JSON.stringify(lottie)
+      : undefined;
   } catch {
     // Not a Lottie, or past a cap: the phone shows the sticker's alt.
   }
@@ -326,7 +332,7 @@ async function readServedChatFileForm(
           ? posterInto(path, out, deps.ffmpegMs, deps.ffmpeg)
           : deps.toJpeg(path, out, THUMB_PX)
     );
-    return made ? { path: made, type: "image/jpeg" } : undefined;
+    return made !== undefined ? { path: made, type: "image/jpeg" } : undefined;
   }
   if (form === "playable") {
     return await preparePlayableFile(deps, named, f, path);
@@ -338,7 +344,9 @@ async function readServedChatFileForm(
           return json !== undefined && (await Bun.write(out, json)) > 0;
         })
       : undefined;
-  return made ? { path: made, type: "application/json" } : undefined;
+  return made !== undefined
+    ? { path: made, type: "application/json" }
+    : undefined;
 }
 
 /** `/chat-files/<token>`, his own app's token only (`PUBLIC_PORT_ROUTES`). */
@@ -352,7 +360,7 @@ export function chatFileRoutes(deps: ChatFilesDeps = chatFilesDepsNow) {
     if (!file.present) {
       return Response.json({ reason: ICLOUD }, { status: 410 });
     }
-    if (!(file.path && existsSync(file.path))) {
+    if (file.path === undefined || file.path === "" || !existsSync(file.path)) {
       return notFound();
     }
     const served = await readServedChatFileForm(

@@ -93,11 +93,11 @@ function joinedOf(n: Node) {
   if (
     n.type !== "CallExpression" ||
     callee?.type !== "MemberExpression" ||
-    callee.computed ||
+    callee.computed === true ||
     (callee.property as Node).name !== "join" ||
     (callee.object as Node).type !== "ArrayExpression"
   ) {
-    return;
+    return undefined;
   }
   const [arg] = n.arguments as Node[];
   return {
@@ -124,7 +124,11 @@ function textsIn(node: unknown, out: string[] = []) {
   }
   const joined = joinedOf(node);
   const joinedTexts = joined?.elements.map(chainTextOf);
-  if (joined && joinedTexts?.some((t) => t !== undefined)) {
+  if (
+    joined &&
+    joinedTexts !== undefined &&
+    joinedTexts.some((t) => t !== undefined)
+  ) {
     out.push(joinedTexts.filter((t) => t !== undefined).join(joined.separator));
     for (const operands of joined.elements) {
       codeIn(operands, out);
@@ -168,7 +172,7 @@ function proseIn(source: string, file = "a.ts") {
     ) {
       key = nameOf(node.key);
     }
-    if (!(key && INSTRUCTION_SLOT.test(key))) {
+    if (!(key !== undefined && key !== "" && INSTRUCTION_SLOT.test(key))) {
       return [];
     }
     const value = node.type === "VariableDeclarator" ? node.init : node.value;
@@ -176,7 +180,10 @@ function proseIn(source: string, file = "a.ts") {
       return [];
     }
     const text = chainTextOf(operandsOf(value));
-    return text && !hasLongProse(text) && text.trim().includes(" ")
+    return text !== undefined &&
+      text !== "" &&
+      !hasLongProse(text) &&
+      text.trim().includes(" ")
       ? [text]
       : [];
   });
@@ -444,7 +451,8 @@ it("Q4 changes only approved owner references, retaining the frozen moved-text b
     expect(fixture.frozen[`${historical}.v1.md`]).toBe(sha256Hex(old));
     const v2 = approvedOwnerText(old);
     const frozen = fixture.frozen[`${stage}.v2.md`];
-    const current = pageVersions.get(stage) ?? `${stage}.v${frozen ? 3 : 2}`;
+    const hasFrozen = frozen !== undefined && frozen !== "";
+    const current = pageVersions.get(stage) ?? `${stage}.v${hasFrozen ? 3 : 2}`;
     const next = beforeClarifications(
       stage,
       readFileSync(join(LIFE_CODE_DIR, "prompts", `${current}.md`), "utf8")
@@ -456,7 +464,7 @@ it("Q4 changes only approved owner references, retaining the frozen moved-text b
     expect(sha256Hex(v2)).toBe(
       frozen ?? sha256Hex(ownerText.replaceAll("requestForOwner.", "decision."))
     );
-    const expected = frozen
+    const expected = hasFrozen
       ? v2
           .replaceAll("read_chats", "read_chat_history")
           .replaceAll("set_wait", "set_assignment_wake_conditions")

@@ -3,6 +3,7 @@ package com.ericedouard.life.settings
 import com.ericedouard.life.settings.SettingsFind
 
 import com.ericedouard.life.connector.LifeAPI
+import com.ericedouard.life.pendant.PendantPage
 import com.ericedouard.life.settings.SettingsMap.Place
 import com.ericedouard.life.settings.SettingsPath.Ai
 import com.ericedouard.life.settings.SettingsPath.Area
@@ -18,6 +19,18 @@ import com.ericedouard.life.settings.SettingsPath.Section
 import com.ericedouard.life.settings.SettingsPath.SpeechToText
 import com.ericedouard.life.settings.SettingsPath.Updates
 import com.ericedouard.life.settings.SettingsPath.Value
+import com.ericedouard.life.settings.agents.AgentPage
+import com.ericedouard.life.settings.hub.PairPage
+import com.ericedouard.life.settings.hub.SettingsPage
+import com.ericedouard.life.settings.hub.SettingsPathPage
+import com.ericedouard.life.settings.hub.settingsPageOf
+import com.ericedouard.life.settings.networks.ChatFilterPage
+import com.ericedouard.life.settings.networks.MessagingNetworkPage
+import com.ericedouard.life.settings.privacy.BackupPage
+import com.ericedouard.life.settings.privacy.OtherSourcesPage
+import com.ericedouard.life.settings.privacy.ProfilePage
+import com.ericedouard.life.settings.privacy.SharedWithPage
+import com.ericedouard.life.shell.TabbedPages
 import java.io.File
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonPrimitive
@@ -134,19 +147,49 @@ class SettingsMapTest {
 
     @Serializable private data class LinkNames(val pages: List<String>, val listed: List<String>)
 
-    /** The names Life's agents are given. One added there opens here, or is listed below as missing. */
+    /** The names Life's agents are given. One added there opens here. */
     @Test fun everyPageAnAgentCanLinkToOpensBeforeSettingsLoad() {
         val names: LinkNames = LifeAPI.json.decodeFromString(File("../../server/src/wire/settings/settings-links.json").readText())
-        val missing = setOf(
-            "phone/chat-filters/new", "privacy/about-you/about", "privacy/about-you/called", "privacy/about-you/goals",
-            "privacy/about-you/languages", "privacy/about-you/mayKeep",
+        assertEquals(emptyList<String>(), names.pages.filter { SettingsMap.openingOfLink(it, null) == null })
+        // `SettingsPathContent` draws the rest: these it doesn't, so each needs its own page.
+        val own = (names.pages + names.listed.map { "$it/line" })
+            .associateWith { link -> settingsPageOf(SettingsMap.openingOfLink(link, null)!!.path.last()) { "" } }
+            .filterValues { it !is SettingsPathPage }
+        val parts = ProfilePart.entries.associate { "privacy/about-you/${it.name.replaceFirstChar(Char::lowercase)}" to ProfilePage(it) }
+        assertEquals(
+            parts + mapOf(
+                "pair" to PairPage, "pendant" to PendantPage, "phone-backup" to BackupPage,
+                "phone/chat-filters/new" to ChatFilterPage(null), "privacy/other-sources" to OtherSourcesPage,
+                "automation/agents/line" to AgentPage("line"), "phone/chat-filters/line" to ChatFilterPage("line"),
+                "phone/messaging-networks/line" to MessagingNetworkPage("line", "LINE"),
+                "privacy/shared-with/line" to SharedWithPage("line"),
+            ),
+            own,
         )
-        assertEquals(missing, names.pages.filter { SettingsMap.openingOfLink(it, null) == null }.toSet())
-        val notDrawn = names.pages.filter { name -> SettingsMap.openingOfLink(name, null)?.path?.all { it.isBuilt } == false }
-        assertEquals(listOf("phone-backup"), notDrawn)
-        assertEquals(listOf("phone/messaging-networks"), names.listed.filter { SettingsMap.openingOfLink("$it/line", null) != null })
+        assertEquals(emptyList<String>(), names.listed.filter { SettingsMap.openingOfLink("$it/line", null) == null })
         // A page's name never hides a setting.
         assertEquals(emptySet<String>(), names.pages.intersect(rows.map { it.key }.toSet()))
+    }
+
+    /** With no read of the settings, as while his computer is away: the page shows this phone's key, Back leads to Computer. */
+    @Test fun phoneBackupOpensBackupOverComputer() {
+        val pages = TabbedPages(nowMillis = { 0L })
+        pages.replace(SettingsPage)
+        val opening = SettingsMap.openingOfLink("phone-backup", null)!!
+        // No sheet and no step: a link only shows the page.
+        assertNull(opening.sheet)
+        opening.path.forEach { path -> pages.open(settingsPageOf(path) { "" }) }
+        assertEquals(BackupPage, pages.top.page)
+        pages.back()
+        assertEquals(SettingsPathPage(Area(SettingsArea.Computer)), pages.top.page)
+        pages.back()
+        assertEquals(SettingsPage, pages.top.page)
+
+        val none = com.ericedouard.life.pendant.ReportedPendant.Place.None
+        for (words in listOf("backup key", "recovery key", "phone backup")) {
+            val found = SettingsFind.matching(words, null, none).single()
+            assertEquals(words, BackupPage, settingsPageOf(found.openingIn(null)!!.path.single()) { "" })
+        }
     }
 
     @Test fun aSetupLinkOpensItsOwnStep() {
@@ -161,8 +204,26 @@ class SettingsMapTest {
         )
     }
 
+    @Test fun aLinkToOneThingOpensItOverItsList() {
+        fun path(raw: String) = SettingsMap.openingOfLink(raw, null)?.path
+        val filters = listOf(Area(SettingsArea.Phone), More(SettingsArea.Phone), SettingsPath.ChatFilters)
+        assertEquals(filters + SettingsPath.ChatFilter("quiet"), path("phone/chat-filters/quiet"))
+        assertEquals(filters + SettingsPath.ChatFilter(null), path("phone/chat-filters/new"))
+        assertEquals(
+            listOf(Area(SettingsArea.Automation), More(SettingsArea.Automation), SettingsPath.Agents, SettingsPath.Agent("writer")),
+            path("automation/agents/writer"),
+        )
+        assertEquals(listOf(Area(SettingsArea.Privacy), SettingsPath.SharedWith("maker")), path("privacy/shared-with/maker"))
+        assertEquals(listOf(Area(SettingsArea.Privacy), Privacy(PrivacyPage.Diagnostics)), path("privacy/shared-with/developer"))
+        assertEquals(
+            listOf(Area(SettingsArea.Privacy), Privacy(PrivacyPage.AboutYou), SettingsPath.Profile(ProfilePart.MayKeep)),
+            path("privacy/about-you/mayKeep"),
+        )
+    }
+
     @Test fun aMalformedLinkOpensNothing() {
         val broken = listOf(
+            "automation/agents/", "phone/chat-filters/ ", "privacy/shared-with/", "privacy/shared-with", "privacy/about-you/MayKeep",
             "", "/", "phone/messaging-networks/", "phone/messaging-networks//", "phone/messaging-networks/line/reconnect",
             "phone/messaging-networks/Your account is locked", "phone/messaging-networks/line\n", "phone/messaging-networksline",
             "ai-usage/memory/", "ai-usage/unknown", "AI-usage/memory", " ai-usage/memory",

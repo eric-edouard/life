@@ -8,6 +8,7 @@ import com.ericedouard.life.answers.isBrokenSetup
 import com.ericedouard.life.answers.payCode
 import com.ericedouard.life.cards.RequestMediaGallery
 import com.ericedouard.life.cards.activeVisual
+import com.ericedouard.life.connector.sha256Hex as digestSha256Hex
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -337,9 +338,7 @@ data class DismissedThreadAppearances(
         private fun enforceCap(entries: List<Entry>): List<Entry> =
             if (entries.size <= MAX_ENTRIES) entries else entries.sortedBy { it.n }.takeLast(MAX_ENTRIES)
 
-        private fun sha256Hex(text: String): String =
-            MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
-                .joinToString("") { "%02x".format(it) }
+        private fun sha256Hex(text: String): String = digestSha256Hex(text)
     }
 }
 

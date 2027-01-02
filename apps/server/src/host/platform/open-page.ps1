@@ -6,7 +6,5 @@ try {
   $info.UseShellExecute = $true
   [void][System.Diagnostics.Process]::Start($info)
 } catch {
-  Add-Type -AssemblyName System.Windows.Forms
-  [void][System.Windows.Forms.MessageBox]::Show("Life couldn't open your browser. Choose a default browser in Windows Settings, then try again.", "Life")
   exit 1
 }

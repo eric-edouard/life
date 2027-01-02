@@ -11,8 +11,12 @@ import {
 } from "../platform/browser-broker";
 import { checkBrowserReadiness } from "../platform/browser-probe";
 import { BrowserUse, BrowserUseAnswer } from "../platform/browser-use";
+import {
+  validateCheckoutUrl,
+  verifyZeroCookieCheckoutUrl,
+} from "../platform/checkout-url";
 import type { ExitSlot } from "./cli-output";
-import { addSub } from "./cli-output";
+import { addSub, setExit } from "./cli-output";
 
 const MAX_TEXT_CHARS = 40_000;
 const ALLOWED_PROTOCOLS = new Set(["http:", "https:"]);
@@ -162,8 +166,21 @@ const addOpenBrowserCommands = (cmd: Command, slot: ExitSlot): void => {
         url: await resolveInputUrl(url),
       })
   );
-  addSub(cmd, "hand <id>", slot, (id: string) =>
-    useOpenBrowser({ id, kind: "hand" })
+  addSub(
+    cmd,
+    "hand <id>",
+    slot,
+    (id: string, { checkoutUrl }: { checkoutUrl?: string }) => {
+      if (checkoutUrl !== undefined) {
+        validateCheckoutUrl(checkoutUrl);
+      }
+      return useOpenBrowser({
+        ...(checkoutUrl === undefined ? {} : { checkoutUrl }),
+        id,
+        kind: "hand",
+      });
+    },
+    { options: ["--checkout-url <url>"] }
   );
   addSub(cmd, "captcha <id>", slot, (id: string) =>
     useOpenBrowser({ id, kind: "captcha" })
@@ -255,5 +272,35 @@ export function buildBrowserCommand(slot: ExitSlot): Command {
         : screenshotPublicPage(page, out)
   );
   addOpenBrowserCommands(cmd, slot);
+  cmd
+    .command("verify-checkout-url <url>")
+    .option(
+      "--expect-item <text>",
+      "expected item text in the rebuilt basket (repeatable)",
+      (value: string, prev: string[]) => [...prev, value],
+      [] as string[]
+    )
+    .option("--expect-total <amount>", "expected total amount in the basket")
+    .action(
+      setExit(
+        slot,
+        async (
+          rawUrl: string,
+          {
+            expectItem,
+            expectTotal,
+          }: { expectItem?: string[]; expectTotal?: string }
+        ): Promise<0 | 1> => {
+          const url = rawUrl === "-" ? await readStdin() : rawUrl;
+          const result = await verifyZeroCookieCheckoutUrl({
+            expectedItems: expectItem,
+            expectedTotal: expectTotal,
+            url,
+          });
+          process.stdout.write(`${JSON.stringify(result)}\n`);
+          return result.ok ? 0 : 1;
+        }
+      )
+    );
   return cmd;
 }

@@ -98,16 +98,20 @@ export function itemsToReopenOf(
       continue;
     }
     const isAsLeft =
-      it &&
-      f &&
-      !f.lost &&
+      it !== undefined &&
+      f !== undefined &&
+      f.lost !== true &&
       prefix !== undefined &&
       it.target.startsWith(`${prefix}:`) &&
       (end.dropped
-        ? f.deleted && f.list && isByTap(it.removedAt) && canRestore()
-        : f.completed && !f.deleted && isByTap(it.closedAt));
+        ? f.deleted === true &&
+          typeof f.list === "string" &&
+          f.list !== "" &&
+          isByTap(it.removedAt) &&
+          canRestore()
+        : f.completed === true && f.deleted !== true && isByTap(it.closedAt));
     if (!isAsLeft) {
-      return { changed: String(f?.title ?? key) };
+      return { changed: typeof f?.title === "string" ? f.title : key };
     }
     keys.push(key);
   }

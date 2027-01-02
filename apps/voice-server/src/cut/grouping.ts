@@ -144,12 +144,12 @@ export function segment(input: GroupingInput) {
     .filter((gap) => isBoundary(gap, input))
     .map(middle);
   for (const edit of input.edits) {
-    if (edit.kind === "split" && edit.ai) {
+    if (edit.kind === "split" && edit.ai === true) {
       boundaries.push(edit.at);
     }
   }
   for (const edit of input.edits) {
-    if (edit.kind === "split" && !edit.ai) {
+    if (edit.kind === "split" && edit.ai !== true) {
       boundaries.push(edit.at);
     } else if (edit.kind === "merge") {
       boundaries = boundaries.filter((b) => !(edit.from < b && b < edit.to));

@@ -21,6 +21,11 @@ import {
   readEpisodesByIds,
   readEpisodesOverlapping,
 } from "../index/memory-reads";
+import {
+  hasVoiceDeletionScope,
+  isVoiceTurnDeleted,
+  voiceDeletionScopeOf,
+} from "../index/voice-deletion-scope";
 import { situationBlock } from "../pages/situation-parts";
 import type { StandingEpisodes } from "../pages/situation-reads";
 import {
@@ -176,10 +181,20 @@ interface IndexedObs {
   id: string;
   ref: string;
   unit: string;
+  unitHash: string | null;
 }
 
 const isIndexedObsDeleted = (o: IndexedObs, d: Deletions) =>
-  isDeleted({ channel: o.channel, id: o.id, ref: o.ref, unit: o.unit }, d);
+  isDeleted(
+    {
+      channel: o.channel,
+      id: o.id,
+      ref: o.ref,
+      unit: o.unit,
+      unitHash: o.unitHash ?? undefined,
+    },
+    d
+  );
 
 function observationCandidates(
   db: Database,
@@ -193,7 +208,7 @@ function observationCandidates(
   const hashes = hasVector
     ? db
         .query<IndexedObs & { hash: string }, string[]>(
-          `select o.id, o.unit, o.channel, o.ref, h.hash from observations o join search_hashes h on h.id = o.id where ${CURRENT}${o.sql}`
+          `select o.id, o.unit, o.channel, o.ref, l.made_hash as unitHash, h.hash from observations o left join observation_lines l on l.id = o.id join search_hashes h on h.id = o.id where ${CURRENT}${o.sql}`
         )
         .all(...o.args)
         .filter((r) => !isIndexedObsDeleted(r, d))
@@ -202,7 +217,7 @@ function observationCandidates(
   const held = query
     ? db
         .query<IndexedObs, string[]>(
-          `select o.id, o.unit, o.channel, o.ref from search s join observations o on o.id = s.id
+          `select o.id, o.unit, o.channel, o.ref, l.made_hash as unitHash from search s join observations o on o.id = s.id left join observation_lines l on l.id = o.id
             where search match ? and ${CURRENT}${o.sql} order by rank limit ${CANDIDATES}`
         )
         .all(query, ...o.args)
@@ -260,9 +275,10 @@ export function supportsVoiceQuery(query: string, text: string) {
   return visible === text || holdsAll(query)(visible);
 }
 
-/** A passage of `search` as it shows: a turn of its span gone whole or cut in drops it, since its words are the voice server's as they were. */
+/** A passage of `search` as it shows: a turn of its span gone whole, cut in, or inside a deleted unit/episode drops it, since its words are the voice server's as they were. */
 export const shownVoiceHitsOf = <
   H extends {
+    capturedFrom?: string | null;
     conversationId?: string;
     firstTurn: number;
     jobId: string;
@@ -271,21 +287,33 @@ export const shownVoiceHitsOf = <
 >(
   hits: H[],
   d: Deletions = deletionsNow()
-) =>
-  hits.filter((h) => {
+) => {
+  const scope = hasVoiceDeletionScope(d) ? voiceDeletionScopeOf(d) : undefined;
+  return hits.filter((h) => {
     if (
       h.conversationId !== undefined &&
       (isGone(h.conversationId, d) || isCut(h.conversationId, d))
     )
       return false;
     for (let i = h.firstTurn; i <= h.lastTurn; i += 1) {
-      const ref = `${h.jobId}:${i}`;
-      if (isGone(ref, d) || isCut(ref, d)) {
+      if (
+        isVoiceTurnDeleted(
+          {
+            at: i === h.firstTurn ? h.capturedFrom : undefined,
+            conversationId: h.conversationId,
+            jobId: h.jobId,
+            turnIndex: i,
+          },
+          d,
+          scope
+        )
+      ) {
         return false;
       }
     }
     return true;
   });
+};
 
 /**
  * The voice section of `search`: the voice server's best passages for the words, each under its first turn's ref, which
@@ -378,7 +406,7 @@ function readUnboundedIndexHashes(
     .all(JSON.stringify(epItems.map((i) => i.id)));
   const observationHashes = db
     .query<IndexedObs & { hash: string }, []>(
-      `select o.id, o.unit, o.channel, o.ref, h.hash from observations o join search_hashes h on h.id = o.id where ${CURRENT}`
+      `select o.id, o.unit, o.channel, o.ref, l.made_hash as unitHash, h.hash from observations o left join observation_lines l on l.id = o.id join search_hashes h on h.id = o.id where ${CURRENT}`
     )
     .all()
     .filter((r) => !isIndexedObsDeleted(r, d))
@@ -451,7 +479,7 @@ export async function search(
 ) {
   const phases: SearchPhases = {};
   const busyMs = asked.busyMs ?? EPISODE_SYNC_BUSY_MS;
-  const limit = asked.limit ?? LIMIT;
+  const limit = Math.min(LIMIT, asked.limit ?? LIMIT);
   const voiceLimit =
     asked.limit === undefined
       ? VOICE_LIMIT

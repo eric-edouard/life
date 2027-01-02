@@ -163,7 +163,7 @@ export function mailAccounts(
     for (const { id, url } of mailboxes) {
       const account = parseMailboxUrl(url)?.account;
       // "local:///..." is On My Mac, not an account.
-      if (!account) {
+      if (account === undefined || account === "") {
         continue;
       }
       const addresses = accounts.get(account) ?? new Set<string>();
@@ -187,18 +187,18 @@ export function mailAccounts(
     // An account signed in with another address (iCloud's Apple ID) is known by the first it sends from.
     const sentFrom = [...addresses].sort();
     const address =
-      login && (!sentFrom.length || sentFrom.includes(login))
+      login !== undefined && (!sentFrom.length || sentFrom.includes(login))
         ? login
         : sentFrom[0];
-    if (login) {
+    if (login !== undefined) {
       addresses.add(login);
     }
     const sorted = [...addresses].sort();
     return {
-      ...(address ? { address } : {}),
+      ...(address !== undefined && address !== "" ? { address } : {}),
       addresses: sorted,
       id,
-      ...(login ? { login } : {}),
+      ...(login !== undefined ? { login } : {}),
       name: known?.name ?? id,
     };
   });
@@ -267,11 +267,12 @@ export function incomingMail(
 ): { end: number; rows: NewRow[] } {
   const db = openNativeStore(mailIndexFileOf(root), "mail", MAIL_INDEX_SHAPE);
   try {
-    const end = db
-      .query<{ end: number }, []>(
-        "select coalesce(max(ROWID), 0) + 1 as end from messages"
-      )
-      .get()?.end as number;
+    const end =
+      db
+        .query<{ end: number }, []>(
+          "select coalesce(max(ROWID), 0) + 1 as end from messages"
+        )
+        .get()?.end ?? 1;
     const rows = db
       .query<
         {
@@ -307,11 +308,12 @@ function messagesSince(since: Date, root = mailRoot(), before?: Date): Row[] {
   const db = openNativeStore(mailIndexFileOf(root), "mail", MAIL_INDEX_SHAPE);
   try {
     // Mail's own sorting, on a Mac that sorts mail: category 1 is `SourceEvent.transaction`.
-    const sorts = db
-      .query(
-        "select 1 from pragma_table_info('message_global_data') where name = 'model_category'"
-      )
-      .get();
+    const sorts =
+      db
+        .query<unknown, []>(
+          "select 1 from pragma_table_info('message_global_data') where name = 'model_category'"
+        )
+        .get() !== null;
     return db
       .query<Row, [number, number | null, number | null]>(
         `select m.ROWID as rowid, m.global_message_id as globalId, m.date_received as received,
@@ -432,12 +434,12 @@ export function readMail(
       continue;
     }
     const path = emlxPath(root, r.mailbox, r.rowid);
-    const read = path ? parseEmlx(path, id) : null;
+    const read = path !== null ? parseEmlx(path, id) : null;
     const sender = (r.sender ?? "unknown").toLowerCase();
     const fromMe = mine.has(sender);
     const account = accountOf(r);
     events.push({
-      ...(account ? { account } : {}),
+      ...(account !== undefined && account !== "" ? { account } : {}),
       at: new Date(r.received * 1000).toISOString(),
       bulk: r.bulk === 1,
       chat: chatOf(r, subject),
@@ -500,7 +502,7 @@ export const readSentMailDates = (
   ownSentRows(since, before, root, accountsDb).map(({ id, r }) => {
     const path = emlxPath(root, r.mailbox, r.rowid);
     return {
-      date: (path ? parseEmlx(path, id) : undefined)?.date,
+      date: (path !== null ? parseEmlx(path, id) : undefined)?.date,
     };
   });
 

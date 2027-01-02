@@ -52,6 +52,7 @@ import com.ericedouard.life.cards.DraftAside
 import com.ericedouard.life.cards.OptionButton
 import com.ericedouard.life.cards.OwnInPlace
 import com.ericedouard.life.cards.aheadOrNull
+import com.ericedouard.life.cards.ClippedWords
 import com.ericedouard.life.cards.hisClock
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
@@ -63,22 +64,6 @@ import java.time.Duration
 import java.time.Instant
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
-
-/** A long draft's first lines; his own message in its place stands in their room. */
-@Composable
-internal fun ClippedWords(preview: String, own: OwnInPlace?) {
-    val style = body(Brand.current.ink)
-    Box {
-        BasicText(
-            preview, if (own == null) Modifier else Modifier.alpha(0f).clearAndSetSemantics {},
-            style = style, maxLines = 4, overflow = TextOverflow.Ellipsis,
-        )
-        if (own != null) BasicText(
-            own.words.joinToString("\n"), Modifier.matchParentSize().alpha(if (own.isGoing) 0.6f else 1f),
-            style = style, overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
 
 /** The foot: his messages over Life's drafts. A draft his message takes the place of leaves its room to it: his stands at
  * its top, and the rest stays empty under it until the room is given back (`ChatSends.keepsDraftRoom`), as `share` falls
@@ -202,8 +187,9 @@ internal fun DraftControlRow(
         val target = ((if (keepsStood) stood?.first else barState) as? DraftBarState.NotSent)?.automationTarget
         if (target != null) Box(Modifier.keepsRoomOnly(isFaded || keepsStood)) {
             WayOutLine(words, isTrouble, TextAlign.End, label = "Allow") { onAllow(target) }
-        } else if (held != null && holdsSend && !isHeld && !isFaded) HeldSendLine(held, words, isTrouble, TextAlign.End, onRecover)
-        else BasicText(
+        } else if (held != null && holdsSend && !isHeld) Box(Modifier.keepsRoomOnly(isFaded)) {
+            HeldSendLine(held, words, isTrouble, TextAlign.End, onRecover)
+        } else BasicText(
             words,
             Modifier.fillMaxWidth().keepsRoomOnly(isFaded || keepsStood),
             style = small(if (isTrouble) brand.flag else brand.muted).copy(textAlign = TextAlign.End),

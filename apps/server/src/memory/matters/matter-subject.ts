@@ -39,7 +39,7 @@ export const matterSubjectOf = (
       ...sourcesOfMatter(m).flatMap((s) =>
         s.channel !== undefined && s.channel !== "" ? [s.channel] : []
       ),
-      ...(m.watch?.triggers?.flatMap((e) =>
+      ...(m.watch?.triggers.flatMap((e) =>
         e.from_me === true && e.chat !== undefined && e.chat !== ""
           ? [e.chat]
           : []
@@ -68,7 +68,7 @@ function chatOfSources(
     undefined
   );
   if (!newest) {
-    return;
+    return undefined;
   }
   const raw = newest.ref.startsWith("msg:") ? newest.ref.slice(4) : newest.ref;
   const bar = raw.indexOf("|");

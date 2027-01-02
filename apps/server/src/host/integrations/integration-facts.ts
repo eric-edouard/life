@@ -1,10 +1,14 @@
 import { cached } from "../../core/cached";
+import type { GogRunner } from "../../core/gog";
 import {
   readAccountsShortOfGrant,
+  readAccountsShortOfGrantAfresh,
+  readGoogleAccountsAfresh,
   readGoogleAccountsResult,
   readGoogleConsentRevision,
 } from "../../core/gog";
 import { systemZone } from "../../core/platform";
+import { exec } from "../../core/proc";
 import { settings } from "../../core/settings";
 import { enabledSources, SOURCES } from "../../memory/units/sources";
 import type { Descriptor, Newest } from "../../sources/shared/contract";
@@ -32,9 +36,9 @@ import { pendantChoiceOf } from "./integration-types";
 export function isGoogleSet(on: ReadonlySet<string>) {
   const s = settings();
   return (
-    SOURCES.some((g) => g.googleAccount && on.has(g.name)) ||
-    !!s.appointmentsCalendar ||
-    !!s.pastCalendar?.account ||
+    SOURCES.some((g) => g.googleAccount === true && on.has(g.name)) ||
+    Boolean(s.appointmentsCalendar) ||
+    (s.pastCalendar?.account !== undefined && s.pastCalendar.account !== "") ||
     s.todoList?.backend === "google"
   );
 }
@@ -103,10 +107,24 @@ export async function readNetworkIntegrationReads(
   };
 }
 
-/** What the integration facts read, each cached (the snapshot's reads hold the same, under the same cache keys). */
+/** An explicit check gets a short budget per command, like a destination check. */
+const checkGoogle: GogRunner = (cmd, options) =>
+  exec(cmd, { ...options, timeout: 2000 });
+
+const readAccountsForSetup = async (recheck: boolean) => {
+  if (recheck) {
+    // Don't contact Google for an agent when none of Life's sources or destinations uses it.
+    if (!isGoogleSet(new Set(settings().sources))) return undefined;
+    return readGoogleAccountsAfresh(checkGoogle);
+  }
+  const held = await readGoogleAccountsResult(undefined, { persist: false });
+  return held.failed ? undefined : held.accounts;
+};
+
 export async function readIntegrationReads(
   now: Date,
-  readBridges = latestBridgeChecks
+  readBridges = latestBridgeChecks,
+  recheckGoogle = false
 ) {
   const revision = readGoogleConsentRevision();
   const [network, life, turn, google] = await Promise.all([
@@ -114,19 +132,23 @@ export async function readIntegrationReads(
     cached("voice-server", 30_000, () => safe(readVoiceServerStatus)),
     cached("turn", 3000, () => safe(newestTurn)),
     // Never write `gog-accounts.json` from a read-only integrations probe.
-    readGoogleAccountsResult(undefined, { persist: false }),
+    readAccountsForSetup(recheckGoogle),
   ]);
-  // Only while Google is set: one cheap read per service per working account proves Google granted what gog asked for
-  // (his consent screen lets him untick any, #1667); its answers are dropped. Keep them 6 hours, unless the
-  // accounts, validity or consent revision change.
-  const accountsShortOfGrant = isGoogleSet(network.on)
-    ? await readAccountsShortOfGrant(google.accounts, revision)
-    : [];
+  // An account can keep working while a service loses access. Check only while Google is in use.
+  const accountsShortOfGrant =
+    google && isGoogleSet(network.on)
+      ? await (recheckGoogle
+          ? readAccountsShortOfGrantAfresh(google, checkGoogle)
+          : readAccountsShortOfGrant(google, revision))
+      : [];
+  // A concurrent sign-in or removal makes this answer inconclusive.
+  const unread =
+    google === undefined || revision !== readGoogleConsentRevision();
   return {
     ...network,
-    accountsShortOfGrant,
-    google: google.accounts,
-    ...(google.failed && { googleUnread: true as const }),
+    accountsShortOfGrant: unread ? [] : accountsShortOfGrant,
+    google: unread ? [] : google,
+    ...(unread && { googleUnread: true as const }),
     life,
     turn,
   };
@@ -174,7 +196,7 @@ export function isDoneOf(
     }
     case "device": {
       return r.what === "phone"
-        ? !reads.missing.get(name)
+        ? (reads.missing.get(name) ?? "") === ""
         : pendantChoiceOf({
             hasPendant:
               reads.life?.ok === true
@@ -183,10 +205,12 @@ export function isDoneOf(
             noPendant: settings().phone?.noPendant,
           }) === "held";
     }
-    default: {
+    case "credits":
+    case "install": {
       return true;
     }
   }
+  return true;
 }
 
 /** Whether setup leaves a source out: one something else turns on (`setupBy`), an export not imported. */
@@ -216,7 +240,7 @@ interface BaseFacts {
 
 /** The Pendant, as the voice server last heard from the phone. */
 export const pendantOf = (r: FactReads) =>
-  r.life?.ok ? r.life.value.pendant : undefined;
+  r.life?.ok === true ? r.life.value.pendant : undefined;
 
 const pendantFactsOf = (
   base: BaseFacts,
@@ -237,22 +261,36 @@ const pendantFactsOf = (
       : undefined;
   // Silence counts from the start of his waking hours at the earliest (a night is not silence).
   const woke = wokeAt(r.now, systemZone())?.toISOString();
-  const spokeAt = r.turn?.ok ? (r.turn.value ?? null) : null;
+  const spokeAt = r.turn?.ok === true ? (r.turn.value ?? null) : null;
+  const wokeTime = woke !== undefined && woke !== "" ? woke : undefined;
   return {
     ...base,
     ...(paired ? {} : { missing: undefined }),
-    heardAt: spokeAt && woke && woke > spokeAt ? woke : spokeAt,
+    heardAt:
+      spokeAt !== null &&
+      spokeAt !== "" &&
+      wokeTime !== undefined &&
+      wokeTime > spokeAt
+        ? wokeTime
+        : spokeAt,
     kind: "pendant",
     now: r.t,
     paired,
     phoneSilent:
-      paired && !!phoneAt && r.t - Date.parse(phoneAt) > PHONE_SILENT_MS,
+      paired &&
+      phoneAt !== undefined &&
+      phoneAt !== null &&
+      phoneAt !== "" &&
+      r.t - Date.parse(phoneAt) > PHONE_SILENT_MS,
     readable: !paired || r.turn?.ok === true,
     recording:
       paired &&
       pendant?.connection === "ready" &&
       pendant.recording === "recording",
-    silentAfter: paired && woke ? d.silentAfter : Number.POSITIVE_INFINITY,
+    silentAfter:
+      paired && wokeTime !== undefined
+        ? d.silentAfter
+        : Number.POSITIVE_INFINITY,
   };
 };
 
@@ -297,7 +335,9 @@ const sourceFactsOf = (
       failing &&
       (hasOwnArchive || d.bridge !== undefined
         ? archiveError
-        : String(failing.error ?? "its copy fails")),
+        : typeof failing.error === "string"
+          ? failing.error
+          : "its copy fails"),
   };
 };
 

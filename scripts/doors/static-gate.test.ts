@@ -962,4 +962,107 @@ describe("ensureStaticCheckForMerge", () => {
     expect(baseBudgetAtCall).toBe(352);
     expect(lateInherited.errors[0]).toContain("Timed out");
   });
+
+  test("never dispatches a duplicate run while Plan checks is queued or in_progress past jobsAppearTimeoutMs", () => {
+    const clock = makeClock();
+    const dispatches: string[] = [];
+    let poll = 0;
+    const outcome = ensureStaticCheckForMerge(
+      baseEnsure({
+        dispatchStaticWorkflow: (ref) => {
+          dispatches.push(ref);
+          return { ok: true };
+        },
+        jobsAppearTimeoutMs: 20,
+        now: clock.now,
+        pollIntervalMs: 10,
+        readJobs: () => {
+          if (poll <= 2) {
+            return [
+              { conclusion: null, name: "Plan checks", status: "queued" },
+            ];
+          }
+          if (poll <= 4) {
+            return [
+              { conclusion: null, name: "Plan checks", status: "in_progress" },
+            ];
+          }
+          if (poll === 5) {
+            return [
+              job("Plan checks", "success"),
+              {
+                conclusion: null,
+                name: "Static checks (Linux)",
+                status: "queued",
+              },
+            ];
+          }
+          return [
+            job("Plan checks", "success"),
+            job("Static checks (Linux)", "success"),
+          ];
+        },
+        readRuns: () => {
+          poll += 1;
+          return [
+            run({
+              id: 971,
+              status: poll < 6 ? "in_progress" : "completed",
+            }),
+          ];
+        },
+        sleep: clock.sleep,
+        waitTimeoutMs: 100,
+      })
+    );
+    expect(dispatches).toEqual([]);
+    expect(outcome).toEqual({ errors: [], waited: true });
+    expect(clock.now()).toBe(50);
+  });
+
+  test("waits longer than 45s by default for a queued single-job static run to materialize jobs without self-cancelling", () => {
+    const clock = makeClock();
+    const dispatches: string[] = [];
+    let poll = 0;
+    const outcome = ensureStaticCheckForMerge(
+      baseEnsure({
+        dispatchStaticWorkflow: (ref) => {
+          dispatches.push(ref);
+          return { ok: true };
+        },
+        jobsAppearTimeoutMs: undefined,
+        now: clock.now,
+        pollIntervalMs: 15_000,
+        readJobs: () => {
+          if (poll <= 4) {
+            return [];
+          }
+          if (poll === 5) {
+            return [
+              {
+                conclusion: null,
+                name: "Static checks (Linux)",
+                status: "in_progress",
+              },
+            ];
+          }
+          return [job("Static checks (Linux)", "success")];
+        },
+        readRuns: () => {
+          poll += 1;
+          return [
+            run({
+              id: 972,
+              status: poll < 6 ? "queued" : "completed",
+            }),
+          ];
+        },
+        sleep: clock.sleep,
+        waitTimeoutMs: 360_000,
+      })
+    );
+    expect(dispatches).toEqual([]);
+    expect(outcome).toEqual({ errors: [], waited: true });
+    expect(clock.now()).toBe(75_000);
+  });
 });

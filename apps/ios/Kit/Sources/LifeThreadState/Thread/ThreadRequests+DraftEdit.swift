@@ -179,14 +179,38 @@ extension ThreadRequests {
         {
             setAsideDraftEdit(ref)
         }
-        guard let cardVersion, let left = calendarSteps[ref], left != cardVersion else { return }
+        guard let cardVersion else { return }
+        if calendarMoves[ref]?.to != cardVersion { calendarMoves[ref] = nil }
+        guard let left = calendarSteps[ref], left != cardVersion else { return }
         calendarSteps[ref] = nil
         guard hasCalendar else { return }
-        let (prefix, old) = ("\(ref):answer:", ":\(left.utf8.count):\(left)")
-        for (key, words) in heldAnswers where key.hasPrefix(prefix) && key.hasSuffix(old) {
+        calendarMoves[ref] = (left, cardVersion)
+        for (key, words) in heldAnswers {
+            let now = currentAnswerKey(key)
+            guard now != key else { continue }
             heldAnswers[key] = nil
-            heldAnswers[String(key.dropLast(old.count)) + ":\(cardVersion.utf8.count):\(cardVersion)"] = words
+            heldAnswers[now] = words
         }
+    }
+
+    /// Where words said for the answer `key` go now.
+    private func currentAnswerKey(_ key: String) -> String {
+        for (ref, move) in calendarMoves {
+            let old = ":\(move.from.utf8.count):\(move.from)"
+            guard key.hasPrefix("\(ref):answer:"), key.hasSuffix(old) else { continue }
+            return String(key.dropLast(old.count)) + ":\(move.to.utf8.count):\(move.to)"
+        }
+        return key
+    }
+
+    /// The key the answer `key` had before its calendar's choice: a recording that failed then waits under it.
+    public func earlierAnswerKey(_ key: String) -> String? {
+        for (ref, move) in calendarMoves {
+            let now = ":\(move.to.utf8.count):\(move.to)"
+            guard key.hasPrefix("\(ref):answer:"), key.hasSuffix(now) else { continue }
+            return String(key.dropLast(now.count)) + ":\(move.from.utf8.count):\(move.from)"
+        }
+        return nil
     }
 
     /// He leaves card `ref` to choose its calendar, which changes its version: what he wrote for it is still his answer.
@@ -206,8 +230,13 @@ extension ThreadRequests {
 
     /// The microphone finished after he closed this answer or opened another one.
     public func holdTranscript(_ words: String, for key: String) {
-        let previous = heldAnswers[key] ?? ""
-        heldAnswers[key] = previous.isEmpty ? words : previous + " " + words
+        let key = currentAnswerKey(key)
+        func joined(_ previous: String) -> String { previous.isEmpty ? words : previous + " " + words }
+        if let open = draftEdits.values.first(where: { $0.edit.isAnsweringCard && $0.edit.composerKey == key }) {
+            draftEdits[open.edit.ref]?.bubbles[0].words = joined(open.bubbles[0].words)
+        } else {
+            heldAnswers[key] = joined(heldAnswers[key] ?? "")
+        }
     }
 
     private func dropReplaced(_ ref: String) {
@@ -378,6 +407,7 @@ extension ThreadRequests {
         (heldChanges[ref], keptEdits[ref], savedEdits[ref]) = (nil, nil, nil)
         let prefix = "\(ref):"
         heldAnswers = heldAnswers.filter { !$0.key.hasPrefix(prefix) }
+        calendarMoves[ref] = nil
         if asked?.submission.edit.ref == ref { asked = nil }
         endDraftEdit(ref)
     }

@@ -29,6 +29,7 @@
     "apps/voice-server/src",
     "apps/voice-server/scripts",
     "apps/voice-server/fixtures",
+    "apps/voice-server/test-support",
     "packages/*/src",
     "packages/voice-db/drizzle.config.ts"
   ]

@@ -16,8 +16,10 @@ function printDeleted(days: number): void {
   ).sort((a, b) => a.at.localeCompare(b.at));
   for (const r of rows) {
     const media = r.media ? ` [${join(ARCHIVE, "media", r.media)}]` : "";
-    console.log(
-      `${r.at}  ${r.chatName ?? "?"}${r.senderName ? ` · ${r.senderName}` : ""}: ${r.text.replaceAll("\n", " ")}${media}`
+    const sender =
+      r.senderName !== null && r.senderName !== "" ? ` · ${r.senderName}` : "";
+    process.stdout.write(
+      `${r.at}  ${r.chatName ?? "?"}${sender}: ${r.text.replaceAll("\n", " ")}${media}\n`
     );
   }
 }
@@ -31,7 +33,9 @@ export function buildArchiveCommand(slot: ExitSlot): Command {
     async (opts: { once?: boolean }) => {
       const result = await runArchive(Boolean(opts.once));
       if (result.state === "restarting") {
-        console.log(`${clock().toISOString()} new code or sources: restarting`);
+        process.stdout.write(
+          `${clock().toISOString()} new code or sources: restarting\n`
+        );
       }
       return 0;
     },

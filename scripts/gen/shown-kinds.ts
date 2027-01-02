@@ -27,9 +27,37 @@ import {
 } from "@life/server/src/wire/settings/setting-definitions";
 import { z } from "zod";
 
-import type { ShownKindEntry, ShownKinds } from "../../apps/design/src/catalog";
 import { RequestForOwnerGroup } from "../../apps/server/src/core/request-for-owner-group";
 import shownKindsFile from "../../docs/design/shown-kinds.json" with { type: "json" };
+
+/** One design state of a shown kind's entry (docs/design/shown-kinds.json): an App v4 scene, or another page. */
+export interface ShownKindState {
+  name: string;
+  /** Another design page to draw instead of the prototype, its state in the hash when it takes one. */
+  page?: string;
+  /** The part of the phone it draws, the latest match; none: the whole phone. */
+  part?: string;
+  /** Not yet in the app, and what it waits on: "next" (the next batch), "waiting on <who>". */
+  planned?: string;
+  scene?: string[];
+  /** Drawn across the whole row (a page wider than the phone). */
+  wide?: boolean;
+}
+
+/** A shown kind's entry: the design component that draws it (its Swift name) and its design states. */
+export interface ShownKindEntry {
+  component?: string;
+  states?: ShownKindState[];
+}
+
+/** docs/design/shown-kinds.json: each shown kind's entry by its name, the states that draw a whole screen, and the
+ *  side-panel scenes no state draws with why. */
+export interface ShownKinds {
+  about: string;
+  entries: Record<string, ShownKindEntry>;
+  leftOut: Record<string, string>;
+  scenes: ShownKindState[];
+}
 
 // The shown kinds (docs/glossary.md): everything Life's host or agent can make the phone show, from the server's and the
 // app's own lists, never copied. `ASK_KINDS` are what the server sends as asks and answers, each with a fixture, a decode
@@ -223,7 +251,10 @@ const SCHEMA_OF: Record<string, (kind: string) => z.ZodType | undefined> = {
       (k: string) => parent.shape[k] as z.ZodType | undefined,
     ])
   ),
-  "answer block": (k) => BLOCKS[k as keyof typeof BLOCKS]?.body,
+  "answer block": (k) =>
+    Object.hasOwn(BLOCKS, k)
+      ? BLOCKS[k as keyof typeof BLOCKS].body
+      : undefined,
   "need kind": (k) => RequestNeed.options.find((o) => kindOf(o) === k),
   "push kind": (k) => Push.options.find((o) => kindOf(o) === k),
   "request line": (k) =>
@@ -268,7 +299,7 @@ const exampleOf = (list: string, k: string, objects: Json[]) => {
     return objects.map(fit).find(Boolean)?.[k];
   }
   if (SWIFT_ONLY.has(list)) {
-    return;
+    return undefined;
   }
   const schema = SCHEMA_OF[list]?.(k);
   const fit = (v: unknown) => (schema ? fitOf(schema, v) : v);

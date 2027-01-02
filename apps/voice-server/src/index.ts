@@ -1,6 +1,7 @@
 import { clock } from "@life/server/src/core/clock";
 import { runThreadAheadOfOtherWork } from "@life/server/src/core/cpu-priority";
 import { drainReporting } from "@life/server/src/core/developer-reporting";
+import { tendHeap } from "@life/server/src/core/tend-heap";
 import {
   clearVoiceModelCalls,
   runVoiceModelCall,
@@ -80,6 +81,7 @@ if (command === "export" || command === "import") {
 }
 
 runThreadAheadOfOtherWork(process.platform);
+tendHeap("voice-server");
 const config = loadConfig(process.env);
 setServerBuild(config.BUILD_SHA);
 // Kept referenced until exit: the lock lasts as long as its connection.
@@ -123,7 +125,7 @@ if (config.LIFE_RECORDING_CHOICE) {
 resumeInterruptedRuns(db);
 settleInterruptedSends(db);
 // Before anything is received: a part file found later could be an upload being written.
-if (config.AUDIO_DIR) {
+if (config.AUDIO_DIR !== undefined && config.AUDIO_DIR !== "") {
   await removeComputerCallAudio(config.DATABASE_PATH, config.AUDIO_DIR).catch(
     (error: unknown) => reportError(db, "remove computer call audio", error)
   );
@@ -169,13 +171,13 @@ const CHECK_IN_MS = 15 * 60_000;
 
 // ponytail: in-process timer, assumes one replica; move to a cron service if scaled out.
 // The search sweep also indexes what reconcile settled, and the backlog at startup.
-search?.index();
+void search?.index();
 // What reconcile settles, then what can go.
 worker
   .tick()
   .catch((error: unknown) => reportError(db, "reconcile loop", error));
 // What is due to summarize, for `GET /status`, before the first tick.
-rolling.drain();
+void rolling.drain();
 let snapshotAfter = 0;
 let checkInAfter = 0;
 let backupChain: Promise<unknown> = Promise.resolve();
@@ -189,13 +191,17 @@ const enqueueBackup = (label: string, run: () => Promise<unknown> | null) => {
 const stagger = (delayMs: number, run: () => void) => {
   setTimeout(run, delayMs).unref();
 };
+const runReconcileTick = async () => {
+  try {
+    await worker.tick();
+  } catch (error: unknown) {
+    reportError(db, "reconcile loop", error);
+  } finally {
+    void search?.index();
+  }
+};
 setInterval(() => {
-  worker
-    .tick()
-    .catch((error: unknown) => reportError(db, "reconcile loop", error))
-    .finally(() => {
-      void search?.index();
-    });
+  void runReconcileTick();
   // Stagger secondary background work across the 5-minute window so live HTTP/dictation/search requests never hit a synchronized spike.
   stagger(15_000, () => {
     // The Pendant records and the phone's heard-through lags: it sends what is ready.
@@ -205,7 +211,7 @@ setInterval(() => {
     // Every 15 minutes: the Mac's check-in, which wakes the phone to answer with a heartbeat.
     if (clock().getTime() >= checkInAfter) {
       checkInAfter = clock().getTime() + CHECK_IN_MS;
-      nudge("check_in");
+      void nudge("check_in");
     }
   });
   stagger(30_000, () => {
@@ -217,7 +223,7 @@ setInterval(() => {
     logged(db, "regroup", () => {
       regroupDirty(db);
     });
-    rolling.drain();
+    void rolling.drain();
     // Jobs whose turns were not cut yet: the speech service was away, or a restart cut it off.
     excerpts
       .pending()
@@ -241,7 +247,7 @@ setInterval(() => {
   });
   stagger(60_000, () => {
     // Once a night: match old conversations again, rebuild unnamed groups, expire voice data.
-    speakerUpkeep.nightly();
+    void speakerUpkeep.nightly();
     // Once a night (after 04:00): transcode aged blocks and prune restic-archived cold raw packs.
     enqueueBackup("audio tiering", () => s.tiering.nightly());
     // Once a day: the restic snapshot when it is set up (restic.ts), else the archive copied to the

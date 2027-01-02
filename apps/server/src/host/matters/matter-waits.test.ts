@@ -35,14 +35,22 @@ const matter = (
   triggers: MatterWatch["triggers"],
   ends = false,
   over: Partial<MatterNow> = {}
-) =>
-  ({
-    control: "life",
-    id,
-    lifecycle: "open",
-    watch: { ends, expects: "a fact", since: SINCE, triggers },
-    ...over,
-  }) as unknown as MatterNow;
+): MatterNow => ({
+  control: "life",
+  goal: "a goal",
+  id,
+  lastEventAt: SINCE,
+  lifecycle: "open",
+  origin: "ask",
+  people: [],
+  primary: { at: SINCE, ref: `msg:whatsapp|${id}` },
+  projects: [],
+  revision: 1,
+  splitInto: [],
+  steps: [],
+  watch: { ends, expects: "a fact", since: SINCE, triggers },
+  ...over,
+});
 
 const message = (
   chat: string,
@@ -317,33 +325,63 @@ test("payment-claim-reads-like-log: after his reopen, a matched payment neither 
   const dir = mkdtempSync(join(tmpdir(), "matter-waits-reopened-"));
   const logFile = join(dir, "matter-log.jsonl");
   const id = "matter_00000000c203";
-  const write = (e: Record<string, unknown>) =>
-    expect(
-      appendMatterEvent(
-        { at: SINCE, matterId: id, ...e } as Parameters<
-          typeof appendMatterEvent
-        >[0],
-        { file: logFile }
-      ).refused
-    ).toBeUndefined();
-  write({
-    by: "owner",
-    goal: "Deposit of 250 EUR is paid",
-    kind: "opened",
-    origin: "ask",
-    people: [],
-    primary: { at: SINCE, ref: "msg:whatsapp|ask2" },
-    projects: [],
-  });
-  write({ by: "owner", ending: "done", kind: "closed", refs: [] });
-  write({ by: "owner", kind: "reopened", refs: [] });
-  write({
-    by: "code",
-    kind: "watch",
-    watch: { ends: true, expects: "250 EUR deposit booked", triggers: DEPOSIT },
-  });
+  expect(
+    appendMatterEvent(
+      {
+        at: SINCE,
+        by: "owner",
+        goal: "Deposit of 250 EUR is paid",
+        kind: "opened",
+        matterId: id,
+        origin: "ask",
+        people: [],
+        primary: { at: SINCE, ref: "msg:whatsapp|ask2" },
+        projects: [],
+      },
+      { file: logFile }
+    ).refused
+  ).toBeUndefined();
+  expect(
+    appendMatterEvent(
+      {
+        at: SINCE,
+        by: "owner",
+        ending: "done",
+        kind: "closed",
+        matterId: id,
+        refs: [],
+      },
+      { file: logFile }
+    ).refused
+  ).toBeUndefined();
+  expect(
+    appendMatterEvent(
+      { at: SINCE, by: "owner", kind: "reopened", matterId: id, refs: [] },
+      { file: logFile }
+    ).refused
+  ).toBeUndefined();
+  expect(
+    appendMatterEvent(
+      {
+        at: SINCE,
+        by: "code",
+        kind: "watch",
+        matterId: id,
+        watch: {
+          ends: true,
+          expects: "250 EUR deposit booked",
+          triggers: DEPOSIT,
+        },
+      },
+      { file: logFile }
+    ).refused
+  ).toBeUndefined();
   const read = () => readUnmergedMatters(NO_DELETIONS, logFile)[0];
-  const waiting = openWatchesOf([read() as MatterNow]);
+  const current = read();
+  if (!current) {
+    throw new Error("expected reopened matter");
+  }
+  const waiting = openWatchesOf([current]);
   expect(waiting[0]?.canCloseByCode).toBe(true);
   const res = recordWaitMatches(
     matchesOf(waiting, [payment(250, "p-after-reopen")]),
@@ -500,7 +538,9 @@ const seedWatchMatter = (
       kind: "watch",
       matterId: info.id,
       watch: {
-        ...(info.effectiveAt ? { effectiveAt: info.effectiveAt } : {}),
+        ...(info.effectiveAt !== undefined && info.effectiveAt !== ""
+          ? { effectiveAt: info.effectiveAt }
+          : {}),
         ends: false,
         expects: "Reply",
         triggers: [{ chat: info.chat }],

@@ -699,3 +699,92 @@ test("a pill-only plugin that exits is restarted by refresh after backoff", asyn
     { pluginId: "timer", headline: "Run 2" },
   ]);
 }, 5000);
+
+test("loadPlugins capabilities filter spawns only matching plugins", async () => {
+  const makeCapPlugin = (
+    id: string,
+    capabilities: string[],
+    extraManifest: Record<string, unknown> = {}
+  ) => {
+    const folder = join(root, id);
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(
+      join(folder, "plugin.json"),
+      JSON.stringify({
+        capabilities,
+        command: ["bun", "server.mjs"],
+        id,
+        name: id,
+        ...extraManifest,
+      })
+    );
+    writeFileSync(
+      join(folder, "server.mjs"),
+      `
+      import { createInterface } from "node:readline";
+      import { appendFileSync } from "node:fs";
+      const id = process.env.LIFE_PLUGIN_ID;
+      const integration = { privacy: "Local.", requirements: [], value: { ask: "a", answer: "b" } };
+      createInterface({ input: process.stdin }).on("line", line => {
+        const req = JSON.parse(line);
+        if (req.method !== "initialize") return;
+        appendFileSync(${JSON.stringify(logFile)}, id + " started\\n");
+        const result = {
+          id,
+          name: id,
+          ...(id === "probe" ? { source: { kind: "chat", label: id, integration, holding: null } } : {}),
+          ...(id === "second" ? { tools: [{ name: "echo", description: "Echo" }] } : {}),
+        };
+        console.log(JSON.stringify({ id: req.id, result }));
+      });
+      `
+    );
+    installPluginFromDir(folder);
+  };
+  makeCapPlugin("probe", ["source"]);
+  makeCapPlugin("other", ["events"], { events: ["day.closed"] });
+  makeCapPlugin("second", ["tools"]);
+
+  expect(await loadPlugins({ capabilities: ["source"] })).toEqual({
+    loaded: ["probe"],
+    skipped: [],
+  });
+  expect(lines()).toEqual(["probe started"]);
+
+  closePlugins();
+  rmSync(logFile, { force: true });
+
+  expect(await loadPlugins({ capabilities: ["events"] })).toEqual({
+    loaded: ["other"],
+    skipped: [],
+  });
+  expect(lines()).toEqual(["other started"]);
+});
+
+test("trackWorkerChildren cleans up leaked plugin runDir on worker termination", () => {
+  const src = fixture();
+  const runDirFile = join(root, "worker-rundir");
+  const file = join(src, "server.mjs");
+  writeFileSync(
+    file,
+    `import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(runDirFile)}, process.cwd());\n${readFileSync(file, "utf8")}`
+  );
+  installPluginFromDir(src);
+  try {
+    elsewhere(`import { Worker } from "node:worker_threads";
+import { existsSync } from "node:fs";
+import { trackWorkerChildren } from "./plugin-process.ts";
+const worker = new Worker(new URL("../host/search/search-worker.ts", import.meta.url));
+trackWorkerChildren(worker);
+for (let i = 0; i < 120 && !existsSync(${JSON.stringify(runDirFile)}); i++) await Bun.sleep(20);
+await worker.terminate();
+await Bun.sleep(150);
+process.exit(0);`);
+    expect(existsSync(runDirFile)).toBe(true);
+    const leakedDir = readFileSync(runDirFile, "utf8").trim();
+    expect(leakedDir).toContain("life-plugin-probe-");
+    expect(existsSync(leakedDir)).toBe(false);
+  } finally {
+    rmSync(runDirFile, { force: true });
+  }
+});

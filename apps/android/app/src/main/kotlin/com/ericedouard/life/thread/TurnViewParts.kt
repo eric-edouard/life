@@ -1,5 +1,7 @@
 package com.ericedouard.life.thread
 
+import com.ericedouard.life.connector.PressWording
+
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -40,7 +42,6 @@ import androidx.compose.ui.unit.dp
 import com.ericedouard.life.R
 import com.ericedouard.life.files.SentFiles
 import com.ericedouard.life.files.ThreadFile
-import com.ericedouard.life.press.PressWording
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.DesignBasic
 import com.ericedouard.life.ui.LocalDesign

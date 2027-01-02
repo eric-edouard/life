@@ -78,6 +78,24 @@ declare module "*/overview-settings-model.js" {
 }
 
 declare module "*/overview-view.js" {
+  export function noticeNowOf(ctx: {
+    computerSentenceStart: () => string;
+    endNoticeKind: "connected" | "pairLater" | undefined;
+    failures: number;
+    isInApp: boolean;
+    isNotFound: boolean;
+    isRefused: boolean;
+    nativeHost: unknown;
+    overview: unknown;
+  }):
+    | {
+        detail: string;
+        pairAgain?: true;
+        retry?: true;
+        showLife?: true;
+        title: string;
+      }
+    | undefined;
   const path: string;
   export default path;
 }

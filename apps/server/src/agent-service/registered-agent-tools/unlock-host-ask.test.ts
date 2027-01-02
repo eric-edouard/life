@@ -289,7 +289,7 @@ describe("ask_owner_to_unlock_host", () => {
     ).toMatchObject({ status: "expired" });
   });
 
-  test("its pick needs his phone's verified tap; each tool reads only its own cards", async () => {
+  test("its pick needs his phone's verified tap; Mac app is refused directly in answerWithResult; each tool reads only its own cards", async () => {
     const card = await askUnlockCard();
     await expect(
       answerWithResult(
@@ -298,6 +298,22 @@ describe("ask_owner_to_unlock_host", () => {
         phone
       )
     ).rejects.toThrow("Confirm on your phone.");
+    await expect(
+      answerWithResult(
+        card.id,
+        {
+          cardVersion: card.cardVersion,
+          options: ["unlock"],
+          ownerVerified: true,
+        },
+        {
+          isMacApp: true,
+          reader: { clientId: "mac-client", kind: "app" as const },
+          report: () => undefined,
+        }
+      )
+    ).rejects.toThrow("Confirm on your phone.");
+    expect(readAll().get(card.id)?.answer).toBeUndefined();
     await expect(
       requestOwnerFaceId({ ref: card.id }, caller(), { hasPhone: () => true })
     ).rejects.toThrow("is no Face ID check");

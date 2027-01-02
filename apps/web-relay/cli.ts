@@ -6,13 +6,13 @@ import { openStore } from "./store";
 // name off the web for good (abuse, or its owner's ask). Its route goes and its CAA record lets no CA issue for it; the name is never given out again.
 
 const [command, name] = process.argv.slice(2);
-if (command !== "retire" || !name) {
-  console.error("usage: retire <name>");
+if (command !== "retire" || name === undefined || name === "") {
+  process.stderr.write("usage: retire <name>\n");
   process.exit(1);
 }
 const store = openStore(process.env.STORE_PATH ?? "/data/relay.sqlite");
 if (!store.byName(name)) {
-  console.error(`no name ${name}`);
+  process.stderr.write(`no name ${name}\n`);
   process.exit(1);
 }
 await retireName(
@@ -23,4 +23,4 @@ await retireName(
   ),
   name
 );
-console.log(`retired ${name}`);
+process.stdout.write(`retired ${name}\n`);

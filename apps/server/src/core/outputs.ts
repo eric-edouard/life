@@ -21,6 +21,9 @@ const TODO_BACKEND_RUNS: Record<
 export const isAgentServiceEnabled = (s: Settings = settings()): boolean =>
   isAgentServiceOn(s);
 
+export const isAgentServicePaused = (s: Settings = settings()): boolean =>
+  s.agentService?.off === true;
+
 /** Whether his to-do list is set and its backend can run on this computer. */
 export const isTodoListAvailable = (
   list: TodoListSetting | undefined,
@@ -51,8 +54,14 @@ export const OUTPUTS = {
     label: "Past calendar",
     on: () => {
       const { pastCalendar } = settings();
-      return Boolean(
-        pastCalendar && (pastCalendar.account || permissionsHelperPath())
+      if (!pastCalendar) {
+        return false;
+      }
+      const account = pastCalendar.account;
+      const helper = permissionsHelperPath();
+      return (
+        (typeof account === "string" && account !== "") ||
+        (typeof helper === "string" && helper !== "")
       );
     },
   },

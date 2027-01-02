@@ -103,4 +103,86 @@ describe("bridge sign-in interrupt", (): void => {
       expect(exit).toBe(2);
     }
   );
+
+  it("bridge link reads multiple lines from piped stdin across prompts", async (): Promise<void> => {
+    const code = `
+    import { mock, spyOn } from "bun:test";
+    const bridges = await import("./apps/server/src/host/bridges/bridges");
+    mock.module("./apps/server/src/host/bridges/bridges", () => ({
+      ...bridges,
+      isAdded: () => true,
+      afterLinked: () => false,
+    }));
+    const keys = await import("./apps/server/src/host/bridges/app-keys");
+    spyOn(keys, "pendingAppKeys").mockResolvedValue([]);
+    const { matrixService } = await import("./apps/server/src/sources/matrix/matrix-service");
+    const submitted = [];
+    spyOn(matrixService, "startLogin").mockResolvedValue({
+      type: "user_input",
+      step_id: "step1",
+      user_input: { fields: [{ id: "first", name: "First" }] },
+    });
+    spyOn(matrixService, "submitLoginStep").mockImplementation(async (_name, step, answers) => {
+      submitted.push(answers);
+      if (step.step_id === "step1") {
+        return {
+          type: "user_input",
+          step_id: "step2",
+          user_input: { fields: [{ id: "second", name: "Second" }] },
+        };
+      }
+      return { type: "complete", step_id: "done" };
+    });
+    spyOn(matrixService, "rememberForm").mockImplementation(() => undefined);
+    const { buildBridgeCommand } = await import("./apps/server/src/host/commands/bridge-command");
+    const slot = { code: -1 };
+    await buildBridgeCommand(slot).parseAsync(["link", "telegram"], { from: "user" });
+    process.stderr.write(JSON.stringify({ code: slot.code, submitted }));
+  `;
+    const child = Bun.spawn([process.execPath, "--eval", code], {
+      stdin: new TextEncoder().encode("first\nsecond\n"),
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const [errors, exit] = await Promise.all([
+      new Response(child.stderr).text(),
+      child.exited,
+    ]);
+    expect(exit).toBe(0);
+    expect(JSON.parse(errors)).toEqual({
+      code: 0,
+      submitted: [{ first: "first" }, { second: "second" }],
+    });
+  });
+
+  it("bridge add skips readBlock when needsKeys is true", async (): Promise<void> => {
+    const code = `
+    import { mock, spyOn } from "bun:test";
+    const bridges = await import("./apps/server/src/host/bridges/bridges");
+    mock.module("./apps/server/src/host/bridges/bridges", () => ({
+      ...bridges,
+      ensureBridgeAdded: async () => ({ needsKeys: true }),
+    }));
+    const { matrixService } = await import("./apps/server/src/sources/matrix/matrix-service");
+    let readBlockCalls = 0;
+    spyOn(matrixService, "readBlock").mockImplementation(async () => {
+      readBlockCalls += 1;
+      return undefined;
+    });
+    const { buildBridgeCommand } = await import("./apps/server/src/host/commands/bridge-command");
+    const slot = { code: -1 };
+    await buildBridgeCommand(slot).parseAsync(["add", "telegram"], { from: "user" });
+    process.stderr.write(JSON.stringify({ code: slot.code, readBlockCalls }));
+  `;
+    const child = Bun.spawn([process.execPath, "--eval", code], {
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const [errors, exit] = await Promise.all([
+      new Response(child.stderr).text(),
+      child.exited,
+    ]);
+    expect(exit).toBe(0);
+    expect(JSON.parse(errors)).toEqual({ code: 0, readBlockCalls: 0 });
+  });
 });

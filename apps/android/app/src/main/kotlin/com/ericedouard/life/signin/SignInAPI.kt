@@ -1,38 +1,17 @@
 package com.ericedouard.life.signin
 
+import com.ericedouard.life.browserturn.ApprovalKind
+
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import com.ericedouard.life.browserturn.OnePasswordOtp
+import com.ericedouard.life.browserturn.SignInApproval
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.phoneOnly
 import com.ericedouard.life.connector.readable
-
-/** What explicit one-attempt approval the sign-in pauses for. */
-@Serializable
-enum class ApprovalKind {
-    @SerialName("redirect") Redirect,
-    @SerialName("uncertainAccount") UncertainAccount,
-    Unknown,
-}
-
-/** Pending one-attempt approval metadata returned with `Outcome.ApprovalNeeded`. */
-@Serializable
-data class SignInApproval(
-    val kind: ApprovalKind = ApprovalKind.Unknown,
-    val targetOrigin: String = "",
-    val targetHost: String = "",
-)
-
-/** Non-secret 1Password binding metadata enabling an owner-confirmed OTP on the active code challenge. */
-@Serializable
-data class OnePasswordOtp(
-    val vaultId: String,
-    val itemId: String,
-    val itemVersion: String,
-    val challengeOrigin: String,
-)
 
 /** What the site showed after a sign-in or code step, and why, in Life's words with no secret in them (`SiteSignIn.Answer`). */
 @Serializable
@@ -118,8 +97,12 @@ data class OnePasswordMatch(
     val words: String get() = listOfNotNull("Sign in with 1Password", title, username?.trim()?.ifEmpty { null }).joinToString(" · ")
 }
 
-/** `error`: why 1Password on his computer gave none. */
-@Serializable data class OnePasswordMatches(val matches: List<OnePasswordMatch> = emptyList(), val error: String? = null)
+/** `error`: why 1Password on his computer gave none. `waiting`: an already-waiting code/CAPTCHA step from automatic sign-in. */
+@Serializable data class OnePasswordMatches(
+    val matches: List<OnePasswordMatch> = emptyList(),
+    val error: String? = null,
+    val waiting: SiteSignInAnswer? = null,
+)
 
 /** The logins he may tap on the open sign-in card `ref`; with `refresh`, as 1Password has them now. */
 suspend fun LifeAPI.signInMatches(ref: String, refresh: Boolean): OnePasswordMatches =
@@ -178,6 +161,8 @@ suspend fun LifeAPI.revokeRetainedSession(id: String): RevokeSessionOutcome =
 @Serializable
 data class OnePassword(
     val connected: Boolean, val opFound: Boolean, val opSupported: Boolean, val opVersion: String? = null, val vaultName: String? = null,
+    /** "Sign in without asking"; false from a computer that doesn't say. */
+    val autoSignIn: Boolean = false,
 ) {
     val line: String
         get() = if (connected && (!opFound || !opSupported)) "Needs attention" else if (connected) listOfNotNull("Connected", vaultName, opVersion?.let { "op $it" }).joinToString(", ") else "Not connected"
@@ -190,6 +175,9 @@ suspend fun LifeAPI.connectOnePassword(token: String): OnePassword =
     readable(phoneOnly("/vault/1password/connect", buildJsonObject { put("token", token) }, OP_SECONDS, isSecret = true))
 
 suspend fun LifeAPI.disconnectOnePassword(): OnePassword = readable(phoneOnly("/vault/1password/disconnect", JsonObject(emptyMap()), OP_SECONDS))
+
+suspend fun LifeAPI.setOnePasswordAutoSignIn(enabled: Boolean): OnePassword =
+    readable(phoneOnly("/vault/1password/auto-sign-in", buildJsonObject { put("enabled", enabled) }, OP_SECONDS))
 
 /** His computer opens a clean browser and waits on the site. */
 private const val SITE_SECONDS = 120L

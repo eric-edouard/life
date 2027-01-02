@@ -16,10 +16,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.App
-import com.ericedouard.life.cards.cardPage
-import com.ericedouard.life.evidence.Evidence
-import com.ericedouard.life.evidence.EvidencePage
-import com.ericedouard.life.pageOf
 import com.ericedouard.life.sealedpage.SealedVisualView
 import com.ericedouard.life.settings.PhonePage
 import com.ericedouard.life.settings.SettingLine
@@ -36,10 +32,20 @@ val LocalItemsBlock = staticCompositionLocalOf<@Composable (App, List<String>) -
     error("MainActivity provides LocalItemsBlock")
 }
 
+/** Provided by `MainActivity` so `blocks/` can unfold inline evidence without importing `evidence/`. */
+val LocalEvidenceBlock = staticCompositionLocalOf<@Composable (App, String) -> Unit> {
+    error("MainActivity provides LocalEvidenceBlock")
+}
+
+/** Provided by `MainActivity` so `blocks/` can render inline picture blocks without importing `people/`. */
+val LocalPicturesBlock = staticCompositionLocalOf<@Composable (App, List<String>) -> Unit> {
+    error("MainActivity provides LocalPicturesBlock")
+}
+
 /** The ref of a link to a record, which has no page of its own but Life's words for it; null for any other link. */
-internal fun recordOf(link: String): String? {
+internal fun recordOf(link: String, isEvidence: (String) -> Boolean): String? {
     if (!link.startsWith("life:", ignoreCase = true) || link.startsWith("life://", ignoreCase = true)) return null
-    return LinkAction.decoded(link.substring("life:".length)).takeIf { pageOf(it) is EvidencePage }
+    return LinkAction.decoded(link.substring("life:".length)).takeIf(isEvidence)
 }
 
 /** Shared in-place link unfolding for both Markdown answers and sealed visuals (`sealed-pages.md`). */
@@ -53,18 +59,18 @@ private fun WithInPlaceLinks(
     var shown by rememberSaveable(stateKey) { mutableStateOf<String?>(null) }
     val openHere = remember<(String) -> Unit>(app, open, stateKey) {
         { link ->
-            val record = recordOf(link)
+            val record = recordOf(link, app::isEvidenceRef)
             when {
                 record == null -> open(link)
                 // A card goes by many kinds of ref.
-                app.thread.page?.card(record) != null -> app.pages.open(app.cardPage(record))
+                app.thread.page?.card(record) != null -> app.openCard(record)
                 else -> shown = record.takeIf { it != shown }
             }
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         content(openHere)
-        shown?.let { record -> key(record) { Panel { Evidence(app, record) } } }
+        shown?.let { record -> key(record) { Panel { LocalEvidenceBlock.current(app, record) } } }
     }
 }
 

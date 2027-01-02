@@ -1,13 +1,13 @@
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 
+import { HEADERS, liftIdleLimit, text } from "../connector/connector-http";
+import { directOverMacLink } from "../connector/mac-link";
 import {
   createComputerScreen,
   ScreenBatch,
   ScreenClipboardWrite,
-} from "../connector/computer-screen";
-import { HEADERS, liftIdleLimit, text } from "../connector/connector-http";
-import { directOverMacLink } from "../connector/mac-link";
+} from "../remote-control/computer-screen";
 import type { Admitted } from "./auth";
 import { requireOwnerRoute } from "./auth";
 import { signInJsonOf } from "./sign-in-routes";

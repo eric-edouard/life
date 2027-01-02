@@ -46,6 +46,8 @@ export const shouldScreenLiveWakeAsk = (
   !hasStored &&
   ask.wakeStart !== undefined &&
   ask.spoken === undefined &&
+  ask.byTap !== true &&
+  ask.closed !== true &&
   ask.words !== undefined &&
   ask.words !== "" &&
   followUpStartOf({

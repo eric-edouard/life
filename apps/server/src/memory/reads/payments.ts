@@ -25,7 +25,9 @@ export interface Placed {
 
 /** A payment's day: its local day when its instant is known, else its booking day. */
 export const paymentDayOf = (p: Payment) =>
-  p.paidAt ? localDate(p.paidAt) : p.date;
+  typeof p.paidAt === "string" && p.paidAt !== ""
+    ? localDate(p.paidAt)
+    : p.date;
 
 /**
  * Each payment placed among `episodes` and `stays`. Of the episodes holding its time, the shortest (a dinner, not the
@@ -48,7 +50,7 @@ export function place(
     .sort((a, b) => a.duration - b.duration);
   return all.map((payment) => {
     const { paidAt } = payment;
-    if (!paidAt) {
+    if (typeof paidAt !== "string" || paidAt === "") {
       return { day: paymentDayOf(payment), payment };
     }
     const t = Date.parse(paidAt);
@@ -66,7 +68,9 @@ export function place(
 }
 
 const paidMs = (p: Placed) =>
-  p.payment.paidAt ? Date.parse(p.payment.paidAt) : Number.NEGATIVE_INFINITY;
+  typeof p.payment.paidAt === "string" && p.payment.paidAt !== ""
+    ? Date.parse(p.payment.paidAt)
+    : Number.NEGATIVE_INFINITY;
 
 /** By day, then instant (a payment with only its day first). */
 export const byTime = (a: Placed, b: Placed) =>
@@ -87,7 +91,10 @@ export const paymentWordsOf = (p: Payment) => ({
   account: paymentAccountOf(p.account),
   category: p.category,
   merchant: clip(redact(p.merchant.replaceAll(/\s+/gu, " ")), 80),
-  note: p.note ? clip(redact(p.note.replaceAll(/\s+/gu, " ")), 120) : null,
+  note:
+    typeof p.note === "string" && p.note !== ""
+      ? clip(redact(p.note.replaceAll(/\s+/gu, " ")), 120)
+      : null,
 });
 
 /** What was paid, in one line: how much, to whom, its account, its category, what it was. The merchant is a third party's words: clipped. */
@@ -97,7 +104,9 @@ export const paymentText = (p: Payment) => {
     `${amountWordsOf(p.amount, p.currency)}${p.currency === "EUR" ? "" : ` (${euros(-p.eur)} paid)`} ${words.merchant}`,
     ...(words.account === undefined ? [] : [words.account]),
     words.category ?? "no category yet",
-    ...(words.note ? [`"${words.note}"`] : []),
+    ...(typeof words.note === "string" && words.note !== ""
+      ? [`"${words.note}"`]
+      : []),
     ...(p.spending ? [] : ["not spending"]),
   ].join(" · ");
 };
@@ -105,7 +114,7 @@ export const paymentText = (p: Payment) => {
 /** A payment as the read path prints it: when, what was paid (`paymentText`), where he was, its episode. */
 export const paymentLine = ({ episode, payment: p, stay }: Placed) =>
   [
-    `- ${p.paidAt ? time(p.paidAt) : "(time unknown)"} ${paymentText(p)}`,
+    `- ${typeof p.paidAt === "string" && p.paidAt !== "" ? time(p.paidAt) : "(time unknown)"} ${paymentText(p)}`,
     ...(stay ? [`at ${where(stay)}`] : []),
     ...(episode ? [`in ${episode.id}`] : []),
   ].join(" · ");
@@ -132,7 +141,11 @@ export async function placedOn(
       return day >= from && day <= to;
     });
     const timedDays = [
-      ...new Set(inside.filter((p) => p.paidAt).map(paymentDayOf)),
+      ...new Set(
+        inside
+          .filter((p) => typeof p.paidAt === "string" && p.paidAt !== "")
+          .map(paymentDayOf)
+      ),
     ].sort();
     const [windows, stays] =
       timedDays.length > 0

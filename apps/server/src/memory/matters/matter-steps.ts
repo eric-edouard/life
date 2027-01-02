@@ -152,10 +152,16 @@ const uniq = <T>(list: T[]) => [...new Set(list)];
 export const daysFrom = (from: string, to: string) =>
   Math.round((Date.parse(to) - Date.parse(from)) / DAY);
 /** An episode's instant, like an observation's: its local start in the zone of that day, else the day's start (before the day's timed steps). */
-export const episodeAt = (m: Pick<Episode, "day" | "start">) =>
-  dayStart(m.day, undefined, m.start?.slice(11, 16) || undefined)
+export const episodeAt = (m: Pick<Episode, "day" | "start">) => {
+  const hm = m.start?.slice(11, 16);
+  return dayStart(
+    m.day,
+    undefined,
+    hm !== undefined && hm !== "" ? hm : undefined
+  )
     .toISOString()
     .replace(".000", "");
+};
 /** Whether a step ended. */
 export const isEnded = (s: Partial<Pick<MatterStepNow, "ending">>) =>
   s.ending !== undefined;
@@ -198,7 +204,7 @@ function indexOf(rec: MatterRecords) {
   return {
     byId: new Map(rec.observations.map((o) => [o.id, o])),
     byRef: Map.groupBy(
-      rec.todoItems.filter((t) => t.ref),
+      rec.todoItems.filter((t) => typeof t.ref === "string" && t.ref !== ""),
       (t) => t.ref as string
     ),
     byUnit: Map.groupBy(rec.observations, (o) => o.unit),
@@ -276,9 +282,17 @@ export function statusOf(
   }
   const newestOpen = v.openSteps.at(-1);
   const isRecentlyPassed = (day?: string) =>
-    Boolean(day && day < today && daysFrom(day, today) <= STUCK_DAYS);
+    Boolean(
+      typeof day === "string" &&
+      day !== "" &&
+      day < today &&
+      daysFrom(day, today) <= STUCK_DAYS
+    );
+  const newestWhen = newestOpen?.when;
   if (
-    (newestOpen?.when && newestOpen.when < today) ||
+    (typeof newestWhen === "string" &&
+      newestWhen !== "" &&
+      newestWhen < today) ||
     isRecentlyPassed(v.deadline) ||
     v.openSteps.some((s) => isRecentlyPassed(s.when))
   ) {
@@ -300,7 +314,13 @@ export function rolesOf(
   const openSteps = steps.filter(isOpenStep);
   const current = currentStepsOf(steps);
   const roleOf = (isRole: (s: MatterStepNow) => boolean) =>
-    uniq(current.flatMap((s) => (s.with && isRole(s) ? [refOf(s.with)] : [])));
+    uniq(
+      current.flatMap((s) =>
+        typeof s.with === "string" && s.with !== "" && isRole(s)
+          ? [refOf(s.with)]
+          : []
+      )
+    );
   // A to-do is owed to its person only when that person asked it (its speaker), never to whom his own or his agent's names.
   const owedTo = roleOf(
     (s) =>
@@ -359,7 +379,7 @@ function stepsOf(
       with: person(o),
     })),
     ...items.map(({ at, closedAt, fields: f, key }): MatterStepNow => {
-      const title = String(f.title ?? "");
+      const title = typeof f.title === "string" ? f.title : "";
       return {
         at,
         day: localDate(at),
@@ -369,7 +389,9 @@ function stepsOf(
               at: closedAt ?? at,
               by: "todo_item",
               // Removed without being ticked: dropped; ticked, then cleared from his list: still done.
-              ...(f.deleted && !f.completed ? { dropped: true as const } : {}),
+              ...(f.deleted === true && f.completed !== true
+                ? { dropped: true as const }
+                : {}),
             }
           : undefined,
         kind: "todo_item",
@@ -377,13 +399,19 @@ function stepsOf(
         quote: title,
         ref: key,
         text: title,
-        urgent: Boolean(f.urgent || f.flagged),
-        when: f.due ? `${f.due}`.slice(0, 10) : undefined,
+        urgent: Boolean(f.urgent) || Boolean(f.flagged),
+        when:
+          typeof f.due === "string" && f.due.length > 0
+            ? f.due.slice(0, 10)
+            : undefined,
       };
     }),
     ...rec.ledger
       .filter(
-        (a) => a.instruction && held.has(a.instruction.ref) && !made.has(a.id)
+        (a) =>
+          a.instruction !== undefined &&
+          held.has(a.instruction.ref) &&
+          !made.has(a.id)
       )
       .map((a): MatterStepNow => ({
         at: a.at,
@@ -402,7 +430,7 @@ export const isActiveWithinQuietDays = (
   today: string
 ) =>
   dates.some((d) => {
-    if (!d) {
+    if (typeof d !== "string" || d === "") {
       return false;
     }
     const day = d.length === 10 ? d : localDate(d);
@@ -440,7 +468,9 @@ export function matterOf(
   return {
     areas: uniq([
       ...line.areas,
-      ...records.observations.flatMap((o) => (o.area ? [o.area] : [])),
+      ...records.observations.flatMap((o) =>
+        typeof o.area === "string" && o.area !== "" ? [o.area] : []
+      ),
     ]),
     ...rolesOf(steps, (ref) => ix.byId.get(ref)?.speaker, rec.refOf),
     id: line.id,
@@ -585,7 +615,9 @@ export function ownerStepsOf(
     .flatMap((o) => one(o.id, o.text));
   const items = rec.todoItems
     .filter((t) => isOpenTodoItem(t) && !taken.has(t.key))
-    .flatMap((t) => one(t.key, String(t.fields.title ?? "")));
+    .flatMap((t) =>
+      one(t.key, typeof t.fields.title === "string" ? t.fields.title : "")
+    );
   return [...observations, ...items];
 }
 
@@ -596,7 +628,7 @@ export const lastEndedStepOf = (
   isOpenMatter(v)
     ? undefined
     : v.steps
-        .filter((s) => isActionable(s.kind) && s.ending)
+        .filter((s) => isActionable(s.kind) && s.ending !== undefined)
         .toSorted((a, b) =>
           (a.ending?.at ?? "").localeCompare(b.ending?.at ?? "")
         )
@@ -609,7 +641,7 @@ export function matterEndOf(
   }
 ) {
   if (isOpenMatter(v)) {
-    return;
+    return undefined;
   }
   const ending = lastEndedStepOf(v)?.ending;
   const isDropped =
@@ -622,5 +654,5 @@ export function matterEndOf(
   if (v.status === "closing") {
     outcome = "closing";
   }
-  return { ...(at && { at }), outcome };
+  return { ...(typeof at === "string" && at !== "" && { at }), outcome };
 }

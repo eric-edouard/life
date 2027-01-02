@@ -13,9 +13,6 @@ import {
 } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
 
-import { createApp } from "../app";
-import { services } from "../services";
-import { memoryAudioStore } from "../store/audio-store";
 import {
   fakeSpeechService,
   mapJob,
@@ -24,7 +21,10 @@ import {
   seedTranscript,
   testConfig,
   testDb,
-} from "../test-support/testing";
+} from "../../test-support/testing";
+import { createApp } from "../app";
+import { services } from "../services";
+import { memoryAudioStore } from "../store/audio/audio-store";
 import { excerptSampler } from "./excerpts";
 
 const speech = fakeSpeechService();
@@ -43,9 +43,9 @@ beforeAll(() => {
     audio
   );
 });
-afterAll(() => {
+afterAll(async () => {
   env.drop();
-  speech.server.stop(true);
+  await speech.server.stop(true);
 });
 beforeEach(() => {
   env.reset();
@@ -217,17 +217,15 @@ test("the live status says whether identity is set and how it last answered", as
     audio
   );
   expect(await away.job(jobId)).toBeNull();
-  expect(away.identity()).toEqual({
-    configured: true,
-    lastError: expect.any(String),
-    lastOkAt: null,
-  });
+  const awayIdentity = away.identity();
+  expect(awayIdentity.configured).toBe(true);
+  expect(awayIdentity.lastError).toBeString();
+  expect(awayIdentity.lastOkAt).toBeNull();
   expect(await sampler.job(jobId)).toBe(3);
-  expect(sampler.identity()).toEqual({
-    configured: true,
-    lastError: null,
-    lastOkAt: expect.any(String),
-  });
+  const okIdentity = sampler.identity();
+  expect(okIdentity.configured).toBe(true);
+  expect(okIdentity.lastError).toBeNull();
+  expect(okIdentity.lastOkAt).toBeString();
   const off = excerptSampler(env.db, testConfig("http://localhost:1"), audio);
   expect(off.identity().configured).toBe(false);
 });
@@ -292,10 +290,8 @@ test("identity gets no audio a quiet range touches, nor an old job's", async () 
   audio.objects.set(`jobs/${old}.ogg`, oggOpus(60));
   expect([await sampler.job(dictated), await sampler.job(old)]).toEqual([0, 0]);
   expect(speech.ranges).toEqual([]);
-  expect([cutAt(dictated), cutAt(old)]).toEqual([
-    expect.any(Date),
-    expect.any(Date),
-  ]);
+  expect(cutAt(dictated)).toBeInstanceOf(Date);
+  expect(cutAt(old)).toBeInstanceOf(Date);
 });
 
 test("a quiet range that lands while the audio is read keeps it from identity, and the next try marks the job done", async () => {
@@ -319,7 +315,7 @@ test("a quiet range that lands while the audio is read keeps it from identity, a
   expect([speech.ranges, cutAt(jobId)]).toEqual([[], null]);
   expect(await sampler.job(jobId)).toBe(0);
   expect(speech.ranges).toEqual([]);
-  expect(cutAt(jobId)).toEqual(expect.any(Date));
+  expect(cutAt(jobId)).toBeInstanceOf(Date);
 });
 
 test("identity is checked before each request: a quiet range that lands during the first keeps the second from going", async () => {

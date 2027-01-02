@@ -26,7 +26,11 @@ const statOf = async (
   source: string | undefined
 ): Promise<{ source: string | undefined; stat: Stats }> => {
   const stat = await lstat(source ?? file).catch((error: unknown) =>
-    source !== undefined && isGone(error) ? undefined : Promise.reject(error)
+    source !== undefined && isGone(error)
+      ? undefined
+      : Promise.reject(
+          error instanceof Error ? error : new Error(String(error))
+        )
   );
   return stat === undefined
     ? { source: undefined, stat: await lstat(file) }
@@ -36,7 +40,7 @@ const statOf = async (
 /** Rebuildable hashes, keyed by source-relative names, never by the daily staging folder. */
 export async function exportHashes(path?: string) {
   const parsed = Cache.safeParse(
-    path
+    path !== undefined && path !== ""
       ? await readFile(path, "utf8")
           .then(JSON.parse)
           .catch(() => null)
@@ -46,7 +50,7 @@ export async function exportHashes(path?: string) {
   const kept: z.infer<typeof Cache> = {};
   return {
     async commit() {
-      if (!path) {
+      if (path === undefined || path === "") {
         return;
       }
       const part = `${path}.${randomUUID()}.part`;
@@ -59,12 +63,13 @@ export async function exportHashes(path?: string) {
     },
     async hash(file: string, key: string, given?: string) {
       const { source, stat } = await statOf(file, given);
-      const old = source ? before[key] : undefined;
+      const hasSource = source !== undefined && source !== "";
+      const cached = hasSource ? before[key] : undefined;
       const sha256 =
-        old && old.size === stat.size && old.mtime === stat.mtimeMs
-          ? old.sha256
+        cached && cached.size === stat.size && cached.mtime === stat.mtimeMs
+          ? cached.sha256
           : await sha256Of(file);
-      if (source) {
+      if (hasSource) {
         kept[key] = { mtime: stat.mtimeMs, sha256, size: stat.size };
       }
       return { sha256, size: stat.size };

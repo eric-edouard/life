@@ -70,7 +70,7 @@ const hiddenReasonOf = (option: z.infer<typeof Option>): string | undefined =>
 /** A start option leads a plan on the phone, hiding the bank link (Payment.swift). */
 const bankAppLineOf = (ask: z.infer<typeof Ask>): string | undefined => {
   if (
-    ask.plan?.length &&
+    (ask.plan?.length ?? 0) > 0 &&
     ask.options.some((o) => optionRoleOf(ask, o) === "start")
   ) {
     return undefined;
@@ -99,7 +99,7 @@ const footerLineOf = (
 
 /** The draft as its block shows it: the chat, its last messages, the message replied to, then the draft (`DraftBlock.swift`). */
 const draftLinesOf = (d: StoredDraft) => [
-  `Draft to ${d.to}${d.people ? ` (${d.people === 1 ? "Group" : `${d.people} people`})` : ""} on ${d.channel}:`,
+  `Draft to ${d.to}${typeof d.people === "number" && d.people > 0 ? ` (${d.people === 1 ? "Group" : `${d.people} people`})` : ""} on ${d.channel}:`,
   ...(d.recent ?? []).map(
     (m) =>
       `  ${m.sender.name}, ${m.at.slice(0, 16)}: ${m.text ?? m.file?.name ?? ""}`
@@ -109,11 +109,13 @@ const draftLinesOf = (d: StoredDraft) => [
         `  ${d.replacesMessage !== undefined ? "editing original by" : "replying to"} ${d.quoted.sender}: ${quotedWordsOf(d.quoted)}`,
       ]
     : []),
-  ...(d.from ? [`  From: ${d.from}`] : []),
-  ...(d.cc ? [`  Cc: ${d.cc}`] : []),
-  ...(d.subject ? [`  Subject: ${d.subject}`] : []),
+  ...(typeof d.from === "string" && d.from !== "" ? [`  From: ${d.from}`] : []),
+  ...(typeof d.cc === "string" && d.cc !== "" ? [`  Cc: ${d.cc}`] : []),
+  ...(typeof d.subject === "string" && d.subject !== ""
+    ? [`  Subject: ${d.subject}`]
+    : []),
   ...(d.files ?? []).map((f) => `  File: ${f.name} (${sizeWords(f.size)})`),
-  ...(d.reaction
+  ...(typeof d.reaction === "string" && d.reaction !== ""
     ? [`  > ${d.reaction}`]
     : bubblesOf(d).map(
         (b) =>
@@ -122,7 +124,7 @@ const draftLinesOf = (d: StoredDraft) => [
   ...[d.translation ?? [], d.translations ?? []]
     .flat()
     .map((t) => `  Translation (shown to him, never sent): ${t}`),
-  ...(d.sendBlocked
+  ...(typeof d.sendBlocked === "string" && d.sendBlocked !== ""
     ? [`  Life can't send it (${d.sendBlocked}): his to copy and send himself.`]
     : []),
 ];
@@ -145,7 +147,7 @@ function answerLinesOf(ask: z.infer<typeof Ask>) {
   const hidden: string[] = [];
   for (const o of ask.options) {
     const why = hiddenReasonOf(o);
-    if (why) {
+    if (typeof why === "string" && why !== "") {
       hidden.push(`[${o.label}] (${why})`);
     } else {
       shown.push(o);
@@ -195,9 +197,11 @@ const pushBodyOf = (ask: z.infer<typeof Ask>, d: StoredDraft | undefined) =>
         ...(d.replacesMessage !== undefined
           ? [`Edit of "${d.quoted?.text}"`]
           : []),
-        `To ${d.to}${d.channel ? ` on ${channelNameOf(d.channel)}` : ""}${bubblesOf(d)[0] ? `: "${bubblesOf(d)[0]}"` : ""}`,
+        `To ${d.to}${typeof d.channel === "string" && d.channel !== "" ? ` on ${channelNameOf(d.channel)}` : ""}${(bubblesOf(d)[0] ?? "") !== "" ? `: "${bubblesOf(d)[0]}"` : ""}`,
         ...(d.files ?? []).map((f) => `File ${f.name} (${sizeWords(f.size)})`),
-        ...(d.reaction ? [`Reaction ${d.reaction}`] : []),
+        ...(typeof d.reaction === "string" && d.reaction !== ""
+          ? [`Reaction ${d.reaction}`]
+          : []),
       ].join(" / ")
     : clippedOf(ask.question, PUSH_BODY_MAX);
 
@@ -205,7 +209,7 @@ const pushBodyOf = (ask: z.infer<typeof Ask>, d: StoredDraft | undefined) =>
 const planSentenceOf = (plan: NonNullable<z.infer<typeof Ask>["plan"]>) =>
   plan
     .map((p) => {
-      const text = `${p.text.charAt(0).toLowerCase()}${p.text.slice(1)}${p.when ? `, ${p.when}` : ""}`;
+      const text = `${p.text.charAt(0).toLowerCase()}${p.text.slice(1)}${typeof p.when === "string" && p.when !== "" ? `, ${p.when}` : ""}`;
       return p.by === "owner" ? `Your part: ${text}.` : `I ${text}.`;
     })
     .join(" ");
@@ -217,16 +221,18 @@ const planSentenceOf = (plan: NonNullable<z.infer<typeof Ask>["plan"]>) =>
  */
 function needLinesOf(ask: z.infer<typeof Ask>) {
   const needs = needsShownOf(ask.needs);
-  const qr = needs.find((n) => n.kind === "qr" && n.payload);
+  const qr = needs.find(
+    (n) => n.kind === "qr" && typeof n.payload === "string" && n.payload !== ""
+  );
   if (qr?.kind === "qr") {
     const account = needs.find((n) => n.kind === "account");
     const amount = needs.find((n) => n.kind === "amount");
     const asks = "asks" in qr ? qr.asks : amount?.line;
     const invoice =
       "asksOther" in qr && amount ? `; its invoice says ${amount.line}` : "";
-    const payee = account?.kind === "account" && account.holder;
+    const payee = account?.kind === "account" ? account.holder : undefined;
     return [
-      `QR code from ${qr.source}${asks ? `, asking ${asks}` : ""}${payee ? `, to ${payee}` : ""}${invoice}`,
+      `QR code from ${qr.source}${typeof asks === "string" && asks !== "" ? `, asking ${asks}` : ""}${typeof payee === "string" && payee !== "" ? `, to ${payee}` : ""}${invoice}`,
       ...needs
         .filter((n) => n !== qr && n !== account && n !== amount)
         .map((n) => n.line),
@@ -252,7 +258,7 @@ const contextBeyondOf = (context: string, shown: string[]) => {
   return context
     .trim()
     .split("\n\n")
-    .filter((p) => plain(p) && !said.has(plain(p)))
+    .filter((p) => plain(p) !== "" && !said.has(plain(p)))
     .join("\n\n");
 };
 
@@ -290,7 +296,7 @@ export function requestShownOf(
 ) {
   const question = ask.question.trim();
   // A draft's reason comes before its chat; else the question under the title (`leadQuestion`), then the context.
-  const lead = !draft && question && question !== ask.title.trim();
+  const lead = !draft && question !== "" && question !== ask.title.trim();
   const context = draft
     ? ask.context.trim()
     : contextBeyondOf(ask.context, [ask.title, question]);
@@ -306,15 +312,17 @@ export function requestShownOf(
     ...(ask.sendAt !== undefined && isSendable(draft)
       ? [`Goes by itself at ${ask.sendAt}, once approved`]
       : []),
-    ...(ask.edits?.length
+    ...((ask.edits?.length ?? 0) > 0 && ask.edits !== undefined
       ? [
           `Quick edits (iPhone: not on the card until a tap on the sparkle under the draft; Android: on the card, under "Ask Life to change it"): ${ask.edits.map((e) => `[${e}]`).join(" ")}`,
         ]
       : []),
     ...needLinesOf(ask),
-    ...(bankApp ? [bankApp] : []),
-    ...(footer ? [footer] : []),
-    ...(ask.plan?.length ? [`Plan: ${planSentenceOf(ask.plan)}`] : []),
+    ...(typeof bankApp === "string" && bankApp !== "" ? [bankApp] : []),
+    ...(typeof footer === "string" && footer !== "" ? [footer] : []),
+    ...((ask.plan?.length ?? 0) > 0 && ask.plan !== undefined
+      ? [`Plan: ${planSentenceOf(ask.plan)}`]
+      : []),
     ...answerLinesOf(ask),
   ].join("\n");
 }

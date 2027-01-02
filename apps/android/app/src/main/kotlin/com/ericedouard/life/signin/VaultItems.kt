@@ -1,7 +1,7 @@
 package com.ericedouard.life.signin
 
 import com.ericedouard.life.connector.LifeAPI
-import com.ericedouard.life.messaging.CodeSaves
+import com.ericedouard.life.connector.CodeSaves
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.time.Instant

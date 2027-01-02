@@ -88,6 +88,7 @@
           "apps/server/src/core/secret.ts",
           "apps/server/src/core/settings.ts",
           "apps/server/src/core/sqlite.ts",
+          "apps/server/src/core/tend-heap.ts",
           "apps/server/src/core/trace.ts",
           "apps/server/src/core/windows-powershell.ts"
         ]
@@ -306,6 +307,10 @@
         "patterns": ["apps/server/src/host/connector/**"]
       },
       {
+        "name": "host-remote-control",
+        "patterns": ["apps/server/src/host/remote-control/**"]
+      },
+      {
         "name": "host-updates",
         "patterns": ["apps/server/src/host/updates/**"]
       },
@@ -458,7 +463,7 @@
           "apps/voice-server/**/*.test.ts",
           "packages/voice-db/**/*.test.ts",
           "apps/voice-server/**/fixtures/**",
-          "apps/voice-server/src/test-support/**"
+          "apps/voice-server/test-support/**"
         ]
       },
       {
@@ -550,7 +555,10 @@
       },
       {
         "name": "voice-voices",
-        "patterns": ["apps/voice-server/src/voices/**"]
+        "patterns": [
+          "apps/voice-server/src/voices/**",
+          "apps/voice-server/assets/**"
+        ]
       },
       {
         "name": "design",
@@ -1596,6 +1604,7 @@
           "host-health",
           "host-open-requests",
           "host-connector",
+          "host-remote-control",
           "host-updates",
           "host-processes",
           "host-outputs",
@@ -1672,6 +1681,7 @@
           "host-health",
           "host-open-requests",
           "host-connector",
+          "host-remote-control",
           "host-updates",
           "host-processes",
           "host-outputs",
@@ -1890,7 +1900,7 @@
         ]
       },
       {
-        "from": "host-updates",
+        "from": "host-remote-control",
         "allow": [
           "memory-store",
           "memory-corrections",
@@ -1937,6 +1947,57 @@
           "host-health",
           "host-open-requests",
           "host-connector"
+        ]
+      },
+      {
+        "from": "host-updates",
+        "allow": [
+          "memory-store",
+          "memory-corrections",
+          "memory-time",
+          "memory-identity",
+          "memory-asks",
+          "memory-refs",
+          "memory-runs",
+          "memory-units",
+          "memory-index",
+          "memory-people",
+          "memory-episodes",
+          "memory-observations",
+          "memory-ledger",
+          "memory-pages",
+          "memory-intake",
+          "memory-communication-styles",
+          "memory-appointments",
+          "memory-search",
+          "memory-replies",
+          "memory-matters",
+          "memory-owner-requests",
+          "memory-lookups",
+          "memory-needs-owner",
+          "memory-reads",
+          "memory-observer",
+          "memory-entry",
+          "core-pure",
+          "core-clock",
+          "core-io",
+          "models",
+          "voice-server",
+          "phone-push",
+          "sources",
+          "todo-list",
+          "payments",
+          "personal",
+          "records",
+          "events",
+          "agent-service-reads",
+          "wire",
+          "push-relay",
+          "host-platform",
+          "host-health",
+          "host-open-requests",
+          "host-connector",
+          "host-remote-control"
         ]
       },
       {
@@ -1987,6 +2048,7 @@
           "host-health",
           "host-open-requests",
           "host-connector",
+          "host-remote-control",
           "host-updates"
         ]
       },
@@ -2038,6 +2100,7 @@
           "host-health",
           "host-open-requests",
           "host-connector",
+          "host-remote-control",
           "host-updates",
           "host-processes"
         ]
@@ -2090,6 +2153,7 @@
           "host-health",
           "host-open-requests",
           "host-connector",
+          "host-remote-control",
           "host-updates",
           "host-processes",
           "host-outputs"
@@ -2143,6 +2207,7 @@
           "host-health",
           "host-open-requests",
           "host-connector",
+          "host-remote-control",
           "host-updates",
           "host-processes",
           "host-outputs",
@@ -2197,6 +2262,7 @@
           "host-health",
           "host-open-requests",
           "host-connector",
+          "host-remote-control",
           "host-updates",
           "host-processes",
           "host-outputs",
@@ -2253,6 +2319,7 @@
           "host-health",
           "host-open-requests",
           "host-connector",
+          "host-remote-control",
           "host-updates",
           "host-processes",
           "host-outputs",
@@ -2309,6 +2376,7 @@
           "host-health",
           "host-open-requests",
           "host-connector",
+          "host-remote-control",
           "host-updates",
           "host-processes",
           "host-outputs",
@@ -2367,6 +2435,7 @@
           "host-health",
           "host-open-requests",
           "host-connector",
+          "host-remote-control",
           "host-updates",
           "host-processes",
           "host-outputs",
@@ -2426,6 +2495,7 @@
           "host-health",
           "host-open-requests",
           "host-connector",
+          "host-remote-control",
           "host-updates",
           "host-processes",
           "host-outputs",
@@ -2485,6 +2555,7 @@
           "host-health",
           "host-open-requests",
           "host-connector",
+          "host-remote-control",
           "host-updates",
           "host-processes",
           "host-outputs",
@@ -2546,6 +2617,7 @@
           "host-health",
           "host-open-requests",
           "host-connector",
+          "host-remote-control",
           "host-updates",
           "host-processes",
           "host-outputs",
@@ -2607,6 +2679,7 @@
           "host-health",
           "host-open-requests",
           "host-connector",
+          "host-remote-control",
           "host-updates",
           "host-processes",
           "host-outputs",
@@ -2669,6 +2742,7 @@
           "host-health",
           "host-open-requests",
           "host-connector",
+          "host-remote-control",
           "host-updates",
           "host-processes",
           "host-outputs",
@@ -2733,6 +2807,7 @@
           "host-health",
           "host-open-requests",
           "host-connector",
+          "host-remote-control",
           "host-updates",
           "host-processes",
           "host-outputs",
@@ -2797,6 +2872,7 @@
           "host-health",
           "host-open-requests",
           "host-connector",
+          "host-remote-control",
           "host-updates",
           "host-processes",
           "host-outputs",
@@ -2862,6 +2938,7 @@
           "host-health",
           "host-open-requests",
           "host-connector",
+          "host-remote-control",
           "host-updates",
           "host-processes",
           "host-outputs",
@@ -2928,6 +3005,7 @@
           "host-health",
           "host-open-requests",
           "host-connector",
+          "host-remote-control",
           "host-updates",
           "host-processes",
           "host-outputs",
@@ -2995,6 +3073,7 @@
           "host-health",
           "host-open-requests",
           "host-connector",
+          "host-remote-control",
           "host-updates",
           "host-processes",
           "host-outputs",
@@ -3063,6 +3142,7 @@
           "host-health",
           "host-open-requests",
           "host-connector",
+          "host-remote-control",
           "host-updates",
           "host-processes",
           "host-outputs",
@@ -3133,6 +3213,7 @@
           "host-health",
           "host-open-requests",
           "host-connector",
+          "host-remote-control",
           "host-updates",
           "host-processes",
           "host-outputs",
@@ -3204,6 +3285,7 @@
           "host-health",
           "host-open-requests",
           "host-connector",
+          "host-remote-control",
           "host-updates",
           "host-processes",
           "host-outputs",
@@ -3276,6 +3358,7 @@
           "host-health",
           "host-open-requests",
           "host-connector",
+          "host-remote-control",
           "host-updates",
           "host-processes",
           "host-outputs",
@@ -3347,6 +3430,7 @@
           "host-health",
           "host-open-requests",
           "host-connector",
+          "host-remote-control",
           "host-updates",
           "host-processes",
           "host-outputs",
@@ -3422,6 +3506,7 @@
           "host-health",
           "host-open-requests",
           "host-connector",
+          "host-remote-control",
           "host-updates",
           "host-processes",
           "host-outputs",
@@ -3895,6 +3980,7 @@
           "host-health",
           "host-open-requests",
           "host-connector",
+          "host-remote-control",
           "host-updates",
           "host-processes",
           "host-outputs",
@@ -3975,6 +4061,7 @@
           "host-health",
           "host-open-requests",
           "host-connector",
+          "host-remote-control",
           "host-updates",
           "host-processes",
           "host-outputs",
@@ -4057,6 +4144,7 @@
           "host-health",
           "host-open-requests",
           "host-connector",
+          "host-remote-control",
           "host-updates",
           "host-processes",
           "host-outputs",

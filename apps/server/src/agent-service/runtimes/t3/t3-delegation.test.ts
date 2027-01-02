@@ -338,6 +338,12 @@ interface Heard {
   turnId: number | undefined;
 }
 
+const FakeLifeRpc = z.object({
+  id: z.union([z.number(), z.string()]).optional(),
+  method: z.string(),
+  params: z.object({ protocolVersion: z.string().optional() }).optional(),
+});
+
 /** Life's side, made up: an agent tool server with one tool, `life_probe`, checking each call's turn key. */
 function fakeLife(db: Database) {
   const heard: Heard[] = [];
@@ -347,7 +353,7 @@ function fakeLife(db: Database) {
       if (req.method !== "POST") {
         return new Response(null, { status: 405 });
       }
-      const m = await req.json();
+      const m = FakeLifeRpc.parse(await req.json());
       const key = (req.headers.get("authorization") ?? "").replace(
         /^Bearer /,
         ""
@@ -459,7 +465,9 @@ async function until(isDone: () => boolean | Promise<boolean>, ms: number) {
   }
 }
 
-test.skipIf(!(BUILT && CODEX && CLAUDE))(
+test.skipIf(
+  (BUILT ?? "") === "" || (CODEX ?? "") === "" || (CLAUDE ?? "") === ""
+)(
   "native delegation, Claude to Codex: the guard lets a local task through, the child's Life tool call carries the root turn's key, its send is refused, Stop reaches it, and a task still running at the run's end delivers its result within the turn",
   async () => {
     mkdirSync(work, { recursive: true });
@@ -481,7 +489,7 @@ test.skipIf(!(BUILT && CODEX && CLAUDE))(
     );
     const free = Bun.serve({ fetch: () => new Response(), port: 0 });
     const port = free.port ?? 0;
-    free.stop(true);
+    await free.stop(true);
     let server: Awaited<ReturnType<typeof startT3Server>> | undefined;
     let client: T3Client | undefined;
     /** Each usage report priced: `<instance>:<model>` and its fresh input tokens. */
@@ -554,12 +562,10 @@ test.skipIf(!(BUILT && CODEX && CLAUDE))(
       expect(models.toolResults.join("\n")).not.toContain("T3's own tools");
       const child = await childOf(run.ref);
       expect(child).not.toBe("");
-      expect((await client?.projection(child))?.thread?.lineage).toEqual(
-        expect.objectContaining({
-          parentThreadId: run.ref,
-          relationshipToParent: "subagent",
-        })
-      );
+      expect((await client?.projection(child))?.thread?.lineage).toMatchObject({
+        parentThreadId: run.ref,
+        relationshipToParent: "subagent",
+      });
       // (b) The child's Life tool call reaches Life's server, under the key of the root's turn.
       const calls = life.heard.filter((h) => h.method === "tools/call");
       expect(calls.length).toBe(1);
@@ -652,12 +658,12 @@ test.skipIf(!(BUILT && CODEX && CLAUDE))(
         `left: child ${left} task ${leftStatus}, runs ${JSON.stringify((await runsOf(left ?? "")).map(statusOf))}, root runs ${rootRuns}`
       );
     } finally {
-      if (process.env.LIFE_T3_EVIDENCE) {
+      if ((process.env.LIFE_T3_EVIDENCE ?? "") !== "") {
         process.stdout.write(`${evidence.join("\n")}\n`);
       }
       await server?.stop();
-      models.server.stop(true);
-      life.server.stop(true);
+      await models.server.stop(true);
+      await life.server.stop(true);
     }
   },
   600_000

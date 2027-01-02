@@ -20,6 +20,7 @@ import { dirname, join, resolve } from "node:path";
 
 import { clock, HOUR, MIN } from "@life/server/src/core/clock";
 import { cmdBehindOtherWork } from "@life/server/src/core/cpu-priority";
+import { readJson, writeJson } from "@life/server/src/core/files";
 import { appMachineDir } from "@life/server/src/core/helper-environment";
 import {
   interpretResticBackup,
@@ -28,6 +29,7 @@ import {
   parseResticSummary,
   parseResticTaggedSnapshotId,
   RESTIC_CHECK_ARGS,
+  RESTIC_COMPLETE_TAG,
   resticBackupArgs,
   resticColdPackBackupArgs,
   resticCompleteTagArgs,
@@ -55,6 +57,7 @@ interface BackupConfig {
   coldPacksTimeoutMs?: number;
 }
 
+const TAKEN_OVER_ERROR = "Another computer took over Life.";
 // A day's tries (index.ts tries at most hourly).
 const TRIES = 3;
 const DEFAULT_RESTIC_TIMEOUT_MS = HOUR;
@@ -157,7 +160,14 @@ export function resticFor(
     RESTIC_PASSWORD,
     RESTIC_REPOSITORY,
   } = config;
-  if (!(RESTIC_BINARY && RESTIC_PASSWORD && RESTIC_REPOSITORY)) {
+  if (
+    RESTIC_BINARY === undefined ||
+    RESTIC_BINARY === "" ||
+    RESTIC_PASSWORD === undefined ||
+    RESTIC_PASSWORD === "" ||
+    RESTIC_REPOSITORY === undefined ||
+    RESTIC_REPOSITORY === ""
+  ) {
     return null;
   }
   const env: NodeJS.ProcessEnv = {
@@ -167,6 +177,11 @@ export function resticFor(
   };
   // Fixed, so restic finds the day before's snapshot as its parent.
   const staging = join(dirname(DATABASE_PATH), "restic-staging");
+  const voiceBackupPath = join(dirname(DATABASE_PATH), "voice-backup.json");
+  const writeVoiceBackupStatus = (patch: Record<string, unknown>) => {
+    const current = readJson<Record<string, unknown>>(voiceBackupPath) ?? {};
+    writeJson(voiceBackupPath, { ...current, ...patch });
+  };
   let lastError: string | null = null;
   let tries = { date: "", n: 0 };
   let busy = false;
@@ -253,9 +268,42 @@ export function resticFor(
     }
   };
 
+  // Looks up the rewritten complete snapshot when `restic tag` did not report `new_snapshot_id` (older restic or silent no-op).
+  const findTaggedSnapshotId = async (originalId: string): Promise<string> => {
+    const listed = await run([
+      "snapshots",
+      "--host",
+      "voice",
+      "--tag",
+      `daily,voice,${RESTIC_COMPLETE_TAG}`,
+    ]);
+    try {
+      const snapshots: unknown = JSON.parse(listed.stdout);
+      const entries: unknown[] = Array.isArray(snapshots) ? snapshots : [];
+      const match = entries.find(
+        (entry): entry is { id: string; original: string } =>
+          typeof entry === "object" &&
+          entry !== null &&
+          "original" in entry &&
+          entry.original === originalId &&
+          "id" in entry &&
+          typeof entry.id === "string" &&
+          entry.id.length > 0
+      );
+      if (match) {
+        return match.id;
+      }
+    } catch {
+      // Invalid JSON falls through to throw below.
+    }
+    throw new Error(
+      `restic tag: could not find complete snapshot rewritten from ${originalId}`
+    );
+  };
+
   async function snapshot(now: Date) {
     if (await isVoiceHostTakenOver(RESTIC_REPOSITORY)) {
-      throw new Error("Another computer took over Life.");
+      throw new Error(TAKEN_OVER_ERROR);
     }
     // No repository there yet: the first snapshot makes it (the same read as Life's own backup).
     await ensureRepository();
@@ -302,30 +350,52 @@ export function resticFor(
       throw new Error("restic backup: missing snapshot summary");
     }
     // Verify the repository before qualifying the snapshot as `complete` so a failed check is never offered for restore.
-    await run(RESTIC_CHECK_ARGS);
+    const checked = await exec(RESTIC_CHECK_ARGS);
+    if (checked.code !== 0) {
+      const verifyError =
+        checked.stderr.trim().slice(-300) ||
+        (checked.timedOut ? checked.error : "restic check failed");
+      try {
+        writeVoiceBackupStatus({ error: checked.error, verifyError });
+      } catch {
+        // A full disk must not mask the verification failure.
+      }
+      throw new Error(checked.error);
+    }
     if (await isVoiceHostTakenOver(RESTIC_REPOSITORY)) {
-      throw new Error("Another computer took over Life.");
+      throw new Error(TAKEN_OVER_ERROR);
     }
-    await run(resticCompleteTagArgs(summary.snapshot_id));
+    const tagged = await run(resticCompleteTagArgs(summary.snapshot_id));
+    const parsedSnapshotId = parseResticTaggedSnapshotId(
+      tagged.stdout,
+      summary.snapshot_id
+    );
+    const snapshotId =
+      parsedSnapshotId !== summary.snapshot_id
+        ? parsedSnapshotId
+        : await findTaggedSnapshotId(summary.snapshot_id);
     const missed: string[] = [];
-    recordResticSnapshot(db, summary, localDate(now));
-    try {
-      await writeFile(
-        join(dirname(DATABASE_PATH), "voice-backup.json"),
-        JSON.stringify({
-          verifiedAt: now.toISOString(),
-          verifiedHostId: readVoiceHostId(voiceMachineDir()),
-          verifiedSnapshot: summary.snapshot_id,
-        })
-      );
-    } catch (error) {
-      missed.push(error instanceof Error ? error.message : String(error));
-    }
+    recordResticSnapshot(
+      db,
+      { ...summary, snapshot_id: snapshotId },
+      localDate(now)
+    );
     // ponytail: a Sunday the Mac sleeps through skips that week's pass; keep the last pass if that matters.
     for (const args of now.getDay() === 0 ? SUNDAY : []) {
       await run(args).catch((error: unknown) =>
         missed.push(error instanceof Error ? error.message : String(error))
       );
+    }
+    try {
+      writeVoiceBackupStatus({
+        error: missed.join("; ") || undefined,
+        verifiedAt: now.toISOString(),
+        verifiedHostId: readVoiceHostId(voiceMachineDir()),
+        verifiedSnapshot: snapshotId,
+        verifyError: undefined,
+      });
+    } catch (error) {
+      missed.push(error instanceof Error ? error.message : String(error));
     }
     return missed.join("; ") || null;
   }
@@ -429,8 +499,15 @@ export function resticFor(
           await rm(`${staging}.date`, { force: true });
           return true;
         } catch (error) {
-          lastError = (error as Error).message;
-          console.error(`restic: ${lastError}`);
+          lastError = error instanceof Error ? error.message : String(error);
+          if (lastError !== TAKEN_OVER_ERROR) {
+            try {
+              writeVoiceBackupStatus({ error: lastError });
+            } catch {
+              // A full disk must not mask the backup error already held in memory.
+            }
+          }
+          process.stderr.write(`restic: ${lastError}\n`);
           return false;
         }
       }, false);

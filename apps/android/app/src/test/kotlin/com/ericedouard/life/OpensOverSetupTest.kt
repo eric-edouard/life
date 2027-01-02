@@ -1,9 +1,9 @@
 package com.ericedouard.life
 
 import com.ericedouard.life.cards.CardPage
-import com.ericedouard.life.settings.PairPage
+import com.ericedouard.life.settings.hub.PairPage
 import com.ericedouard.life.settings.SettingsPath
-import com.ericedouard.life.settings.SettingsPathPage
+import com.ericedouard.life.settings.hub.SettingsPathPage
 import com.ericedouard.life.shell.TabbedPages
 import com.ericedouard.life.voice.RecordVoicePage
 import org.junit.Assert.assertEquals

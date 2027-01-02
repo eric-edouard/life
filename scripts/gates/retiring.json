@@ -292,7 +292,7 @@
     "args": [
       "(?:\\bfrom chapters\\b|\\bchapters h\\b|\\(chapters\\)|\\bchapters\\.(?:id|conversationId|endAt|startAt|summarizedAt|summary|title)\\b)",
       "apps/voice-server/src",
-      ":!apps/voice-server/src/store/old-chapters.ts",
+      ":!apps/voice-server/src/store/conversations/old-chapters.ts",
       ":!*.test.ts"
     ],
     "due": "2026-12-24",
@@ -497,7 +497,7 @@
   {
     "args": [
       "\\bstoreOldJobAudio\\b",
-      "apps/voice-server/src/store/jobs.ts",
+      "apps/voice-server/src/store/jobs/jobs.ts",
       "apps/voice-server/src/backup/backup.ts"
     ],
     "due": "2026-12-31",
@@ -508,7 +508,7 @@
   {
     "args": [
       "isNull\\(voiceNoteHearings.words\\)",
-      "apps/voice-server/src/store/voice-note-hearings.ts",
+      "apps/voice-server/src/store/conversations/voice-note-hearings.ts",
       "apps/voice-server/src/transcribe/voice-notes.ts"
     ],
     "due": "2026-12-31",
@@ -519,7 +519,7 @@
   {
     "args": [
       "coalesce\\(\\$\\{turns.startAt\\}, \\$\\{voiceSamples.createdAt\\}\\)",
-      "apps/voice-server/src/store/assignments.ts"
+      "apps/voice-server/src/store/people/assignments.ts"
     ],
     "due": "2026-12-31",
     "issue": 2881,
@@ -531,7 +531,7 @@
       "\\blifelog\\b",
       "apps/voice-server/src/cut/audio.ts",
       "apps/voice-server/src/backup/export.ts",
-      "apps/voice-server/src/store/diagnostics.ts"
+      "apps/voice-server/src/store/housekeeping/diagnostics.ts"
     ],
     "due": "2026-12-31",
     "issue": 2881,

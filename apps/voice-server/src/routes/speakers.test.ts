@@ -11,13 +11,6 @@ import {
 } from "@voice/db/schema";
 import { z } from "zod";
 
-import { createApp } from "../app";
-import { PROMPT_VERSION } from "../intelligence/voices-call";
-import { services } from "../services";
-import { rankPeople } from "../speakers/decide";
-import { readProfiles } from "../speakers/profiles";
-import { strangerRows } from "../store/profiles";
-import { addQuietRange } from "../store/quiet-ranges";
 import {
   OWNER_TOKEN,
   seedConversation,
@@ -25,7 +18,14 @@ import {
   storedResult,
   testConfig,
   testDb,
-} from "../test-support/testing";
+} from "../../test-support/testing";
+import { createApp } from "../app";
+import { PROMPT_VERSION } from "../intelligence/voices-call";
+import { services } from "../services";
+import { rankPeople } from "../speakers/decide";
+import { readProfiles } from "../speakers/profiles";
+import { addQuietRange } from "../store/audio/quiet-ranges";
+import { strangerRows } from "../store/people/profiles";
 import { loadTurns } from "../transcribe/transcript";
 
 let env: ReturnType<typeof testDb>;
@@ -53,7 +53,10 @@ const span = (to = "2026-10-01T03:00:00Z") =>
   `/speakers/voices?from=2026-10-01T02:00:00Z&to=${to}`;
 const get = (path: string, token?: string) =>
   server().request(path, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    headers:
+      token !== undefined && token !== ""
+        ? { Authorization: `Bearer ${token}` }
+        : {},
   });
 
 // A person with one evidence clip per [conversation, embedding].
@@ -78,7 +81,7 @@ function person(name: string, clips: [string, number[]][]) {
       .get();
     env.db
       .insert(voiceProfiles)
-      .values({ personId: id, sampleId: sample?.id ?? "" })
+      .values({ personId: id, sampleId: sample.id })
       .run();
   }
   return id;
@@ -139,15 +142,21 @@ test("each label says who answered it, its status and whom it sounds like, never
   const { jobId, near, own } = seed();
   const res = await get(span(), "reader");
   expect(res.status).toBe(200);
-  const rows = (await res.json()) as {
-    basis: string | null;
-    jobId: string;
-    likeness: { personId: string; score: number }[];
-    mixed: boolean;
-    personId: string | null;
-    speakerLabel: string;
-    status: string | null;
-  }[];
+  const rows = z
+    .array(
+      z.object({
+        basis: z.string().nullable(),
+        jobId: z.string(),
+        likeness: z.array(
+          z.object({ personId: z.string(), score: z.number() })
+        ),
+        mixed: z.boolean(),
+        personId: z.string().nullable(),
+        speakerLabel: z.string(),
+        status: z.string().nullable(),
+      })
+    )
+    .parse(await res.json());
   const by = Object.fromEntries(rows.map((r) => [r.speakerLabel, r]));
   expect(rows.map((r) => r.speakerLabel).sort()).toEqual([
     "a",
@@ -195,7 +204,8 @@ test("a span over 24 hours or a malformed instant is refused, and so is a missin
   expect((await get(span(), "nobody")).status).toBe(401);
   expect((await get(span(), OWNER_TOKEN)).status).toBe(200);
   expect(
-    ((await (await get(span(), "reader")).json()) as unknown[]).length
+    z.array(z.unknown()).parse(await (await get(span(), "reader")).json())
+      .length
   ).toBeGreaterThan(0);
 });
 
@@ -219,7 +229,9 @@ test("a turn's clip is cut as a card's is, for one a client quotes; a turn nobod
   ]);
   const res = await get(`/turns/clip?jobId=${jobId}&turnIndex=0`, OWNER_TOKEN);
   expect(res.status).toBe(200);
-  const clip = (await res.json()) as { conversationId: string; text: string };
+  const clip = z
+    .looseObject({ conversationId: z.string(), text: z.string() })
+    .parse(await res.json());
   expect(clip.conversationId).toBe(id);
   expect(clip).toHaveProperty("words");
   expect(

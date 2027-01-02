@@ -47,7 +47,11 @@ export async function recordArrivalHome(now: Date) {
     )
     .map(([, at]) => at)
     .toSorted();
-  if (!since || voiceServerMissing()) {
+  if (
+    typeof since !== "string" ||
+    since === "" ||
+    (voiceServerMissing() ?? "") !== ""
+  ) {
     return;
   }
   try {
@@ -59,7 +63,7 @@ export async function recordArrivalHome(now: Date) {
           .toSorted()
           .at(-1)
       : undefined;
-    if (last && last > arrived) {
+    if (typeof last === "string" && last !== "" && last > arrived) {
       writeJson(HOME_ARRIVAL, { at: last });
     }
   } catch (e) {

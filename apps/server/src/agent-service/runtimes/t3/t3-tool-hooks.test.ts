@@ -10,6 +10,10 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
+import {
+  MAIN_THREAD,
+  READS_THREAD,
+} from "../../../agent-service-reads/t3-thread-class";
 import { AGENT_ACTS_ENV } from "../../../core/agent-acts";
 import { READS_SERVER } from "../../contracts/contract";
 import {
@@ -25,7 +29,7 @@ import {
   type T3HooksScenarios as Scenarios,
 } from "../../test-support/t3-tool-hooks-harness";
 import { guardToolHooksOf } from "../send-guard-env";
-import { MAIN_THREAD, READS_THREAD, SEND_FACTS_ENV } from "../tool-guard";
+import { SEND_FACTS_ENV } from "../tool-guard";
 import { OUTSIDE_NOTICE } from "../tool-results";
 
 const {

@@ -1,5 +1,7 @@
 package com.ericedouard.life.onboarding
 
+import com.ericedouard.life.maclink.PermissionRefusals
+
 import android.content.Context
 import android.content.Intent
 import android.net.Uri

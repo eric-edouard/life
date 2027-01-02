@@ -207,7 +207,9 @@ export function startChatSync(deps: ChatSyncDeps = chatSyncDepsNow()) {
       }
       const result = await indexJob.run();
       if (result?.ok === true && !result.value.isDone) {
-        setTimeout(slice, 0);
+        setTimeout(() => {
+          void slice();
+        }, 0);
         return;
       }
       isIndexing = false;
@@ -215,7 +217,9 @@ export function startChatSync(deps: ChatSyncDeps = chatSyncDepsNow()) {
         indexSoon();
       }
     };
-    setTimeout(slice, 0);
+    setTimeout(() => {
+      void slice();
+    }, 0);
   };
   const indexJob = supervisedJob({
     every: MIN,
@@ -243,10 +247,11 @@ export function startChatSync(deps: ChatSyncDeps = chatSyncDepsNow()) {
       return Boolean(answer);
     },
   });
-  (async (): Promise<void> => {
-    while (!isStopped) {
+  const isRunning = (): boolean => !isStopped;
+  void (async (): Promise<void> => {
+    while (isRunning()) {
       const result = await syncJob.run();
-      if (!(isStopped || (result?.ok === true && result.value))) {
+      if (isRunning() && !(result?.ok === true && result.value)) {
         await Bun.sleep(SYNC_RETRY_MS);
       }
     }
@@ -399,21 +404,27 @@ export function startChatSync(deps: ChatSyncDeps = chatSyncDepsNow()) {
     name: "chat-sync.typing",
     run: (): void => expireTyping(db, deps),
   });
-  const typing = setInterval(typingJob.run, TYPING_EVERY_MS);
+  const typing = setInterval(() => {
+    void typingJob.run();
+  }, TYPING_EVERY_MS);
   const imessageTyping = new Map<string, boolean>();
   const readTypingJob = supervisedJob({
     every: IMESSAGE_TYPING_EVERY_MS,
     name: "chat-sync.imessage-typing",
     run: (): Promise<void> => imessageTypingPass(db, deps, imessageTyping),
   });
-  const readTyping = setInterval(readTypingJob.run, IMESSAGE_TYPING_EVERY_MS);
+  const readTyping = setInterval(() => {
+    void readTypingJob.run();
+  }, IMESSAGE_TYPING_EVERY_MS);
   const reach = supervisedJob({
     every: REACH_EVERY_MS,
     name: "chat-sync.reach",
     run: (): Promise<void> => reachPass(db, deps),
   }).run;
-  const reaches = setInterval(reach, REACH_EVERY_MS);
-  reach();
+  const reaches = setInterval(() => {
+    void reach();
+  }, REACH_EVERY_MS);
+  void reach();
   indexSoon();
   // Seed on first run or run bounded 5-minute startup catch-up without blocking sync.
   void deps.messageNotify?.startupCatchUp().catch((error: unknown) => {

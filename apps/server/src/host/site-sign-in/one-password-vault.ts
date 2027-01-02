@@ -11,9 +11,10 @@ import {
 import { z } from "zod";
 
 import { clock } from "../../core/clock";
-import { WINDOWS } from "../../core/platform";
 import { notDone } from "../../core/refused";
 import { SECRETS, writeSecret } from "../../core/secret";
+import { isAutoSignInOn } from "../../core/settings";
+import { hostPlatform } from "../platform/host-platform";
 import type { OpListItem, OpRunner, SignInMatch } from "./one-password-op";
 import {
   classifyOpFailure,
@@ -53,6 +54,7 @@ const ConnectionSchema = z
 type OnePasswordConnection = z.infer<typeof ConnectionSchema>;
 
 interface OnePasswordStatus {
+  autoSignIn: boolean;
   connected: boolean;
   opFound: boolean;
   opSupported: boolean;
@@ -98,9 +100,9 @@ const readOnePasswordConnection = (
     if (!lstatSync(path).isFile()) return undefined;
     const fd = openSync(
       path,
-      WINDOWS
-        ? "r"
-        : constants.O_RDONLY + constants.O_NOFOLLOW + constants.O_NONBLOCK
+      hostPlatform.hasPosixFilesystem
+        ? constants.O_RDONLY + constants.O_NOFOLLOW + constants.O_NONBLOCK
+        : "r"
     );
     let raw: unknown;
     try {
@@ -108,7 +110,7 @@ const readOnePasswordConnection = (
       if (
         !file.isFile() ||
         file.nlink !== 1 ||
-        (!WINDOWS &&
+        (hostPlatform.hasPosixFilesystem &&
           (file.uid !== process.getuid?.() || file.mode % 0o100 !== 0))
       )
         return undefined;
@@ -151,6 +153,7 @@ const readOnePasswordStatus = async (
     opSupported = false;
   }
   return {
+    autoSignIn: isAutoSignInOn(),
     connected: conn !== undefined,
     opFound,
     opSupported,
@@ -258,6 +261,7 @@ const connectOnePassword = async (
   clearOnePasswordCache();
   await onConnected?.();
   return {
+    autoSignIn: isAutoSignInOn(),
     connected: true,
     opFound: true,
     opSupported: true,
@@ -381,6 +385,7 @@ const fetchOnePasswordLogin = async ({
   itemId,
   itemVersion,
   origin,
+  requireItemUsername = false,
   runner = defaultOpRunner,
   vaultId,
 }: {
@@ -388,6 +393,7 @@ const fetchOnePasswordLogin = async ({
   itemId: string;
   itemVersion: string;
   origin: string;
+  requireItemUsername?: boolean;
   runner?: OpRunner;
   vaultId: string;
 }): Promise<{
@@ -459,7 +465,8 @@ const fetchOnePasswordLogin = async ({
     const creds = extractOnePasswordCredentials(
       parsed.data,
       { itemId, itemVersion, origin, vaultId: conn.vaultId },
-      cardAccount
+      cardAccount,
+      { requireItemUsername }
     );
     if (connectionGeneration !== startGen) {
       throw notDone("1Password was disconnected during sign-in.");

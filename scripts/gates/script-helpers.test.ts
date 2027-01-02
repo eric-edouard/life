@@ -150,7 +150,9 @@ const missingSchemaKeys = (schema: Schema): string[] => [
   ...Object.values(schema.properties ?? {}).flatMap(missingSchemaKeys),
   ...(schema.items ? missingSchemaKeys(schema.items) : []),
 ];
-const AsyncFunction = Object.getPrototypeOf(async () => undefined).constructor;
+const AsyncFunction = Object.getPrototypeOf(async () => {
+  await Promise.resolve();
+}).constructor;
 type WorkflowRun = new (
   ...args: string[]
 ) => (...args: unknown[]) => Promise<unknown>;
@@ -179,16 +181,12 @@ const checkWorkflow = async (body: string): Promise<void> => {
       ...stages: ((value: unknown, item: unknown, i: number) => unknown)[]
     ) =>
       Promise.all(
-        items.map((item, i) => {
-          const next = (n: number, value: unknown): Promise<unknown> => {
-            const stage = stages[n];
-            return stage
-              ? Promise.resolve(stage(value, item, i)).then((result) =>
-                  next(n + 1, result)
-                )
-              : Promise.resolve(value);
-          };
-          return next(0, item);
+        items.map(async (item, i) => {
+          let value: unknown = item;
+          for (const stage of stages) {
+            value = await stage(value, item, i);
+          }
+          return value;
         })
       ),
     (thunks: (() => unknown)[]) => Promise.all(thunks.map((fn) => fn())),
@@ -212,7 +210,7 @@ const jobSchema = z.object({
   steps: z.array(
     z.object({
       id: z.string().optional(),
-      env: z.unknown().optional(),
+      env: z.record(z.string(), z.unknown()).optional(),
       if: z.string().optional(),
       run: z.string().optional(),
       uses: z.string().optional(),
@@ -872,6 +870,26 @@ describe("release-ref-boundary", () => {
         stepRun(s.run).includes("dist/approved-notes.md")
       )?.if
     ).toBe("github.event_name == 'push'");
+    const dispatchNotes = prepare.steps.find((s) =>
+      stepRun(s.run).includes("release-notes.ts generate")
+    );
+    expect(dispatchNotes?.if).toBe("github.event_name == 'workflow_dispatch'");
+    expect(dispatchNotes?.run).toContain("dist/bundled-notes.md");
+    expect(
+      prepare.steps.find((s) => s.with?.name === "bundled-notes")?.if
+    ).toBe("github.event_name == 'workflow_dispatch'");
+    for (const job of [release, windows]) {
+      expect(job.steps.find((s) => s.with?.name === "bundled-notes")?.if).toBe(
+        "github.event_name == 'workflow_dispatch'"
+      );
+      const build = job.steps.find(
+        (s) => s.env?.LIFE_RELEASE_NOTES_FILE !== undefined
+      );
+      expect(build?.env?.LIFE_RELEASE_NOTES_FILE).toBe(
+        "$" +
+          "{{ github.event_name == 'push' && 'dist/approved-notes.md' || 'dist/bundled-notes.md' }}"
+      );
+    }
     const create = publish.steps.find((s) =>
       stepRun(s.run).includes("gh release create")
     );
@@ -1047,7 +1065,7 @@ describe("script-helpers 3", () => {
       )
     );
     const docs = new Glob(
-      "{docs/*.md,.claude/skills/**/SKILL.md,package.json,.github/workflows/release.yml}"
+      "{docs/*.md,docs/{glossary,product,security}/*.md,.claude/skills/**/SKILL.md,package.json,.github/workflows/release.yml}"
     ).scanSync(LIFE_CODE_DIR);
     expect(
       [...docs].flatMap((path) =>

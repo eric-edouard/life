@@ -3,8 +3,8 @@ package com.ericedouard.life.answers
 import com.ericedouard.life.answers.RequestForOwner.DoneSeenBy
 import com.ericedouard.life.answers.RequestForOwner.Option
 import com.ericedouard.life.answers.RequestForOwner.Option.Role
+import com.ericedouard.life.connector.sha256Hex
 import kotlinx.serialization.Serializable
-import java.security.MessageDigest
 import java.util.UUID
 
 /** Whether a tap may wait for Life to be back, or must be tried live. */
@@ -142,5 +142,4 @@ class AnswerTaps(private val records: AnswerRecords, private val make: () -> Str
     private companion object { const val NAME = "answer_taps" }
 }
 
-internal fun sha256(text: String): String =
-    MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
+internal fun sha256(text: String): String = sha256Hex(text)

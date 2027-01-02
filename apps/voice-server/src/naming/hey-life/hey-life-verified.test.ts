@@ -1,18 +1,18 @@
 import { describe, expect, it, spyOn } from "bun:test";
 
-import type { ProfilesByModel } from "../../speakers/index";
-import {
-  addQuietRange,
-  loadRecordingChoices,
-  setSwitches,
-} from "../../store/index";
 import {
   fakeSpeechService,
   pendantOgg,
   spokenWord,
   testConfig,
   testDb,
-} from "../../test-support/testing";
+} from "../../../test-support/testing";
+import type { ProfilesByModel } from "../../speakers/index";
+import {
+  addQuietRange,
+  loadRecordingChoices,
+  setSwitches,
+} from "../../store/index";
 import type { Heard } from "../../transcribe/index";
 import { withDictationPriority } from "../../transcribe/speech-service";
 import {
@@ -1165,8 +1165,8 @@ describe("hey-life-verified: comparing voices while he still talks", () => {
         prepareVerifiedHeyLife(at, pendantOgg(14), [FROM, FROM + 14_000], 14)
       );
       expect(speech.priorities).toEqual(["ordinary"]);
-      expect(speech.rangePriorities).toEqual(["ordinary"]);
-      expect(speech.ranges).toEqual([[[0, 6]]]);
+      expect(speech.rangePriorities).toEqual(["ordinary", "ordinary"]);
+      expect(speech.ranges).toEqual([[[0, 5]], [[8, 13]]]);
       // Not again before there is much more of it.
       await prepareVerifiedHeyLife(
         at,
@@ -1396,7 +1396,7 @@ describe("hey-life-verified: comparing voices while he still talks", () => {
     }
   });
 
-  it("embeds an open turn once it reaches the embedder's 30 s cap", async () => {
+  it("embeds an open turn once it reaches the 5 s wake cap (or 30 s cap in everything mode)", async () => {
     const { at, speech } = world();
     speech.heard = heardOf(
       [turn("0", 0, 35)],
@@ -1412,7 +1412,16 @@ describe("hey-life-verified: comparing voices while he still talks", () => {
         [FROM + 10, FROM + 45_000],
         35
       );
-      expect(speech.ranges).toEqual([[[0, 35]]]);
+      expect(speech.ranges).toEqual([[[0, 5]]]);
+
+      setSwitches(at.db, { heyLifeCheck: "everything" });
+      await prepareVerifiedHeyLife(
+        at,
+        pendantOgg(35),
+        [FROM + 11, FROM + 46_000],
+        35
+      );
+      expect(speech.ranges).toEqual([[[0, 5]], [[0, 35]]]);
     } finally {
       await speech.server.stop(true);
     }
@@ -1730,5 +1739,82 @@ describe("hey-life-verified: wake mode (his Hey Life is enough)", () => {
         { check: "wake", continuation: true }
       )
     ).toEqual({ why: "unsure_voice" });
+  });
+
+  it("caps wake-mode candidate ranges to 5 s (anchoring on long preamble), enables 6 s early pre-embed, and leaves everything/continuations uncapped", async () => {
+    // 12 s solo wake turn starting at 0 s caps cleanly at [0, 5].
+    const longWake = heardOf(
+      [turn("0", 0, 12)],
+      [...said(0.2, "Hey Life, tell me what is on my calendar for next week")]
+    );
+    const wakeSampled = heyLifeCandidatesOf(longWake, { check: "wake" });
+    expect(
+      "candidates" in wakeSampled ? wakeSampled.candidates[0]?.range : null
+    ).toEqual([0, 5]);
+    // Everything mode and continuations keep the full 12 s turn uncapped.
+    const everythingSampled = heyLifeCandidatesOf(longWake, {
+      check: "everything",
+    });
+    expect(
+      "candidates" in everythingSampled
+        ? everythingSampled.candidates[0]?.range
+        : null
+    ).toEqual([0, 12]);
+    const contSampled = heyLifeCandidatesOf(longWake, {
+      check: "wake",
+      continuation: true,
+    });
+    expect(
+      "candidates" in contSampled ? contSampled.candidates[0]?.range : null
+    ).toEqual([0, 12]);
+
+    // Long preamble before "Hey Life" shifts the 5 s window to cover the wake greeting itself.
+    const preambleWake = heardOf(
+      [turn("0", 0, 12)],
+      [
+        ...said(0.2, "so anyway we were talking about lunch and"),
+        ...said(5.2, "Hey Life, check my flights"),
+      ]
+    );
+    const preambleSampled = heyLifeCandidatesOf(preambleWake, {
+      check: "wake",
+    });
+    expect(
+      "candidates" in preambleSampled
+        ? preambleSampled.candidates[0]?.range
+        : null
+    ).toEqual([5.2, 10.2]);
+
+    // Early pre-embed triggers at 6 s on a still-open turn (capped at [0, 5] <= 6 - 1),
+    // and an early pass that embeds 0 turns never locks out the next preview.
+    const env = testDb();
+    setSwitches(env.db, { heyLife: true });
+    const speech = fakeSpeechService();
+    const at = {
+      config: testConfig("http://localhost:1", {
+        IDENTITY_SECRET: "speech-test-secret",
+        IDENTITY_URL: `http://localhost:${speech.server.port}`,
+      }),
+      db: env.db,
+    };
+    try {
+      const from = Date.parse("2026-01-05T11:00:00Z");
+      // First pass has no wake words -> 0 turns embedded -> must NOT lock out 1 s later.
+      speech.heard = heardOf(
+        [turn("0", 0, 6)],
+        [...said(0.2, "still starting")]
+      );
+      await prepareVerifiedHeyLife(at, pendantOgg(6), [from, from + 6000], 6);
+      expect(speech.ranges).toEqual([]);
+
+      speech.heard = heardOf(
+        [turn("0", 0, 7)],
+        [...said(0.2, "Hey Life, check my calendar")]
+      );
+      await prepareVerifiedHeyLife(at, pendantOgg(7), [from, from + 7000], 7);
+      expect(speech.ranges).toEqual([[[0, 5]]]);
+    } finally {
+      await speech.server.stop(true);
+    }
   });
 });

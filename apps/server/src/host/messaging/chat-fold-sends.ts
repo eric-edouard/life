@@ -342,7 +342,7 @@ export function withSendsShowing(
 export function drainChanged(m: MessagingReads, from: ChangeCursor) {
   const chats = new Set<string>();
   let at = from;
-  while (true) {
+  for (;;) {
     const next = m.changed(at);
     for (const c of next.chats) {
       chats.add(c);

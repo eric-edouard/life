@@ -151,8 +151,11 @@ export const StoredDraft = MessageDraft.extend({
 export type StoredDraft = z.infer<typeof StoredDraft>;
 
 /** Who a draft goes to as he reads it, on its card, a push, an answer's result and the action log: a chat's by its name (`shownChatNameOf`), never a bridge tag or an account id a draft asked before stored; a mail's addresses as written. Pure. */
-export const shownRecipientOf = (d: Pick<StoredDraft, "chat" | "to">) =>
-  (d.chat && shownChatNameOf(d.to)) || d.to;
+export const shownRecipientOf = (d: Pick<StoredDraft, "chat" | "to">) => {
+  const shown =
+    d.chat !== undefined && d.chat !== "" ? shownChatNameOf(d.to) : undefined;
+  return typeof shown === "string" && shown !== "" ? shown : d.to;
+};
 
 const RECENT_FILE_LABELS: Record<string, string> = {
   audio: "Audio",
@@ -179,7 +182,8 @@ export const shownRecentFileNameOf = (
 ): string => {
   const trimmed = name?.trim();
   if (
-    trimmed &&
+    typeof trimmed === "string" &&
+    trimmed !== "" &&
     !MEDIA_KINDS.has(kind) &&
     !OPAQUE_FILE_NAME.test(trimmed) &&
     !SOURCE_REF_FILE_NAME.test(trimmed)
@@ -191,16 +195,24 @@ export const shownRecentFileNameOf = (
 
 /** Whether a stored draft is one Life can send: it resolved a source and a chat (or, for mail, a sender), and its send path wasn't blocked. */
 export const isSendable = (d?: StoredDraft): d is StoredDraft =>
-  Boolean(d?.channel && (d.chat ?? d.from) && !d.sendBlocked);
+  Boolean(
+    d &&
+    typeof d.channel === "string" &&
+    d.channel !== "" &&
+    (d.chat ?? d.from ?? "") !== "" &&
+    (typeof d.sendBlocked !== "string" || d.sendBlocked === "")
+  );
 
 /** A draft's words, one per message it sends: its `bubbles`, else its `text` alone, else none. The only reader of a draft's words. */
 export const bubblesOf = (d: Pick<MessageDraft, "bubbles" | "text">) =>
-  d.bubbles ?? (d.text ? [d.text] : []);
+  d.bubbles ?? (typeof d.text === "string" && d.text !== "" ? [d.text] : []);
 
 /** Whether a draft puts words or files into its chat as a new message: not a `reaction` nor an edit (`replacesMessage`), which act on a message. */
 export const isNewMessageDraft = (
   d: Pick<MessageDraft, "reaction" | "replacesMessage"> | undefined
-) => !(d?.reaction || d?.replacesMessage);
+) =>
+  (d?.reaction === undefined || d.reaction === "") &&
+  (d?.replacesMessage === undefined || d.replacesMessage === "");
 
 /** Where his paired phone sent an answer from: a draft on its own chat's page, or anywhere else in the app. */
 export type SentFrom = "chat" | "phone";
@@ -272,7 +284,10 @@ export function latestCursorOf(cursors: readonly Cursor[]): Cursor {
     return inIt[0] as Cursor;
   }
   const seen = new Set(
-    inIt.flatMap((c) => [...(c.id ? [c.id] : []), ...c.sameSecond])
+    inIt.flatMap((c) => [
+      ...(typeof c.id === "string" && c.id !== "" ? [c.id] : []),
+      ...c.sameSecond,
+    ])
   );
   return { at: (inIt[0] as Cursor).at, id: null, sameSecond: [...seen] };
 }
@@ -284,31 +299,58 @@ export const forwardDigestOf = (text: string, fileDigests: readonly string[]) =>
 /** What breaks a draft's rules for chat or mail only. */
 function kindProblemOf(d: MessageDraft, mail: boolean) {
   if (!mail) {
-    if (d.from || d.cc || d.subject) {
+    if (
+      (typeof d.from === "string" && d.from !== "") ||
+      (typeof d.cc === "string" && d.cc !== "") ||
+      (typeof d.subject === "string" && d.subject !== "")
+    ) {
       return "`from`, `subject` and `cc` are for mail: a chat takes none";
     }
-    return;
+    return undefined;
   }
-  if (d.bubbles || d.forwards || d.replacesMessage) {
+  if (
+    d.bubbles ||
+    d.forwards ||
+    (typeof d.replacesMessage === "string" && d.replacesMessage !== "")
+  ) {
     return "`bubbles`, `forwards` and `replacesMessage` are for a chat: a mail takes none";
   }
-  return d.from && d.subject
+  return typeof d.from === "string" &&
+    d.from !== "" &&
+    typeof d.subject === "string" &&
+    d.subject !== ""
     ? undefined
     : "a mail draft needs `from` and `subject`";
 }
 
 /** What breaks a draft's words: it needs some, `bubbles` or `text` (an edit its new `text`), a `translation` beside `text`, `translations` one per bubble. */
 function wordsProblemOf(d: MessageDraft): string | undefined {
-  if (d.replacesMessage && !d.text) {
+  if (
+    typeof d.replacesMessage === "string" &&
+    d.replacesMessage !== "" &&
+    (typeof d.text !== "string" || d.text === "")
+  ) {
     return "a `replacesMessage` draft needs its new `text`";
   }
-  if (!(d.text || d.bubbles || d.files || d.reaction || d.forwards)) {
+  if (
+    !(
+      (typeof d.text === "string" && d.text !== "") ||
+      d.bubbles ||
+      d.files ||
+      (typeof d.reaction === "string" && d.reaction !== "") ||
+      d.forwards
+    )
+  ) {
     return "a draft needs `text`, `bubbles`, `files`, a `reaction` or `forwards`";
   }
-  if (d.text && d.bubbles) {
+  if (typeof d.text === "string" && d.text !== "" && d.bubbles) {
     return "`bubbles` replaces `text`: give one or the other";
   }
-  if (d.translation && !d.text) {
+  if (
+    typeof d.translation === "string" &&
+    d.translation !== "" &&
+    (typeof d.text !== "string" || d.text === "")
+  ) {
     return "`translation` goes with `text` only";
   }
   return d.translations && d.translations.length !== d.bubbles?.length
@@ -321,15 +363,24 @@ function actProblemOf(d: MessageDraft): string | undefined {
   const { channel: _c, to: _t, ...parts } = d;
   const given = Object.keys(parts);
   if (
-    d.reaction &&
-    !(d.onMessage && !d.text && !d.bubbles && !d.files && !d.mentions)
+    typeof d.reaction === "string" &&
+    d.reaction !== "" &&
+    !(
+      typeof d.onMessage === "string" &&
+      d.onMessage !== "" &&
+      (typeof d.text !== "string" || d.text === "") &&
+      !d.bubbles &&
+      !d.files &&
+      !d.mentions
+    )
   ) {
     return "a `reaction` is an emoji on `onMessage` and nothing else";
   }
   if (d.forwards && given.length > 1) {
     return "a `forwards` draft carries nothing else: Life copies that message's words and files";
   }
-  return d.replacesMessage &&
+  return typeof d.replacesMessage === "string" &&
+    d.replacesMessage !== "" &&
     given.some((k) => !["replacesMessage", "text", "translation"].includes(k))
     ? "a `replacesMessage` draft is its new `text` alone"
     : undefined;
@@ -355,32 +406,36 @@ export function draftProblemOf(d: MessageDraft, kind: "chat" | "mail") {
 /** The draft as lines of words, for the nightly report: to and text first, then each other part it holds. */
 /** A quoted message's words, or its file's name when it is a file alone. */
 export const quotedWordsOf = (q: NonNullable<StoredDraft["quoted"]>) =>
-  q.text || q.file?.name || "";
+  q.text !== "" ? q.text : (q.file?.name ?? "");
 
 export const draftWords = (d: StoredDraft) => [
   `Draft to ${shownRecipientOf(d)}${
-    d.text || d.bubbles
+    (typeof d.text === "string" && d.text !== "") || d.bubbles
       ? `: ${bubblesOf(d)
           .map((b) => `"${b}"`)
           .join(", ")}`
       : ""
   }`,
-  ...(d.translation ? [`Translation: "${d.translation}"`] : []),
+  ...(typeof d.translation === "string" && d.translation !== ""
+    ? [`Translation: "${d.translation}"`]
+    : []),
   ...(d.translations
     ? [`Translations: ${d.translations.map((t) => `"${t}"`).join(", ")}`]
     : []),
   ...(d.files ?? []).map((f) => `File ${f.name} (${sizeWords(f.size)})`),
   ...(d.quoted
     ? [
-        `${d.replacesMessage !== undefined ? "Original by" : d.reaction ? `Reaction ${d.reaction} to` : "Reply to"} ${d.quoted.sender}: "${quotedWordsOf(d.quoted)}"`,
+        `${d.replacesMessage !== undefined ? "Original by" : typeof d.reaction === "string" && d.reaction !== "" ? `Reaction ${d.reaction} to` : "Reply to"} ${d.quoted.sender}: "${quotedWordsOf(d.quoted)}"`,
       ]
     : []),
   ...(d.mentions
     ? [`Mentions ${d.mentions.map((m) => m.name).join(", ")}`]
     : []),
-  ...(d.from ? [`From ${d.from}`] : []),
-  ...(d.cc ? [`Cc ${d.cc}`] : []),
-  ...(d.subject ? [`Subject ${d.subject}`] : []),
+  ...(typeof d.from === "string" && d.from !== "" ? [`From ${d.from}`] : []),
+  ...(typeof d.cc === "string" && d.cc !== "" ? [`Cc ${d.cc}`] : []),
+  ...(typeof d.subject === "string" && d.subject !== ""
+    ? [`Subject ${d.subject}`]
+    : []),
 ];
 
 /** His card can't stand on a message its sender took back, nor one dated after it is asked (#807). */
@@ -389,9 +444,9 @@ export function refuseGoneTarget(
   name: string,
   now: Date
 ) {
-  if (found && (found.deleted || found.at > now.toISOString())) {
+  if (found && (found.deleted === true || found.at > now.toISOString())) {
     throw new Error(
-      `Not done: \`onMessage\` ${found.id} was ${found.deleted ? "deleted for everyone" : "sent after this card"}: pick a message still in ${name}.`
+      `Not done: \`onMessage\` ${found.id} was ${found.deleted === true ? "deleted for everyone" : "sent after this card"}: pick a message still in ${name}.`
     );
   }
 }

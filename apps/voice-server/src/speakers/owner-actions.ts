@@ -79,7 +79,12 @@ export function assignIn(
     recognizeJob(tx, jobId, readProfiles(tx));
   }
   logChange(tx, "assignment", jobId);
-  if (personId && target.kind === "new" && personId === target.id) {
+  if (
+    personId !== null &&
+    personId !== "" &&
+    target.kind === "new" &&
+    personId === target.id
+  ) {
     logChange(tx, "person", personId);
   }
   return jobAssignmentRows(tx, jobId);
@@ -100,7 +105,7 @@ export function assign(
 // His answer's status: a person's, else which kind of nobody.
 const statusOf = ({ kind }: Target, personId: string | null) => {
   const nobody = kind === "media" || kind === "not_relevant" ? kind : "unknown";
-  return personId ? ("person" as const) : nobody;
+  return personId !== null && personId !== "" ? ("person" as const) : nobody;
 };
 
 // The person a target names (created for kind "new"), null for nobody,
@@ -159,6 +164,8 @@ export function merge(db: Db, intoId: string, fromId: string) {
       "assignment",
       moved.map((m) => m.jobId)
     );
-    return merged ? personRow(merged) : null;
+    return hasRow(merged) ? personRow(merged) : null;
   });
 }
+
+const hasRow = (row: unknown): boolean => row !== undefined && row !== null;

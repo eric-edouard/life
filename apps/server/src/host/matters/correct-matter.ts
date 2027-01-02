@@ -93,7 +93,9 @@ export async function checkLaterByHisWord(
   if (typeof ref !== "string") {
     throw notDone("give the request's `ref`.");
   }
-  if (until !== undefined && !isoDateTime.safeParse(until).success) {
+  const parsedUntil =
+    until === undefined ? undefined : isoDateTime.safeParse(until);
+  if (parsedUntil !== undefined && !parsedUntil.success) {
     throw notDone("`until` is a time to come (ISO), or left out.");
   }
   const { done } = await answerRequestForOwner(
@@ -101,7 +103,7 @@ export async function checkLaterByHisWord(
     {
       note,
       options: [LATER],
-      ...(until === undefined ? {} : { until: String(until) }),
+      ...(parsedUntil === undefined ? {} : { until: parsedUntil.data }),
     },
     "session"
   );
@@ -175,15 +177,15 @@ export async function correctByHisWord(
   );
 }
 
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null;
+
 /**
  * His correction, written once it parses and is not a retired matter-override kind: the door of his own words. An
  * `outdated` also ends the matter log's steps on its facts (`endStepsOnRecords`).
  */
 export async function recordHisCorrection(said: unknown) {
-  const kind =
-    said && typeof said === "object" && "kind" in said
-      ? String((said as { kind?: unknown }).kind)
-      : "";
+  const kind = isRecord(said) && typeof said.kind === "string" ? said.kind : "";
   const forbidden = FORBIDDEN_DIRECT_CORRECTION_KINDS.get(kind);
   if (forbidden !== undefined) {
     throw notDone(forbidden);
@@ -195,7 +197,7 @@ export async function recordHisCorrection(said: unknown) {
   }
   // Its kind, fields and caps first; `recordCorrection` stamps it again.
   const parsed = Correction.parse({
-    ...(said as object),
+    ...(isRecord(said) ? said : {}),
     at: clock().toISOString(),
     schemaVersion: 1,
   });
@@ -290,13 +292,18 @@ export async function endByHisWord(
       : undefined;
   // The close, then at once (no other write between) what it closed, for his Undo (`moveEndToUndoOf`, #2479): a failure
   // before leaves the log open; `outdated` goes before both, since one after `move-ended` settles it.
-  const stored = matterId
-    ? storedEndOf(matterId, open, isDropped, closeWhole, said)
-    : undefined;
+  const stored =
+    matterId !== undefined && matterId !== ""
+      ? storedEndOf(matterId, open, isDropped, closeWhole, said)
+      : undefined;
   // A Drop of items his list app can't put back (Google Tasks) has no Undo: none is offered.
   const isUndoable = !(isDropped && items.length > 0 && !canRestoreTodoItems());
   const ended =
-    card && matterId && open.length > 0 && isUndoable
+    card !== undefined &&
+    matterId !== undefined &&
+    matterId !== "" &&
+    open.length > 0 &&
+    isUndoable
       ? await recordCorrection({
           items,
           kind: "move-ended",
@@ -305,7 +312,9 @@ export async function endByHisWord(
           steps: open.map((s) => s.ref),
           ...card,
           ...(isDropped ? { dropped: true } : {}),
-          ...(stored?.eventId ? { matterEventId: stored.eventId } : {}),
+          ...(stored?.eventId !== undefined && stored.eventId !== ""
+            ? { matterEventId: stored.eventId }
+            : {}),
         })
       : undefined;
   return [
@@ -336,7 +345,7 @@ function storedEndOf(
         isDropped,
         { said }
       );
-  return done?.isWritten ? done : undefined;
+  return done?.isWritten === true ? done : undefined;
 }
 
 /** Undo a tap only while its accepted end event and list items still permit restoration; retries cite that tap. */
@@ -348,7 +357,7 @@ export async function undoMoveEnd(ref: string) {
     deletionsNow().refs
   );
   if (!end) {
-    return;
+    return undefined;
   }
   // Its items checked here, not in `moveEndToUndoOf`, so his refusal names the one that changed.
   const toChange = itemsToReopenOf(
@@ -363,9 +372,10 @@ export async function undoMoveEnd(ref: string) {
     );
   }
   // The log first: his reopens, refused (nothing written) when the matter moved since; a retry finds them written.
-  const restored = end.matterEventId
-    ? restoreMatter(end.matter, end.matterEventId, end.steps)
-    : undefined;
+  const restored =
+    end.matterEventId !== undefined && end.matterEventId !== ""
+      ? restoreMatter(end.matter, end.matterEventId, end.steps)
+      : undefined;
   if (!restored) {
     throw notDone("Life changed this matter since; nothing was undone.");
   }
@@ -403,7 +413,7 @@ function holdByHisWord(id: string, holder: unknown) {
   if (!held) {
     throw notDone(`${id} is not a matter Life works on.`);
   }
-  return held.isWritten && held.matter ? [held.matter] : [];
+  return held.isWritten ? [held.matter] : [];
 }
 
 /**
@@ -416,25 +426,24 @@ function laterByHisWord(v: MatterView, until: unknown) {
   if (!isOpenMatter(v)) {
     throw notDone(`${v.id} is closed; reopen it first.`);
   }
+  const parsedUntil =
+    until === undefined ? undefined : isoDateTime.safeParse(until);
   if (
-    until !== undefined &&
-    !(
-      isoDateTime.safeParse(until).success &&
-      Date.parse(String(until)) > clock().getTime()
-    )
+    parsedUntil !== undefined &&
+    !(parsedUntil.success && Date.parse(parsedUntil.data) > clock().getTime())
   ) {
     throw notDone("`until` is a time to come (ISO), or left out.");
   }
   const later = controlByHisWord(
     v.id,
-    until === undefined
+    parsedUntil === undefined
       ? { action: "defer", kind: "control" }
-      : { action: "snooze", kind: "control", until: String(until) }
+      : { action: "snooze", kind: "control", until: parsedUntil.data }
   );
   if (!later) {
     throw notDone(`${v.id} is not a matter Life works on.`);
   }
-  return later.matter ? [later.matter] : [];
+  return [later.matter];
 }
 
 /** Reopen his matter through the log, untick its items and lift only its observations' outdated status. */
@@ -447,7 +456,10 @@ async function reopenByHisWord(
     throw notDone(`${v.id} is open.`);
   }
   const current = readMatterById(v.id);
-  if (!current || current.mergedInto) {
+  if (
+    !current ||
+    (current.mergedInto !== undefined && current.mergedInto !== "")
+  ) {
     throw notDone(`no matter ${v.id}.`);
   }
   const ticked = v.steps
@@ -478,14 +490,14 @@ async function reopenByHisWord(
     { kind: "reopened", refs: [] },
     hisNote
   );
-  if (!(undone.length || reopened?.isWritten)) {
+  if (!(undone.length > 0 || reopened?.isWritten === true)) {
     throw notDone("the matter still reads closed.");
   }
   const observations = v.steps
     .map((s) => s.ref)
     .filter((ref) => ref.startsWith("obs_"));
   const lifted =
-    reopened?.isWritten && observations.length
+    reopened?.isWritten === true && observations.length > 0
       ? await recordCorrection({
           kind: "observations-restored",
           note,
@@ -496,7 +508,7 @@ async function reopenByHisWord(
   return [
     ...undone,
     ...(lifted ? [lifted] : []),
-    ...(reopened?.isWritten ? [reopened.matter] : []),
+    ...(reopened?.isWritten === true ? [reopened.matter] : []),
   ];
 }
 
@@ -513,10 +525,12 @@ export async function correctMatter(
   const { matter, ...said } = correction;
   const people = await readPeople();
   const book = await readMatterBook(people, dayNow());
-  const v = matterOfSteps(book, [String(matter)]);
+  const matterId = typeof matter === "string" ? matter : "";
+  const v = matterOfSteps(book, [matterId]);
   // Only the matter's own id: a step's would mark the whole matter holding it.
   if (!v || v.id !== matter) {
-    throw notDone(`no matter ${matter}; give a matter's id.`);
+    const label = typeof matter === "string" ? matter : JSON.stringify(matter);
+    throw notDone(`no matter ${label}; give a matter's id.`);
   }
   if (said.kind === "matter-holder") {
     if (!isOpenMatter(v)) {

@@ -125,6 +125,16 @@ public enum BrowserTurn {
             }
         }
 
+        /// What to say when it never reached the page; a scroll says nothing, as the page under his finger shows it.
+        var notLanded: String? {
+            switch self {
+            case .press: "That tap didn’t land. Tap again."
+            case .drag: "That drag didn’t land. Try again."
+            case .scroll: nil
+            case .text, .key, .select, .dialog, .back, .closeTab: "That didn’t go through. Try again."
+            }
+        }
+
         private enum CodingKeys: String, CodingKey {
             case kind, generation, x, y, fromX, fromY, toX, toY, dx, dy, text, key, index, accept, promptText
         }
@@ -188,14 +198,19 @@ public enum BrowserTurn {
         public init(ref: String, cardVersion: String, action: Action? = nil, viewport: Viewport? = nil) {
             (self.ref, self.cardVersion, self.action, self.viewport) = (ref, cardVersion, action, viewport)
         }
+
+        /// Whether it is given up for what he just did: only ever a look that reads, as his computer may already have
+        /// carried out one with an action.
+        public func givesWay(to actions: [Action]) -> Bool { action == nil && !actions.isEmpty }
     }
 
-    /// The current browser picture as his computer shows it: JPEG bytes and live page metadata. In memory alone.
+    /// The current browser picture as his computer shows it: JPEG bytes (none on a stream's state, whose pictures come
+    /// apart) and live page metadata. In memory alone.
     public struct View: Decodable, Sendable, Equatable {
         public let generation: String
         public let width: Double
         public let height: Double
-        public let picture: Data
+        public let picture: Data?
         public let url: String?
         public let host: String?
         public let isSecure: Bool?
@@ -207,7 +222,7 @@ public enum BrowserTurn {
         public let focusedField: FocusedField?
 
         public init(
-            generation: String, width: Double, height: Double, picture: Data,
+            generation: String, width: Double, height: Double, picture: Data? = nil,
             url: String? = nil, host: String? = nil, isSecure: Bool? = nil,
             canGoBack: Bool? = nil, isPopup: Bool? = nil, canFillCard: Bool? = nil,
             dialog: Dialog? = nil, select: Select? = nil, focusedField: FocusedField? = nil
@@ -234,6 +249,13 @@ public enum BrowserTurn {
         case unknown
     }
 
+    /// What became of the look's action on his computer: the picture changed before it came (`stale`), or nothing of
+    /// the CAPTCHA was there (`missed`).
+    public enum Applied: String, UnknownTolerant, Sendable {
+        case sent, stale, missed
+        case unknown
+    }
+
     /// The host's reply to a `LookRequest`: outcome, plain reason, and the latest view while waiting.
     public struct Answer: Decodable, Sendable, Equatable {
         public let outcome: Outcome
@@ -241,14 +263,16 @@ public enum BrowserTurn {
         public let view: View?
         public let approval: SiteSignIn.Approval?
         public let onePasswordOtp: SiteSignIn.OnePasswordOtp?
+        /// Nil for a look that only reads, and from an older host.
+        public let applied: Applied?
 
         public init(
             outcome: Outcome, why: String, view: View? = nil, approval: SiteSignIn.Approval? = nil,
-            onePasswordOtp: SiteSignIn.OnePasswordOtp? = nil
+            onePasswordOtp: SiteSignIn.OnePasswordOtp? = nil, applied: Applied? = nil
         ) {
             self.approval = approval
             self.onePasswordOtp = onePasswordOtp
-            (self.outcome, self.why, self.view) = (outcome, why, view)
+            (self.outcome, self.why, self.view, self.applied) = (outcome, why, view, applied)
         }
     }
 
@@ -299,6 +323,8 @@ public enum BrowserTurn {
         public private(set) var actions: [Action] = []
         public private(set) var endedOutcome: Outcome?
         public private(set) var challenge: Answer?
+        /// What he did never reached the page: said until his next one does, or the page is another.
+        public private(set) var notLanded: String?
         /// He chose from the list, or put the list or the keyboard away: neither comes back by itself.
         private var isInputAway = false
         /// Where he last pressed: a field inside another site's frame names its place in that frame, not on the page.
@@ -395,7 +421,8 @@ public enum BrowserTurn {
 
         public mutating func finishLook(answer: Answer, after sent: Action?) {
             guard isActive, !isDone else { return }
-            if sent != nil, !actions.isEmpty { actions.removeFirst() }
+            // Gone already when the stream showed another page meanwhile: what he did since is not it.
+            if let sent, actions.first == sent { actions.removeFirst() }
             said = nil
             switch answer.outcome {
             case .waiting:
@@ -404,8 +431,16 @@ public enum BrowserTurn {
                 case .press, .key(_, .tab): isInputAway = false
                 default: if let url = answer.view?.url, url != view?.url { (isInputAway, pressedY) = (false, nil) }
                 }
+                let isOther = answer.view.map { $0.generation != view?.generation } ?? false
                 view = answer.view ?? view
+                let refused = answer.applied == .stale || answer.applied == .missed ? sent : nil
+                let lost = [refused].compactMap(\.self) + actions.filter { $0.generation != view?.generation }
                 actions.removeAll { $0.generation != view?.generation }
+                if let words = lost.lazy.compactMap(\.notLanded).first {
+                    notLanded = words
+                } else if sent != nil || isOther {
+                    notLanded = nil
+                }
             case .solved, .signedIn:
                 isDone = true
                 isActive = false
@@ -437,7 +472,7 @@ public enum BrowserTurn {
 
         public mutating func stop() {
             isActive = false
-            (view, actions, said) = (nil, [], nil)
+            (view, actions, said, notLanded) = (nil, [], nil, nil)
         }
     }
 }

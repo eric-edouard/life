@@ -15,7 +15,9 @@ appendFileSync(
 );
 if (args[0] === "cat" && !there("inited")) {
   if (there("old")) {
-    console.error("Fatal: unable to open config file: stat: no such file");
+    process.stderr.write(
+      "Fatal: unable to open config file: stat: no such file\n"
+    );
   }
   process.exit(there("old") ? 1 : 10);
 }
@@ -51,12 +53,12 @@ if (args[0] === "backup") {
     await Bun.sleep(10_000);
   }
   if (there("fail")) {
-    console.error("Fatal: repository is locked");
+    process.stderr.write("Fatal: repository is locked\n");
     process.exit(1);
   }
-  console.log('{"message_type":"status"}');
-  console.log(
-    '{"message_type":"summary","data_added":1234,"snapshot_id":"5f2d0e1c9a"}'
+  process.stdout.write('{"message_type":"status"}\n');
+  process.stdout.write(
+    '{"message_type":"summary","data_added":1234,"snapshot_id":"5f2d0e1c9a"}\n'
   );
   process.exit(there("partial") ? 3 : 0);
 }
@@ -65,13 +67,19 @@ if (args[0] === "check" && there("fail-check")) {
   process.exit(1);
 }
 if (args[0] === "tag") {
-  process.stdout.write(
-    `${JSON.stringify({
-      message_type: "changed",
-      new_snapshot_id: "9a8b7c6d5e",
-      old_snapshot_id: "5f2d0e1c9a",
-    })}\n${JSON.stringify({ changed_snapshots: 1, message_type: "summary" })}\n`
-  );
+  if (there("tag-no-change")) {
+    process.stdout.write(
+      `${JSON.stringify({ changed_snapshots: 0, message_type: "summary" })}\n`
+    );
+  } else {
+    process.stdout.write(
+      `${JSON.stringify({
+        message_type: "changed",
+        new_snapshot_id: "9a8b7c6d5e",
+        old_snapshot_id: "5f2d0e1c9a",
+      })}\n${JSON.stringify({ changed_snapshots: 1, message_type: "summary" })}\n`
+    );
+  }
 }
 if (args[0] === "snapshots") {
   const requested = args[1] ?? "";

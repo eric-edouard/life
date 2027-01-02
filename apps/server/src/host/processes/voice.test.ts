@@ -21,7 +21,7 @@ import { recentEvents } from "../../core/log";
 import { SECRETS } from "../../core/secret";
 import { setSettings, settings } from "../../core/settings";
 import { call, readVoiceSecrets } from "../../voice-server/voice-server-call";
-import { hostPlatform } from "../platform/host-platform";
+import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
 import { plistOf } from "../platform/launchd-mac";
 import { identityEnvOf } from "../platform/speech-install";
 import type { VoiceInputs, VoicePaths } from "./voice";
@@ -334,11 +334,13 @@ it("minting fills only the missing secrets, keeps every key voice doesn't own, a
   }
 });
 
-it("the owner's server.env goes under voice's own", (): void => {
+it("the owner's server.env goes under voice's own, and strips retired Resend alert keys", (): void => {
   const kind = "PRIVATE KEY";
   const fakeKey = `-----BEGIN ${kind}-----\nabc=\n-----END ${kind}-----`;
   const extra = parseEnv(`# the owner's extras
 RESEND_API_KEY='re_123'
+ALERT_EMAIL_FROM='Life <alerts@example.test>'
+ALERT_EMAIL_TO='owner@example.test'
 export IDENTITY_SECRET="a secret with spaces"
 PORT=1
 APNS_PRIVATE_KEY='${fakeKey}'
@@ -357,7 +359,10 @@ EMPTY=
       extra: { ...extra, BUILD_SHA: "stale" },
     })
   );
-  expect(env.RESEND_API_KEY).toBe("re_123");
+  expect(env.RESEND_API_KEY).toBeUndefined();
+  expect(env.ALERT_EMAIL_FROM).toBeUndefined();
+  expect(env.ALERT_EMAIL_TO).toBeUndefined();
+  expect(env.APNS_PRIVATE_KEY).toBe(fakeKey);
   expect(env.PORT).toBe("47613");
   expect(env.BUILD_SHA).toBe("abc1234");
 });
@@ -412,6 +417,12 @@ describe("local speech", (): void => {
     expect(service.UV_PROJECT_ENVIRONMENT).toBe("/s/identity/venv");
     expect(service.MODEL_DIR).toBe("/s/identity/model");
     expect(service.UV_PYTHON_PREFERENCE).toBe("only-managed");
+    expect(service.HF_HOME).toBe("/s/identity/hf");
+    expect(service.HF_HUB_DISABLE_IMPLICIT_TOKEN).toBe("1");
+    expect(service.HF_HUB_DISABLE_TELEMETRY).toBe("1");
+    expect(service.DO_NOT_TRACK).toBe("1");
+    expect(service.PYTHONNOUSERSITE).toBe("1");
+    expect(service.UV_NO_CONFIG).toBe("1");
   });
 
   it("a computer too small to transcribe recognizes voices once the cloud transcribes, and tells the server it hears no words", (): void => {
@@ -565,9 +576,7 @@ it.each([
       });
       await voiceStart(paths, o);
       expect(kept).toContain("voice-server");
-      if (!capable) {
-        expect(stopped).toContain("voice-identity");
-      }
+      expect(capable || stopped.includes("voice-identity")).toBe(true);
       kept.length = 0;
       await voiceStart(paths, o);
       expect(kept).toStrictEqual([]);
@@ -724,7 +733,7 @@ it("only his own Life's helper reads voice's secrets: a checkout or a second Lif
     } else {
       process.env.VOICE_TOKEN = token;
     }
-    server.stop(true);
+    void server.stop(true);
   }
 });
 
@@ -867,9 +876,8 @@ it("a server.env others can read is the status line, never a status stuck on Che
   chmodSync(serverEnv, 0o644);
   try {
     const status = await voiceStatus({ ...at, serverEnv, support });
-    expect(status).toStrictEqual({
-      line: expect.stringContaining("readable by others"),
-    });
+    expect(Object.keys(status)).toStrictEqual(["line"]);
+    expect(status.line).toContain("readable by others");
   } finally {
     rmSync(support, { force: true, recursive: true });
   }
@@ -993,5 +1001,44 @@ it("voiceRun server creates the voice support and audio folders before spawning 
   } finally {
     runSpy.mockRestore();
     rmSync(base, { force: true, recursive: true });
+  }
+});
+
+it("supervisor hosts report Running when healthy without launchd states and map Windows supervisor logs", async (): Promise<void> => {
+  const supervisorChildren = {
+    embedder: { state: null, why: null },
+    identity: { state: null, why: null },
+    server: { state: null, why: null },
+  };
+  expect(voiceLineOf(supervisorChildren, true, "supervisor")).toBe("Running");
+  expect(voiceLineOf(supervisorChildren, false, "supervisor")).toBe(
+    "Not answering"
+  );
+  expect(
+    voiceLineOf(
+      { ...supervisorChildren, server: { state: null, why: "Missing key" } },
+      true,
+      "supervisor"
+    )
+  ).toBe("Missing key");
+  expect(voiceLineOf(supervisorChildren, true, "launchd")).toBe(
+    "Running; not running: embedder, identity, server"
+  );
+
+  const support = await mkdtemp(join(tmpdir(), "voice-win-status-"));
+  const winPlatform = hostPlatformFor(true);
+  try {
+    const status = await voiceStatus(
+      { ...at, serverEnv: join(support, "server.env"), support },
+      false,
+      winPlatform
+    );
+    const logs = "logs" in status ? status.logs : {};
+    expect(logs.embedder).toMatch(/life-voice-run-embedder\.log$/u);
+    expect(logs.identity).toMatch(/life-voice-run-identity\.log$/u);
+    expect(logs.server).toMatch(/life-voice-run-server\.log$/u);
+    expect(JSON.stringify(logs)).not.toContain("com.ericedouard.life.");
+  } finally {
+    await rm(support, { force: true, recursive: true });
   }
 });

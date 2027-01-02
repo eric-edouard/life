@@ -1,5 +1,7 @@
 package com.ericedouard.life
 
+import com.ericedouard.life.connector.ReadCache
+
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule

@@ -6,7 +6,7 @@ import type { Tokens } from "marked";
 import { lexer, walkTokens } from "marked";
 
 import shownFile from "../../../docs/design/shown-kinds.json";
-import type { ShownKinds } from "./catalog";
+import type { ShownKinds } from "../../../scripts/gen/shown-kinds";
 import { tabsOf } from "./catalog";
 
 const EXTERNAL_URL = /^(?:[\w+.-]+:|\/\/)/;
@@ -31,9 +31,7 @@ const files = new Set(tracked);
 const links = new Map<string, Set<string>>();
 const issues: string[] = [];
 const shown = shownFile as ShownKinds;
-const { HTMLRewriter: HtmlReader } = globalThis as typeof globalThis & {
-  HTMLRewriter: typeof HTMLRewriter;
-};
+const HtmlReader = HTMLRewriter;
 
 function checkLink(from: string, href: string) {
   if (!href || EXTERNAL_URL.test(href) || href.includes("${")) {
@@ -51,7 +49,7 @@ function checkLink(from: string, href: string) {
     issues.push(`${from}: missing ${href}`);
     return;
   }
-  if (!fragment) {
+  if (fragment === undefined || fragment === "") {
     return;
   }
   const source = read(to);
@@ -91,8 +89,12 @@ for (const path of paths) {
     for (const { href } of Object.values(tokens.links)) {
       checkLink(path, href);
     }
-    walkTokens(tokens, (token) => {
-      if (token.type === "link" || token.type === "image") {
+    void walkTokens(tokens, (token) => {
+      if (
+        (token.type === "link" || token.type === "image") &&
+        "href" in token &&
+        typeof token.href === "string"
+      ) {
         checkLink(path, token.href);
       }
     });
@@ -190,7 +192,9 @@ test("every secondary example control and cropped part has a target in App v4", 
     states.flatMap((state) => state.scene?.slice(1) ?? [])
   );
   const parts = new Set(
-    states.flatMap((state) => (state.part ? [state.part] : []))
+    states.flatMap((state) =>
+      state.part !== undefined && state.part !== "" ? [state.part] : []
+    )
   );
   // Secondary controls are actual elements in the page. Crops can also target markup made by the script's add(class, html).
   const staticPage = new HtmlReader();

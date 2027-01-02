@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { expect, test } from "bun:test";
+import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -24,6 +24,14 @@ import { cutOf, deletedEventsOf, NO_DELETIONS } from "../corrections/deletions";
 import { messageUnits } from "./build-units";
 import { chatLines } from "./unit-words";
 
+const dbs: Database[] = [];
+
+afterEach(() => {
+  while (dbs.length > 0) {
+    dbs.pop()?.close();
+  }
+});
+
 const reactionOf = (events: SourceEvent[]) =>
   events.filter((e) => e.isReaction);
 
@@ -32,6 +40,7 @@ test("reaction-units-all-sources: all three readers emit structured reactions, n
   const since = new Date(now - DAY);
   const path = imessageFixture("Lunch");
   const im = new Database(path);
+  dbs.push(im);
   im.run("alter table message add column associated_message_guid text");
   im.run("alter table message add column associated_message_emoji text");
   for (const [row, type] of [
@@ -67,6 +76,7 @@ test("reaction-units-all-sources: all three readers emit structured reactions, n
   });
 
   const f = whatsappFixture();
+  dbs.push(f.wa);
   f.add(1, "PARENT", 0, "Lunch", 60);
   f.wa.run("update ZWAMESSAGE set ZISFROMME = 1 where Z_PK = 1");
   f.wa.run("create table ZWAMESSAGEINFO (ZMESSAGE integer, ZRECEIPTINFO blob)");
@@ -211,6 +221,7 @@ test("reaction-units-all-sources: a deleted target loses its quote and cut targe
 // Regression: whatsapp-reaction-lid-unit. Stored ids stay raw; the stored @lid unit key stays raw for prose and reactions.
 test("whatsapp-reaction-lid-unit: an @lid-only chat puts ordinary messages and reactions in one unit", () => {
   const f = whatsappFixture();
+  dbs.push(f.wa);
   const now = clock().getTime();
   f.wa.run("update ZWACHATSESSION set ZCONTACTJID = '777@lid'");
   f.add(1, "PARENT", 0, "The workshop opens tomorrow");

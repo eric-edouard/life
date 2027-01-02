@@ -34,6 +34,8 @@ public struct ListedSetupStep: Decodable, Hashable, Sendable, Identifiable {
 
 /// A sign-in, key or permission only his Mac takes (`core/mac-step-catalog.ts`), opened there from his tap.
 public struct MacStep: Decodable, Hashable, Sendable, Identifiable {
+    public static let fullDiskAccessID = "permission:full_disk_access"
+
     public enum Status: String, UnknownTolerant, Sendable {
         case done, needed, waiting, broken
         case unknown

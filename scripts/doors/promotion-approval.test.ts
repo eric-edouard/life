@@ -708,6 +708,7 @@ describe("TRUST_BOUNDARY Android release scripts (#5191)", () => {
             "apps/android/release/sign.sh",
             "apps/android/release/check.sh",
             "apps/android/release/signer.sha256",
+            "scripts/shared/diff-hunks.ts",
             "apps/android/app/src/main/kotlin/Other.kt",
           ].join("\0"),
         gitOk: () => false,
@@ -726,6 +727,7 @@ describe("TRUST_BOUNDARY Android release scripts (#5191)", () => {
       "apps/android/release/sign.sh",
       "apps/android/release/check.sh",
       "apps/android/release/signer.sha256",
+      "scripts/shared/diff-hunks.ts",
     ]);
   });
 });

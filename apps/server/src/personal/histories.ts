@@ -127,8 +127,20 @@ export function readHistory(ref: string): History {
   const at = parsed.error.issues[0]?.path;
   const month =
     at?.[0] === "months" ? raw?.months?.[Number(at[1])]?.month : undefined;
+  const monthLabel =
+    (typeof month === "string" && month !== "") ||
+    (typeof month === "number" && month !== 0 && !Number.isNaN(month))
+      ? ` (month ${month})`
+      : month !== undefined &&
+          month !== null &&
+          month !== false &&
+          month !== "" &&
+          month !== 0 &&
+          !Number.isNaN(month)
+        ? ` (month ${JSON.stringify(month)})`
+        : "";
   throw new Error(
-    `the history ${relative(OWNER_DATA_DIR, path)} is in a shape this version does not know${month ? ` (month ${String(month)})` : ""}`
+    `the history ${relative(OWNER_DATA_DIR, path)} is in a shape this version does not know${monthLabel}`
   );
 }
 
@@ -361,15 +373,16 @@ export async function histories(pending: NonNullable<HistoryWork>) {
               parts,
             })
           );
-          months += 1;
           return true;
         },
         { month: m.month, page: t.ref }
       );
-      if (!done) {
+      if (done === true) {
+        months += 1;
+      } else {
         unread.push({ month: m.month, ref: t.ref });
       }
-      isRead &&= !!done;
+      isRead &&= done === true;
     }
     // A month that failed tonight still waits: no story from half a history.
     const isWhole = t.isWhole && isRead;
@@ -378,7 +391,7 @@ export async function histories(pending: NonNullable<HistoryWork>) {
         tellStory(step, { ...t, isWhole }, pending.today, join(dir, "story")),
       { page: t.ref }
     );
-    stories += told ? 1 : 0;
+    stories += told === true ? 1 : 0;
     // A story owed: its months still wait, or its call failed.
     if (!isWhole || told === undefined) {
       owed.push(t.ref);

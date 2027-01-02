@@ -31,16 +31,29 @@ const people = {
   isKnownWriter: (by: string): boolean => by === "person:known",
 };
 
+type TestStep = {
+  ending?: MatterFacts["steps"][number]["ending"];
+  kind?: MatterFacts["steps"][number]["kind"];
+  refs?: { by?: string; ref: string }[];
+};
+
 /** An inferred matter with these people and steps. */
 const inferred = (
   matterPeople: string[],
-  steps: object[] = []
-): MatterFacts => {
-  const facts: MatterFacts = JSON.parse(
-    JSON.stringify({ origin: "inferred", people: matterPeople, steps })
-  );
-  return facts;
-};
+  steps: TestStep[] = []
+): MatterFacts => ({
+  origin: "inferred",
+  people: matterPeople,
+  steps: steps.map((step, i) => ({
+    id: `step_${i}`,
+    owes: "life",
+    ...step,
+    refs: (step.refs ?? []).map((r) => ({
+      at: "2026-11-18T08:00:00.000Z",
+      ...r,
+    })),
+  })),
+});
 
 /** A made-up worker's assignment on a matter an unknown sender's words opened, opened by `openedBy`. */
 const assignmentBy = (
@@ -101,7 +114,7 @@ describe("powerOf for his own work", () => {
         auto,
         inferred(
           ["person:stranger"],
-          [{ kind: "said", refs: [{ by: OWNER, ref: "whatsapp:m1" }] }]
+          [{ kind: "to_do", refs: [{ by: OWNER, ref: "whatsapp:m1" }] }]
         ),
         people
       )
@@ -142,8 +155,8 @@ describe("powerOf for an unknown sender's work", () => {
 
 describe("powerOf for a reply matter", () => {
   const reply = (
-    writers: object[] | undefined,
-    steps: object[] = []
+    writers: { by?: string }[] | undefined,
+    steps: TestStep[] = []
   ): MatterFacts => ({
     ...inferred(["person:known"], steps),
     matterKey: "reply:!chatKai",
@@ -175,7 +188,7 @@ describe("powerOf for a reply matter", () => {
 
   it("never counts its steps, whatever their kind", () => {
     const { auto } = workOf();
-    const steps = [
+    const steps: TestStep[] = [
       { kind: "todo_item", refs: [] },
       { kind: "to_do", refs: [{ by: OWNER, ref: "whatsapp:m1" }] },
     ];
@@ -281,5 +294,11 @@ describe("a turn's power", () => {
 
     const ordinary = assignmentBy(agentService, "owner");
     expect(knownAssignmentPowerOf(db, ordinary)).toBe("full");
+    expect(
+      knownAssignmentPowerOf(db, { opened_by: "agent_service" }, "main")
+    ).toBeUndefined();
+    expect(knownAssignmentPowerOf(db, { opened_by: "owner" }, "main")).toBe(
+      "full"
+    );
   });
 });

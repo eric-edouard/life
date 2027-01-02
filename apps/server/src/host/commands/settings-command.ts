@@ -36,12 +36,18 @@ const typedValueOf = (typed: string): unknown => {
 };
 
 function pairsOf(positionals: string[]) {
-  return positionals.length === 0 || positionals.length % 2
-    ? undefined
-    : Array.from({ length: positionals.length / 2 }, (_, i) => ({
-        key: positionals[i * 2] as string,
-        value: typedValueOf(positionals[i * 2 + 1] as string),
-      }));
+  if (positionals.length === 0 || positionals.length % 2 !== 0) {
+    return undefined;
+  }
+  const pairs: { key: string; value: unknown }[] = [];
+  for (let i = 0; i + 1 < positionals.length; i += 2) {
+    const key = positionals[i];
+    const value = positionals[i + 1];
+    if (key !== undefined && value !== undefined) {
+      pairs.push({ key, value: typedValueOf(value) });
+    }
+  }
+  return pairs;
 }
 
 /** Builds `bun life settings` (zero options on `settings` itself). */

@@ -9,7 +9,7 @@ import { gitOut } from "@life/server/src/core/git";
 import { parseFrontmatter } from "@life/server/src/core/markdown-frontmatter";
 import { z } from "zod";
 
-const listedTest = it.skipIf(!process.env.LIFE_LISTED);
+const listedTest = it.skipIf((process.env.LIFE_LISTED ?? "") === "");
 
 const WHITESPACE = /\s+/u;
 const ROOTED =
@@ -95,6 +95,9 @@ describe("instructions-paths 1", () => {
         "**/AGENTS.md",
         ".claude/rules/*.md",
         "docs/*.md",
+        "docs/glossary/*.md",
+        "docs/product/*.md",
+        "docs/security/*.md",
         "openspec/*.md",
         "openspec/**/*.md",
         "CONTRIBUTING.md",
@@ -104,6 +107,9 @@ describe("instructions-paths 1", () => {
         (f) =>
           !f.startsWith("docs/") ||
           f.split("/").length === 2 ||
+          f.startsWith("docs/glossary/") ||
+          f.startsWith("docs/product/") ||
+          f.startsWith("docs/security/") ||
           f.startsWith("docs/use/") ||
           (f.startsWith("docs/voice/") &&
             !f.startsWith("docs/voice/research/") &&

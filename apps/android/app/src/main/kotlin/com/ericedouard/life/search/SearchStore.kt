@@ -5,7 +5,7 @@ import androidx.compose.foundation.text.input.clearText
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.ericedouard.life.ReadCache
+import com.ericedouard.life.connector.ReadCache
 import com.ericedouard.life.search.PhoneSearchReply.Tier
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex

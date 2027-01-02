@@ -47,7 +47,7 @@ const injectedMessageOf = (
 });
 
 /** The matters as the book gives them: `refs` on the injected matter, each step's text an instruction. */
-const viewsOf = (refs: string[]): unknown[] => {
+const viewsOf = (refs: string[]) => {
   const v = { ...matterView("inject", refs), projects: ["test-shop"] };
   for (const step of v.steps) {
     step.text = injectOf(`matter step ${step.ref}`);

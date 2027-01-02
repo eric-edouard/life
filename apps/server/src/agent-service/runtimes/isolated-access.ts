@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { randomBytes } from "node:crypto";
 
+import { isValidIsolatedThreadId } from "../../agent-service-reads/t3-thread-class";
 import { AGENT_TOOL_PORT } from "../../host/connector/connector-http";
 import {
   bindIsolatedAccess,
@@ -40,7 +41,7 @@ export function armIsolatedProvider(
     doors.has(path) ||
     signal?.aborted === true ||
     !isCurrent() ||
-    !/^life-isolated-(main|reads|worker)-[a-zA-Z0-9_-]+$/.test(thread) ||
+    !isValidIsolatedThreadId(thread) ||
     !/^openrouter\/[\w.-]+\/[\w.-]+$/.test(model)
   )
     throw new Error("Invalid isolated launch");

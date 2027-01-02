@@ -32,7 +32,7 @@ export function span(m: Pick<Episode, "day" | "end" | "start">, zone?: string) {
     };
   }
   const from = instant(start, zone);
-  const end = m.end?.includes(" ") ? instant(m.end, zone) : "";
+  const end = m.end?.includes(" ") === true ? instant(m.end, zone) : "";
   // ponytail: an hour when no end is known.
   const to = end > from ? end : new Date(Date.parse(from) + HOUR).toISOString();
   return { allDay: false, from, to };
@@ -61,8 +61,8 @@ function historicalMinute(
   units: UnitBounds,
   published?: string
 ) {
-  if (!local?.includes(" ")) {
-    return;
+  if (local?.includes(" ") !== true) {
+    return undefined;
   }
   const ranges = wallMinuteRanges(local).map((r) => ({
     from: Date.parse(r.from),
@@ -95,7 +95,7 @@ function historicalMinute(
     }
   }
   if (!range) {
-    return;
+    return undefined;
   }
   let bound = publishedAt ?? range.from;
   if (edge === "end") {
@@ -117,8 +117,8 @@ export function episodeSpanOf(
 ) {
   const { start, end } = m;
   if (
-    !(start?.includes(" ") || end?.includes(" ")) &&
-    (!end || (start ?? m.day) <= end)
+    !(start?.includes(" ") === true || end?.includes(" ") === true) &&
+    (typeof end !== "string" || end === "" || (start ?? m.day) <= end)
   ) {
     return span(m);
   }
@@ -130,7 +130,7 @@ export function episodeSpanOf(
     published?.from
   );
   const to =
-    end === null && from
+    end === null && typeof from === "string" && from !== ""
       ? iso(Date.parse(from) + HOUR)
       : historicalMinute(end, "end", m.units, units, published?.to);
   return { allDay: false, from, to };
@@ -140,14 +140,24 @@ export type EpisodeSpan = ReturnType<typeof episodeSpanOf>;
 
 /** Actual UTC intervals for a historical window. A written day can be skipped or visited twice. */
 export function episodeRangesOf({ allDay, from, to }: EpisodeSpan) {
-  if (!(from && to && from < to)) {
+  if (
+    !(
+      typeof from === "string" &&
+      from !== "" &&
+      typeof to === "string" &&
+      to !== "" &&
+      from < to
+    )
+  ) {
     return [];
   }
   const ranges = allDay
     ? windowRanges({ from, to: daysBefore(to, 1) }, readZones())
     : [{ from, to }];
   return ranges.flatMap((r) =>
-    r.from ? [{ from: Date.parse(r.from), to: Date.parse(r.to) }] : []
+    typeof r.from === "string" && r.from !== ""
+      ? [{ from: Date.parse(r.from), to: Date.parse(r.to) }]
+      : []
   );
 }
 
@@ -160,7 +170,9 @@ export function readEpisodeSpans(all: Episode[], from: string, to: string) {
     return a <= b ? a <= last && b >= first : b <= last && a >= first;
   });
   const units = readEpisodeUnits(
-    near.filter((m) => m.start?.includes(" ") || m.end?.includes(" "))
+    near.filter(
+      (m) => m.start?.includes(" ") === true || m.end?.includes(" ") === true
+    )
   );
   return new Map(near.map((m) => [m, episodeSpanOf(m, units)]));
 }

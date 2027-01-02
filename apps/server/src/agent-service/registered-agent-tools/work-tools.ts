@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
 import { agentOf } from "../../agent-service-reads/agent-service-read";
+import { readForwardedOwnerAsk } from "../../agent-service-reads/forwarded-ask-reads";
 import { eventChannelsOf } from "../../agent-service-reads/owner-day";
 import {
   assignmentForTurn,
@@ -47,7 +48,6 @@ import {
   inQuietLineOrder,
   writeQuietLine,
 } from "../store/agent-service-writes";
-import { readForwardedOwnerAsk } from "../store/forwarded-ask-reads";
 import { deliverHandedWork, openCardsAtEndOf } from "../store/handed-results";
 import { createMatter, dropOwnMatter } from "./create-matter";
 import type { RegisteredAgentTool } from "./registered-agent-tool";
@@ -77,7 +77,7 @@ export function workToolsOf(
   const channels = agentService.channels ?? eventChannelsOf(agentService.db);
   const voice = channels.find((c) => c.event === CONVERSATION_RECORDED);
   const recordingWait =
-    voice !== undefined && !voice.block()
+    voice !== undefined && (voice.block() ?? "") === ""
       ? 'For a call or conversation transcript, `channels: ["voice"]` with `after` and `before` wakes on a closed recording overlapping that window.'
       : "Voice waits are off. A deadline can still wake you.";
   // Validate at submission, before writing the wait or notes.
@@ -119,7 +119,9 @@ export function workToolsOf(
             w,
             at,
             () => admitAssignmentCall(agentService, id, PARKS_TURN, s.id),
-            (cur) => writeQuietLineOf(cur, { doing, eta }, at)
+            (cur) => {
+              writeQuietLineOf(cur, { doing, eta }, at);
+            }
           )
         );
       },
@@ -345,7 +347,10 @@ export function workToolsOf(
                 undefined)
             : undefined
         ),
-      says: "Where the work stands, at a turn's start: this turn's Matter and its projects' context (each one's line and {{owner}}'s notes), the brief and rules (unless the runtime holds them), the Matter's working document, the current wait, the events waiting, the open cards for the owner and earlier cards' outcomes.",
+      says: [
+        "Already included at turn 1 (and summarized on resume); call only after compaction or if you need a full refresh.",
+        "Where the work stands: this turn's Matter and its projects' context (each one's line and {{owner}}'s notes), the brief and rules (unless the runtime holds them), the Matter's working document, the current wait, the events waiting, the open cards for the owner and earlier cards' outcomes.",
+      ],
       turnRules: READS_PACKET,
     }),
     registeredAgentTool({

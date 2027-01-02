@@ -5,7 +5,11 @@ import { z } from "zod";
 import { LiveVoiceVoicesResponse } from "../../../wire/live-voice";
 import type { LiveVoiceReport } from "./contract";
 import { GeminiLiveSession, sampleGeminiVoice } from "./gemini";
-import { languageOfVoice, listGeminiVoices } from "./gemini-voices";
+import {
+  fetchGeminiVoices,
+  languageOfVoice,
+  listGeminiVoices,
+} from "./gemini-voices";
 import { buildSoftTickPcm } from "./session";
 
 const servers: ReturnType<typeof Bun.serve>[] = [];
@@ -133,7 +137,7 @@ describe("Gemini live voice", () => {
         },
       },
       timings: {
-        askLifeHeardWaitMs: 60,
+        askLifeHeardWaitMs: 200,
         goodbyeTailMs: 0,
         now: () => fakeNow,
         quietBeforeTickMs: 1_500,
@@ -170,6 +174,13 @@ describe("Gemini live voice", () => {
     const ws1 = sockets[0];
     if (ws1 === undefined) throw new Error("missing socket 1");
 
+    const waitFor = async (ready: () => boolean) => {
+      for (let i = 0; i < 400 && !ready(); i += 1) {
+        await Bun.sleep(5);
+      }
+      expect(ready()).toBe(true);
+    };
+
     // Item 5: Transcription split around the ask_life tool call.
     ws1.send(
       JSON.stringify({
@@ -189,14 +200,16 @@ describe("Gemini live voice", () => {
         },
       })
     );
-    await Bun.sleep(20);
-    // Trailing piece lands 20 ms after toolCall (within the 60 ms wait window).
+    await waitFor(() =>
+      reports.some((n) => n.kind === "heard" && n.text.trim() === "Did Nora")
+    );
+    // Trailing piece lands after toolCall (within the 200 ms wait window).
     ws1.send(
       JSON.stringify({
         serverContent: { inputTranscription: { text: "answer?" } },
       })
     );
-    await Bun.sleep(80);
+    await waitFor(() => askedLife.length === 1);
     expect(askedLife).toEqual([
       { reading: "model paraphrase", words: "Did Nora answer?" },
     ]);
@@ -206,7 +219,11 @@ describe("Gemini live voice", () => {
         serverContent: { inputTranscription: { text: " Please." } },
       })
     );
-    await Bun.sleep(20);
+    await waitFor(() =>
+      reports.some(
+        (n) => n.kind === "heard" && n.text === "Did Nora answer? Please."
+      )
+    );
     const heardLines = reports.flatMap((n) =>
       n.kind === "heard" ? [n.text] : []
     );
@@ -219,12 +236,12 @@ describe("Gemini live voice", () => {
     await Bun.sleep(60);
     expect(hasTick()).toBe(false);
     fakeNow += 2_000;
-    await Bun.sleep(60);
+    await waitFor(hasTick);
     expect(hasTick()).toBe(true);
 
     // Item 6: scheduling is on the functionResponse object itself, beside response (NOT inside response).
     resolveAsk?.({ text: "Yes, she said 7pm." });
-    await Bun.sleep(30);
+    await waitFor(() => clientMessages.some((m) => "toolResponse" in m));
     const askRespMsg = clientMessages.find((m) => "toolResponse" in m);
     expect(askRespMsg).toEqual({
       toolResponse: {
@@ -563,5 +580,31 @@ describe("Gemini live voice", () => {
     expect(seenPrompt).toContain(
       "Hi, it's me. Your train is at ten, and there's still time for a coffee."
     );
+  });
+
+  test("fetchGeminiVoices refuses HTTP redirects so x-goog-api-key is never forwarded", async () => {
+    let targetHit = false;
+    const server = Bun.serve({
+      fetch(req) {
+        const url = new URL(req.url);
+        if (url.pathname === "/leaked") {
+          targetHit = true;
+          return Response.json({ voices: [] });
+        }
+        return new Response(null, {
+          headers: { location: `${url.origin}/leaked` },
+          status: 302,
+        });
+      },
+      port: 0,
+    });
+    servers.push(server);
+
+    const voices = await fetchGeminiVoices(
+      "secret-gemini-key",
+      `http://127.0.0.1:${server.port}`
+    );
+    expect(targetHit).toBe(false);
+    expect(voices.some((v) => v.id === "aoede")).toBe(true);
   });
 });

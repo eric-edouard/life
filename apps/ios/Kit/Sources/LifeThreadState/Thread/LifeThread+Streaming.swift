@@ -13,7 +13,8 @@ extension LifeThread {
     @discardableResult public func ask(
         _ text: String, files: [ThreadFile] = [], screen: MainSessionScreen, tap: Bool = false,
         input: MainSessionRequest.Input? = nil, matter: String? = nil, about: ThreadWireEntry.About? = nil,
-        continues: Int? = nil, wakeStart: Date? = nil, speechStart: Date? = nil, closed: Bool = false,
+        continues: Int? = nil, wakeStart: Date? = nil, speechStart: Date? = nil, byTap: Bool = false,
+        closed: Bool = false,
         isPartlyUnconfirmed: Bool = false,
         at: Date? = nil, key: String? = nil, tapped: ThreadNotification.TappedAnswer? = nil
     ) -> UUID? {
@@ -25,7 +26,7 @@ extension LifeThread {
             files: files.isEmpty ? nil : files,
             key: key ?? UUID().uuidString, phase: .sending, tap: tap ? true : nil,
             input: wakeStart == nil && !tap ? input : nil, matter: matter, continues: continues,
-            wakeStart: wakeStart, speechStart: speechStart, closed: closed ? true : nil,
+            wakeStart: wakeStart, speechStart: speechStart, byTap: byTap ? true : nil, closed: closed ? true : nil,
             isPartlyUnconfirmed: isPartlyUnconfirmed ? true : nil, screen: screen, about: about,
             answersQuestionsOf: answered, tapped: tapped)
         promptSuggestion = nil
@@ -125,7 +126,7 @@ extension LifeThread {
                         e.words, files: e.files ?? [], screen: e.screen ?? screen, tap: e.tap == true,
                         input: e.input, wroteAt: e.at,
                         phoneChanges: sent, matter: e.matter, continues: e.continues, wakeStart: e.wakeStart,
-                        speechStart: e.speechStart, closed: e.closed == true,
+                        speechStart: e.speechStart, byTap: e.byTap == true, closed: e.closed == true,
                         isPartlyUnconfirmed: e.isPartlyUnconfirmed == true,
                         fromNotification: e.isFromNotification),
                 answerKey: e.key

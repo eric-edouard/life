@@ -343,7 +343,7 @@ class ReceiptsAndReactionsTest {
             val creds = FakeLife.Memory(life.pair())
             val client = MCPClient(creds)
             val dir = kotlin.io.path.createTempDirectory().toFile()
-            val reads = com.ericedouard.life.ReadCache(dir) { creds.held?.pairingId }
+            val reads = com.ericedouard.life.connector.ReadCache(dir) { creds.held?.pairingId }
             val records = MemoryRecords()
             var reactShouldFail = false
             var reactCalls = 0
@@ -420,7 +420,7 @@ class ReceiptsAndReactionsTest {
             val creds = FakeLife.Memory(life.pair())
             val client = MCPClient(creds)
             val dir = kotlin.io.path.createTempDirectory().toFile()
-            val reads = com.ericedouard.life.ReadCache(dir) { creds.held?.pairingId }
+            val reads = com.ericedouard.life.connector.ReadCache(dir) { creds.held?.pairingId }
             val asks = java.util.concurrent.CopyOnWriteArrayList<String>()
             life.mcp = { exchange, body ->
                 val text = if (body.contains("\"ask_life\"")) {
