@@ -1,0 +1,90 @@
+# A phone that doesn't hold the computer's password sets it up where Unlock is tapped [DRAFTING]
+
+Created: 2027-01-02
+Updated: 2027-01-02
+Branch: t3/new-phone-unlock-setup
+
+## Goal
+
+The owner moved to a new iPhone. The computer's password stayed on the old one, by design. On the new one an "Unlock your
+computer" card offered its button, and the tap ended on a red "Not set up", with no way on.
+
+1. Unlock never ends on a dead button. On a phone that keeps no password the card says so before the tap, the tap asks
+   for the password there and then, and the unlock and the card's answer go on from it.
+2. Someone on a new phone is asked for what stayed behind during setup, before they need it.
+3. iPhone and Android alike. Nothing on screen moves. The Mac app is unchanged: unlocking is phone-only.
+
+Cause, read in code and not reproduced: `LifeStore.answerTapped` > `unlockHostOutcome` > `UnlockStore.run`, whose first
+guard answers any state but `.ready` with `state.summary`, a settings row's label. Nothing opens the password sheet.
+That the card's owner reached this through a transfer is inferred: the computer received no attempt.
+
+## What stays the same
+
+The password is typed only in the existing sheet or page, kept only by `MacPassword` (this device only, biometric), sealed
+only to the computer. It enters no new type, log, record, backup or argument. Saving and unlocking each keep their own
+biometric check, so a first unlock asks twice. No new send, tool or server change.
+
+## Decisions
+
+1. **The one door asks.** In `unlockHostOutcome` (iOS) and `Store.unlockHost` (Android), when the computer is in reach and
+   the state is `.off` or `.noPassword`, wait for `UnlockStore.askForPassword()` and go on only if it returns true, else
+   `.cancelled`, which already sends nothing. Every caller gets it: cards, the computer's page, its alert, the screen's notice.
+   - iOS: `askForPassword` publishes `isAsking` and holds one continuation. `RootView` opens the existing `.computerUnlock`
+     and calls `UnlockStore.asked()` from the door's `closed:`, which every close path runs. The sheet closes itself once
+     the password is kept while asking, instead of showing its own "Unlock" button.
+   - Android: the same with a `CompletableDeferred`; `App` opens `UnlockPage`, `onPageRemoved` calls `asked()`.
+   - `asked()` returns whether a password is kept now. Another pairing ends the wait as false. A second tap while one
+     waits is `.cancelled`, never a second wait.
+2. **The card says it first.** Under the Unlock pill, one muted line from the first frame, since the phone knows locally:
+   "Not set up on this iPhone yet. Type your computer’s password once." A failure takes its place. Once the password is
+   kept the line fades and keeps its room.
+3. **Failures are sentences with a way on.** Out of reach is checked before the state. `.unknown`, `.noBiometry`, `.off`
+   from the computer and `.allowTyping` get plain sentences; a try under way is `.cancelled`.
+   The root, no longer only the computer's page, opens the sheet for `gate` (allow typing).
+4. **The screen's notice** offers Unlock in the settable states too.
+5. **A moved iPhone runs setup again.** A transfer carries the finished `Onboarding` record, never Keychain items, so setup
+   stayed silent. The record gets `phone`, the stamp `PendantStamp` already keeps in the Keychain. At a pairing
+   (`Onboarding.begin`) a record stamped by another phone, or by none, reopens the flow: `hasCompletedFlow`, `page`,
+   `laterPages` and skipped accesses go; the interview, "no pendant" and recording privacy answers stay. At launch a phone
+   paired now stamps an unstamped record, so an existing phone never sees setup again. An unreadable Keychain changes nothing.
+   Android keeps nothing across phones, so its setup already runs.
+6. **Setup gets an Unlock page**, both phones, after saved logins: open only when the computer's switch is on and this phone
+   keeps no password; absent with the switch off, unknown, without biometrics, or on the Mac app. Its button opens the same
+   sheet, "Not now" leaves it for later, and "Set up your phone" in Settings counts it.
+7. No new design pick is asked: the sheet, pill, muted line and setup page are all existing parts. The report names them.
+
+Not built: one biometric check for save and unlock together (it would change the protection); moving the password between
+phones (refused by design); a notice listing everything left behind (setup asks each in turn).
+
+## Input classes
+
+| Arrives at Unlock | Result |
+| --- | --- |
+| Ready | as today |
+| Off, no password, forgotten (wrong, biometrics changed) | asks, then unlocks; closed: nothing sent, card still open |
+| Saved, then the unlock fails | the card shows why, and is not answered |
+| Out of reach, unknown, no biometrics, Windows | a sentence, no sheet |
+| Another computer paired while asking; a second tap | cancelled, nothing sent |
+
+| Pairing meets a record | Setup |
+| --- | --- |
+| same phone, same computer | stays finished |
+| other phone or no stamp, same computer | runs again, answers kept |
+| another computer | starts over, as today |
+| stamp unreadable | as today |
+
+## Checks
+
+- Kit: `UnlockStoreTests` (wait, kept, closed, pairing change, second tap, each sentence), `UnlockStateTests`,
+  `OnboardingTests` (the table above), `SetupWalkTests`. Android: `UnlockStoreTest`, `SetupWalkTest`.
+- The flow on an iPhone simulator with a made-up computer: card, line, tap, sheet, save, unlock, answered; and closed.
+  Android pictures of the card and the setup page.
+- After release: the version on the owner's iPhone is checked before he is asked for anything.
+
+## Milestones
+
+- [ ] Plan review · U01
+- [ ] Unlock asks and goes on, iPhone and Android · U02
+- [ ] Setup after a move, iPhone and Android · U03
+- [ ] Proof, review, landed · U04
+- [ ] Installed on the iPhone · U05
