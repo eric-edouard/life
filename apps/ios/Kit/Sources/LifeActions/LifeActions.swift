@@ -10,13 +10,13 @@ public struct LifeActions: Sendable {
 
     /// A call dropped or unreachable is repeated (the same tap, the same key) up to this many tries, `pause` apart.
     static let tries = 3
-    private let api: any LifeAPI
+    private let api: any OwnerRequestAnswerLifeAPI
     private let now: @Sendable () -> Date
     private let pause: @Sendable (Duration) async -> Void
 
     @preconcurrency
     public init(
-        api: any LifeAPI, now: @escaping @Sendable () -> Date = { Date() },
+        api: any OwnerRequestAnswerLifeAPI, now: @escaping @Sendable () -> Date = { Date() },
         pause: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) }
     ) {
         (self.api, self.now, self.pause) = (api, now, pause)

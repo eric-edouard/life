@@ -18,7 +18,7 @@ public final class PictureCache {
     public private(set) var images: [String: CGImage] = [:]
 
     @ObservationIgnored private let directory: URL?
-    @ObservationIgnored private let api: (any LifeAPI)?
+    @ObservationIgnored private let api: (any PeoplePicturesLifeAPI)?
     @ObservationIgnored private let capacity: Int
     @ObservationIgnored private let fence = WriteFence()
     /// When each shown picture was last wanted (a tick of `wants`): the smallest goes first.
@@ -40,7 +40,7 @@ public final class PictureCache {
     /// most one more call if it is wanted again; well above what a pairing's reads name, so in use it never is.
     static let askedCapacity = 4096
 
-    public init(directory: URL?, api: (any LifeAPI)? = nil, capacity: Int = PictureCache.shownCapacity) {
+    public init(directory: URL?, api: (any PeoplePicturesLifeAPI)? = nil, capacity: Int = PictureCache.shownCapacity) {
         self.directory = directory
         self.api = api
         self.capacity = capacity

@@ -6,7 +6,7 @@ import Synchronization
 import Testing
 
 private struct ReadinessMissedWakeAdapter: MissedWakeTurnsSource {
-    let api: any LifeAPI
+    let api: any HeyLifeReadAPI
 
     func readMissedWakeTurns() async throws -> [OwnerVoiceTurnInput] {
         try await api.readHeyLifeReadiness().missedWakeTurns.map {

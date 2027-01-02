@@ -235,7 +235,7 @@ public final class UnlockStore {
     }
 
     /// One try. A card's Unlock answers only on `.unlocked`.
-    public func run(api: any LifeAPI, isOutOfReach: Bool, state: UnlockState) async -> HostUnlockOutcome {
+    public func run(api: any UnlockLifeAPI, isOutOfReach: Bool, state: UnlockState) async -> HostUnlockOutcome {
         if isBusy { return .failed("Still unlocking…") }
         if isOutOfReach { return end(.outOfReach) }
         guard case .ready = state, let link else {

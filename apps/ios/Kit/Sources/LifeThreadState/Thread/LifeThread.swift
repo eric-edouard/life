@@ -307,7 +307,7 @@ public final class LifeThread {
     /// While temporary reveal is active, thread history stays in memory only and never writes to disk.
     @ObservationIgnored public var suppressesDiskCache: () -> Bool = { false }
 
-    let api: any LifeAPI
+    let api: any LifeThreadAPI & RemindersLifeAPI
     let cache: ReadCache?
     private let generation: PairingGeneration
     let now: @Sendable () -> Date
@@ -380,7 +380,8 @@ public final class LifeThread {
 
     @preconcurrency
     public init(
-        api: any LifeAPI, cache: ReadCache? = nil, generation: PairingGeneration = PairingGeneration(),
+        api: any LifeThreadAPI & RemindersLifeAPI, cache: ReadCache? = nil,
+        generation: PairingGeneration = PairingGeneration(),
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
         (self.api, self.cache, self.generation, self.now) = (api, cache, generation, now)

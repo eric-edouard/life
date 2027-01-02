@@ -82,7 +82,7 @@ import Observation
     /// A hand this far ahead of the link has lost it.
     private static let mostWaiting = 1000
 
-    @ObservationIgnored private let api: any LifeAPI
+    @ObservationIgnored private let api: any ComputerScreenLifeAPI
     @ObservationIgnored private let wait: @Sendable (Duration) async throws -> Void
     @ObservationIgnored private var reading: Task<Void, Never>?
     @ObservationIgnored private var retrySoon: Task<Void, Never>?
@@ -102,7 +102,8 @@ import Observation
 
     @preconcurrency
     public init(
-        api: any LifeAPI, wait: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+        api: any ComputerScreenLifeAPI,
+        wait: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) { (self.api, self.wait) = (api, wait) }
 
     /// Opens the view, or opens it again after an end.

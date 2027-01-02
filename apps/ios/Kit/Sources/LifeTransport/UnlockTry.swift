@@ -18,7 +18,7 @@ public enum UnlockTry {
     /// `password` is asked only once the computer is ready, so no Face ID is asked for nothing; `sending` once the
     /// sealed bytes leave.
     @preconcurrency @MainActor public static func run(
-        api: any LifeAPI, password: () async -> MacPassword.Kept, sending: () async -> Void
+        api: any UnlockLifeAPI, password: () async -> MacPassword.Kept, sending: () async -> Void
     ) async -> End {
         let start: UnlockStartAnswer
         do { start = try await api.startUnlock() } catch { return .outOfReach }
