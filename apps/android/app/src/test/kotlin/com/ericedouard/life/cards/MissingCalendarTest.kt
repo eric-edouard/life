@@ -1,11 +1,18 @@
 package com.ericedouard.life.cards
 
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import com.ericedouard.life.answers.ActionFailure
+import com.ericedouard.life.answers.ActionState
+import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.CardAnswer
+import com.ericedouard.life.answers.DeliveryMode
 import com.ericedouard.life.answers.DraftEditStore
 import com.ericedouard.life.answers.NeedRow
 import com.ericedouard.life.answers.RequestForOwner
+import com.ericedouard.life.answers.SendTap
+import com.ericedouard.life.answers.answer
 import com.ericedouard.life.answers.isMissingCalendar
+import com.ericedouard.life.answers.needsCalendar
 import com.ericedouard.life.answers.wireJson
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -13,7 +20,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** An event card with no calendar to go in: this phone opens the setting, and adds nothing (the iPhone's `MissingCalendarTests`). */
+/** An event card with no calendar to go in: Add's place opens the setting, and only a new tap adds it (the iPhone's `MissingCalendarTests`). */
 class MissingCalendarTest {
     private fun card(missing: String = "", kind: String = "event", adds: Boolean = true): RequestForOwner = wireJson.decodeFromString(
         """{"ref":"dec_row","cardVersion":"v1","group":"agent question","title":"Rowing class","question":"Add it?","asker":"agent_service",
@@ -24,13 +31,33 @@ class MissingCalendarTest {
     @Test fun lifesTypedWordAloneAsksForACalendar() {
         val missing = card(""","missingCalendar":true""")
         assertTrue(missing.isMissingCalendar)
-        // Add itself is never a tap here; his no still is.
-        assertEquals(listOf("no"), missing.oneTapOptions.map { it.id })
+        // Add's place chooses a calendar and answers nothing; his no still does.
+        assertTrue(missing.needsCalendar(missing.options.first()))
+        assertNull(missing.answer(missing.options.first()))
+        assertEquals(AnswerRequest("dec_row", listOf("no"), "v1"), missing.answer(missing.options.last()))
         // An older Life sends nothing, and the line's words decide nothing.
         for (other in listOf("", ""","missingCalendar":false""", ""","missingCalendar":null""", ""","missingCalendar":{}"""))
             assertFalse(other, card(other).isMissingCalendar)
         assertFalse(card(""","missingCalendar":true""", kind = "text").isMissingCalendar)
         assertFalse(card(""","missingCalendar":true""", adds = false).isMissingCalendar)
+    }
+
+    @Test fun addIsAnOrdinaryAnswerOfTheCardShown() {
+        fun offered(card: RequestForOwner, isOutOfReach: Boolean = false) =
+            card.offered(null, null, emptyMap(), isOutOfReach).map { it.id }
+        // Back from the setting, Life's new card: a tap names its version, never the one he left.
+        val ready = card().copy(cardVersion = "v2")
+        val add = ready.options.first()
+        assertEquals(listOf("add", "no"), offered(ready))
+        assertEquals(add, ready.primaryOption)
+        val tap = ready.answer(add)!!
+        assertEquals(AnswerRequest("dec_row", listOf("add"), "v2"), tap)
+        // It needs his computer now: not offered out of reach, and never kept for later.
+        assertEquals(listOf("no"), offered(ready, isOutOfReach = true))
+        assertEquals(DeliveryMode.SEND_NOW, SendTap.delivery(tap, ready))
+        // One that may have been added is never offered again.
+        val unsure = ActionState.Failed(ActionFailure("No word.", isRetryAllowed = false, mayHaveHappened = true))
+        assertEquals(listOf("no"), ready.offered(unsure, tap, emptyMap(), isOutOfReach = false).map { it.id })
     }
 
     @Test fun aPlaceNamedLikeItsCalendarIsStillShown() {

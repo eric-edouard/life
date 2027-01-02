@@ -17,7 +17,9 @@ fun App.chooseCalendar() = openSettings(SettingsOpening(listOf(SettingsPath.Valu
 @Composable
 fun RechecksCalendar(app: App, card: RequestForOwner) {
     val isChoosing = app.pages.top.page is SettingDetailPage
-    LaunchedEffect(card.ref, isChoosing) {
+    // He may be back before his pick is saved: read again once it is.
+    val calendar = app.store.settingsModel.view?.setting("appointmentsCalendar")?.value
+    LaunchedEffect(card.ref, isChoosing, calendar) {
         if (isChoosing || !card.isMissingCalendar) return@LaunchedEffect
         app.refresh().join()
         if (app.thread.page?.card(card.ref) == null) card.matter?.let { app.matters.read(it.id) }

@@ -38,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -91,6 +92,7 @@ import com.ericedouard.life.answers.isSentInPart
 import com.ericedouard.life.answers.captchaSite
 import com.ericedouard.life.answers.laterEffect
 import com.ericedouard.life.answers.line
+import com.ericedouard.life.answers.needsCalendar
 import com.ericedouard.life.answers.needsFoot
 import com.ericedouard.life.answers.phoneSignInNetwork
 import com.ericedouard.life.answers.recipientName
@@ -590,6 +592,11 @@ fun RequestCard(
             if (!(isSendWaiting && option.outgoing) && !card.isProofBlocked(option, failedReviewFileIDs, activeLoadedReviewIDs)) {
                 tappedId = option.id
                 when {
+                    card.needsCalendar(option) -> {
+                        tappedId = null
+                        draftEdits?.choosesCalendar(card.ref, card.cardVersion)
+                        onChooseCalendar?.invoke()
+                    }
                     card.asker == "life" && option.id == "open_encryption" -> {
                         tappedId = null
                         onOpenEncryption?.invoke()
@@ -646,7 +653,7 @@ fun RequestCard(
             return@Column
         }
         fun label(option: Option): String =
-            card.buttonLabel(option, state, given, isTapMayBeLost = given?.let(answers::isTapMayBeLost) == true)
+            if (card.needsCalendar(option)) CHOOSE_CALENDAR else card.buttonLabel(option, state, given, isTapMayBeLost = given?.let(answers::isTapMayBeLost) == true)
                 .let { said -> if (option.outgoing && said == option.label) sendAt?.let { clock.sendLabel(said, it) } ?: said else said }
         val isAnyBusy = (state?.isRunning == true || (isRelaunchBusy && !isOutOfReach)) && activeTappedId != null
         val isAnyConfirmed = doneTick != null && activeTappedId != null
@@ -813,7 +820,7 @@ fun RequestCard(
                     SomethingElse()
                 }
             }
-        } else {
+        } else key(card.isMissingCalendar) { // A press begun on Choose calendar never ends on Add.
             val recommended = card.primaryOption(failedReviewFileIDs, activeLoadedReviewIDs)?.takeIf { it in mainOptions }
             val others = mainOptions.filter { it != recommended }
             if (card.isReplyToALife) {
@@ -951,17 +958,10 @@ fun RequestCard(
             }
             }
         }
-        // Under everything else, so nothing moves once the calendar is chosen and it goes.
-        if (card.isMissingCalendar && onChooseCalendar != null && ask.isAnswerable && !isOutOfReach) {
-            Pill(CHOOSE_CALENDAR, primary = card.primaryOption(failedReviewFileIDs, activeLoadedReviewIDs) == null, Modifier.fillMaxWidth().keepsRoomOnly(isAnswering)) {
-                draftEdits?.choosesCalendar(card.ref, card.cardVersion)
-                onChooseCalendar()
-            }
-        }
     }
 }
 
-/** An event card's button while no calendar is set for it. */
+/** What an event card's Add says while no calendar is set for it. */
 internal const val CHOOSE_CALENDAR = "Choose calendar"
 
 /** A round key beside a draft: his pencil, or the sparkle that asks Life. */
