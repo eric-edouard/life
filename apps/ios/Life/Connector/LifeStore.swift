@@ -178,6 +178,9 @@ final class LifeStore {
     @ObservationIgnored var liveActivityTokens: () -> [(askId: UUID?, hex: String)]? = { [] }
     /// A message he approved began to go: what comes back hears how it ended (`SendLiveActivity`).
     @ObservationIgnored var sendBegan: (() -> (ActionState<ActionProof>) -> Void)?
+    /// When the dictation for Life's chat under way began (nil: none records), and whether he is out of the app
+    /// (`DictationLiveActivity`).
+    @ObservationIgnored var dictationChanged: ((Date?, _ isAway: Bool) -> Void)?
     /// Since when the newest reads have found Life out of reach.
     var lostSince: Date? { reachability.lostSince }
     /// When this phone first saw Life out of reach (`noteReach`): a path that is gone makes no read to date it.

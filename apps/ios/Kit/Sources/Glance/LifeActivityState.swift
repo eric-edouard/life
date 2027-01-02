@@ -14,6 +14,8 @@ public struct LifeActivityState: Codable, Hashable, Sendable, Identifiable {
         case asked(state: AskedState)
         /// An answer of his that sends something, still going. The phone's alone: never pushed.
         case send(state: SendState)
+        /// A dictation for Life's chat, going on with the app away. The phone's alone: never pushed.
+        case dictating(state: DictatingState)
     }
 
     /// What Life can't go on without.
@@ -71,6 +73,11 @@ public struct LifeActivityState: Codable, Hashable, Sendable, Identifiable {
         (self.agents, self.agentCount, self.agentsLead) = (agents, agentCount ?? agents.count, agentsLead)
     }
 
+    /// It leads with a dictation, recording or stopped: only the run of the app that recorded it can move it on.
+    public var isDictation: Bool {
+        if case .dictating = lead { true } else { false }
+    }
+
     /// How long a state only the phone knows holds with the app asleep.
     public static let phoneStaleAfter: TimeInterval = 2 * 60
     /// How long his computer's word holds: it says something every five minutes while an activity lives
@@ -84,6 +91,8 @@ public struct LifeActivityState: Codable, Hashable, Sendable, Identifiable {
         switch lead {
         case .send(.sending): return now.addingTimeInterval(Self.phoneStaleAfter)
         case .send: return nil
+        case .dictating(.recording): return now.addingTimeInterval(Self.phoneStaleAfter)
+        case .dictating(.stopped): return nil
         case .asked(let ask):
             switch ask.phase {
             case .sending, .waiting: return now.addingTimeInterval(Self.phoneStaleAfter)
@@ -129,4 +138,15 @@ public enum SendState: Codable, Hashable, Sendable {
     public static let slowAfter: TimeInterval = 3
     /// How long "Sent" stays on the Lock Screen: it confirms, then goes.
     public static let sentStays: TimeInterval = 60
+}
+
+/// A dictation begun in Life's chat, as the Live Activity follows it while he is out of the app.
+public enum DictatingState: Codable, Hashable, Sendable {
+    case recording(since: Date)
+    /// It ended with him away (a call): its words wait in Life's chat.
+    case stopped
+
+    /// How often a running one says it still records: well inside `LifeActivityState.phoneStaleAfter`, so an app that
+    /// died stops claiming it.
+    public static let renewsEvery: TimeInterval = 60
 }

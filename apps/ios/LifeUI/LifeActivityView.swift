@@ -14,6 +14,7 @@ public struct LifeActivityLockScreen: View {
             LifeActivityMark(shown, size: 28, symbolSize: 24)
             LifeActivityWords(shown: shown)
             Spacer(minLength: 0)
+            LifeActivityTime(shown).font(.threadStrong)
         }
         .padding(Metrics.Spacing.l)
     }
@@ -46,6 +47,24 @@ public struct LifeActivityMark: View {
         }
         .frame(minWidth: size, minHeight: size)
         .accessibilityHidden(true)
+    }
+}
+
+/// How long the recording has run, counted by the system: nothing while none leads.
+public struct LifeActivityTime: View {
+    let since: Date?
+
+    public init(_ shown: LifeActivityPresentation) { since = shown.recordingSince }
+
+    public var body: some View {
+        if let since {
+            // The system's running time takes all the width it is offered: an hour's worth holds its room.
+            Text(verbatim: "0:00:00").hidden().overlay(alignment: .trailing) {
+                Text(since, style: .timer).multilineTextAlignment(.trailing)
+            }
+            .monospacedDigit()
+            .foregroundStyle(Palette.fg)
+        }
     }
 }
 

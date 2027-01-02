@@ -51,6 +51,10 @@
             LifeActivityState(id: id, lead: .send(state: state))
         }
 
+        private static func dictating(_ state: DictatingState) -> LifeActivityState {
+            LifeActivityState(id: id, lead: .dictating(state: state))
+        }
+
         private static let step = AskedState.Phase.answering(entry: 7, step: "Checking your calendar")
 
         static let samples: [Sample] =
@@ -92,6 +96,11 @@
                 .init(name: "sendAsleep", state: send(.sending), isStale: true),
                 .init(name: "sent", state: send(.sent)),
                 .init(name: "notSent", state: send(.failed(line: "WhatsApp didn’t take it. Try again."))),
+                .init(name: "dictating", state: dictating(.recording(since: start.addingTimeInterval(-42)))),
+                .init(
+                    name: "dictatingAsleep", state: dictating(.recording(since: start.addingTimeInterval(-42))),
+                    isStale: true),
+                .init(name: "dictatingStopped", state: dictating(.stopped)),
                 .init(name: "listening", state: heard(.listening, level: 0.7)),
                 .init(name: "listeningWords", state: heard(.listening, level: 0.7, words: liveWords)),
                 .init(name: "transcribing", state: heard(.transcribing)),

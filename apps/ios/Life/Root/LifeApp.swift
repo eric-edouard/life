@@ -181,16 +181,18 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         life.thread.onHeyLifeChange = { [weak self] ask in self?.heyLifeChanged(ask) }
         life.thread.onAskedChange = { [weak self] ask in self?.askedOutside.follow(ask) }
         life.sendBegan = { [sendOutside] in sendOutside.began() }
+        life.dictationChanged = { [dictationOutside] in dictationOutside.follow(since: $0, isAway: $1) }
         return life
     }()
     /// Life's Live Activity on the Lock Screen and the Dynamic Island, and what leads it: the newest "Hey Life" ask (or a
-    /// notification of it), the newest ask typed in the app, a slow send.
+    /// notification of it), the newest ask typed in the app, a slow send, a dictation that goes on with the app away.
     private let activity = LifeActivityHost()
     private(set) lazy var heyLifeOutside = HeyLifeLiveActivity(host: activity) { [weak self] entry in
         self?.life.thread.isWorkRunning(on: entry)
     }
     private lazy var askedOutside = AskedLiveActivity(host: activity)
     private lazy var sendOutside = SendLiveActivity(host: activity)
+    private lazy var dictationOutside = DictationLiveActivity(host: activity)
     /// Plays recorded audio and marks it quiet for the Pendant.
     lazy var playback = PlaybackStore(library: library, sync: sync)
     /// Pendant state reported by the paired computer, shared between iPhone and Mac.

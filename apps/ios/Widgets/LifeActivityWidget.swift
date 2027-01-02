@@ -25,6 +25,9 @@ struct LifeActivityWidget: Widget {
                 DynamicIslandExpandedRegion(.leading) {
                     LifeActivityMark(shown, size: 28).padding(.leading, Self.inset)
                 }
+                DynamicIslandExpandedRegion(.trailing) {
+                    LifeActivityTime(shown).font(.threadStrong).padding(.trailing, Self.inset)
+                }
                 DynamicIslandExpandedRegion(.bottom) {
                     LifeActivityWords(shown: shown, isIsland: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -37,6 +40,8 @@ struct LifeActivityWidget: Widget {
                 // Agents working beside Life show as themselves; alone, they lead and their count is the word.
                 if shown.agentsLine != nil {
                     LifeActivityRings(agents: shown.agents, size: Self.ring)
+                } else if shown.recordingSince != nil {
+                    LifeActivityTime(shown).font(.caption.weight(.medium))
                 } else {
                     Text(shown.word).font(.caption.weight(.medium)).foregroundStyle(Palette.fg)
                 }

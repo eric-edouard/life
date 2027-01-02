@@ -1,11 +1,13 @@
 package com.ericedouard.life.pictures
 
 import android.Manifest
+import android.accessibilityservice.AccessibilityService
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ericedouard.life.pictures.Look.Dark
 import com.ericedouard.life.pictures.Look.LargeText
 import com.ericedouard.life.pictures.Look.Light
 import com.ericedouard.life.pictures.Look.Wide
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 
@@ -13,6 +15,7 @@ import org.junit.Test
 class DictationBarPictures : Pictures() {
     @Before fun mayRecord() = InstrumentationRegistry.getInstrumentation().run {
         uiAutomation.grantRuntimePermission(targetContext.packageName, Manifest.permission.RECORD_AUDIO)
+        uiAutomation.grantRuntimePermission(targetContext.packageName, Manifest.permission.POST_NOTIFICATIONS)
     }
 
     @Test fun overMessaging() = picture(
@@ -48,6 +51,38 @@ class DictationBarPictures : Pictures() {
         tapIcon("Dictating to Life")
         waitUntilGone("Dictating to Life")
         seeIcon("Stop dictation")
+    }
+
+    @Test fun outsideLife() = picture(
+        "dictation-outside", "The phone’s shade, with Life away", "He left Life while dictating: the recording goes on under a notification with its time and Stop.",
+        life = ::life,
+    ) { dictateAndLeave() }
+
+    @Test fun stoppedOutsideLife() = picture(
+        "dictation-outside-stopped", "The phone’s shade, after Stop", "Stop ended the recording, and its notification went by itself.",
+        life = ::life,
+    ) {
+        dictateAndLeave()
+        tap("Stop")
+        val until = System.currentTimeMillis() + 30_000
+        while (has("Dictating to Life") || has("Writing your words")) {
+            check(System.currentTimeMillis() < until) { "the notification never went" }
+            Thread.sleep(250)
+        }
+    }
+
+    private fun Walk.dictateAndLeave() {
+        tapIcon("Dictate")
+        seeIcon("Stop dictation")
+        InstrumentationRegistry.getInstrumentation().uiAutomation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+        waitUntilGone("Stop dictation")
+        openShade()
+        see("Dictating to Life")
+        see("Stop")
+    }
+
+    @After fun closeShade() {
+        InstrumentationRegistry.getInstrumentation().uiAutomation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
     }
 
     private fun life() = MadeUpLife(

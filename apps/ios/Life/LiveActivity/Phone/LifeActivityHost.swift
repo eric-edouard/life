@@ -81,9 +81,11 @@ final class LifeActivityHost {
         self.changes = changes
         Task { await Self.drain(stream) }
         // Left by an earlier run and moved on by no push since. A live one stays: his computer's pushes move it on, and
-        // one it just started may be what woke the app.
+        // one it just started may be what woke the app. A dictation died with the run that recorded it.
         for running in Activity<LifeActivityAttributes>.activities
-        where running.activityState == .stale || (running.content.staleDate.map { $0 < .now } ?? false) {
+        where running.activityState == .stale || (running.content.staleDate.map { $0 < .now } ?? false)
+            || running.content.state.value.isDictation
+        {
             endNow(running.id)
         }
         let authInfo = ActivityAuthorizationInfo()
@@ -395,6 +397,8 @@ final class LifeActivityHost {
         case .send(.sending): "send.sending"
         case .send(.sent): "send.sent"
         case .send(.failed): "send.failed"
+        case .dictating(.recording): "dictating.recording"
+        case .dictating(.stopped): "dictating.stopped"
         }
     }
 }

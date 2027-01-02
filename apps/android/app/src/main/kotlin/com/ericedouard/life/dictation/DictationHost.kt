@@ -1,5 +1,6 @@
 package com.ericedouard.life.dictation
 
+import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -10,6 +11,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -98,6 +102,17 @@ class DictationHost(
             engine.state.collect { now ->
                 if (engine !== dictation || engine === main && isAwayFromThread()) now.landed?.let { landAside(engine, it) }
             }
+        }
+    }
+
+    /** The thread's recording goes on with the app away, under its notification, for as long as this host lives. */
+    fun showOutside(context: Context, isAppInFront: () -> Boolean) {
+        DictationService.onStopRequested = { main.pause() }
+        scope.launch {
+            main.state.map { DictationOutside.of(it.phase, main.recoveryTarget, main.runStartedMs) }
+                .distinctUntilChanged()
+                .onCompletion { DictationService.show(context, null, isAppInFront = false) }
+                .collect { DictationService.show(context, it, isAppInFront()) }
         }
     }
 
