@@ -423,7 +423,10 @@ async function situationTargets() {
   const recent = readRecentEpisodesForPeople(
     [OWNER, ...subjects],
     DAYS,
-    people
+    people,
+    0,
+    undefined,
+    { includeStale: true }
   );
   const { facts, loose } = await readFactsOf(recent, people);
   const all = withoutDeletedWords(recent, facts, deletionsNow());

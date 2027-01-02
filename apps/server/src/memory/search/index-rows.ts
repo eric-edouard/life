@@ -65,6 +65,7 @@ export interface IndexRow {
   title: string | null;
   type: string;
   unit?: string;
+  unitHash?: string | null;
   when: string | null;
 }
 
@@ -105,6 +106,7 @@ export const unitLine = (u: UnitRow, names?: LifeNames) =>
   `- ${u.id} ${u.date} ${u.source}: ${clip(u.title, 80)}${u.topics ? ` [${u.topics}]` : ""}${withNames(names, u.id)}`;
 
 export const COLUMNS = `o.id, o.date, o.type, o.text, o.quote, o.channel, o.confidence, o."when", o.speaker, o.ref, o.unit,
+  (select made_hash from observation_lines where id = o.id) as unitHash,
   (select title from units where id = o.unit) as title,
   (select group_concat(replace(replace(person, 'person:', ''), 'unknown:', ''), ', ') from unit_people where unit = o.unit) as people`;
 export const CURRENT = "o.superseded_by is null";

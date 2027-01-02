@@ -416,6 +416,7 @@ function reviewFilesStateOfRequests(): {
           .filter(
             (c) =>
               c.refs.includes(card.id) ||
+              (card.matter !== undefined && c.refs.includes(card.matter)) ||
               (card.subject !== undefined && c.refs.includes(card.subject))
           )
           .map((c) => Date.parse(c.at))

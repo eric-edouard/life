@@ -10,7 +10,7 @@ import {
   isBeingMade,
   styleForChat,
 } from "../communication-styles/communication-style-read";
-import { readCorrections } from "../corrections/corrections";
+import { deletionsNow, readCorrections } from "../corrections/corrections";
 import {
   isSourceHidden,
   visibleSourceSqlOf,
@@ -25,6 +25,10 @@ import { slugOf } from "../identity/slugs";
 import { nameKey } from "../identity/unit-names";
 import { withoutHiddenEpisodes } from "../index/hidden-source-reads";
 import { readEpisodesByIds } from "../index/memory-reads";
+import {
+  isVoiceConversationDeleted,
+  voiceDeletionScopeOf,
+} from "../index/voice-deletion-scope";
 import { requestsWithoutMatterByPartyOf } from "../needs-owner/owner-request-views";
 import { readSituationNow } from "../pages/situation-reads";
 import { levelsWith, pagedNow } from "../people/closeness";
@@ -642,6 +646,8 @@ function timelineOf(
   voiceIds: string[],
   byId: Map<string, string>
 ): Dated[] {
+  const deletions = deletionsNow();
+  const voiceScope = voiceDeletionScopeOf(deletions);
   return [
     ...latest(
       db,
@@ -658,10 +664,18 @@ function timelineOf(
       kind: "episode" as const,
       line: episodeLine(m),
     })),
-    // Recorded conversations are voice's: they hide with it.
+    // Recorded conversations are voice's: they hide with it, and with any deletion covering their turns.
     ...(isSourceHidden("voice")
       ? []
-      : conversationsWith(store, voiceIds, byId)
+      : conversationsWith(store, voiceIds, byId).filter(
+          (c) =>
+            !isVoiceConversationDeleted(
+              store,
+              { id: c.id, personIds: voiceIds, startedAt: c.start_at },
+              deletions,
+              voiceScope
+            )
+        )
     ).map((c) => ({
       day: localDate(c.start_at),
       kind: "conversation" as const,
