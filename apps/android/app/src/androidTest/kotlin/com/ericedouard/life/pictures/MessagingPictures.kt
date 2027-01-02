@@ -26,6 +26,7 @@ import java.io.ByteArrayOutputStream
 import java.time.Instant
 import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicReference
 
 class MessagingPictures : Pictures() {
     @Test fun chats() = picture(
@@ -108,7 +109,7 @@ class MessagingPictures : Pictures() {
         life = {
             MadeUpLife(
                 mapOf("read_life_conversation" to MadeUpDay.thread, "read_chat_list" to MadeUpLife.fixture("read_chat_list_no_source")!!, "read_integrations" to OFFERED),
-                heldTool = "reconnect_messaging_network",
+                holds = { tool, _ -> tool == "reconnect_messaging_network" },
             )
         },
     ) {
@@ -388,6 +389,63 @@ class MessagingPictures : Pictures() {
         seeIcon("Stop editing")
         write("Say I bring dessert too")
         see("Life changes the draft")
+    }
+
+    @Test fun draftGuessed() = guessed("", "Life only guesses who the draft goes to: why, Check who, and Send held until he says.", Light, Dark, LargeText) {
+        see("Check who")
+    }
+
+    /** Regression case `guessed-recipient-has-a-way`: no chat change tells of his answer, so the chat reads again as he comes back. */
+    @Test fun draftGuessedThenConfirmed() = guessed("-confirmed", "He said who it is and came back: the draft as it was, Send there, and nothing sent.", Light) {
+        answerWho("Yes", "this-is")
+        see("Send")
+    }
+
+    /** The same case, his answer "I don't care": Life still guesses and asks no more, so Send names the guess. */
+    @Test fun draftGuessedThenDeclined() = guessed("-declined", "He doesn't care who it is: no question left, Send names the guess, and nothing sent.", Light, Dark, LargeText) {
+        answerWho("I don't care", "not-relevant")
+        see("Send to ~ ")
+    }
+
+    private fun Walk.answerWho(words: String, option: String) {
+        tap("Check who")
+        see("Is +33600000001 the watchmaker?")
+        tap(words)
+        see("Perfect, see you there")
+        waitUntilUnsaid("Check who")
+        check(answers.size == 1 && "person:inf_kit" in answers.single() && option in answers.single()) { "More than who it is was answered: $answers" }
+    }
+
+    private fun guessed(name: String, shows: String, vararg looks: Look, walk: Walk.() -> Unit) = picture(
+        "chat-draft-guessed$name", "A chat, a draft in it", shows, *looks, life = { guessedChat() },
+    ) {
+        tap("Messaging")
+        tapRow("Ben")
+        walk()
+    }
+
+    private fun guessedChat(): MadeUpLife {
+        val page = MadeUpLife.fixture("read_messaging_chat_page_draft_quick_edits")!!.replace("2026-12-09T11:40:00.000Z", "2026-12-17T09:20:00.000Z")
+        val answer = AtomicReference<String?>()
+        fun item(ref: String, more: JsonObject) = MadeUpDay.card(
+            ref, "09:30", "Reply to Ben", "Send this?", "Reply to Ben", options = null, recommended = "send", more = more,
+        )
+        fun draft(vararg confirm: JsonObject) = item("dec_000000000001", buildJsonObject { putJsonArray("confirm") { confirm.forEach { add(it) } } })
+        return MadeUpLife(
+            mapOf("read_chat_list" to MadeUpLife.fixture("read_chat_list_draft_send")!!),
+            onRead = { MadeUpDay.thread(if (answer.get() == null) listOf(item("person:inf_kit", MadeUpDay.guess), draft(MadeUpDay.guess)) else listOf(draft())) },
+            onTool = { tool, body ->
+                when (tool) {
+                    PAGE -> (if (answer.get() == "this-is") page else page.replace("\"isRecipientGuessed\": false", "\"isRecipientGuessed\": true")) to false
+                    "answer_request_for_owner" -> {
+                        val said = if ("not-relevant" in body) "not-relevant" else "this-is"
+                        answer.set(said)
+                        MadeUpDay.GUESS_ANSWERED.replace("this-is", said) to false
+                    }
+                    else -> null
+                }
+            },
+        )
     }
 
     private fun withDraft(name: String, shows: String, walk: Walk.() -> Unit) = picture(

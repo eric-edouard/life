@@ -109,6 +109,8 @@ import com.ericedouard.life.settings.privacy.BackupKeys
 import com.ericedouard.life.settings.privacy.PairedApps
 import com.ericedouard.life.settings.ProfileChanges
 import com.ericedouard.life.share.SharedInbox
+import com.ericedouard.life.signin.KeystoreRememberedVaultKey
+import com.ericedouard.life.signin.VaultKeyRetention
 import com.ericedouard.life.signin.SignInWorker
 import com.ericedouard.life.signin.SiteSignIns
 import com.ericedouard.life.spokenask.HeyLifeAskTransport
@@ -713,6 +715,11 @@ class Store(internal val context: Context) {
 
     /** The website logins he saved on this phone: his, whichever Life it is paired with. */
     val savedLogins by lazy { createSavedLogins() }
+
+    /** Optional device-authenticated retention of the Vault sync recovery key, scoped to pairing and vault. */
+    internal val vaultKeyRetention by lazy {
+        VaultKeyRetention(prefs, KeystoreRememberedVaultKey()) { reason, cipher -> ownerPrompt.check(reason, cipher) }
+    }
 
     /** His sign-ins on cards, in memory alone. */
     val signIns by lazy { createSignIns() }

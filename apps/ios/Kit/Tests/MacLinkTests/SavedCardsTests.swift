@@ -148,6 +148,18 @@ private func card(_ number: String = visa, _ year: Int = 2031, _ month: Int = 4,
     #expect(PaymentCard.Expiry.whileTyping("0829") == "08/29")
 }
 
+@Test func cardExpiryMatchesWithGraceBoundary() throws {
+    let dec = try #require(PaymentCard.Expiry(year: 2026, month: 12))
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = .gmt
+    let lastDay = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 31, hour: 23)))
+    let graceDay = try #require(calendar.date(from: DateComponents(year: 2027, month: 1, day: 1, hour: 23)))
+    let expired = try #require(calendar.date(from: DateComponents(year: 2027, month: 1, day: 2, hour: 0)))
+    #expect(!dec.isPast(lastDay))
+    #expect(!dec.isPast(graceDay))
+    #expect(dec.isPast(expired))
+}
+
 @MainActor @Test func syncCardUpdatesRequireTheExactReviewedSecretAndReference() throws {
     let items = FakeSavedLoginItems()
     let store = SavedCards(items: items, hasPasscode: { true })

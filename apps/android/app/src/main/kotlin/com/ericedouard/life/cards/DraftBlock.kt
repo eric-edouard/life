@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.R
+import com.ericedouard.life.answers.CHECK_WHO_FIRST
 import com.ericedouard.life.answers.ChatLine
 import com.ericedouard.life.answers.Draft
 import com.ericedouard.life.answers.DraftDelivery
@@ -55,6 +56,7 @@ import com.ericedouard.life.answers.recipientName
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.CopyButton
 import com.ericedouard.life.ui.Face
+import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.dashedOutline
 import com.ericedouard.life.ui.heading
@@ -108,7 +110,8 @@ fun DraftBlock(
     own: OwnInPlace? = null,
 ) {
     val brand = Brand.current
-    val isGuessed = card?.isRecipientGuessed == true
+    // A guess nobody is asked about still shows as one.
+    val isGuessed = card?.isRecipientGuessed == true || card?.networkIdentity?.isPartyGuessed == true
     val shownDraft = if (editedWords != null && editedWords != draft.bubbleWords) {
         draft.copy(text = editedWords.singleOrNull(), bubbles = editedWords.takeIf { it.size > 1 })
     } else draft
@@ -123,6 +126,24 @@ fun DraftBlock(
         if (shownDraft.isMail) MailDraft(shownDraft, isGuessed, card?.draftNote, clock, delivery, editingBubble, onTapBubble)
         else ChatDraft(shownDraft, card?.draftNote, clock, delivery, landed, priorBubbles, editingBubble, onTapBubble, own)
         shownDraft.sendBlocked?.let { BasicText(it, style = small(brand.flag)) }
+    }
+}
+
+/** Why Send waits for who it goes to, and the way to that question. */
+@Composable
+internal fun CheckWhoLine(textAlign: TextAlign = TextAlign.Start, onCheck: () -> Unit) {
+    val words = @Composable { width: Modifier ->
+        BasicText(CHECK_WHO_FIRST, width, style = small(Brand.current.muted).copy(textAlign = textAlign))
+    }
+    if (isLargeText) Column(
+        Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalAlignment = if (textAlign == TextAlign.End) Alignment.End else Alignment.Start,
+    ) {
+        words(Modifier.fillMaxWidth())
+        Pill("Check who", primary = false, onClick = onCheck)
+    } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        words(Modifier.weight(1f))
+        Pill("Check who", primary = false, onClick = onCheck)
     }
 }
 

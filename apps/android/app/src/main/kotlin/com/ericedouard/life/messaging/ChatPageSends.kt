@@ -56,6 +56,7 @@ import com.ericedouard.life.answers.Draft
 import com.ericedouard.life.answers.DraftAnswers
 import com.ericedouard.life.answers.DraftBarState
 import com.ericedouard.life.answers.DraftDelivery
+import com.ericedouard.life.answers.DraftDestination
 import com.ericedouard.life.answers.DraftEdit
 import com.ericedouard.life.answers.MacSilence
 import com.ericedouard.life.answers.NetworkName
@@ -66,6 +67,7 @@ import com.ericedouard.life.answers.draftChangedLine
 import com.ericedouard.life.answers.draftNote
 import com.ericedouard.life.answers.isProofBlocked
 import com.ericedouard.life.answers.unavailableProofReason
+import com.ericedouard.life.cards.CardPage
 import com.ericedouard.life.cards.DRAWN_DRAFT_FIELDS
 import com.ericedouard.life.cards.DraftAside
 import com.ericedouard.life.cards.DraftBlock
@@ -257,6 +259,7 @@ internal fun ChatPageSends(
                         val activeLoadedReviewIDs: Set<String>? = if (draft.reviewFiles.isEmpty()) emptySet() else loadedReviewFileIDs
                         val draftChannel = if (stored.isMail) null else stored.channel
                         val draftNetworks = app.chats.networksForReach(activeTarget, draftChannel)
+                        val asked = app.thread.knownPage?.card(ref) ?: app.matters.askOnAMatter(ref)
                         val whyNotSend = draft.whyNotSend(
                             DRAWN_DRAFT_FIELDS,
                             isLifeOutOfReach,
@@ -265,12 +268,13 @@ internal fun ChatPageSends(
                             failedReviewFileIDs,
                             activeLoadedReviewIDs,
                             outOfReachReason = app.thread.outOfReachReason,
+                            isWhoAsked = asked.asksWho,
                         )
                         // The composer's own notice offers Pair again; whatever else holds this draft is said first.
                         val held = app.heldSendNow(draftChannel, draftNetworks)?.takeIf {
                             it.blocker == SendBlocker.SIGNED_OUT && draft.whyNotSend(
                                 DRAWN_DRAFT_FIELDS, isLifeOutOfReach, sendsFromHere = true, networks = null,
-                                failedReviewFileIDs, activeLoadedReviewIDs,
+                                failedReviewFileIDs, activeLoadedReviewIDs, isWhoAsked = asked.asksWho,
                             ) == null
                         }
                         val shownCard = draft.toRequestForOwner(chat?.name.orEmpty())
@@ -428,6 +432,8 @@ internal fun ChatPageSends(
                                     barState = barState,
                                     notice = changedLine?.takeIf { it.first == draft.cardVersion }?.second,
                                     whyNotSend = whyNotSend,
+                                    // The draft's own card, where its card is not read yet.
+                                    onCheckWho = { app.pages.open(CardPage(asked?.card?.confirm?.firstOrNull()?.ref ?: ref)) },
                                     held = held,
                                     onRecover = app::openRecovery,
                                     onAllow = { allowing = it },

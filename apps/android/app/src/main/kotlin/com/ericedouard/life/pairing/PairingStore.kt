@@ -23,6 +23,7 @@ import com.ericedouard.life.push.NotificationWordingStore
 import com.ericedouard.life.thread.ReplyStore
 import com.ericedouard.life.thread.ReminderRingerStore
 import com.ericedouard.life.thread.ToldStore
+import com.ericedouard.life.signin.VaultKeyRetention
 import com.ericedouard.life.unlock.UnlockStore
 import com.ericedouard.life.update.HostUpdates
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -185,7 +186,7 @@ class PairingStore(
             NotificationWordingStore.KEY, NotificationSounds.KEY, ReplyStore.KEY, SetupWalkCursor.KEY,
             ReminderRingerStore.PLAN_KEY, ReminderRingerStore.PAST_KEY, ReminderRingerStore.ALARMS_KEY,
             ReminderRingerStore.WARNED_INEXACT_KEY, UnlockStore.PREFIX, HealthCursorStore.PREFIX, WebAddressProver.PREFIX,
-            LiveVoicePresenceStore.PREFIX,
+            LiveVoicePresenceStore.PREFIX, VaultKeyRetention.PREFIX,
         )
     }
 }

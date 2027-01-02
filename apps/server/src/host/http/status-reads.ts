@@ -50,7 +50,7 @@ import {
 } from "../search/search-in-worker";
 import { changeSetting } from "../settings/settings-gate";
 import { openComputerHandoffAction } from "../setup/open-computer-handoff";
-import { readKeptSite } from "../site-sign-in/kept-sign-ins";
+import { checkKeptSite, readKeptSite } from "../site-sign-in/kept-sign-ins";
 import { runPublicBrowserUse } from "../site-sign-in/owner-browser-turns";
 import { readSignedInSite } from "../site-sign-in/sign-in-by-his-word";
 import { SiteUse } from "../site-sign-in/signed-in-site-call";
@@ -506,7 +506,9 @@ export function createStatusReads(
           {
             page: await ("ref" in use.data
               ? readSite(use.data)
-              : readKept(use.data)),
+              : "checkKept" in use.data
+                ? checkKeptSite(use.data)
+                : readKept(use.data)),
           },
           { headers: HEADERS }
         );

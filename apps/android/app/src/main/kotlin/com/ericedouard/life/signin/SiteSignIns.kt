@@ -38,13 +38,15 @@ class SiteSignIns(
     /** Keeps the app running until no step does, though he left it. */
     private val stayAwake: () -> Unit,
 ) {
-    enum class Step { Login, Captcha, Code }
+    enum class Step { Login, Approval, Captcha, Code }
 
     /** One card's sign-in: every step goes to the pairing it was opened under, for the very card he saw, or nowhere. */
     data class Flow(
         val pairingId: String, val cardVersion: String, val step: Step = Step.Login, val isBusy: Boolean = false,
         /** What came of his last try, when it did not sign him in. */
         val said: String? = null,
+        val approval: SignInApproval? = null,
+        val onePasswordOtp: OnePasswordOtp? = null,
         /** Signed in, or a public page's CAPTCHA solved. */
         val isDone: Boolean = false,
         /** The browser turn's last picture; null until the first look comes back. */
@@ -88,6 +90,15 @@ class SiteSignIns(
 
     fun enterCode(ref: String, code: String) {
         take(ref) { enterSignInCode(ref, code) }
+    }
+
+    fun enterOnePasswordCode(ref: String, otp: OnePasswordOtp) {
+        change(ref) { it.copy(onePasswordOtp = null) }
+        take(ref) { flow -> enterOnePasswordCode(ref, flow.cardVersion, otp) }
+    }
+
+    fun approve(ref: String, approval: SignInApproval) {
+        take(ref) { flow -> approveSignIn(ref, flow.cardVersion, approval) }
     }
 
     /** His press at `x`, `y` of the browser turn's picture. */
@@ -198,19 +209,25 @@ class SiteSignIns(
     private fun Flow.after(answer: SiteSignInAnswer): Flow {
         val why = answer.why.replaceFirstChar(Char::uppercase).ifEmpty { "The site didn’t sign you in." }
         return when (answer.outcome) {
-            Outcome.SignedIn -> onStep(Step.Login, null).copy(isDone = true)
+            Outcome.SignedIn -> onStep(Step.Login, null).copy(isDone = true, approval = null, onePasswordOtp = null)
+            Outcome.ApprovalNeeded -> awaitApproval(answer.approval, why)
             // The first ask for a code is no failure: the step says it.
-            Outcome.CodeNeeded -> onStep(Step.Code, why.takeIf { step == Step.Code })
-            Outcome.CaptchaNeeded -> onStep(Step.Captcha, null)
-            Outcome.Failed, Outcome.Unknown -> onStep(Step.Login, why)
+            Outcome.CodeNeeded -> onStep(Step.Code, why.takeIf { step == Step.Code }).copy(approval = null, onePasswordOtp = answer.onePasswordOtp)
+            Outcome.CaptchaNeeded -> onStep(Step.Captcha, null).copy(approval = null)
+            Outcome.Failed, Outcome.Unknown -> onStep(Step.Login, why).copy(approval = null, onePasswordOtp = null)
         }
     }
+
+    private fun Flow.awaitApproval(request: SignInApproval?, explanation: String?) =
+        if (request == null) onStep(Step.Login, "The approval details are missing. Start again.")
+        else onStep(Step.Approval, explanation).copy(approval = request)
 
     private fun Flow.afterTurn(answer: BrowserTurnAnswer): Flow {
         val why = answer.why.replaceFirstChar(Char::uppercase).ifEmpty { "The site didn’t sign you in." }
         return when (answer.outcome) {
             BrowserTurnAnswer.Outcome.SignedIn, BrowserTurnAnswer.Outcome.Solved -> onStep(Step.Login, null).copy(isDone = true)
-            BrowserTurnAnswer.Outcome.CodeNeeded -> onStep(Step.Code, null)
+            BrowserTurnAnswer.Outcome.ApprovalNeeded -> awaitApproval(answer.approval, null)
+            BrowserTurnAnswer.Outcome.CodeNeeded -> onStep(Step.Code, null).copy(onePasswordOtp = answer.onePasswordOtp)
             BrowserTurnAnswer.Outcome.Waiting -> copy(step = Step.Captcha, said = null, view = answer.view ?: view)
             BrowserTurnAnswer.Outcome.Failed, BrowserTurnAnswer.Outcome.Unknown -> onStep(Step.Login, why)
         }
@@ -218,7 +235,15 @@ class SiteSignIns(
 
     /** On another step, with no browser turn picture any more. */
     private fun Flow.onStep(step: Step, said: String?) =
-        copy(step = step, said = said, view = null, actions = emptyList(), isChecking = false)
+        copy(
+            step = step,
+            said = said,
+            approval = if (step == Step.Approval) approval else null,
+            onePasswordOtp = if (step == Step.Code) onePasswordOtp else null,
+            view = null,
+            actions = emptyList(),
+            isChecking = false,
+        )
 
     /** His computer no longer holds the turn: a connection that dropped says nothing of it. */
     private val LifeError.endsTurn
@@ -227,7 +252,7 @@ class SiteSignIns(
     private fun Flow.after(error: LifeError): Flow = when {
         error == LifeError.Unreachable -> copy(said = "Your computer didn’t answer. If it did sign in, this card closes by itself.")
         // Refused: his computer holds no sign-in for that code any more.
-        error is LifeError.Failed && error.hasGone -> copy(step = Step.Login, said = error.reason.replaceFirstChar(Char::uppercase))
+        error is LifeError.Failed && error.hasGone -> copy(step = Step.Login, approval = null, onePasswordOtp = null, said = error.reason.replaceFirstChar(Char::uppercase))
         else -> copy(said = error.reason)
     }
 

@@ -54,6 +54,7 @@ import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.answers.isAboutWho
 import com.ericedouard.life.blocks.AnswerPart
 import com.ericedouard.life.blocks.AnswerParts
+import com.ericedouard.life.cards.CardPage
 import com.ericedouard.life.cards.CardRowMenu
 import com.ericedouard.life.cards.RequestCard
 import com.ericedouard.life.cards.RequestMediaPagerPage
@@ -348,6 +349,7 @@ internal fun GroupedThreadRequestRow(
                     isFaded = replacing != null,
                     replacing = replacing,
                     own = app.ownInPlaceOf(ask.ref),
+                    onCheckWho = { app.pages.open(CardPage(it)) },
                     heldSendLine = app.heldSendLineOf(card),
                     googleSignIn = { address, close -> GoogleSignIn(app, address, isForDraft = true, close = close) },
                     allowAutomation = { target, close -> ComputerStepSheet(app, AUTOMATION_STEP, automationTarget = target, close = close) },

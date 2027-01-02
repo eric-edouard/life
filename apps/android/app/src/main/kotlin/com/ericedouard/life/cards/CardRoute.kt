@@ -348,6 +348,7 @@ class CardPage(
                             isFaded = chatBridge.isDraftFaded,
                             replacing = chatBridge.replacing,
                             own = chatBridge.own,
+                            onCheckWho = { app.pages.open(CardPage(it)) },
                             // His chat's composer stands on this page, with its own Pair again.
                             heldSendLine = app.heldSendLineOf(shown.card, hidePair = chatBridge.editsInComposer),
                             googleSignIn = { address, close -> GoogleSignIn(app, address, isForDraft = true, close = close) },

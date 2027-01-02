@@ -475,6 +475,18 @@ public struct MCPLifeAPI: LifeAPI {
         try await client.signIn(code, path: "sign-in/code", for: target)
     }
 
+    public func enterOnePasswordCode(
+        _ request: SiteSignIn.OnePasswordCodeRequest, for target: PairingTarget
+    ) async throws -> SiteSignIn.Answer {
+        try await client.signIn(request, path: "sign-in/code/1password", for: target)
+    }
+
+    public func approveSignIn(
+        _ request: SiteSignIn.ApproveRequest, for target: PairingTarget
+    ) async throws -> SiteSignIn.Answer {
+        try await client.signIn(request, path: "sign-in/approve", for: target)
+    }
+
     public func browserTurn(_ look: BrowserTurn.LookRequest, for target: PairingTarget) async throws
         -> BrowserTurn.Answer
     {
@@ -497,8 +509,8 @@ public struct MCPLifeAPI: LifeAPI {
         try await client.readVaultItems(for: target)
     }
 
-    public func changeVaultItems(_ change: CodeSaves.Change, for target: PairingTarget) async throws {
-        try await client.changeVaultItems(change, for: target)
+    public func replaceVaultItems(_ replace: CodeSaves.Replace, for target: PairingTarget) async throws {
+        try await client.replaceVaultItems(replace, for: target)
     }
 
     public func readCodeSaves(for target: PairingTarget) async throws -> CodeSaves? {

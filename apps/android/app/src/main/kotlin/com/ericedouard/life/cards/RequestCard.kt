@@ -50,6 +50,7 @@ import com.ericedouard.life.answers.ActionState
 import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.AnswerResult
 import com.ericedouard.life.answers.Answers
+import com.ericedouard.life.answers.CHECK_WHO_FIRST
 import com.ericedouard.life.answers.CardWord
 import com.ericedouard.life.answers.DraftAnswers
 import com.ericedouard.life.answers.DraftChange
@@ -167,6 +168,8 @@ fun RequestCard(
     /** His own message is on its way, or went, in the draft's place: what its row says, and his words. */
     replacing: DraftAside? = null,
     own: OwnInPlace? = null,
+    /** Opens the question of who its draft goes to, a card of its own. */
+    onCheckWho: ((String) -> Unit)? = null,
     /** What holds its Send that he can lift: this phone's pairing, or its network's sign-in. */
     heldSendLine: (@Composable () -> Unit)? = null,
     /** Signs in to the Google account that refused its Send, over the page; Send still waits for his tap. */
@@ -575,8 +578,14 @@ fun RequestCard(
         val handledForms = (if (signIn != null) 1 else 0) + (if (admin != null) 1 else 0) + (if (showComputer != null) 1 else 0)
         val hasUnavailableProof = card.options.any { card.unavailableProofReason(it.id, failedReviewFileIDs) != null }
         val hasLoadingProof = !hasUnavailableProof && card.options.any { card.isProofBlocked(it, failedReviewFileIDs, activeLoadedReviewIDs) }
+        // Who it goes to comes before its network's sign-in, one thing at a time.
+        val whoToCheck = card.confirm.firstOrNull()?.ref?.takeIf {
+            onCheckWho != null && !hasUnavailableProof && card.options.any { it.outgoing } &&
+                card.whyNotSend(DRAWN_DRAFT_FIELDS, failedReviewFileIDs, activeLoadedReviewIDs) == CHECK_WHO_FIRST
+        }
         if (card.options.any { it.outgoing } && !card.canSend(DRAWN_DRAFT_FIELDS, failedReviewFileIDs, activeLoadedReviewIDs)) {
-            if (!hasUnavailableProof) {
+            if (whoToCheck != null) CheckWhoLine { onCheckWho?.invoke(whoToCheck) }
+            else if (!hasUnavailableProof) {
                 card.whyNotSend(DRAWN_DRAFT_FIELDS, failedReviewFileIDs, activeLoadedReviewIDs)?.let { Line(CardLine(it)) }
             }
         } else if (hasLoadingProof) {
@@ -585,7 +594,7 @@ fun RequestCard(
             Line(CardLine("More answers on your computer"))
         }
         if (isOutOfReach) (oneTap + listOfNotNull(signIn?.first, admin?.first, showComputer)).firstNotNullOfOrNull { SendTap.outOfReachReason(it, card) }?.let { Line(CardLine(it)) }
-        if (heldSendLine != null && state?.isRunning != true && doneTick == null && offered.any { it.outgoing }) heldSendLine()
+        if (heldSendLine != null && whoToCheck == null && state?.isRunning != true && doneTick == null && offered.any { it.outgoing }) heldSendLine()
         fun openComposer(id: String?, label: String, naming: Boolean = false) {
             tappedId = null
             draftEdits?.openAnswer(CardAnswer(card.ref, card.cardVersion, id, label, ask.title ?: card.title, card.matter?.id, naming))

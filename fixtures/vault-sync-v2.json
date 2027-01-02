@@ -1,0 +1,14 @@
+{
+  "vault": "d5697a0fe899f1a335b9c4c8475052bfbe2388621dc362023a165b32c2e70f46",
+  "records": [
+    {
+      "id": "11111111111111111111111111111111",
+      "sealed": "AQEBAQEBAQEBAQEBshB1dOjXGHYUd2kpdYGfI6swNsuRkbX+9MvLMwI9Ngj4WoBO8yhtoSSVsRMx1GdhxSanpc5U2RsJaX6RPntU8mYW/QqSFuX0BcuVwmqvM23mlW+SIDkPQe43XX3j4UY4QND0M/wNvsSq0iyOtZio0VtH"
+    },
+    {
+      "id": "22222222222222222222222222222222",
+      "sealed": "AgICAgICAgICAgICUX6LF5cPgv0W3muMEvlYrqGzsXugGBZxm3bj/Wqwfe4B6AMThltWWWGTo+KUK4wyFWKQiHIkZOXbgRFeunWNCrGoDlfblgM+CXlVil0zyebcCuVj9zM4KlSfwIrDgpZL6CRX9BX3RMsomO2m1gObNAkAI/zXjQ=="
+    }
+  ],
+  "deleted": []
+}
