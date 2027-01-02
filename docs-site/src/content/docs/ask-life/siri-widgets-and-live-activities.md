@@ -24,7 +24,7 @@ On iPhone you can use Siri, Shortcuts, Control Center, Lock Screen controls, Hom
 - On iOS 27.3, in some builds of the app, Siri can also save words to memory, add a reminder and look up a person.
 - Shortcuts also provide **Pendant Recording Status**, **Pause Pendant Recording**, **Resume Pendant Recording** and **Sync Life**.
 
-Asking Life, saving words, adding a reminder and looking up a person through Siri need your iPhone unlocked and the **Siri** setting, which is on by default. Life treats text from Siri as your request, so asking it to send a message can send it without another approval. Turn these off in **Settings**, **Phone**, **Text and messaging**, **Siri**.
+Asking Life, saving words, adding a reminder and looking up a person through Siri need your iPhone unlocked and the **Siri** setting, which is off by default on new installs (existing installs keep their setting). Life treats text from Siri as your request, so asking it to send a message can send it without another approval. Change this in **Settings**, **Phone**, **Text and messaging**, **Siri**.
 
 ## Widgets and controls
 
