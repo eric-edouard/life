@@ -8,7 +8,8 @@ public struct Glyph: View {
             person, users, undo, back, arrowDown,
             stop, clock, card, wave, life, bank, speak, full, paintbrush, bell, heart, camera, moon, pulse, play,
             shield, copy, mail,
-            settings, pinned, muted, pause, alert, archive, unarchive, reply, forward, share, trash, info, minus,
+            settings, pinned, muted, pause, alert, archive, unarchive, reply, forward, share, download, trash, info,
+            minus,
             translate,
             playOff, phone, phoneIncoming, phoneOutgoing, phoneMissed, video, more, sparkle, lock, unlock, blankKey,
             faceID, touchID, plane, pendant, pencil, chat, hidden, key, apps,
@@ -61,6 +62,9 @@ public struct Glyph: View {
             case .forward: ("M15 17L20 12 15 7M4 18V16A4 4 0 0 1 8 12H20", 1.8)
             case .share:
                 ("M12 2V15M16 6L12 2 8 6M4 12V20A2 2 0 0 0 6 22H18A2 2 0 0 0 20 20V12", 1.8)
+            // Lucide's download (lucide-static 1.89.0), share's twin.
+            case .download:
+                ("M12 15V3M7 10l5 5 5-5M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4", 1.8)
             case .bubble: ("M4 5.5h16v10H9l-5 4z", 1.8)
             // A round bubble: a messaging app beside iMessage's square one.
             case .chat: ("M20.5 11.5a8.5 8.5 0 0 1-12.4 7.6L3.5 20.5l1.4-4.6A8.5 8.5 0 1 1 20.5 11.5Z", 1.8)

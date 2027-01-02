@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,8 +23,10 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -50,6 +53,7 @@ import com.ericedouard.life.files.readReviewFileBytes
 import com.ericedouard.life.files.OPENED
 import com.ericedouard.life.files.AttachmentPager
 import com.ericedouard.life.files.OtherFile
+import com.ericedouard.life.files.PictureActions
 import com.ericedouard.life.files.ZoomedPhoto
 import com.ericedouard.life.files.diskName
 import com.ericedouard.life.files.whole
@@ -306,26 +310,35 @@ data class RequestMediaPagerPage(
         val pagerState = rememberPagerState(initialPage = safeStart) { items.size }
         val currentItem = items[pagerState.currentPage]
         val title = AttachmentPager(items.size, pagerState.currentPage).positionLabel ?: currentItem.name
-        PageFrame(app, title) { padding ->
+        val onPhone = remember { mutableStateMapOf<String, File>() }
+        val actions: @Composable RowScope.() -> Unit = { PictureActions(app, currentItem.id, currentItem.name, onPhone[currentItem.id]) }
+        PageFrame(app, title, actions = actions.takeIf { currentItem.isPhoto && currentItem.isAvailable }) { padding ->
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier.fillMaxSize().padding(padding),
             ) { pageIndex ->
                 val item = items[pageIndex]
-                PagerItemView(app, item)
+                PagerItemView(app, item) { if (it == null) onPhone.remove(item.id) else onPhone[item.id] = it }
             }
         }
     }
 }
 
 @Composable
-private fun PagerItemView(app: App, item: RequestMediaItem) {
+private fun PagerItemView(app: App, item: RequestMediaItem, onFile: (File?) -> Unit) {
     val context = LocalContext.current
     val openId = remember(item.id) { "req-${UUID.randomUUID()}" }
     val pairingId = app.store.api()?.pairingId
     var docFileState by remember(item.id, pairingId) { mutableStateOf<File?>(null) }
     var imageState by remember(item.id, pairingId) { mutableStateOf<ImageBitmap?>(null) }
     var failed by remember(item.id, pairingId) { mutableStateOf(false) }
+    val folder = remember(openId) { File(context.cacheDir, "$OPENED/$openId") }
+    DisposableEffect(folder) {
+        onDispose {
+            onFile(null)
+            folder.deleteRecursively()
+        }
+    }
 
     LaunchedEffect(item.id, pairingId) {
         if (!item.isAvailable) {
@@ -345,26 +358,27 @@ private fun PagerItemView(app: App, item: RequestMediaItem) {
             failed = true
             return@LaunchedEffect
         }
-        if (item.isPhoto && item.mime != "image/gif") {
+        val isDrawn = item.isPhoto && item.mime != "image/gif"
+        if (isDrawn) {
             imageState = whole(bytes, maxEdge = 4096)
             if (imageState == null) failed = true
+        }
+        val written = withContext(Dispatchers.IO) {
+            try {
+                folder.mkdirs()
+                File(folder, diskName(item.name)).apply { writeBytes(bytes) }
+            } catch (_: IOException) {
+                null
+            }
+        }
+        if (app.store.api()?.pairingId != active.pairingId) {
+            folder.deleteRecursively()
+            failed = true
+        } else if (written == null) {
+            if (!isDrawn) failed = true
         } else {
-            val written = withContext(Dispatchers.IO) {
-                try {
-                    val folder = File(context.cacheDir, "$OPENED/$openId").apply { mkdirs() }
-                    File(folder, diskName(item.name)).apply { writeBytes(bytes) }
-                } catch (_: IOException) {
-                    null
-                }
-            }
-            if (app.store.api()?.pairingId != active.pairingId) {
-                written?.parentFile?.deleteRecursively()
-                failed = true
-            } else if (written == null) {
-                failed = true
-            } else {
-                docFileState = written
-            }
+            onFile(written)
+            if (!isDrawn) docFileState = written
         }
     }
 

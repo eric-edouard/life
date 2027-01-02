@@ -4,6 +4,7 @@ import ImageIO
 import LifeNavigation
 import LifeUI
 import LifeWire
+import Photos
 import QuickLook
 import SwiftUI
 import UniformTypeIdentifiers
@@ -43,6 +44,17 @@ struct FileItem: Identifiable {
     let source: Source
     /// What the tile it grew from already showed (a chat photo's thumb): drawn at once while the file comes.
     var preview: UIImage?
+
+    /// Whether it should be a picture, before its bytes say: Save stands in the header from the start.
+    var isPictureExpected: Bool {
+        if let type = UTType(filenameExtension: (name as NSString).pathExtension), !type.isDynamic {
+            return type.conforms(to: .image)
+        }
+        return switch source {
+        case .ask(let file), .requestFile(_, let file), .pluginChat(let file): file.isImage
+        case .card, .reviewFile, .chat: preview != nil
+        }
+    }
 
     init(id: String? = nil, name: String, source: Source, preview: UIImage? = nil) {
         self.id = id ?? source.stableID
@@ -95,7 +107,7 @@ struct FilePage: View {
     let presentation: FilePresentation
     @State private var pager: AttachmentPager
     @State private var activeIndex: Int?
-    @State private var availableFiles: [String: URL] = [:]
+    @State private var availableFiles: [String: LoadedFile] = [:]
 
     init(presentation: FilePresentation) {
         self.presentation = presentation
@@ -142,8 +154,15 @@ struct FilePage: View {
         .navigationSubtitle(pager.positionLabel ?? "")
         .onPreferenceChange(LoadedAttachment.self) { availableFiles = $0 }
         .toolbar {
+            if let currentItem {
+                let loaded = availableFiles[currentItem.id]
+                if loaded?.isPicture ?? currentItem.isPictureExpected {
+                    ToolbarItem(placement: .topBarTrailing) { SavePictureButton(url: loaded?.url).id(currentItem.id) }
+                    ToolbarSpacer(.fixed, placement: .topBarTrailing)
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
-                if let currentItem, let url = availableFiles[currentItem.id] {
+                if let currentItem, let url = availableFiles[currentItem.id]?.url {
                     ShareLink(item: url) { Glyph(.share, size: 22) }
                         .id(url)
                         .accessibilityLabel("Share")
@@ -161,11 +180,80 @@ struct FilePage: View {
     }
 }
 
+/// Adds the picture in front to Photos, and ticks in place: nothing in the header moves. Asks to add only, never to read.
+private struct SavePictureButton: View {
+    /// Nil while it loads.
+    let url: URL?
+    @Environment(Toasts.self) private var toasts: Toasts?
+    @State private var isSaving = false
+    @State private var isSaved = false
+
+    var body: some View {
+        Button {
+            guard let url else { return }
+            isSaving = true
+            Task {
+                await save(url)
+                isSaving = false
+            }
+        } label: {
+            Glyph(isSaved ? .tick : .download, size: 22)
+        }
+        .disabled(url == nil || isSaving)
+        .accessibilityLabel(isSaved ? "Saved to Photos" : "Save to Photos")
+        .motion(Motion.react, value: isSaved)
+        .haptic(.success, trigger: isSaved) { _, isSaved in isSaved }
+        .task(id: isSaved) {
+            guard isSaved else { return }
+            do {
+                try await Task.sleep(for: .seconds(2))
+                isSaved = false
+            } catch {
+                // The page closed.
+            }
+        }
+    }
+
+    private func save(_ url: URL) async {
+        guard await PHPhotoLibrary.requestAuthorization(for: .addOnly) == .authorized else {
+            post(
+                Toast(
+                    mark: .alert, title: "Life can’t add to Photos", action: .init(label: "Allow") { openAppSettings() }
+                ))
+            return
+        }
+        do {
+            try await Self.addToPhotos(url)
+            isSaved = true
+        } catch {
+            post(
+                Toast(
+                    mark: .alert, title: "Couldn’t save the picture",
+                    detail: error.isOutOfSpace ? PhoneCopy.phoneIsFull : nil))
+        }
+    }
+
+    private func post(_ toast: Toast) { toasts?.post(toast, about: .notice("savePicture"), stay: .seconds(5)) }
+
+    /// The file itself, so Photos keeps its full size and dates. Off the main actor: Photos runs the change on its own queue.
+    @concurrent nonisolated private static func addToPhotos(_ url: URL) async throws {
+        try await PHPhotoLibrary.shared().performChanges {
+            PHAssetCreationRequest.forAsset().addResource(with: .photo, fileURL: url, options: nil)
+        }
+    }
+}
+
+/// A file on the phone, and whether its bytes are a picture's.
+private struct LoadedFile: Equatable {
+    let url: URL
+    let isPicture: Bool
+}
+
 /// A lazy page publishes only its original local file. A neighbouring thumbnail can never be shared.
 private struct LoadedAttachment: PreferenceKey {
-    static let defaultValue: [String: URL] = [:]
+    static let defaultValue: [String: LoadedFile] = [:]
 
-    static func reduce(value: inout [String: URL], nextValue: () -> [String: URL]) {
+    static func reduce(value: inout [String: LoadedFile], nextValue: () -> [String: LoadedFile]) {
         value.merge(nextValue(), uniquingKeysWith: { _, latest in latest })
     }
 }
@@ -200,7 +288,7 @@ private struct FileItemPage: View {
     @Environment(LifeStore.self) private var life
     @Environment(\.pageID) private var pageID
     @State private var phase: Phase = .loading
-    @State private var localFile: URL?
+    @State private var localFile: LoadedFile?
     @State private var reloadAttempt = 0
 
     var body: some View {
@@ -282,7 +370,7 @@ private struct FileItemPage: View {
             return
         }
         guard !Task.isCancelled else { return }
-        localFile = file
+        localFile = LoadedFile(url: file, isPicture: FilePage.pictureType(of: file) != nil)
         let header = AttachmentKind.headerBytes(of: file)
         switch AttachmentKind.classify(url: file, headerBytes: header) {
         case .image:
@@ -324,14 +412,17 @@ private struct FileItemPage: View {
 }
 
 extension FilePage {
+    /// The kind of picture its bytes hold, whatever its name; nil for any other file.
+    nonisolated static func pictureType(of url: URL) -> UTType? {
+        CGImageSourceCreateWithURL(url as CFURL, nil).flatMap(CGImageSourceGetType)
+            .flatMap { UTType($0 as String) }.flatMap { $0.conforms(to: .image) ? $0 : nil }
+    }
+
     /// The file as a photo ready to draw, when it is an image the phone decodes (an animated GIF stays Quick Look's):
     /// decoded at most 4096 px on its long side, turned upright, so a 48 MP photo costs tens of MB, not hundreds.
     @concurrent nonisolated static func photo(at url: URL) async -> UIImage? {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-            let identifier = CGImageSourceGetType(source) as String?,
-            let type = UTType(identifier), type.conforms(to: .image),
-            // A made picture's name has no extension Quick Look could read: its GIF is drawn still.
-            !type.conforms(to: .gif) || url.pathExtension.isEmpty
+        guard let type = pictureType(of: url), !type.conforms(to: .gif),
+            let source = CGImageSourceCreateWithURL(url as CFURL, nil)
         else { return nil }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,

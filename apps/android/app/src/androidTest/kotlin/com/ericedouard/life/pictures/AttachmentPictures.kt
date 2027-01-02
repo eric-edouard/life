@@ -37,6 +37,22 @@ class AttachmentPictures : Pictures() {
         waitUntilGone("Opening the file")
     }
 
+    @Test fun saved() = picture("file-photo-saved", "A photo, full page", "Save has just put it in the phone's gallery: its tick, in place, beside Share.", Light, Dark, life = ::asked) {
+        see("low sun")
+        tapIcon("Hill.jpg")
+        waitUntilGone("Opening the file")
+        tapIcon("Save to Photos")
+        seeIcon("Saved to Photos")
+    }
+
+    @Test fun sharedOut() = picture("file-photo-shared", "A photo's share sheet", "The phone's own sheet, with the photo in it.", life = ::asked) {
+        see("low sun")
+        tapIcon("Hill.jpg")
+        waitUntilGone("Opening the file")
+        tapIcon("Share")
+        Thread.sleep(3_000)
+    }
+
     @Test fun other() = picture("file-other", "A file, full page", "A note this app does not draw: its name, its size, and Open, in the phone's app for it.", life = ::asked) {
         see("low sun")
         scrollUp()
