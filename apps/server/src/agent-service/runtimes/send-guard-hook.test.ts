@@ -3,6 +3,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import {
   AGENT_ACTS_ENV,
   linkRootSession,
@@ -216,13 +218,16 @@ test("after a call: a shell's and an outside MCP server's result get the notice,
   expect([own.code, own.stdout]).toEqual([0, ""]);
   // Asked only, never ran: no act.
   await run(shell("Bash", { command: "rm never.txt" }));
+  const ActRow = z.object({
+    session: z.string(),
+    target: z.string(),
+    tool: z.string(),
+  });
   expect(
     readFileSync(acts, "utf8")
       .trim()
       .split("\n")
-      .map((l): { session: string; target: string; tool: string } =>
-        JSON.parse(l)
-      )
+      .map((l) => ActRow.parse(JSON.parse(l)))
       .map((a) => [a.session, a.tool, a.target])
   ).toEqual([
     ["thread-7", "Bash", "rm"],
@@ -248,11 +253,12 @@ test("delegated-child-acts-lost: a child's act is kept under its root turn's ses
       { [ROOT_SESSIONS_ENV]: roots }
     );
   }
+  const SessionRow = z.object({ session: z.string() });
   expect(
     readFileSync(acts, "utf8")
       .trim()
       .split("\n")
-      .map((l): string => JSON.parse(l).session)
+      .map((l) => SessionRow.parse(JSON.parse(l)).session)
   ).toEqual(["thread-root", "thread-unlinked"]);
 });
 

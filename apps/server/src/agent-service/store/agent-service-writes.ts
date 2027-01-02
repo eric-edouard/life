@@ -2,6 +2,8 @@ import type { Changes, Database, SQLQueryBindings } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 
+import { z } from "zod";
+
 import type { AgentRow } from "../../agent-service-reads/agent-service-read";
 import {
   AGENT_SERVICE_RUN,
@@ -33,6 +35,7 @@ import { waitScheduleCursorOf } from "../../agent-service-reads/reminder-schedul
 import type { WakeEventName } from "../../agent-service-reads/wake-policy";
 import { clock } from "../../core/clock";
 import type { Embedder } from "../../core/embedder";
+import { parseJsonWith } from "../../core/json";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { AGENT_SERVICE_STORE } from "../../core/paths";
@@ -230,11 +233,17 @@ export interface SpokenAndForwardedOwnerAsksCursor {
   line: number;
   waiting: string[];
 }
+const SpokenAndForwardedOwnerAsksCursorSchema = z.object({
+  line: z.number(),
+  waiting: z.array(z.string()),
+});
 export const readSpokenAndForwardedOwnerAsksCursor = (
   db: Database
 ): SpokenAndForwardedOwnerAsksCursor =>
-  JSON.parse(
-    readCursor(db, SPOKEN_AND_TOLD_ASKS_CURSOR) ?? '{"line":0,"waiting":[]}'
+  parseJsonWith(
+    readCursor(db, SPOKEN_AND_TOLD_ASKS_CURSOR) ?? '{"line":0,"waiting":[]}',
+    SpokenAndForwardedOwnerAsksCursorSchema,
+    SPOKEN_AND_TOLD_ASKS_CURSOR
   );
 export const saveSpokenAndForwardedOwnerAsksCursor = (
   db: Database,

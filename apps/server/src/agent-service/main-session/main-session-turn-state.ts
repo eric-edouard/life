@@ -233,7 +233,7 @@ export function hisWordsIn(
     );
   }
   const fallback = state.words.at(-1)?.text.trim();
-  if (!fallback) {
+  if (fallback === undefined || fallback === "") {
     throw notDone("provide what he asked in `said`.");
   }
   return fallback;
@@ -464,7 +464,7 @@ export function changedOn(
     return changed;
   }
   const by =
-    turn !== undefined && turnsIn(agentService.db).get(turn)?.isTap
+    turn !== undefined && turnsIn(agentService.db).get(turn)?.isTap === true
       ? "edit:tap"
       : "edit:words";
   return [...new Set(changed?.map((c) => (c.startsWith("edit:") ? by : c)))];
@@ -529,7 +529,7 @@ export const screenKeyOf = (screen: unknown) => JSON.stringify(screen ?? null);
 
 /** The durable scope of one ask: its client key, else its thread entry. */
 export const askScopeOfAsk = (key: string | undefined, entry: number) =>
-  key ? `ask:${key}` : `entry:${entry}`;
+  key !== undefined && key !== "" ? `ask:${key}` : `entry:${entry}`;
 
 /**
  * The durable scope of an Ask Life turn's outgoing receipt: its client `ask_key` when present, else its `thread_entry`

@@ -670,9 +670,11 @@ test("ended-hold-held-again: a batch hold that ended pushes, never held for the 
   setSystemTime(new Date(batchAt + 1000));
   const calls = spyOn(run, "begin");
   try {
-    expect(
-      deliveryOf(agentQuestionsNow().find((x) => x.id === d.id) as never)
-    ).toEqual({
+    const cardNow = agentQuestionsNow().find((x) => x.id === d.id);
+    if (!cardNow) {
+      throw new Error("missing card");
+    }
+    expect(deliveryOf(cardNow)).toEqual({
       state: "pending",
       visibleInLife: true,
     });
@@ -760,13 +762,25 @@ test("thread-card-above-ask: a follow-up card is delivered at the moment its lin
           "asg_x",
           [
             {
+              agent_id: "agt_0123456789ab",
+              assignment_id: "asg_x",
+              begun_at: null,
               cause: "answer",
+              context_used: null,
               ended_at: null,
+              heard_at: null,
+              id: 1,
+              matter_id: null,
+              model: null,
+              move: null,
+              outcome: null,
+              reminded_at: null,
+              session: null,
               started_at: iso(tickStart.getTime() - HOUR),
             },
           ],
         ],
-      ]) as never
+      ])
     );
     // The tick began at `tickStart`; its line is written five minutes on.
     setSystemTime(new Date(tickStart.getTime() + 5 * 60_000));

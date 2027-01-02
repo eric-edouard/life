@@ -394,9 +394,11 @@ test("delete-one-thread-ask: thread:<id> previews his ask by its words, writes i
     expect(blankDeletedThreadEntries(agentService)).toBe(1);
     expect(
       agentService
-        .query("select words from thread_entry order by id")
+        .query<{ words: string }, []>(
+          "select words from thread_entry order by id"
+        )
         .all()
-        .map((r) => (r as { words: string }).words)
+        .map((r) => r.words)
     ).toEqual(["", "Any news?"]);
     expect(
       agentService.query("select name from thread_entry_file").all()

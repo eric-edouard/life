@@ -3,6 +3,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import { appendJsonl } from "../../core/jsonl";
 import { setSettings, settings } from "../../core/settings";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
@@ -287,15 +289,18 @@ test("a reaction is one per person: a new one replaces it, null takes it off, Li
     "insert into thread_entry (asked_at, words, answer) values ('2026-12-03T08:00:00.000Z', 'Hi', 'Hello.')"
   );
   const marks = () =>
-    (
-      JSON.parse(
-        db
-          .query<{ reactions: string }, []>(
-            "select reactions from thread_entry where id = 1"
-          )
-          .get()?.reactions ?? "[]"
-      ) as { by: string; with: string }[]
-    ).map((r) => `${r.by} ${r.with}`);
+    z
+      .array(z.object({ by: z.string(), with: z.string() }))
+      .parse(
+        JSON.parse(
+          db
+            .query<{ reactions: string }, []>(
+              "select reactions from thread_entry where id = 1"
+            )
+            .get()?.reactions ?? "[]"
+        )
+      )
+      .map((r) => `${r.by} ${r.with}`);
   expect(react(db, 1, "life", "👀")).toBe("changed");
   expect(react(db, 1, "owner", "❤️")).toBe("changed");
   expect(react(db, 1, "owner", "❤️")).toBe("unchanged");

@@ -186,7 +186,11 @@ export default {
     ...lifeRule(
       "no-raw-pragma-user-version",
       ["apps/server/src/**"],
-      ["apps/server/src/agent-service/store/store-step.ts", TESTS]
+      [
+        "apps/server/src/agent-service/store/store-step.ts",
+        "apps/server/src/agent-service-reads/agent-service-shape.ts",
+        TESTS,
+      ]
     ),
     ...lifeRule(
       "no-server-console",

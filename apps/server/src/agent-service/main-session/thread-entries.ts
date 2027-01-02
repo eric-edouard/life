@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 import { readCursor } from "../../agent-service-reads/agent-service-read";
 import { isQuestionAskKey } from "../../agent-service-reads/open-questions";
 import {
@@ -9,6 +11,7 @@ import {
   SPOKEN_KEY,
 } from "../../agent-service-reads/thread-reads";
 import { clock, HOUR } from "../../core/clock";
+import { parseJsonWith } from "../../core/json";
 import { WAKE_MARK_MS, WAKE_TOLERANCE_MS } from "../../core/quiet";
 import { REPLY_REACTED } from "../../events/events";
 import { spokenAsksOf } from "../../host/life-thread/life-thread";
@@ -542,11 +545,11 @@ export function react(
   if (!row) {
     return "missing";
   }
-  const reactions = JSON.parse(row.reactions) as {
-    at: string;
-    by: string;
-    with: string;
-  }[];
+  const reactions = parseJsonWith(
+    row.reactions,
+    z.array(z.object({ at: z.string(), by: z.string(), with: z.string() })),
+    "thread_entry reactions"
+  );
   const others = reactions.filter((x) => x.by !== by);
   if (reactions.find((x) => x.by === by)?.with === (r ?? undefined)) {
     return "unchanged";

@@ -1,7 +1,10 @@
+import { z } from "zod";
+
 import {
   openAssignments,
   readCursor,
 } from "../../agent-service-reads/agent-service-read";
+import { parseJsonWith } from "../../core/json";
 import { ownerWorkSince } from "../../core/settings";
 import { MATTER_HANDED_BACK } from "../../events/events";
 import { readOpenMatterHolders } from "../../memory/matters/matter-direct";
@@ -74,7 +77,9 @@ export function pollHandBacks(
   const holders = snapshot ?? readOpenMatterHolders();
   const last = readCursor(db, CURSOR);
   const was: Record<string, string> =
-    typeof last === "string" && last !== "" ? JSON.parse(last) : {};
+    typeof last === "string" && last !== ""
+      ? parseJsonWith(last, z.record(z.string(), z.string()), CURSOR)
+      : {};
   const onMatter = (matter: string) =>
     openAssignments(db).find(
       (s) =>

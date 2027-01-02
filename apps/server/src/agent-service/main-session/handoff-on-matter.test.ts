@@ -397,10 +397,10 @@ test("a handoff on an existing matter lands on its assignment, beside his other 
     )
     .all(worker);
   // Its own standing work stays unbound.
-  expect(open).toEqual([
-    { id: expect.any(String), matter_id: null },
+  expect(open as unknown).toEqual([
+    { id: expect.any(String) as unknown, matter_id: null },
     { id: tapWork, matter_id: TAP },
-    { id: expect.any(String), matter_id: BIKE },
+    { id: expect.any(String) as unknown, matter_id: BIKE },
   ]);
   const bikeWork = open[2]?.id ?? "";
 
@@ -638,7 +638,9 @@ test("with no assignment on the matter, the handoff opens one on it, and a secon
       "select id, opened_by from assignment where agent_id = ? and matter_id = ?"
     )
     .all(worker, TAP);
-  expect(onTap).toEqual([{ id: expect.any(String), opened_by: "owner" }]);
+  expect(onTap as unknown).toEqual([
+    { id: expect.any(String) as unknown, opened_by: "owner" },
+  ]);
   expect(first).toContain(`"assignment":"${onTap[0]?.id}"`);
   expect(again).toContain(`"assignment":"${onTap[0]?.id}"`);
   // His unrelated open work stays unbound.

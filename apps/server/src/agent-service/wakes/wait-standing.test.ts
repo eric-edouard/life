@@ -29,8 +29,12 @@ afterEach(() => {
 test("burst-settle: events wake once quiet for a minute; a filter's settle_seconds asks longer", () => {
   const t0 = Date.parse("2026-11-20T10:00:00Z");
   const s = { opened_at: iso(t0 - DAY), wait_until: iso(t0 + DAY) };
-  const message = (after: number) =>
-    ({ name: "message.received", received_at: iso(t0 + after) }) as never;
+  const message = (after: number) => ({
+    event_id: `evt_${after}`,
+    name: "message.received",
+    payload: "{}",
+    received_at: iso(t0 + after),
+  });
   const dueAt = (settleMs: number, ...afters: number[]) =>
     nextWakeOf(s, [], afters.map(message), settleMs)?.at;
   // A burst wakes a minute after its last line, never past 10 minutes after its first.

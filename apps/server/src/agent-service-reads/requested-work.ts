@@ -128,7 +128,11 @@ const initiativeEvents = (
       return Date.parse(ownerAt) >= Date.parse(period.requestedSince);
     if (seenAt !== undefined) return Date.parse(seenAt) >= cutoff;
     if (wakePolicyOf(e.name).isSettledAt) {
-      return Date.parse(JSON.parse(e.payload).at) >= cutoff;
+      return (
+        Date.parse(
+          parseJsonWith(e.payload, z.object({ at: z.string() }), e.name).at
+        ) >= cutoff
+      );
     }
     return Date.parse(e.receivedAt) >= cutoff;
   });
@@ -280,11 +284,11 @@ export const isPendingOwnerStart = (
       isRegistrationAssignment(db, s.agent_id, s.id) &&
       agentOf(db, s.agent_id)?.role === null &&
       Date.parse(agentOf(db, s.agent_id)?.created_at ?? "") >= cutoff)) &&
-  !db
-    .query(
+  db
+    .query<unknown, [string]>(
       "select 1 from turn where assignment_id = ? and begun_at is not null limit 1"
     )
-    .get(s.id);
+    .get(s.id) === null;
 
 /**
  * An assignment the agent service opened on a reply matter while his "Draft my replies" is on: his standing ask, so it
@@ -415,11 +419,11 @@ export const requestedWakeOf = (
     (!boundary &&
       Date.parse(s.opened_at) >= cutoff &&
       isStandingReplyAskOf(s) &&
-      !db
-        .query(
+      db
+        .query<unknown, [string]>(
           "select 1 from turn where assignment_id = ? and begun_at is not null limit 1"
         )
-        .get(s.id));
+        .get(s.id) === null);
   // A standing ask brings along its message's other wake, heard by a wait that no longer holds: one turn reads both.
   const isAsked = (e: SelectedEvent): boolean =>
     e.name === MATTER_WOKE_EVENT &&
@@ -541,11 +545,11 @@ export const canResumeWork = (
     return (
       previous?.assignment_id === s.id &&
       previous.matter_id === s.matter_id &&
-      !db
-        .query(
+      db
+        .query<unknown, [string, number, string, string | null]>(
           "select 1 from turn where session = ? and id < ? and begun_at is not null and (assignment_id <> ? or matter_id is not ?) limit 1"
         )
-        .get(session, turn, s.id, s.matter_id)
+        .get(session, turn, s.id, s.matter_id) === null
     );
   }
   return (
@@ -553,11 +557,11 @@ export const canResumeWork = (
     previous.matter_id === s.matter_id &&
     previous.id > (readBoundary(db, s.id)?.turn ?? 0) &&
     Date.parse(previous.started_at) >= Date.parse(since) &&
-    !db
-      .query(
+    db
+      .query<unknown, [string, number, string, string | null]>(
         "select 1 from turn where session = ? and id < ? and (assignment_id <> ? or matter_id is not ?) limit 1"
       )
-      .get(session, turn, s.id, s.matter_id)
+      .get(session, turn, s.id, s.matter_id) === null
   );
 };
 

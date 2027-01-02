@@ -52,6 +52,43 @@ export interface HandedRow {
   record: HandedRecord;
 }
 
+const HandedResultSchema = z.object({
+  at: z.string(),
+  isFailure: z.boolean(),
+  readAt: z.string().nullable(),
+  text: z.string(),
+});
+
+const HandedRecordSchema = z.object({
+  ask: z.string(),
+  card: z
+    .object({
+      id: z.string(),
+      isFailure: z.literal(true).optional(),
+      isQuiet: z.literal(true).optional(),
+      refs: z.array(z.string()),
+      text: z.string(),
+    })
+    .optional(),
+  deliveredAt: z.string().optional(),
+  failureToldAt: z.string().optional(),
+  reportsTo: z.string().optional(),
+  result: HandedResultSchema.optional(),
+  stoppedAt: z.string().optional(),
+});
+
+const AwaitedResultsSchema = z.object({
+  at: z.string(),
+  results: z.array(z.string()),
+  subject: z.string().optional(),
+});
+
+const WorkReportedSchema = z.object({
+  at: z.string(),
+  entry: z.number(),
+  from: z.string(),
+});
+
 /** The record name of ask `ask` handed on from entry `entry`: the entry first, so his deletion of the entry finds each. */
 export const handedRecordName = (entry: number, ask: string): string =>
   `work:${entry}:${ask}`;
@@ -81,7 +118,10 @@ const handedRowsOf = (
         order by h.handed_at, h.rowid`
     )
     .all(assignment, after, requestedWorkSince() ?? "", ASK_TOLD)
-    .map((r) => ({ ...r, record: JSON.parse(r.record) }));
+    .map((r) => ({
+      ...r,
+      record: parseJsonWith(r.record, HandedRecordSchema, "handed_work record"),
+    }));
 
 /** The handed asks of `assignment`, given to a turn or not, their result still owed or not; past `after` when given. */
 export const handedAsksOf = (
@@ -137,7 +177,11 @@ export const undeliveredWork = (
     )
     .all(requestedWorkSince() ?? "")
     .flatMap(({ assignment, entry, record }) => {
-      const { deliveredAt, reportsTo } = JSON.parse(record) as HandedRecord;
+      const { deliveredAt, reportsTo } = parseJsonWith(
+        record,
+        HandedRecordSchema,
+        "handed_work record"
+      );
       return deliveredAt === undefined
         ? [
             {
@@ -205,7 +249,9 @@ export const readAwaitedResults = (
   assignment: string
 ): AwaitedResults | undefined => {
   const raw = readCursor(db, awaitedResultsName(assignment));
-  return raw === null ? undefined : (JSON.parse(raw) as AwaitedResults);
+  return raw === null
+    ? undefined
+    : parseJsonWith(raw, AwaitedResultsSchema, awaitedResultsName(assignment));
 };
 
 /** What a `work.reported` event says: whose result, of which of his asks. Facts only. */
@@ -225,7 +271,11 @@ export const isAwaitedResult = (
   e: Pick<SelectedEvent, "payload">,
   subject: string | undefined
 ): boolean => {
-  const { from } = JSON.parse(e.payload) as WorkReported;
+  const { from } = parseJsonWith(
+    e.payload,
+    WorkReportedSchema,
+    "work.reported"
+  );
   const awaited = readAwaitedResults(db, assignment);
   const since = requestedWorkSince();
   return (

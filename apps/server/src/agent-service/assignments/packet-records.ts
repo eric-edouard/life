@@ -216,7 +216,7 @@ export function hisDraftChangesOf(
  */
 export function marksLinesOf(
   db: AgentService["db"],
-  s: AssignmentRow,
+  s: Pick<AssignmentRow, "id">,
   turn?: number,
   all = agentQuestionsNow()
 ) {

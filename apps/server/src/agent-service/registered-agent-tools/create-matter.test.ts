@@ -152,7 +152,10 @@ test("c1-open-matter-no-truth: worker create_matter requires a received ask.told
     .query<ReturnType<typeof on>, [string]>(
       "select * from assignment where id = ?"
     )
-    .get(asgId) as ReturnType<typeof on>;
+    .get(asgId);
+  if (!s) {
+    throw new Error("missing assignment");
+  }
   const words = "Book the test piano mover for next Tuesday";
   const entry = openEntry(agentService.db, { words });
   const asked = ask(

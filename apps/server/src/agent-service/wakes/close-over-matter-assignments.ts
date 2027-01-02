@@ -47,7 +47,7 @@ export const MATTER_MERGED_DUPLICATE_OUTCOME =
  */
 export const matterEndOutcomeOf = (
   openedBy: OpenedBy,
-  m: MatterNow | undefined
+  m: Pick<MatterNow, "lifecycle" | "mergedInto"> | undefined
 ) => {
   if (!m) {
     return MATTER_MISSING_OUTCOME;

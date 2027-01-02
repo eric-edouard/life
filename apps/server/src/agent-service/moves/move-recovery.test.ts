@@ -216,7 +216,10 @@ it("after a move, a card seen done before it does not count as asked, and an ass
 it("a matter's new agent is named after its matter, never a closed one sharing its step", async () => {
   const views = [
     { ...matterView(MATTER.id, [STEP, "obs_00000000a079"]) },
-    { ...matterView("matter_00000000000b", [STEP]), lifecycle: "closed" },
+    {
+      ...matterView("matter_00000000000b", [STEP]),
+      lifecycle: "closed" as const,
+    },
   ];
   await withMatters(views, async () => {
     const { assignment, agentService, old } = await holding();

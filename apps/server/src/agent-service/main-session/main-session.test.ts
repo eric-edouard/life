@@ -61,6 +61,7 @@ import {
   askedOf,
   callAgentToolOf,
   flush,
+  matterView,
   reply,
   seeding,
   setup,
@@ -130,7 +131,7 @@ test("a first hey on the ChatGPT setup choice starts on Codex without a manual m
     t.fake.hear(ref, { kind: "words", text: "Hello." })
   );
   expect(main()?.runtime).toBe("codex");
-  expect(answer).toEqual(reply("Hello."));
+  expect(answer as unknown).toEqual(reply("Hello."));
 });
 
 const turnsOf = (id: string) =>
@@ -164,7 +165,7 @@ test("his first words register the main session and start its session holding it
     t.fake.hear(r, { kind: "words", text: "In the drawer, " });
     t.fake.hear(r, { kind: "words", text: "by your notes." });
   });
-  expect(answer).toEqual(reply("In the drawer, by your notes."));
+  expect(answer as unknown).toEqual(reply("In the drawer, by your notes."));
   expect(lines.map((l) => l.kind)).toEqual([
     "status",
     "thinking",
@@ -188,8 +189,12 @@ test("his first words register the main session and start its session holding it
     'His words, through Ask Life: "Where is my passport?"'
   );
   await flush();
-  expect(turnsOf(a.id)).toEqual([
-    { cause: "main_ask", ended_at: expect.any(String), outcome: "replied" },
+  expect(turnsOf(a.id) as unknown).toEqual([
+    {
+      cause: "main_ask",
+      ended_at: expect.any(String) as unknown,
+      outcome: "replied",
+    },
   ]);
   expect(
     t.agentService.db.query("select tokens_out, cost_usd from turn").get()
@@ -234,7 +239,7 @@ test("his next words go to the same session without its brief, with his screen's
   expect(sent).toEqual({ ref: first.ref, rules: rulesOf(currentMain, true) });
   t.fake.hear(first.ref, { kind: "words", text: "It waits on Ana." });
   t.fake.exit(first.ref);
-  expect(await next).toEqual(reply("It waits on Ana."));
+  expect((await next) as unknown).toEqual(reply("It waits on Ana."));
   expect(agentInRole(t.agentService.db, "main")?.id).toBe(main()?.id);
   expect(t.fake.stopped).toEqual([]);
   expect(main()).toMatchObject({ brief: readMainBrief(), session: first.ref });
@@ -277,7 +282,7 @@ test("the setup interview's line comes after his screen only while his phone's t
   );
   t.fake.hear(first.ref, { kind: "words", text: "Lisbon, then." });
   t.fake.exit(first.ref);
-  expect(await next).toEqual(reply("Lisbon, then."));
+  expect((await next) as unknown).toEqual(reply("Lisbon, then."));
   // Any other tab: his words and the agent service's timings alone.
   const other = askLife(
     t.agentService,
@@ -288,7 +293,7 @@ test("the setup interview's line comes after his screen only while his phone's t
   expect(t.fake.said[2]?.message).not.toContain("Setup interview:");
   t.fake.hear(first.ref, { kind: "words", text: "It waits on Ana." });
   t.fake.exit(first.ref);
-  expect(await other).toEqual(reply("It waits on Ana."));
+  expect((await other) as unknown).toEqual(reply("It waits on Ana."));
 });
 
 test("an ask its session would not take keeps no retry key: the retry asks again; the main session holds no wait", async () => {
@@ -313,7 +318,7 @@ test("an ask its session would not take keeps no retry key: the retry asks again
   expect(t.fake.said.at(-1)?.message).toContain('"Again"');
   t.fake.hear(ref, { kind: "words", text: "Hi again." });
   t.fake.exit(ref);
-  expect(await again).toEqual(reply("Hi again."));
+  expect((await again) as unknown).toEqual(reply("Hi again."));
   const a = main();
   const s = a && currentAssignmentOf(t.agentService.db, a.id);
   expect(a && s && agentWaitOf(a, s)).toBeNull();
@@ -545,7 +550,7 @@ test("presence registers nothing; a turn launching is never ended by the lost tu
   ).toEqual({ kind: "error", what: "Not done: this key asked other words." });
   t.fake.hear(first.ref, { kind: "words", text: "Again, hi." });
   t.fake.exit(first.ref);
-  expect(await next).toEqual(reply("Again, hi."));
+  expect((await next) as unknown).toEqual(reply("Again, hi."));
 });
 
 test("presence prepares a standing agent before its first thread without starting a turn", async () => {
@@ -756,8 +761,14 @@ test("on his words the main session acts through its agent tool server: each act
       acts: [
         { agent: "Test brief", kind: "agent", told: "book the dentist" },
         { agent: "Test brief", kind: "agent", told: "then stop it" },
-        { kind: "requestForOwner", requestForOwner: expect.any(String) },
-        { kind: "requestForOwner", requestForOwner: expect.any(String) },
+        {
+          kind: "requestForOwner",
+          requestForOwner: expect.any(String) as unknown,
+        },
+        {
+          kind: "requestForOwner",
+          requestForOwner: expect.any(String) as unknown,
+        },
       ],
     })
   );
@@ -787,7 +798,7 @@ test("an answer carries its turn's acts: an agent told (handed work, Life's eyes
       said: "move my appointment",
     })
   );
-  expect(told.answer).toEqual(
+  expect(told.answer as unknown).toEqual(
     reply("**On it**.", {
       acts: [
         {
@@ -809,7 +820,7 @@ test("an answer carries its turn's acts: an agent told (handed work, Life's eyes
       said: "Ask me later about the dentist bill",
     })
   );
-  expect(carded.answer).toEqual(
+  expect(carded.answer as unknown).toEqual(
     reply("**On it**.", {
       acts: [
         {
@@ -823,23 +834,20 @@ test("an answer carries its turn's acts: an agent told (handed work, Life's eyes
   );
   // life#1103: a matter marked by his word answers `done` with its matter.
   const matter = {
-    id: "matter_aaaaaaaaaaaa",
-    lifecycle: "open",
+    ...matterView("matter_aaaaaaaaaaaa", []),
     name: "Mend the test boiler",
     steps: [
       {
         at: "2026-11-10T10:00:00.000Z",
         day: "2026-11-10",
-        kind: "promise",
+        kind: "promise" as const,
         quote: "it",
         ref: "obs_000000000001",
         text: "it",
       },
     ],
   };
-  const book = spyOn(matters, "readMatterBook").mockResolvedValue([
-    matter,
-  ] as never);
+  const book = spyOn(matters, "readMatterBook").mockResolvedValue([matter]);
   try {
     const marked = await asked(
       "Mark the boiler as done",
@@ -851,7 +859,7 @@ test("an answer carries its turn's acts: an agent told (handed work, Life's eyes
         said: "Mark the boiler as done",
       })
     );
-    expect(marked.answer).toEqual(
+    expect(marked.answer as unknown).toEqual(
       reply("**On it**.", {
         acts: [
           {

@@ -130,11 +130,12 @@ test("case agent-service-store-sql-ownership-core: markAssignmentDueNow preserve
     );
     markAssignmentDueNow(db, "asg_2", "resumed");
     const updated = assignmentOf(db, "asg_2");
-    expect(updated?.wait_reason).toBe("resumed");
-    expect(updated?.wait_is_default).toBe(0);
-    expect(filtersOf(updated as NonNullable<typeof updated>)).toEqual([
-      { text_matches: "confirm" },
-    ]);
+    if (!updated) {
+      throw new Error("missing updated assignment");
+    }
+    expect(updated.wait_reason).toBe("resumed");
+    expect(updated.wait_is_default).toBe(0);
+    expect(filtersOf(updated)).toEqual([{ text_matches: "confirm" }]);
 
     db.run(
       "insert into thread_entry (id, asked_at, words, told) values (1, ?, 'hi', '[\"dec_1\"]')",

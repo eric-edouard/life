@@ -1,6 +1,8 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { rmSync } from "node:fs";
 
+import { z } from "zod";
+
 import {
   agentOf,
   currentAssignmentOf,
@@ -303,9 +305,15 @@ test("versioned card re-answers: Undo + re-answer before the tick delivers both 
     )
     .all(s.id);
   expect(v1Rows.map((r) => r.event_id)).toEqual([`${card.id}.answered#v1`]);
-  expect(JSON.parse(v1Rows[0]?.payload ?? "{}").answer.note).toBe(
-    "updated note"
-  );
+  const AnswerPayload = z.object({
+    answer: z.object({
+      note: z.string().optional(),
+      options: z.array(z.string()).optional(),
+    }),
+  });
+  expect(
+    AnswerPayload.parse(JSON.parse(v1Rows[0]?.payload ?? "{}")).answer.note
+  ).toBe("updated note");
   expect(
     eventHeard(agentService.db, s.id, requestAnswerEventIdOf(d1)).told
   ).toBe("queued");
@@ -324,9 +332,9 @@ test("versioned card re-answers: Undo + re-answer before the tick delivers both 
     )
     .all(s.id);
   expect(v2Rows.map((r) => r.event_id)).toEqual([`${card.id}.answered#v2`]);
-  expect(JSON.parse(v2Rows[0]?.payload ?? "{}").answer.options).toEqual([
-    "stop_here",
-  ]);
+  expect(
+    AnswerPayload.parse(JSON.parse(v2Rows[0]?.payload ?? "{}")).answer.options
+  ).toEqual(["stop_here"]);
 });
 
 test("question lifetime: failed unbegun turn retains main_question row for retry, while settled delivery expires it", () => {
@@ -337,14 +345,7 @@ test("question lifetime: failed unbegun turn retains main_question row for retry
     throw new Error(asked.error);
   }
   const finishRefusal = () =>
-    refusalOf(
-      agentService,
-      ENDS_WORK,
-      {},
-      { cause: "main_question" } as never,
-      null,
-      s
-    );
+    refusalOf(agentService, ENDS_WORK, {}, null, null, s);
   const at = clock().toISOString();
   // Failed unbegun turn (begun_at = null, outcome = 'failed'): question MUST survive for retry!
   seeding(agentService.db).run(

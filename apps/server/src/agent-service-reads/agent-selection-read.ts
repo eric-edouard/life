@@ -79,6 +79,23 @@ function setupProviderFor(
     : {};
 }
 
+function selectionForInstance(
+  instanceId: string,
+  c: Pick<AgentChange, "model" | "options">,
+  scoped: ReturnType<typeof scopeSelectionOf>,
+  set: ReturnType<typeof settingOf>
+): AgentSelection {
+  const named: NamedSelection[] = [scoped, set].filter(
+    (n): n is NonNullable<typeof n> =>
+      n !== undefined && n.instanceId === instanceId
+  );
+  return {
+    instanceId,
+    ...setupProviderFor(set, scoped, instanceId),
+    ...resolvedModelAndOptionsOf(c, instanceId, named),
+  };
+}
+
 /**
  * What a start or a turn runs on: the instance it names (`runtime`), else its matter's scope's choice
  * (`scopeSelectionOf` over `scope`), else its role's setting, else the default, else his built-in default; none when
@@ -97,15 +114,7 @@ export function selectionOf(
   if (instanceId === undefined || instanceId === "") {
     return undefined;
   }
-  const named: NamedSelection[] = [scoped, set].filter(
-    (n): n is NonNullable<typeof n> =>
-      n !== undefined && n.instanceId === instanceId
-  );
-  return {
-    instanceId,
-    ...setupProviderFor(set, scoped, instanceId),
-    ...resolvedModelAndOptionsOf(c, instanceId, named),
-  };
+  return selectionForInstance(instanceId, c, scoped, set);
 }
 
 /** The T3 instance a start runs on (`selectionOf`); none when nothing is set. */
@@ -121,13 +130,12 @@ export function agentSelectionOf(
   a: AgentSelectionRow,
   scope?: readonly string[]
 ): AgentSelection {
-  return selectionOf({
-    model: a.model ?? undefined,
-    options: optionsOf(a.options),
-    role: a.role,
-    runtime: a.runtime,
-    scope,
-  }) as AgentSelection;
+  return selectionForInstance(
+    a.runtime,
+    { model: a.model ?? undefined, options: optionsOf(a.options) },
+    scopeSelectionOf(scope ?? []),
+    settingOf(a.role)
+  );
 }
 
 /** The reasoning the main session runs at when nothing he set names one (`withReasoningOf`): his default, medium. */

@@ -310,12 +310,16 @@ describe("agent-service-turn-matter", () => {
     const t = await askedWork();
     spendOnCompaction(t, 2);
     await answerSubmittedRequest(t.card, ["keep_going"]);
-    expect(gate(t)).toMatchObject({ line: expect.stringContaining("3.00") });
+    expect(gate(t)).toMatchObject({
+      line: expect.stringContaining("3.00") as unknown,
+    });
     repointAssignmentToMatter(t.agentService.db, t.id, a);
     expect(gate(t)).toBeNull();
     advance(HOUR);
     budget(a, "$1");
-    expect(gate(t)).toMatchObject({ line: expect.stringContaining("1.00") });
+    expect(gate(t)).toMatchObject({
+      line: expect.stringContaining("1.00") as unknown,
+    });
   });
   it("an answer to an older card cannot override a budget set while it was open", async () => {
     const t = await askedWork();
@@ -323,7 +327,9 @@ describe("agent-service-turn-matter", () => {
     advance(HOUR / 2);
     budget(a, "$1");
     await answerSubmittedRequest(t.card, ["keep_going"]);
-    expect(gate(t)).toMatchObject({ line: expect.stringContaining("1.00") });
+    expect(gate(t)).toMatchObject({
+      line: expect.stringContaining("1.00") as unknown,
+    });
   });
 });
 describe("agent-service-turn-matter persistence", () => {
