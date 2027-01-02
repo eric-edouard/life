@@ -45,9 +45,11 @@ import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.CardWalk
 import com.ericedouard.life.answers.Naming
 import com.ericedouard.life.answers.RequestForOwner
+import com.ericedouard.life.answers.TypedName
 import com.ericedouard.life.answers.answer
 import com.ericedouard.life.answers.namingOption
 import com.ericedouard.life.answers.suggestedParty
+import com.ericedouard.life.answers.typedName
 import com.ericedouard.life.settings.hisClock
 import com.ericedouard.life.shell.LocalAskField
 import com.ericedouard.life.shell.Page
@@ -271,14 +273,14 @@ data class VoicesPage(val initialRef: String? = null) : Page {
 
         fun submitTypedVoiceName(card: RequestForOwner, rawWords: String): Boolean {
             if (card.namingOption == null) return false
-            val resolved = com.ericedouard.life.cards.typedName(card, app.people.directory.orEmpty(), rawWords) ?: return false
+            val resolved = typedName(card, app.people.directory.orEmpty(), rawWords) ?: return false
             val out = leftOutOf(card)
             when (resolved) {
-                is com.ericedouard.life.cards.TypedName.Person -> {
+                is TypedName.Person -> {
                     val req = card.answer(Naming.Person(resolved.party.ref))?.leavingOut(out)
                     submitAnswer(card, req, resolved.label, optionId = null, partyRef = resolved.party.ref)
                 }
-                is com.ericedouard.life.cards.TypedName.New -> {
+                is TypedName.New -> {
                     val req = card.answer(Naming.Name(resolved.name))?.leavingOut(out)
                     submitAnswer(card, req, resolved.label, optionId = null)
                 }

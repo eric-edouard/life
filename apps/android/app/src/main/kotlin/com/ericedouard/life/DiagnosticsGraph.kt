@@ -13,11 +13,11 @@ import com.ericedouard.life.pendant.CopyFailure
 import com.ericedouard.life.pendant.PendantLink
 import com.ericedouard.life.pendant.PendantStatus
 import com.ericedouard.life.pendant.PendantStore
+import com.ericedouard.life.settings.CRASH_OUTBOX_DIR
+import com.ericedouard.life.settings.CrashOutbox
+import com.ericedouard.life.settings.DiagnosticConsent
 import com.ericedouard.life.settings.phone.AndroidDeviceSignals
-import com.ericedouard.life.settings.phone.CRASH_OUTBOX_DIR
 import com.ericedouard.life.settings.phone.CrashAndErrorReporter
-import com.ericedouard.life.settings.phone.CrashOutbox
-import com.ericedouard.life.settings.phone.DiagnosticConsent
 import com.ericedouard.life.settings.phone.HeartbeatReason
 import com.ericedouard.life.settings.phone.HeartbeatSchedule
 import com.ericedouard.life.settings.phone.VoiceReportAPI

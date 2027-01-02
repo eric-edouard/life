@@ -9,7 +9,6 @@
     "connector",
     "dictation",
     "files",
-    "push",
     "screen",
     "settings",
     "shell",
@@ -78,7 +77,6 @@
   ],
   "pairing": ["connector", "maclink", "onboarding", "toasts", "ui"],
   "pendant": [
-    "connection",
     "connector",
     "location",
     "maclink",
@@ -225,7 +223,7 @@
     "toasts",
     "ui"
   ],
-  "spokenask": ["connector", "thread", "ui"],
+  "spokenask": ["connector", "ui"],
   "thread": [
     "answers",
     "blocks",
@@ -250,7 +248,6 @@
   "update": ["connector", "settings", "shell", "ui"],
   "voice": [
     "answers",
-    "cards",
     "connector",
     "heylife",
     "maclink",

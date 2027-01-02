@@ -3,7 +3,7 @@ package com.ericedouard.life.onboarding
 import androidx.compose.runtime.Composable
 import com.ericedouard.life.App
 import com.ericedouard.life.connector.LifeAPI
-import com.ericedouard.life.settings.phone.DiagnosticConsent
+import com.ericedouard.life.settings.DiagnosticConsent
 import java.io.File
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive

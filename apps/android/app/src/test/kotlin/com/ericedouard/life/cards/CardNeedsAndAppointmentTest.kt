@@ -1,6 +1,6 @@
 package com.ericedouard.life.cards
 
-import com.ericedouard.life.push.Appointment
+import com.ericedouard.life.answers.Appointment
 
 import com.ericedouard.life.answers.BankApp
 import com.ericedouard.life.answers.Need

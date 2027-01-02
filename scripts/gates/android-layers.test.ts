@@ -34,7 +34,7 @@ const ROOT_IMPORT_CAPS = {
 
 // Shrinking cap (registered in `scripts/gates/baselines.ts`) on full Kotlin package-graph cycles and root back-edges.
 const PACKAGE_DAG_CAPS = {
-  maxNonRootSccSize: 14,
+  maxNonRootSccSize: 6,
   nonRootTwoCycles: 0,
   rootImportingPackages: 28,
 };

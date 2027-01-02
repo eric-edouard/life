@@ -57,7 +57,7 @@ import com.ericedouard.life.settings.Integration
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.SettingsView
-import com.ericedouard.life.settings.phone.hasCustomRecordingPrivacy
+import com.ericedouard.life.settings.hasCustomRecordingPrivacy
 import com.ericedouard.life.shell.ScrollingColumn
 import com.ericedouard.life.signin.readVaultItems
 import com.ericedouard.life.ui.Brand

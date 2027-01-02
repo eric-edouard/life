@@ -13,12 +13,6 @@ import com.ericedouard.life.onboarding.SetupRecord
 import com.ericedouard.life.onboarding.SetupWalk
 import com.ericedouard.life.pendant.OmiRecord
 import com.ericedouard.life.pendant.Outbox
-import com.ericedouard.life.settings.phone.KeptAudio
-import com.ericedouard.life.settings.phone.KeptVoices
-import com.ericedouard.life.settings.phone.RecordingPrivacyChoice
-import com.ericedouard.life.settings.phone.hasCustomRecordingPrivacy
-import com.ericedouard.life.settings.phone.isMyConversationsChosen
-import com.ericedouard.life.settings.phone.recordingPrivacyRowDetail
 import com.ericedouard.life.voice.ClipAudio
 import com.ericedouard.life.voice.NewVoices
 import java.io.File

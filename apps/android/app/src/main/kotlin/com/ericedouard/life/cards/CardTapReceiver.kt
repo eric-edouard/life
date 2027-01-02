@@ -14,7 +14,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 class CardTapReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val tap = intent.data?.let(CardTap::of) ?: return
-        val typed = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(SystemCardNotices.WORDS)?.toString()
+        val typed = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(CardTap.WORDS)?.toString()
         val store = Store.of(context)
         runAwake(context, store.scope) { store.cardTaps.answer(tap, typed) }
     }

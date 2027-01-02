@@ -16,8 +16,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.ericedouard.life.connection.ComputerReach
 import com.ericedouard.life.connection.SystemComputerNotice
+import com.ericedouard.life.connector.ComputerReach
 import com.ericedouard.life.push.NotificationSounds
 import com.ericedouard.life.settings.hub.BlockedChannelRows
 import com.ericedouard.life.settings.hub.INTERRUPTING_CHANNELS

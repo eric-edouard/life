@@ -10,11 +10,22 @@ import android.net.Uri
 import android.provider.CalendarContract
 import com.ericedouard.life.connector.MainScreenIntent
 import com.ericedouard.life.R
+import com.ericedouard.life.answers.Appointment
 import com.ericedouard.life.answers.PushLevel
 import com.ericedouard.life.connector.LifeCredentials
 import com.ericedouard.life.shell.ScreenLink
 import com.ericedouard.life.thread.ThreadActionReceiver
 import com.ericedouard.life.thread.ThreadActionTap
+
+/** One per loudness, so each is his to change in Android's settings, Do Not Disturb included. */
+internal fun cardChannel(manager: NotificationManager, level: PushLevel): String {
+    val (name, importance) = when (level) {
+        PushLevel.NONE, PushLevel.PASSIVE -> "Needs you, quietly" to NotificationManager.IMPORTANCE_LOW
+        PushLevel.ACTIVE -> "Needs you" to NotificationManager.IMPORTANCE_DEFAULT
+        PushLevel.TIME_SENSITIVE -> "Needs you now" to NotificationManager.IMPORTANCE_HIGH
+    }
+    return "card-${level.wire}".also { manager.createNotificationChannel(NotificationChannel(it, name, importance)) }
+}
 
 /** The notifications made of a push's fixed words alone, each until its real ones come or it is over, plus rich
  * appointment notifications (C114). */

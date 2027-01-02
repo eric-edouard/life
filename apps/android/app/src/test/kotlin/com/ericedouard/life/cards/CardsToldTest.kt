@@ -1,6 +1,6 @@
 package com.ericedouard.life.cards
 
-import com.ericedouard.life.push.CardNotices
+import com.ericedouard.life.answers.CardNotices
 
 import com.ericedouard.life.FakePreferences
 import com.ericedouard.life.answers.DraftReadyNotification

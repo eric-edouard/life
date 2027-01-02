@@ -1,7 +1,6 @@
-package com.ericedouard.life.cards
+package com.ericedouard.life
 
 import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.RemoteInput
@@ -20,8 +19,7 @@ import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.format.DateFormat
 import android.util.TypedValue
-import com.ericedouard.life.connector.MainScreenIntent
-import com.ericedouard.life.R
+import com.ericedouard.life.answers.CardNotices
 import com.ericedouard.life.answers.CardNotification
 import com.ericedouard.life.answers.DraftReadyNotification
 import com.ericedouard.life.answers.HisClock
@@ -30,11 +28,14 @@ import com.ericedouard.life.answers.PushLevel
 import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.answers.SaidOutcome
 import com.ericedouard.life.answers.payCode
+import com.ericedouard.life.cards.CardTap
+import com.ericedouard.life.cards.CardTapReceiver
+import com.ericedouard.life.cards.uri
 import com.ericedouard.life.connector.LifeCredentials
+import com.ericedouard.life.connector.MainScreenIntent
 import com.ericedouard.life.push.NotificationSounds
 import com.ericedouard.life.push.NotificationWordingStore
 import com.ericedouard.life.push.PushKind
-import com.ericedouard.life.push.CardNotices
 import com.ericedouard.life.push.StandIns
 import com.ericedouard.life.push.cardChannel
 import com.ericedouard.life.ui.qrSquares
@@ -187,7 +188,7 @@ class SystemCardNotices(
             .setAuthenticationRequired(action.id != CardNotification.LATER)
             // Words Android would suggest are not his.
             .setAllowGeneratedReplies(false)
-        if (isReply) button.addRemoteInput(RemoteInput.Builder(WORDS).setLabel("Your words").build())
+        if (isReply) button.addRemoteInput(RemoteInput.Builder(CardTap.WORDS).setLabel("Your words").build())
         return button.build()
     }
 
@@ -259,7 +260,6 @@ class SystemCardNotices(
     }
 
     companion object {
-        const val WORDS = "words"
         private const val CARD = "card/"
         private const val STACK = "cards/"
         private const val ALERT = "card-alert/"
@@ -272,13 +272,6 @@ class SystemCardNotices(
         private const val FACE_PIXELS = 216
     }
 }
-
-/** All a tap is, in its intent's address: two taps never share one, so none is ever answered with another's version. */
-val CardTap.uri: Uri
-    get() = Uri.Builder().scheme("life-card").authority("tap").appendPath(pairingId).appendPath(ref).appendPath(version).appendPath(action).build()
-
-fun CardTap.Companion.of(uri: Uri): CardTap? =
-    uri.pathSegments.takeIf { uri.scheme == "life-card" && it.size == 4 }?.let { (pairingId, ref, version, action) -> CardTap(pairingId, ref, version, action) }
 
 internal fun parseDraftReadyKept(raw: String?): DraftReadyNotification.Kept? {
     if (raw.isNullOrBlank()) return null

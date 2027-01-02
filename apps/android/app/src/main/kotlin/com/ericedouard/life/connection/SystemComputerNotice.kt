@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import com.ericedouard.life.connector.ComputerReach
 import com.ericedouard.life.connector.MainScreenIntent
 import com.ericedouard.life.R
 

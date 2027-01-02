@@ -2,6 +2,7 @@ package com.ericedouard.life.connection
 
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import com.ericedouard.life.connector.ComputerReach
 import com.ericedouard.life.pairing.PairingStore
 import kotlinx.serialization.json.Json
 
