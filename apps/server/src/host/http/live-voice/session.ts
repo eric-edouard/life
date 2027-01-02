@@ -104,7 +104,12 @@ export abstract class LiveVoiceSession {
   protected currentHeard = "";
   protected currentSaid = "";
   /** Only input from the client or transcriber may reach Life as the owner's words. */
-  protected input: { callId?: string; typed: boolean; words: string } = {
+  protected input: {
+    callId?: string;
+    consumed?: boolean;
+    typed: boolean;
+    words: string;
+  } = {
     typed: false,
     words: "",
   };
@@ -509,6 +514,7 @@ export abstract class LiveVoiceSession {
       await Bun.sleep(this.timings.askLifeHeardWaitMs ?? 150);
     }
     if (input !== this.input) return;
+    input.consumed = true;
     const words = input.words.trim();
     if (!words) {
       this.answerAsk(callId, { error: "No words to ask Life." });

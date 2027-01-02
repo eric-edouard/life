@@ -235,6 +235,23 @@ describe.each(PROVIDERS)("a %s conversation", (provider) => {
     expect(live.asks).toEqual([{ reading: "Wait.", words: "Oh wait." }]);
     await live.says(...ask("repeated"));
     expect(live.asks).toHaveLength(1);
+    await live.says(
+      ...(provider === "gemini"
+        ? [
+            { serverContent: { turnComplete: true } },
+            { serverContent: { inputTranscription: { text: "Which door?" } } },
+          ]
+        : [
+            { type: "input_audio_buffer.committed", item_id: "another" },
+            {
+              type: "conversation.item.input_audio_transcription.completed",
+              item_id: "another",
+              transcript: "Which door?",
+            },
+          ]),
+      ...ask("again", "Which door?")
+    );
+    expect(live.asks.at(-1)).toEqual({ words: "Which door?" });
     live.session.end();
   });
 
@@ -274,6 +291,37 @@ describe.each(PROVIDERS)("a %s conversation", (provider) => {
       ...ask("typed", "Which entrance?")
     );
     expect(live.asks).toEqual([{ words: "Which entrance?" }]);
+    live.session.end();
+  });
+
+  test("a typed correction survives the prior turn's interruption, then speech works again", async () => {
+    const live = opened(provider);
+    await live.session.start();
+    const says = (text: string) =>
+      provider === "gemini"
+        ? { serverContent: { outputTranscription: { text } } }
+        : { type: "response.output_audio_transcript.delta", delta: text };
+    if (provider === "openai") await live.says({ type: "response.created" });
+    await live.says(says("Take the "));
+    live.session.read("Find the ramp.");
+    await live.says(
+      says("stairs."),
+      ...(provider === "gemini"
+        ? [
+            { serverContent: { interrupted: true } },
+            { serverContent: { turnComplete: true } },
+          ]
+        : [{ type: "response.done", response: { status: "cancelled" } }]),
+      ...ask("typed", "Find the ramp.")
+    );
+    expect(live.asks).toEqual([{ words: "Find the ramp." }]);
+    if (provider === "gemini")
+      await live.says({ serverContent: { turnComplete: true } });
+    await live.says(...SAYS_WAIT[provider], ...ask("spoken", "Oh wait."));
+    expect(live.asks).toEqual([
+      { words: "Find the ramp." },
+      { words: "Oh wait." },
+    ]);
     live.session.end();
   });
 

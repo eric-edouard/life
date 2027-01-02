@@ -201,6 +201,7 @@ export class OpenAILiveSession extends LiveVoiceSession {
   private heardItemId: string | undefined;
   private isResponding = false;
   private isResponseWanted = false;
+  private responseInput = this.input;
   private lastSample: number | undefined;
   private readonly transcripts = new Map<string, string>();
 
@@ -384,6 +385,7 @@ export class OpenAILiveSession extends LiveVoiceSession {
         return;
       }
       case "response.created": {
+        this.responseInput = this.input;
         this.isResponding = true;
         this.calls = [];
         return;
@@ -526,7 +528,9 @@ export class OpenAILiveSession extends LiveVoiceSession {
 
   private responseDone(response: Record<string, unknown>): void {
     this.tellUsage(LIVE_VOICE_MODELS.openai, response.usage);
-    const isCompleted = (response.status ?? "completed") === "completed";
+    const superseded = this.isResponding && this.responseInput !== this.input;
+    const isCompleted =
+      !superseded && (response.status ?? "completed") === "completed";
     const calls = this.calls.splice(0);
     const spoke = this.isModelSpeaking || this.currentSaid.trim().length > 0;
     if (isCompleted && calls.some((c) => c.name === "ask_life")) {
@@ -545,7 +549,10 @@ export class OpenAILiveSession extends LiveVoiceSession {
       this.running(this.lookUpNames(calls));
       return;
     }
-    if (!isCompleted || this.sawVoiceSinceHeard || this.turnAsked) {
+    if (
+      !superseded &&
+      (!isCompleted || this.sawVoiceSinceHeard || this.turnAsked)
+    ) {
       if (!this.turnAsked) {
         this.beginSpeech();
         this.committedItemId = undefined;

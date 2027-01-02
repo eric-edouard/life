@@ -76,6 +76,7 @@ const tool = (
 export class GeminiLiveSession extends LiveVoiceSession {
   protected readonly providerName = "Gemini Live";
   private isRenewing = false;
+  private typedDuringReply = false;
   private resumptionHandle: string | undefined;
 
   protected openSocket(): WebSocket {
@@ -180,6 +181,8 @@ export class GeminiLiveSession extends LiveVoiceSession {
   }
 
   protected sendTyped(text: string): void {
+    this.typedDuringReply =
+      this.isModelSpeaking || this.currentSaid.length > 0 || this.turnAsked;
     this.sendTurn(text);
   }
 
@@ -245,6 +248,7 @@ export class GeminiLiveSession extends LiveVoiceSession {
     // His words come only once he stopped: until then this alone says he is speaking.
     if (isRecord(message.voiceActivity)) {
       if (message.voiceActivity.type === "ACTIVITY_START") {
+        this.typedDuringReply = false;
         this.beginSpeech();
         this.goodbyeSpokenOver();
       } else this.goodbyeSpeechStopped();
@@ -271,6 +275,7 @@ export class GeminiLiveSession extends LiveVoiceSession {
     const args = isRecord(call.args) ? call.args : {};
     switch (call.name) {
       case "ask_life": {
+        if (this.typedDuringReply) return;
         this.turnAsked = true;
         this.running(this.askLife(id, stringOrEmpty(args.words).trim()));
         return;
@@ -294,7 +299,10 @@ export class GeminiLiveSession extends LiveVoiceSession {
 
   private spoken(content: Record<string, unknown>): void {
     if (content.interrupted === true) {
-      if (this.input.callId !== undefined || this.sawVoiceSinceHeard)
+      if (
+        !this.typedDuringReply &&
+        (this.input.callId !== undefined || this.sawVoiceSinceHeard)
+      )
         this.beginSpeech();
       this.endTurn();
       this.cutPlayback();
@@ -302,6 +310,9 @@ export class GeminiLiveSession extends LiveVoiceSession {
     const heard = isRecord(content.inputTranscription)
       ? stringOrEmpty(content.inputTranscription.text)
       : "";
+    // Gemini can send the next transcript without an activity marker.
+    if (heard.length > 0 && this.input.consumed === true && !this.turnAsked)
+      this.beginSpeech();
     if (heard.length > 0 && !this.input.typed) {
       if (this.sawVoiceSinceHeard || this.isGoodbyeSpokenOver()) {
         // Words after the voice spoke, or begun after its goodbye, are new ones: they take a goodbye back.
@@ -331,11 +342,12 @@ export class GeminiLiveSession extends LiveVoiceSession {
     if (content.turnComplete !== true) return;
     // Words he said over the voice open the next turn: only answered ones are forgotten.
     const isAnswered = this.sawVoiceSinceHeard || this.turnAsked;
-    if (isAnswered && !this.pendingGoodbye) {
+    if (isAnswered && !this.pendingGoodbye && !this.typedDuringReply) {
       this.currentHeard = "";
-      if (!this.turnAsked) this.beginSpeech();
+      if (!this.turnAsked || this.input.consumed === true) this.beginSpeech();
       this.sawVoiceSinceHeard = false;
     }
+    this.typedDuringReply = false;
     this.turnCompleted();
     if (this.pendingGoodbye) this.goodbyeSaid();
   }
