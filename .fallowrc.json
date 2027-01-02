@@ -22,12 +22,7 @@
     "apps/server/src/test-data/plugin-worker.ts",
     "examples/plugins/*/server.ts"
   ],
-  "ignoreUnresolvedImports": [
-    "./tokens.css",
-    "./cloud.js",
-    "./plotly.js",
-    "./plotly-4.0.0.min.js"
-  ],
+  "ignoreUnresolvedImports": ["./tokens.css", "./cloud.js", "./plotly.js"],
   "ignoreDependencies": [
     "@openai/codex",
     "fallow",

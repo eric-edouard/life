@@ -12,10 +12,31 @@ import { router } from "./common";
 const assetPath = (file: string) =>
   isAbsolute(file) ? file : resolve(import.meta.dir, file);
 
+// Plotly lives in `assets/`, outside `src/voices/`; injecting its `<script>` here keeps Fallow from
+// flagging a missing sibling file in `index.html` while preserving the `/voices/plotly-4.0.0.min.js` URL.
+const PLOTLY_SCRIPT_TAG = '<script defer src="./plotly-4.0.0.min.js"></script>';
+
+const pageHeaders = (contentType: string) => ({
+  // Plotly's WebGL bundle compiles shaders locally. No remote scripts, fonts or requests.
+  "Content-Security-Policy":
+    "default-src 'none'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data: blob:; media-src blob:; worker-src blob:; base-uri 'self'; frame-ancestors 'none'; form-action 'none'",
+  "Content-Type": contentType,
+  "Referrer-Policy": "no-referrer",
+  "X-Content-Type-Options": "nosniff",
+});
+
 export function voicePageRoutes() {
   const routes = router();
+  routes.get("/voices", async () => {
+    const html = (await Bun.file(assetPath(page)).text()).replace(
+      "<!--plotly-script-->",
+      PLOTLY_SCRIPT_TAG
+    );
+    return new Response(html, {
+      headers: pageHeaders("text/html; charset=utf-8"),
+    });
+  });
   for (const [path, file, contentType] of [
-    ["/voices", page, "text/html; charset=utf-8"],
     ["/voices/cloud.js", cloud, "text/javascript; charset=utf-8"],
     ["/voices/page.js", script, "text/javascript; charset=utf-8"],
     ["/voices/plotly-4.0.0.min.js", plotly, "text/javascript; charset=utf-8"],
@@ -23,16 +44,8 @@ export function voicePageRoutes() {
     routes.get(
       path,
       () =>
-        // Bun types HTML as a bundle even when type: file imports its embedded path.
         new Response(Bun.file(assetPath(file)), {
-          headers: {
-            // Plotly's WebGL bundle compiles shaders locally. No remote scripts, fonts or requests.
-            "Content-Security-Policy":
-              "default-src 'none'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data: blob:; media-src blob:; worker-src blob:; base-uri 'self'; frame-ancestors 'none'; form-action 'none'",
-            "Content-Type": contentType,
-            "Referrer-Policy": "no-referrer",
-            "X-Content-Type-Options": "nosniff",
-          },
+          headers: pageHeaders(contentType),
         })
     );
   }
