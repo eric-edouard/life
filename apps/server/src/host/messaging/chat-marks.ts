@@ -16,6 +16,7 @@ import { notDone } from "../../core/refused";
 import type { GroupNotifications } from "../../core/settings-schema";
 import { SourceName } from "../../core/source-name";
 import { readPeople } from "../../memory/people/read-people";
+import { cachedMessagingOf } from "../../memory/reads/hidden-visibility";
 import { chatRefOf, parseRef } from "../../memory/refs/refs";
 import { enabledSources } from "../../memory/units/sources";
 import type { ChatMarks, PersonMarks } from "../../records/chat-mark";
@@ -97,26 +98,7 @@ export const messagingNow: MessagingOf = (source) =>
   enabledSources().find((d) => d.name === source)?.messaging;
 
 /** `messagingOf` for one call: each source looked up once, its chat key rule read once (one lid-map read, not one per key). */
-export function readOnceEach(messagingOf: MessagingOf): MessagingOf {
-  const kept = new Map<string, MessagingReads | undefined>();
-  return (source) => {
-    if (!kept.has(source)) {
-      const m = messagingOf(source);
-      let rule: ((key: string) => string) | undefined;
-      kept.set(
-        source,
-        m && {
-          ...m,
-          readChatKeyOf: () => {
-            rule ??= m.readChatKeyOf();
-            return rule;
-          },
-        }
-      );
-    }
-    return kept.get(source);
-  };
-}
+export const readOnceEach = cachedMessagingOf;
 
 /** `chat-marks.json` as written, keys unfolded: its `seq` and `changed` are the held poll's (`pollChatChanges`). */
 export const readMarksFile = () =>
