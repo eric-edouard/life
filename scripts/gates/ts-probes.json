@@ -446,7 +446,8 @@
       "apps/server/src/sources/screen/screen-copy.ts",
       "apps/server/src/sources/phone/phone-copy.ts",
       "apps/server/src/sources/instagram/instagram-export-copy.ts",
-      "apps/server/src/sources/whatsapp/whatsapp-copy.test.ts",
+      "apps/server/src/sources/whatsapp/whatsapp-bridge-copy.test.ts",
+      "apps/server/src/sources/whatsapp/whatsapp-bridge-copy.ts",
       "apps/server/src/sources/whatsapp/whatsapp-copy.ts",
       "apps/server/src/sources/whatsapp/whatsapp-export-copy.ts"
     ]
@@ -465,7 +466,8 @@
       "apps/server/src/sources/screen/screen-copy.ts",
       "apps/server/src/sources/phone/phone-copy.ts",
       "apps/server/src/sources/instagram/instagram-export-copy.ts",
-      "apps/server/src/sources/whatsapp/whatsapp-copy.test.ts",
+      "apps/server/src/sources/whatsapp/whatsapp-bridge-copy.test.ts",
+      "apps/server/src/sources/whatsapp/whatsapp-bridge-copy.ts",
       "apps/server/src/sources/whatsapp/whatsapp-copy.ts",
       "apps/server/src/sources/whatsapp/whatsapp-export-copy.ts"
     ]

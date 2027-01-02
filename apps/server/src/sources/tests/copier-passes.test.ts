@@ -7,16 +7,11 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import { parseJsonWith } from "../../core/json";
-import {
-  noteData,
-  notesFixture,
-  whatsappFixture,
-} from "../../test-data/store-fixtures";
+import { noteData, notesFixture } from "../../test-data/store-fixtures";
 import { archiveCheckpointPath, archiveDb } from "../archive/archived";
 import { copyNotes } from "../notes/notes-copy";
 import { copyPhone } from "../phone/phone-copy";
 import { toAppleS } from "../shared/normalize";
-import { copyWhatsapp } from "../whatsapp/whatsapp-copy";
 
 // One bounded slice a copier pass (F6), fresh rows first, a lap a changed store opens continued until it wraps, and an
 // unchanged store with nothing open never opened. Made-up stores; slices of 4.
@@ -163,31 +158,6 @@ test("capture-notes-old-edit-time-and-delete-flip-archived: a note arriving with
   expect(copy()).toBe(1);
 });
 
-test("capture-whatsapp-fresh-row-first-pass: a message arriving behind a 3-slice lap lands in the very next pass", () => {
-  const { add, dir, now, source } = whatsappFixture();
-  const bridges = join(source, "no-bridges");
-  const copy = (ms: number) =>
-    copyWhatsapp(
-      source,
-      dir,
-      now + ms,
-      false,
-      archiveCheckpointPath("whatsapp", dir),
-      bridges,
-      SLICE
-    ).messages;
-  for (const pk of pksTo(3 * SLICE)) {
-    add(pk, `m${pk}`, 0, `text ${pk}`, 600 - pk);
-  }
-  for (const pass of [0, 1, 2, 3]) {
-    copy(pass);
-  }
-  // The new message changes the store, which opens a 3-slice overlap lap: fresh rows still go first.
-  add(100, "fresh", 0, "new", 5);
-  expect(copy(5000)).toBe(1);
-  expect(readLap(archiveCheckpointPath("whatsapp", dir))).toBeDefined();
-});
-
 test("two copiers sharing one archive both move in one round, one with a backlog", () => {
   const phone = phoneFixture();
   for (const pk of pksTo(3 * SLICE)) {
@@ -225,26 +195,6 @@ test("capture-copier-resumes-after-crash-without-replay: a pass that dies mid-sl
   expect([phone.copy(), phone.copy()]).toEqual([SLICE, 0]);
   expect(new Set(phone.versions().map(([id]) => id)).size).toBe(2 * SLICE);
   expect(phone.versions()).toHaveLength(2 * SLICE);
-
-  const { add, dir, now, source } = whatsappFixture();
-  const copy = (ms: number) =>
-    copyWhatsapp(
-      source,
-      dir,
-      now + ms,
-      false,
-      archiveCheckpointPath("whatsapp", dir),
-      join(source, "no-bridges"),
-      SLICE
-    ).messages;
-  for (const pk of pksTo(2 * SLICE)) {
-    add(pk, `m${pk}`, 0, `text ${pk}`, 600 - pk);
-  }
-  expect(copy(0)).toBe(SLICE);
-  const liftWhatsapp = abortInserts(archiveDb("whatsapp", dir), "messages");
-  expect(() => copy(1)).toThrow("crash");
-  liftWhatsapp();
-  expect([copy(2), copy(3), copy(4)]).toEqual([SLICE, 0, 0]);
 });
 
 const malformedPhoneFixture = (): ReturnType<typeof phoneFixture> => {

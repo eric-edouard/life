@@ -42,12 +42,9 @@ import {
 import { newestScreen } from "@life/server/src/sources/screen/screen";
 import type { Network } from "@life/server/src/sources/shared/networks";
 import { NETWORKS } from "@life/server/src/sources/shared/networks";
-import {
-  newestWhatsapp,
-  readWhatsappPushName,
-} from "@life/server/src/sources/whatsapp/whatsapp";
+import { newestWhatsapp } from "@life/server/src/sources/whatsapp/whatsapp";
 import { readWhatsappLidPhones } from "@life/server/src/sources/whatsapp/whatsapp-lids";
-import { readWhatsappChatPictures } from "@life/server/src/sources/whatsapp/whatsapp-pictures";
+import { readWhatsappPictures } from "@life/server/src/sources/whatsapp/whatsapp-pictures";
 
 type Runs = Record<string, () => void>;
 interface Fixture {
@@ -75,10 +72,6 @@ const prepareMetadata = async ({ root, archive }: Fixture): Promise<void> => {
   prepareDb(
     join(root, "nicknames/nicknameRecordsStore.db"),
     "create table kvtable (key text primary key, value blob)"
-  );
-  prepareDb(
-    join(root, "metadata/ChatStorage.sqlite"),
-    "create table ZWAPROFILEPICTUREITEM (Z_PK integer primary key, ZJID text, ZPATH text); create table ZWAPROFILEPUSHNAME (ZJID text, ZPUSHNAME text)"
   );
   prepareDb(
     join(root, "metadata/ContactsV2.sqlite"),
@@ -174,11 +167,7 @@ const detailRuns = ({
       readWhatsappLidPhones(meta, meta);
     },
     "whatsapp.pictures": () => {
-      readWhatsappChatPictures(meta);
-      ghostPicturesOf("whatsapp", (id) => [id], meta, meta);
-    },
-    "whatsapp.shownNameOf": () => {
-      readWhatsappPushName("1@lid", meta, meta);
+      readWhatsappPictures(meta);
     },
   };
 };
@@ -190,14 +179,10 @@ const bridgeRuns = async ({ root, archive }: Fixture): Promise<Runs> => {
     NETWORKS.map(async (network: Network): Promise<void> => {
       await mkdir(join(meta, network.name), { recursive: true });
       const schema =
-        "create table ghost (id text primary key, avatar_mxc text, metadata text); create table portal (mxid text, room_type text, avatar_mxc text);";
-      prepareDb(
-        bridgeDbFile(network.name, meta),
-        schema +
-          (network.name === "whatsapp"
-            ? "create table whatsmeow_lid_map (lid text primary key, pn text)"
-            : "")
-      );
+        network.name === "whatsapp"
+          ? "create table ghost (bridge_id text, id text primary key, avatar_mxc text, metadata text); create table portal (bridge_id text, id text, receiver text, mxid text, room_type text, avatar_mxc text, other_user_id text); create table user_login (bridge_id text, user_mxid text, id text); create table user_portal (bridge_id text, user_mxid text, login_id text, portal_id text, portal_receiver text); create table message (bridge_id text, room_id text, room_receiver text, sender_id text); create table whatsmeow_lid_map (lid text primary key, pn text)"
+          : "create table ghost (id text primary key, avatar_mxc text, metadata text); create table portal (mxid text, room_type text, avatar_mxc text);";
+      prepareDb(bridgeDbFile(network.name, meta), schema);
       if (network.name !== "whatsapp") {
         runs[`${network.name}.newest`] = (): void => {
           newestBridged(network.name, archive);
@@ -268,7 +253,6 @@ export const METADATA_BASELINE: Record<string, Record<string, number>> = {
   },
   "whatsapp.newest": {},
   "whatsapp.pictures": {},
-  "whatsapp.shownNameOf": {},
 };
 
 /** Each bridged network's metadata reads: they share one archive and one reader, so one more network is no new row. */

@@ -310,9 +310,13 @@ async function importJudged(
 
 type Exportable = Descriptor & { exports: ExportDoor };
 
-/** The source whose export `path` is (its door's `isExport`), or none. */
-export const exportSourceOf = (path: string) =>
-  SOURCES.find((s): s is Exportable => Boolean(s.exports?.isExport(path)));
+/** The source whose export `path` is (its door's `isExport`), or none. Structured exports win over WhatsApp's broad `.txt` match. */
+export const exportSourceOf = (path: string) => {
+  const matches = SOURCES.filter((s): s is Exportable =>
+    Boolean(s.exports?.isExport(path))
+  );
+  return matches.find((s) => s.name !== "whatsapp") ?? matches[0];
+};
 
 /** Extracts a non-assistant zipped export (e.g. WhatsApp `.zip`) via the registered source doors, or returns `null`. */
 export async function extractZipExport(

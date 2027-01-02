@@ -903,7 +903,6 @@ test("capture-bounded-ingest-and-incremental-copies: arrival queries carry SQL L
   for (const [file, token] of [
     [`${ROOT}sources/notes/notes-copy.ts`, "readStoreStamp"],
     [`${ROOT}sources/phone/phone-copy.ts`, "readStoreStamp"],
-    [`${ROOT}sources/whatsapp/whatsapp-copy.ts`, "readStoreStamp"],
     [`${ROOT}sources/screen/screen-copy.ts`, "readHeadCount"],
   ] as const) {
     expect(readCode(file), file).toContain(token);

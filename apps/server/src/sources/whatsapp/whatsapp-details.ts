@@ -1,9 +1,6 @@
 import type { Database, SQLQueryBindings } from "bun:sqlite";
 
-import { readJson } from "../../core/files";
-import { backfilledTo, backfillRangeOf } from "../archive/archive-checkpoints";
 import type { MessageDetail, WhatsappArchive } from "../archive/archive-store";
-import { archiveCheckpointPath } from "../archive/archived";
 import { fieldsOf } from "../formats/protobuf";
 
 // WhatsApp's message details (docs/SCHEMA.md): a link's preview (type 7) and a reply's quoted message, read from the
@@ -11,8 +8,6 @@ import { fieldsOf } from "../formats/protobuf";
 // already a `messages` row of its type, so no kind is copied; chat reactions are read live, never copied.
 
 const LINK = 7;
-/** How many store rows one pass of the one-time fill reads. */
-const SLICE = 5000;
 
 const DETAILS = `select m.Z_PK as pk, coalesce(m.ZSTANZAID, 'pk:' || m.Z_PK) as id, s.ZCONTACTJID as chat,
     m.ZCHATSESSION as session, m.ZMESSAGETYPE as type, i.ZTITLE as title, i.ZMEDIAURL as url,
@@ -131,52 +126,3 @@ export const copyWhatsappDetails = (
     seenAt,
     imported
   );
-
-/** Whether the one-time WhatsApp details backfill still has an unfinished range (or has not started yet). */
-export function hasOpenWhatsappDetailsFill(dir: string) {
-  const stored = readJson<{ after: number; through: number }>(
-    archiveCheckpointPath("whatsapp-details", dir)
-  );
-  return !stored || stored.after < stored.through;
-}
-
-/**
- * One slice of the one-time fill: the details of the store's rows by `Z_PK` from the start, up to the newest when it
- * started (what is newer, the routine copy's window covers), on its own cursor beside the copier's. How many were new.
- */
-export function fillWhatsappDetails(
-  whatsapp: Database,
-  archive: WhatsappArchive,
-  dir: string,
-  seenAt: string
-) {
-  const checkpoint = archiveCheckpointPath("whatsapp-details", dir);
-  const newest =
-    whatsapp
-      .query<{ n: number | null }, []>("select max(Z_PK) as n from ZWAMESSAGE")
-      .get()?.n ?? 0;
-  const range = backfillRangeOf(checkpoint, newest);
-  if (!range) {
-    return 0;
-  }
-  const last = whatsapp
-    .query<{ pk: number | null }, [number, number]>(
-      `select max(Z_PK) as pk from (select Z_PK from ZWAMESSAGE where Z_PK > ? and Z_PK <= ? order by Z_PK limit ${SLICE})`
-    )
-    .get(range.after, range.through)?.pk;
-  const added = copyDetails(
-    whatsapp,
-    archive,
-    "and m.Z_PK > ? and m.Z_PK <= ?",
-    [range.after, last ?? range.through],
-    seenAt
-  );
-  backfilledTo(
-    checkpoint,
-    typeof last === "number" && last !== 0 && last < range.through
-      ? last
-      : range.through,
-    range.through
-  );
-  return added;
-}

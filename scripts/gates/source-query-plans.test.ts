@@ -165,7 +165,6 @@ const BIG_TABLES = [
   "measurements",
   "ZASSET",
   "phone_calls",
-  "ZWACDCALLEVENT",
 ];
 // These sources read files/JSON/git rather than SQLite. Voice has no Descriptor reader (its feed is separate).
 const NON_SQLITE: SourceName[] = [
@@ -263,14 +262,6 @@ test("architecture-query-plan-ratchet: every SQLite SOURCES read has a disposabl
     linkedAt: SINCE.getTime(),
     login: "1",
   });
-  const callHistory = new Database(join(root, "CallHistory.sqlite"));
-  callHistory.run(
-    "create table ZWACDCALLEVENT (ZCALLIDSTRING text, ZDATE real, ZDURATION real)"
-  );
-  callHistory.run("insert into ZWACDCALLEVENT values ('call', ?, 30)", [
-    (SINCE.getTime() - Date.UTC(2001, 0, 1)) / 1000,
-  ]);
-  callHistory.close();
   const phoneDb = openPhone(archive);
   phoneDb.run(
     "insert into calls (id, at, payload, seenAt) values ('c1', ?, ?, ?)",

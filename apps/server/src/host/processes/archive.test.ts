@@ -16,6 +16,7 @@ import { log, recentEvents } from "../../core/log";
 import { MACHINE_DIR, WINDOWS } from "../../core/platform";
 import type { CopyingStore } from "../../memory/units/sources";
 import { ARCHIVED, keptStores } from "../../memory/units/sources";
+import { withWhatsappArchive } from "../../sources/archive/archive-store";
 import {
   ARCHIVE,
   CHATS_CHANGED,
@@ -23,8 +24,10 @@ import {
 } from "../../sources/archive/archived";
 import type { Copied, Descriptor } from "../../sources/shared/contract";
 import { toAppleS } from "../../sources/shared/normalize";
-import { copyWhatsapp } from "../../sources/whatsapp/whatsapp-copy";
-import { whatsappFixture } from "../../test-data/store-fixtures";
+import {
+  copyWhatsappFixture,
+  whatsappFixture,
+} from "../../test-data/store-fixtures";
 import { buildArchiveCommand } from "../commands/archive-command";
 import { runCommander } from "../commands/cli-output";
 import { archiveLine } from "../night/nightly";
@@ -103,16 +106,34 @@ test("a message deleted for everyone keeps its text and media in the archive", (
   mkdirSync(join(source, "Message/Media"), { recursive: true });
   writeFileSync(join(source, "Message/Media/a.jpg"), "photo");
 
-  expect(copyWhatsapp(source, dir, now).messages).toBe(1);
+  expect(copyWhatsappFixture({ dir, now, source, wa }).messages).toBe(1);
   // Delete for everyone: WhatsApp removes the original and adds a placeholder with a new id at the same time.
-  wa.run("delete from ZWAMESSAGE");
-  wa.run("delete from ZWAMEDIAITEM");
-  wa.run(
-    "insert into ZWAMESSAGE values (2, 'S2', 14, 0, ?, null, null, 1, null, '66@s.whatsapp.net', null)",
-    [date]
-  );
-  expect(copyWhatsapp(source, dir, now + 5000).messages).toBe(1);
-  expect(copyWhatsapp(source, dir, now + 10_000).messages).toBe(0);
+  const at = new Date((date + 978_307_200) * 1000).toISOString();
+  const deletion = {
+    at,
+    chat: "66@s.whatsapp.net",
+    chatName: "Ana",
+    fromMe: 0,
+    id: "S2",
+    media: "",
+    seenAt: new Date(now + 5000).toISOString(),
+    sender: "66@s.whatsapp.net",
+    senderName: null,
+    shared: 0,
+    text: "",
+    type: 14,
+  };
+  expect(
+    withWhatsappArchive(dir, (a) => a.appendMessages([deletion], false))
+  ).toBe(1);
+  expect(
+    withWhatsappArchive(dir, (a) =>
+      a.appendMessages(
+        [{ ...deletion, seenAt: new Date(now + 10_000).toISOString() }],
+        false
+      )
+    )
+  ).toBe(0);
 
   const deleted = new Database(join(dir, "whatsapp.sqlite"))
     .query<{ chatName: string; media: string; text: string }, []>(

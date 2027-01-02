@@ -1,4 +1,3 @@
-import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -13,10 +12,6 @@ import { openBridged } from "../sources/archive/archive-store";
 import { ARCHIVE, archiveDb } from "../sources/archive/archived";
 import { readEndedBridgedCalls } from "../sources/bridges/bridged-reads";
 import { NETWORKS } from "../sources/shared/networks";
-import { toAppleS } from "../sources/shared/normalize";
-import { readEndedWhatsappCalls } from "../sources/whatsapp/whatsapp";
-import { copyWhatsapp } from "../sources/whatsapp/whatsapp-copy";
-import { proto, whatsappFixture } from "../test-data/store-fixtures";
 import { callMatchableOf, readEndedCalls } from "./ended-calls";
 import { matcherOf } from "./event-match";
 import type { ListenedSource } from "./events";
@@ -466,60 +461,6 @@ test("a LINE call recovered outside the chat window cannot name people on a rece
     db.close();
     rmSync(archiveDb("line"), { force: true });
     setSettings({ sources: on });
-  }
-});
-
-test("WhatsApp call-only context cannot infer a person from the display name", async () => {
-  const { add, dir, now, source, wa } = whatsappFixture();
-  try {
-    wa.run(
-      "update ZWACHATSESSION set ZCONTACTJID = '888@lid', ZPARTNERNAME = 'Test Ana'"
-    );
-    add(1, "answered", 59, null);
-    add(2, "missed", 59, null, 90);
-    for (const [id, seconds] of [
-      [1, 30],
-      [2, 0],
-    ] as const) {
-      wa.run("insert into ZWAMEDIAITEM (Z_PK, ZMETADATA) values (?, ?)", [
-        id,
-        proto([87, proto([1, proto([3, seconds])])]),
-      ]);
-    }
-    wa.run(
-      "update ZWAMESSAGE set ZMEDIAITEM = Z_PK, ZISFROMME = Z_PK = 1, ZGROUPMEMBER = null, ZFROMJID = '888@lid'"
-    );
-    copyWhatsapp(source, dir, now);
-    const history = new Database(join(source, "CallHistory.sqlite"));
-    history.run(
-      "create table ZWACDCALLEVENT (ZCALLIDSTRING text, ZDATE real, ZDURATION real)"
-    );
-    history.run("insert into ZWACDCALLEVENT values ('answered', ?, 30)", [
-      toAppleS(now) - 60,
-    ]);
-    history.close();
-    const readers = [
-      {
-        name: "whatsapp" as const,
-        read: () => [],
-        readEnded: (since: Date, through: Date) =>
-          readEndedWhatsappCalls(since, through, dir, source),
-      },
-    ];
-    const people = await readPeople();
-    const participants = () =>
-      readEndedCalls(people, readers, now).map((c) => [c.id, c.people]);
-    const expected = [["whatsapp:888@lid/answered", []]];
-    expect(participants()).toEqual(expected);
-    const archive = new Database(archiveDb("whatsapp", dir));
-    try {
-      archive.run("update phone_calls set details = x'09' where id = 'missed'");
-    } finally {
-      archive.close();
-    }
-    expect(participants()).toEqual(expected);
-  } finally {
-    wa.close();
   }
 });
 
