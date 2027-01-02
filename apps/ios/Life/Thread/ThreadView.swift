@@ -1505,7 +1505,14 @@ private struct EntryView: View {
                         SetupForFailedAsk(entry: entry, isLatestAsk: isLatestAsk) {
                             thread.askAgain(entry.id, screen: cards.threadScreen())
                         }
-                    } else if let action = entry.failureAction, action != .unknown, action != .setUpAI {
+                    } else if entry.failureAction == .openAgentsSettings {
+                        Button {
+                            door?.openSettings(.area(.aiUsage), zoom: .system)
+                        } label: {
+                            TintPill(title: "Settings › AI usage")
+                        }
+                        .buttonStyle(.plain).frame(minHeight: Metrics.tapTarget)
+                    } else if let action = entry.failureAction, action != .unknown {
                         AccountForFailedAsk(entry: entry, isLatestAsk: isLatestAsk) {
                             thread.askAgain(entry.id, screen: cards.threadScreen())
                         }

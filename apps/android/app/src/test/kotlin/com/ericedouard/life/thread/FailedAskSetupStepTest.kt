@@ -71,7 +71,7 @@ class FailedAskSetupStepTest {
         assertEquals(FailedAskSetupStep.Again, step(ask, AskLifeReadiness.Ready))
         // A model that is gone, say: the account was never missing, so ready proves nothing.
         assertEquals(FailedAskSetupStep.AiUsage, step(ask, AskLifeReadiness.Ready, wasMissing = false))
-        assertEquals(FailedAskSetupStep.AiUsage, step(ask, AskLifeReadiness.Ready, isLatest = false))
+        assertNull(step(ask, AskLifeReadiness.Ready, isLatest = false))
     }
 
     @Test fun anOutageOffersNoSetup() {

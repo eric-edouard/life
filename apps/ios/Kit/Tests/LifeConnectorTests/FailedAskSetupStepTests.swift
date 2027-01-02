@@ -80,7 +80,7 @@ private let every: [AskLifeReadiness] = [.needsSetup, .paused, .needsAccount, .r
     #expect(FailedAskSetupStep(ask, readiness: .ready, wasMissing: true, isLatest: true) == .askAgain)
     // A model that is gone, say: the account was never missing, so ready proves nothing.
     #expect(FailedAskSetupStep(ask, readiness: .ready, wasMissing: false, isLatest: true) == .aiUsage)
-    #expect(FailedAskSetupStep(ask, readiness: .ready, wasMissing: true, isLatest: false) == .aiUsage)
+    #expect(FailedAskSetupStep(ask, readiness: .ready, wasMissing: true, isLatest: false) == nil)
 }
 
 @MainActor @Test func anOutageOffersNoSetupAndNoGuess() throws {

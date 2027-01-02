@@ -9,7 +9,7 @@ import SwiftUI
 /// again, on his tap alone.
 struct SetupForFailedAsk: View {
     let entry: ThreadEntry
-    /// Read again while it is the newest: on its first look, and each time he comes back to the thread.
+    /// Only the newest offers a step, read again on its first look and each time he comes back to the thread.
     let isLatestAsk: Bool
     /// The same ask, sent again.
     let askAgain: () -> Void
@@ -21,28 +21,34 @@ struct SetupForFailedAsk: View {
     @State private var wasMissing = false
 
     private var readiness: AskLifeReadiness { .init(settings?.value) }
-    private var isRead: Bool { isLatestAsk && scenePhase == .active && isTopLayer }
+    private var isRead: Bool { scenePhase == .active && isTopLayer }
 
     var body: some View {
-        ZStack(alignment: .topLeading) {
-            // The tallest step holds the room, so a late read moves nothing.
-            if entry.failureAction == .setUpAI {
-                AISetupOnComputer().hidden()
-            } else {
-                AskLifePill(title: "Settings › Automation") {}.hidden()
+        if isLatestAsk {
+            ZStack(alignment: .topLeading) {
+                // The tallest step holds the room, so a late read moves nothing.
+                if entry.failureAction == .setUpAI {
+                    AISetupOnComputer().hidden()
+                } else {
+                    AskLifePill(title: "Settings › Automation") {}.hidden()
+                }
+                step
             }
-            switch FailedAskSetupStep(entry, readiness: readiness, wasMissing: wasMissing, isLatest: isLatestAsk) {
-            case .setUpAI: AISetupOnComputer()
-            case .automation: AskLifeSettingsPill(area: .automation)
-            case .aiUsage: AskLifeSettingsPill(area: .aiUsage)
-            case .askAgain: AskLifePill(title: "Try again", act: askAgain)
-            case .edit: AskLifePill(title: "Edit and ask again") { fillAsk?(entry.words) }
-            case nil: EmptyView()
+            .task(id: isRead) { if isRead { await settingsActions.refreshSettings() } }
+            .onChange(of: readiness, initial: true) { _, now in
+                if now == .needsSetup || now == .needsAccount { wasMissing = true }
             }
         }
-        .task(id: isRead) { if isRead { await settingsActions.refreshSettings() } }
-        .onChange(of: readiness, initial: true) { _, now in
-            if now == .needsSetup || now == .needsAccount { wasMissing = true }
+    }
+
+    @ViewBuilder private var step: some View {
+        switch FailedAskSetupStep(entry, readiness: readiness, wasMissing: wasMissing, isLatest: isLatestAsk) {
+        case .setUpAI: AISetupOnComputer()
+        case .automation: AskLifeSettingsPill(area: .automation)
+        case .aiUsage: AskLifeSettingsPill(area: .aiUsage)
+        case .askAgain: AskLifePill(title: "Try again", act: askAgain)
+        case .edit: AskLifePill(title: "Edit and ask again") { fillAsk?(entry.words) }
+        case nil: EmptyView()
         }
     }
 }

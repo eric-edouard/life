@@ -12,11 +12,11 @@ public enum FailedAskSetupStep: Sendable, Equatable {
     /// The same ask again, or what the pendant heard, his to read first.
     case askAgain, edit
 
-    /// Whether `ask` stopped on one of these. An older ask keeps only its way to AI usage.
+    /// Whether `ask` stopped on one of these. An older one has nothing to offer here.
     public static func isFor(_ ask: ThreadEntry, isLatest: Bool) -> Bool {
         switch ask.failureAction {
-        case .setUpAI: isLatest
-        case .openAgentsSettings: true
+        case .setUpAI: true
+        case .openAgentsSettings: isLatest
         case nil: isLatest && ask.code == .agentServiceOff
         case .openAIAccounts, .signInOnComputer, .unknown: false
         }
@@ -25,8 +25,8 @@ public enum FailedAskSetupStep: Sendable, Equatable {
     /// `wasMissing`: a read since this ask failed showed what it lacked. Ready alone proves no repair: the ask may have
     /// failed for something else. Nil: nothing to offer.
     public init?(_ ask: ThreadEntry, readiness: AskLifeReadiness, wasMissing: Bool, isLatest: Bool) {
-        guard Self.isFor(ask, isLatest: isLatest) else { return nil }
-        let isRepaired = isLatest && wasMissing && readiness == .ready
+        guard isLatest, Self.isFor(ask, isLatest: isLatest) else { return nil }
+        let isRepaired = wasMissing && readiness == .ready
         let step: Self? =
             switch ask.failureAction {
             case .setUpAI: isRepaired ? ask.again : .setUpAI

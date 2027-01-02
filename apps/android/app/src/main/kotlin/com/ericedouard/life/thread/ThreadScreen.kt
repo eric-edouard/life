@@ -900,7 +900,7 @@ private fun NothingYet(app: App, padding: PaddingValues, isLoadingEntry: Boolean
                 Icon(painterResource(R.drawable.ic_mark), contentDescription = null, Modifier.size(48.dp), tint = Brand.current.muted)
                 if (app.store.settingsModel.view == null || app.thread.outOfReachSince != null) return@Column
                 if (!app.canStartFirstConversation()) {
-                    SetupBeforeFirstAsk(app)
+                    SetupBeforeFirstAsk(app.store.settingsModel.view, app::openAskLifeSetup)
                 } else {
                     QuietNote("Ask Life anything")
                 }

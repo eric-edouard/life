@@ -77,6 +77,7 @@ import com.ericedouard.life.pendant.PendantProblem
 import com.ericedouard.life.pendant.RecordingState
 import com.ericedouard.life.press.PressWording
 import com.ericedouard.life.spokenask.HeyLifeCueRouter
+import com.ericedouard.life.settings.SettingsArea
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.lives.DirectAnswer
 import com.ericedouard.life.settings.livesScene
@@ -774,7 +775,11 @@ private fun Ending(
         when {
             isNoVoiceProfile -> if (isLatest) VoiceForFailedAsk(app, entry)
             isVoiceConfirmed || (voiceClip != null && voicePairingId != null) || entry.spokenTurn != null -> {}
-            FailedAskSetupStep.isFor(entry, isLatest) -> SetupForFailedAsk(app, entry, isLatest)
+            FailedAskSetupStep.isFor(entry, isLatest) ->
+                if (isLatest) SetupForFailedAsk(app.store.settingsModel, entry, app::openAskLifeSetup) { AskAgain(app, entry) }
+            entry.action == FailureAction.AGENTS_SETTINGS -> Pill("Settings › AI usage", primary = false) {
+                app.openSettings(SettingsOpening(listOf(SettingsPath.Area(SettingsArea.AiUsage))))
+            }
             entry.action == FailureAction.AI_ACCOUNTS || entry.action == FailureAction.SIGN_IN -> AccountForFailedAsk(app, entry, isLatest)
             isLatest -> AskAgain(app, entry)
         }
@@ -830,7 +835,7 @@ private fun VoiceForFailedAsk(app: App, entry: ThreadEntry) {
 
 /** Continue for an ask cut short, else the same words again, or in the field to read first. */
 @Composable
-internal fun AskAgain(app: App, entry: ThreadEntry) {
+private fun AskAgain(app: App, entry: ThreadEntry) {
     when (entry.again) {
         ThreadEntry.Again.Continue -> Pill("Continue", primary = false) { app.thread.continueAsk(entry.id) }
         ThreadEntry.Again.TryAgain -> Pill("Try again", primary = false) { app.thread.askAgain(entry.id) }

@@ -55,6 +55,7 @@ import com.ericedouard.life.settings.AgentWorkList
 import com.ericedouard.life.settings.AiPage
 import com.ericedouard.life.settings.privacy.BackupPage
 import com.ericedouard.life.settings.PairPage
+import com.ericedouard.life.settings.SettingsArea
 import com.ericedouard.life.settings.SettingsMap
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPage
@@ -280,6 +281,14 @@ fun ThreadRoute(app: App) {
             }
         }
     }
+}
+
+/** Opens the place that settles why Ask Life can't answer, and changes nothing there. */
+internal fun App.openAskLifeSetup(step: FailedAskSetupStep) = when (step) {
+    FailedAskSetupStep.SetUpAi -> openOnComputer("ai")
+    FailedAskSetupStep.Automation -> openSettings(SettingsOpening(listOf(SettingsPath.Area(SettingsArea.Automation))))
+    FailedAskSetupStep.AiUsage -> openSettings(SettingsOpening(listOf(SettingsPath.Area(SettingsArea.AiUsage))))
+    FailedAskSetupStep.Again -> {}
 }
 
 internal fun App.canStartFirstConversation(): Boolean =

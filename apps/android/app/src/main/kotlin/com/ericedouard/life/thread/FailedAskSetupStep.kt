@@ -15,10 +15,10 @@ internal enum class FailedAskSetupStep {
     Again;
 
     companion object {
-        /** Whether `ask` stopped on one of these. An older ask keeps only its way to AI usage. */
+        /** Whether `ask` stopped on one of these. An older one has nothing to offer here. */
         fun isFor(ask: ThreadEntry, isLatest: Boolean): Boolean = when (ask.action) {
-            FailureAction.SET_UP_AI -> isLatest
-            FailureAction.AGENTS_SETTINGS -> true
+            FailureAction.SET_UP_AI -> true
+            FailureAction.AGENTS_SETTINGS -> isLatest
             null -> isLatest && ask.code == AskCode.SERVICE_OFF
             else -> false
         }
@@ -26,9 +26,9 @@ internal enum class FailedAskSetupStep {
         /** `wasMissing`: a read since this ask failed showed what it lacked. Ready alone proves no repair: the ask may have
          * failed for something else. Null: nothing to offer. */
         fun of(ask: ThreadEntry, readiness: AskLifeReadiness, wasMissing: Boolean, isLatest: Boolean): FailedAskSetupStep? {
-            if (!isFor(ask, isLatest)) return null
+            if (!isLatest || !isFor(ask, isLatest)) return null
             val again = Again.takeIf { ask.again != null }
-            val isRepaired = isLatest && wasMissing && readiness == AskLifeReadiness.Ready
+            val isRepaired = wasMissing && readiness == AskLifeReadiness.Ready
             return when (ask.action) {
                 FailureAction.SET_UP_AI -> if (isRepaired) again else SetUpAi
                 FailureAction.AGENTS_SETTINGS -> again.takeIf { isRepaired } ?: AiUsage
