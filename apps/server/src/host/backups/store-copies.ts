@@ -55,8 +55,7 @@ const HOST_ENV_BLOCKER =
  */
 export function rehomeRestoredAgentServiceNotes(
   store: string,
-  stateDir: string,
-  _agentsRepo?: string
+  stateDir: string
 ) {
   if (!existsSync(store)) {
     return;

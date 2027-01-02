@@ -80,6 +80,37 @@ test("settings-refuses-retired-keys / asks-answerer-retired: a retired key refus
   }
 });
 
+test("retiring the agent notes path keeps every other choice, with one backup and no folder access", () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-old-settings-"));
+  try {
+    const file = join(dir, "settings.json");
+    const kept = {
+      agentService: { off: true, keepAwake: false },
+      phone: { siri: false },
+    };
+    const before = JSON.stringify({
+      ...kept,
+      agentService: {
+        ...kept.agentService,
+        agentsRepo: join(dir, "unavailable"),
+      },
+    });
+    writeFileSync(file, before);
+    expect(() => readSettings(file)).toThrow();
+    expect(needsSettingsMigration(file)).toBe(true);
+    expect(migrateSettingsFile(file, dir).changed).toBe(true);
+    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual(kept);
+    expect(readSettings(file)).toMatchObject(kept);
+    expect(needsSettingsMigration(file)).toBe(false);
+    expect(migrateSettingsFile(file, dir).changed).toBe(false);
+    const others = readdirSync(dir).filter((name) => name !== "settings.json");
+    expect(others).toHaveLength(1);
+    expect(readFileSync(join(dir, others[0] ?? ""), "utf8")).toBe(before);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("setSettings changes one part and keeps the others", () => {
   const before = readSettings();
   try {

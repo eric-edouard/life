@@ -102,7 +102,6 @@ const MUST_LEAVE = [
   "appointmentsCalendar",
   "backfillEngine",
   "connector.origin",
-  "agentService.agentsRepo",
   "agentService.claudeLogin",
   "agentService.defaultSelection",
   "agentService.instanceDefaults",

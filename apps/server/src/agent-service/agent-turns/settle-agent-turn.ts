@@ -5,7 +5,6 @@ import type {
   TurnRow,
 } from "../../agent-service-reads/agent-service-read";
 import {
-  agentHomeOf,
   agentOf,
   assignmentOf,
   isWaiting,
@@ -25,11 +24,9 @@ import { hasUnreadMainQuestion } from "../../agent-service-reads/requested-work"
 import { isIsolatedThread } from "../../agent-service-reads/t3-thread-class";
 import { HIS_WORDS } from "../../agent-service-reads/wake-policy";
 import { clock } from "../../core/clock";
-import { commitPaths } from "../../core/git";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { pathInside } from "../../core/path-inside";
-import { readSettings, settings } from "../../core/settings";
+import { readSettings } from "../../core/settings";
 import { readLedgerAskById } from "../../memory/ledger/ledger-store";
 import { zoneAt } from "../../memory/time/zone-store";
 import type { TurnOutcome } from "../../records/registered-agent";
@@ -84,37 +81,6 @@ import { nudgeTextOf, turnRuleOf } from "./turn-modes";
 // One settlement path for every agent service turn (clock wakes, Ask Life, reminders, move fencing, recovery): tracks active
 // in-process turns with their exact frozen/handed event rows and cancel hooks, marks a turn begun once, and settles
 // outcome, usage, exact event delivery, and optional thread-entry state in one atomic transaction.
-
-/**
- * Commits agent `a`'s home (`agentHomeOf`) in his agents repo (`agentService.agentsRepo`) after
- * a turn: in code, never left to the agent. A failure is logged, never fatal.
- */
-function commitAgentFiles(a: AgentRow, s: AssignmentRow) {
-  const repo = settings().agentService?.agentsRepo;
-  if (typeof repo !== "string" || repo === "") {
-    return;
-  }
-  const home = agentHomeOf(repo, a);
-  const inRepo =
-    typeof home === "string" && home !== "" ? pathInside(repo, home) : null;
-  if (inRepo === null) {
-    return;
-  }
-  try {
-    commitPaths(
-      repo,
-      [inRepo || "."],
-      `agent service: ${a.id}'s turn on ${s.id}`
-    );
-  } catch (error) {
-    log("agent-service.runtime", {
-      agent: a.id,
-      ...errorOf(error),
-      ok: false,
-      what: "commit",
-    });
-  }
-}
 
 const now = () => clock().toISOString();
 
@@ -638,7 +604,7 @@ async function tryRemind(
  * Settles agent service turn `turn` when its run ends (`failed` when `!end.ok`); a no-op once closed so racing or late
  * finalizers never touch the turn or double-count usage. A turn ends by `set_assignment_wake_conditions` or `finish_assignment`; with neither, the agent service
  * reminds it once (a continuation of the same turn), then sets the default wait; a mode whose rule names its end
- * (`turnRuleOf`: his ask's `replied`) settles as that on `end.ok`. Post-terminal side effects (`commitAgentFiles`) run after the durable transaction commits.
+ * (`turnRuleOf`: his ask's `replied`) settles as that on `end.ok`.
  */
 export async function settleAgentTurn(
   agentService: AgentService,
@@ -795,7 +761,6 @@ export async function settleAgentTurn(
   }
   if (closed) {
     logTurnEnded(t, ...ended);
-    commitAgentFiles(a, s);
   }
   return closed;
 }
