@@ -31,6 +31,7 @@ import {
 } from "./browser-view";
 import type { CardPart } from "./card-field";
 import { typeCard, typeTapped } from "./card-field";
+import { validateCheckoutUrl } from "./checkout-url";
 
 // Life's isolated headless browser, kept open between an agent's `life browser` commands: a throwaway profile with no
 // sign-in, one per `start`, closed after `IDLE_MS` without a use. The agent is the one model here: it reads the page's
@@ -358,7 +359,8 @@ const act = async (
  */
 const handToOwner = async (
   id: string,
-  session: OpenBrowser
+  session: OpenBrowser,
+  checkoutUrl?: string
 ): Promise<{ text: string }> => {
   const page = await frontPageOf(session.browser);
   const url = await page.url();
@@ -373,6 +375,19 @@ const handToOwner = async (
     throw notDone(
       "this browser is not on a web page that can be handed to the owner: open the checkout page first."
     );
+  }
+  let validatedCheckoutUrl: string | undefined;
+  if (checkoutUrl !== undefined) {
+    try {
+      validateCheckoutUrl(checkoutUrl);
+      validatedCheckoutUrl = checkoutUrl;
+    } catch (error) {
+      throw notDone(
+        error instanceof Error
+          ? error.message
+          : "checkoutUrl must be a valid public https URL."
+      );
+    }
   }
   // One-way hand-over: no agent ever reads or acts in this browser again, and JS dialogs wait on the owner.
   session.isHis = true;
@@ -391,6 +406,9 @@ const handToOwner = async (
       'Ask the card now, with this need (`fetch("ask/browser")`):',
       JSON.stringify({
         browser: id,
+        ...(validatedCheckoutUrl === undefined
+          ? {}
+          : { checkoutUrl: validatedCheckoutUrl }),
         kind: "browser",
         mode: "page",
         site: host,
@@ -675,7 +693,7 @@ const runUse = async (
   use: Exclude<BrowserUse, { kind: "close" | "start" }>
 ): Promise<Exclude<BrowserUseAnswer, { error: string }>> => {
   if (use.kind === "hand") {
-    return await handToOwner(id, session);
+    return await handToOwner(id, session, use.checkoutUrl);
   }
   if (use.kind === "captcha") {
     return await holdForCaptcha(id, session);
