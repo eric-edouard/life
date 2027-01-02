@@ -56,6 +56,9 @@ public final class ThreadRequests {
     var heldAnswers: [String: String] = [:]
     /// The version of each card he left to choose its calendar: his words for it follow to the next one.
     var calendarSteps: [String: String] = [:]
+    /// The versions a calendar's choice took each card between, until it is answered or changes again: words still being
+    /// written follow.
+    var calendarMoves: [String: (from: String, to: String)] = [:]
     /// What he wrote in a draft that went meanwhile, by chat: shown over its composer to copy, never put in it.
     public internal(set) var strandedEdits: [ChatPageTarget: String] = [:]
     /// His words on what to change, on their way, until Life's card carries them as `revision`.
@@ -165,7 +168,7 @@ public final class ThreadRequests {
         inFlightQueuedRefs.removeAll()
         (naming, namingWords, namedVoices, draftEdits, sentChange, shownRows) = (nil, "", [], [:], nil, [])
         (savedEdits, keptEdits, heldChanges, heldAnswers, asked) = ([:], [:], [:], [:], nil)
-        calendarSteps = [:]
+        (calendarSteps, calendarMoves) = ([:], [:])
         strandedEdits = [:]
     }
 

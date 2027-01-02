@@ -785,9 +785,12 @@ test("Pi checks each override and cannot extend expiring evidence on a failed re
   };
   const file = join(memoryPiHome, "openrouter-routes.json");
   const read = () =>
-    readJson<Record<string, { provider: { zdr?: boolean }; until: number }>>(
-      file
-    ) ?? {};
+    readJson<
+      Record<
+        string,
+        { provider: { only?: string[]; zdr?: boolean }; until: number }
+      >
+    >(file) ?? {};
   const epoch = Date.parse("2028-04-04T00:00:00Z");
   setSystemTime(epoch);
   let hostsOffline = false;
@@ -884,9 +887,22 @@ test("Pi checks each override and cannot extend expiring evidence on a failed re
       until: epoch + HOUR,
       provider: { only: ["example"], zdr: true },
     });
+    const flush = async () => {
+      for (let i = 0; i < 6; i += 1) {
+        await new Promise<void>((resolve) => {
+          setTimeout(resolve, 0);
+        });
+      }
+    };
+    const waitFor = async (ready: () => boolean) => {
+      for (let i = 0; i < 400 && !ready(); i += 1) {
+        await Bun.sleep(5);
+      }
+      expect(ready()).toBe(true);
+    };
     hostsOffline = true;
     const stopUnresolved = renewPiRoute(pick(id).model);
-    await Bun.sleep(15);
+    await waitFor(() => read()[id] === undefined);
     stopUnresolved();
     expect(read()[id]).toBeUndefined();
     hostsOffline = false;
@@ -894,9 +910,11 @@ test("Pi checks each override and cannot extend expiring evidence on a failed re
     const expires = epoch + 2 * HOUR - 100;
     setSystemTime(expires - 100);
     offline = true;
+    const beforeOfflineCheck = fetcher.mock.calls.length;
     const stop = renewPiRoute(pick(id).model);
     try {
-      await Bun.sleep(10);
+      await waitFor(() => fetcher.mock.calls.length > beforeOfflineCheck);
+      await flush();
       expect(read()[id]?.until).toBe(expires);
       setSystemTime(expires);
       await expect(requireT3Selection(client, pick(id))).rejects.toMatchObject({
@@ -912,18 +930,21 @@ test("Pi checks each override and cannot extend expiring evidence on a failed re
     offline = true;
     // Overlapping turns share one retry, even after the evidence expires.
     const renewal = spyOn(globalThis, "setInterval");
+    const beforeRenewal = fetcher.mock.calls.length;
     const releaseOne = renewPiRoute(pick(id).model);
     const releaseTwo = renewPiRoute(pick(id).model);
     try {
       const tick = renewal.mock.calls[0]?.[0];
       if (typeof tick !== "function") throw new Error("Missing renewal tick");
-      await Bun.sleep(5);
+      await waitFor(() => fetcher.mock.calls.length > beforeRenewal);
+      await flush();
       const calls = fetcher.mock.calls.length;
       releaseOne();
       releaseOne();
       setSystemTime(expires + 1);
       tick();
-      await Bun.sleep(5);
+      await waitFor(() => read()[id] === undefined);
+      await flush();
       expect(read()[id]).toBeUndefined();
       expect(fetcher.mock.calls.length).toBe(calls);
       offline = false;
@@ -931,7 +952,7 @@ test("Pi checks each override and cannot extend expiring evidence on a failed re
       const count = lookups;
       tick();
       tick();
-      await Bun.sleep(5);
+      await waitFor(() => read()[id]?.until === expires + 16_000 + HOUR);
       expect(read()[id]?.until).toBe(expires + 16_000 + HOUR);
       expect(lookups).toBe(count + 1);
       expect(renewal.mock.calls).toHaveLength(1);
@@ -945,11 +966,12 @@ test("Pi checks each override and cannot extend expiring evidence on a failed re
       try {
         setSystemTime(expires + HOUR);
         tick();
-        await Bun.sleep(5);
+        await waitFor(() => writer.mock.calls.length > 0);
+        await flush();
         const requests = fetcher.mock.calls.length;
         expect(read()[id]?.until).toBe(expires + 16_000 + HOUR);
         tick();
-        await Bun.sleep(5);
+        await waitFor(() => read()[id]?.until === expires + 2 * HOUR);
         expect(read()[id]?.until).toBe(expires + 2 * HOUR);
         expect(fetcher.mock.calls.length).toBe(requests);
       } finally {
@@ -958,12 +980,13 @@ test("Pi checks each override and cannot extend expiring evidence on a failed re
 
       const late = Promise.withResolvers<void>();
       gate = late.promise;
+      const beforeLate = lookups;
       setSystemTime(expires + 2 * HOUR - 100);
       tick();
-      await Bun.sleep(5);
+      await waitFor(() => lookups > beforeLate);
       releaseTwo();
       late.resolve();
-      await Bun.sleep(5);
+      await flush();
       tick();
       expect(read()[id]?.until).toBe(expires + 2 * HOUR);
     } finally {
@@ -979,15 +1002,21 @@ test("Pi checks each override and cannot extend expiring evidence on a failed re
     setSystemTime(deadline - 100);
     offline = true;
     const timers = spyOn(globalThis, "setInterval");
+    const beforeOther = fetcher.mock.calls.length;
     const release = renewPiRoute(pick(other).model);
     try {
       const tick = timers.mock.calls[0]?.[0];
       if (typeof tick !== "function") throw new Error("Missing renewal tick");
-      await Bun.sleep(5);
+      await waitFor(() => fetcher.mock.calls.length > beforeOther);
+      await flush();
       setSystemTime(deadline + 16_000);
       const attempts = fetcher.mock.calls.length;
       tick();
-      await Bun.sleep(5);
+      await waitFor(
+        () =>
+          read()[other] === undefined && fetcher.mock.calls.length > attempts
+      );
+      await flush();
       expect(read()[other]).toBeUndefined();
       expect(fetcher.mock.calls.length).toBeGreaterThan(attempts);
       const failed = fetcher.mock.calls.length;
@@ -998,7 +1027,7 @@ test("Pi checks each override and cannot extend expiring evidence on a failed re
       setSystemTime(deadline + 32_000);
       setSettings({ openrouter: { mayKeepCopy: [other] } });
       tick();
-      await Bun.sleep(5);
+      await flush();
       expect(fetcher.mock.calls.length).toBe(failed);
       expect(read()[other]).toBeUndefined();
     } finally {
@@ -1018,19 +1047,20 @@ test("Pi checks each override and cannot extend expiring evidence on a failed re
     const deferred = Promise.withResolvers<void>();
     gate = deferred.promise;
     const intervals = spyOn(globalThis, "setInterval");
+    const beforeDeferred = lookups;
     const stopRenew = renewPiRoute(pick(id).model);
     try {
       const tick = intervals.mock.calls[0]?.[0];
       if (typeof tick !== "function") throw new Error("Missing renewal tick");
       expect(read()[id]).toBeUndefined();
-      await Bun.sleep(5);
+      await waitFor(() => lookups > beforeDeferred);
       tag = "final";
       await readOpenRouterCatalog(undefined, true);
       tick();
       deferred.resolve();
-      await Bun.sleep(5);
+      await flush();
       tick();
-      await Bun.sleep(5);
+      await waitFor(() => read()[id]?.provider.only?.[0] === "final");
       expect(read()[id]?.provider).toMatchObject({
         only: ["final"],
         zdr: true,
@@ -1041,24 +1071,26 @@ test("Pi checks each override and cannot extend expiring evidence on a failed re
       gate = late.promise;
       tag = "late";
       await readOpenRouterCatalog(undefined, true);
+      const beforeLateLookup = lookups;
       tick();
-      await Bun.sleep(5);
+      await waitFor(() => lookups > beforeLateLookup);
       gate = undefined;
       tag = "current";
       await readOpenRouterCatalog(undefined, true);
       await requireT3Selection(client, pick(id));
       late.resolve();
-      await Bun.sleep(5);
+      await flush();
       expect(read()[id]?.provider).toMatchObject({ only: ["current"] });
 
       withdrawn = true;
       await readOpenRouterCatalog(undefined, true);
       tick();
-      await Bun.sleep(5);
+      await waitFor(() => read()[id] === undefined);
+      await flush();
       expect(read()[id]).toBeUndefined();
       const count = lookups;
       tick();
-      await Bun.sleep(5);
+      await flush();
       expect(lookups).toBe(count);
     } finally {
       stopRenew();
@@ -1079,7 +1111,7 @@ test("Pi checks each override and cannot extend expiring evidence on a failed re
         throw new Error("disk busy");
       });
       first();
-      await Bun.sleep(5);
+      await flush();
       setSettings({ openrouter: { mayKeepCopy: [id] } });
       await requireT3Selection(client, pick(id));
       const fresh = renewPiRoute(pick(id).model);
@@ -1101,7 +1133,7 @@ test("Pi checks each override and cannot extend expiring evidence on a failed re
     const stopUpgrade = renewPiRoute(pick(id).model);
     try {
       expect(read()[id]).toBeUndefined();
-      await Bun.sleep(5);
+      await waitFor(() => read()[id]?.provider.zdr === true);
       expect(read()[id]?.provider.zdr).toBe(true);
     } finally {
       stopUpgrade();
@@ -1111,7 +1143,7 @@ test("Pi checks each override and cannot extend expiring evidence on a failed re
     setSystemTime(expires + 1000);
     await readOpenRouterCatalog(undefined, true);
     const stopWithdrawn = renewPiRoute(pick(id).model);
-    await Bun.sleep(15);
+    await waitFor(() => read()[id] === undefined);
     stopWithdrawn();
     expect(read()[id]).toBeUndefined();
   } finally {

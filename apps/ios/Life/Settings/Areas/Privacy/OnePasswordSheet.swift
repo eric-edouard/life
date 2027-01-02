@@ -34,8 +34,8 @@ struct OnePasswordSheet: View {
             facts: status?.facts, isReading: isReading, hasToken: hasToken, isChecking: isChecking)
         OnePasswordLook(
             stage: stage, token: $token, isBusy: isChecking || isDisconnecting || isReading && status != nil,
-            failure: failure, isAutoSignIn: pendingAutoSignIn ?? status?.autoSignIn == true,
-            setAutoSignIn: setAutoSignIn
+            failure: isChecking ? failure : life.whyOutOfReach ?? failure,
+            isAutoSignIn: pendingAutoSignIn ?? status?.autoSignIn == true, setAutoSignIn: setAutoSignIn
         ) { act(stage) }
         .disabled(life.isOutOfReach)
         .sheetScroll { SheetHeader(close: close) }
@@ -43,6 +43,9 @@ struct OnePasswordSheet: View {
         .task { await read() }
         .onChange(of: stage.state) { before, now in
             if before == .checking, now == .connected { Haptics.play(.success) }
+        }
+        .onChange(of: life.isOutOfReach) { _, isAway in
+            if !isAway { readBackInReach() }
         }
         .onDisappear { token = "" }
     }
@@ -55,6 +58,12 @@ struct OnePasswordSheet: View {
         case .paste: connect()
         case .connected: confirmDisconnect()
         }
+    }
+
+    /// What it says now, the token typed here kept.
+    private func readBackInReach() {
+        guard !isReading, !isChecking, !isDisconnecting, pendingAutoSignIn == nil else { return }
+        Task { await read() }
     }
 
     private func read() async {

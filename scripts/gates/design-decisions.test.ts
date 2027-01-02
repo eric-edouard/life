@@ -563,6 +563,13 @@ const checks: Record<string, () => void> = {
     for (const sheet of ["ChatInfoSheet", "ForwardSheet", "MessageVersions"]) {
       expect(app(`Messaging/${sheet}`)).toContain("MessagingOutOfReach()");
     }
+    // A linked Settings is a sheet on iPhone and a page on the Mac: only the page can use the toast.
+    const linked = app("Settings/SettingsScreen");
+    expect(linked).toContain("if isNowhere { SettingIsNowhereNote()");
+    expect(linked).not.toContain("toasts.saySettingIsNowhere()");
+    expect(app("Settings/Mac/MacSettingsShell")).toContain(
+      "toasts.saySettingIsNowhere()"
+    );
   },
   "decision-follow-up": () => {
     const html = library.ItemRow({

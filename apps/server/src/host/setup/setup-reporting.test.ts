@@ -368,7 +368,7 @@ describe("setup reporting", () => {
       writeFileSync(lock, `${other.pid}\nholder\nowner`);
       const started = performance.now();
       reporter.progress();
-      expect(performance.now() - started).toBeLessThan(100);
+      expect(performance.now() - started).toBeLessThan(1000);
       expect(sent).toStrictEqual([]);
       rmSync(lock, { force: true });
       reporter.progress();

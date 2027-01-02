@@ -183,9 +183,11 @@ class DictationHost(
 
     private fun scheduleRestore(recoveryStore: DictationRecoveryStore, target: String) {
         restoreJob?.cancel()
+        val targets = listOfNotNull(target, dictation.earlierRecoveryTarget(target))
         restoreJob = scope.launch {
             val loaded = withContext(ioDispatcher) {
-                val pending = recoveryStore.latestPending(target, nowMs = dictation.currentTimeMs()) ?: return@withContext null
+                val pending = targets.firstNotNullOfOrNull { recoveryStore.latestPending(it, nowMs = dictation.currentTimeMs()) }
+                    ?: return@withContext null
                 val pcm = runCatching { recoveryStore.loadPcm(pending.id) }.getOrNull()?.takeIf { it.isNotEmpty() }
                     ?: return@withContext null
                 Triple(pending.id, pcm, pending.createdAtMs)

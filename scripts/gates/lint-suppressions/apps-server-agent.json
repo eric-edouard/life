@@ -1,0 +1,626 @@
+{
+  "apps/server/src/agent-service-reads/agent-choices.ts": {
+    "typescript/strict-boolean-expressions": {
+      "count": 4
+    }
+  },
+  "apps/server/src/agent-service-reads/agent-reads.ts": {
+    "typescript/strict-boolean-expressions": {
+      "count": 1
+    }
+  },
+  "apps/server/src/agent-service-reads/agent-selection-read.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/agent-service-reads/agent-service-read.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    },
+    "typescript/strict-boolean-expressions": {
+      "count": 1
+    }
+  },
+  "apps/server/src/agent-service-reads/agent-service-shape.ts": {
+    "life/no-raw-pragma-user-version": {
+      "count": 1
+    }
+  },
+  "apps/server/src/agent-service-reads/agent-service-turn-reads.ts": {
+    "typescript/no-unnecessary-condition": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/agent-service-reads/ask-files.ts": {
+    "typescript/consistent-return": {
+      "count": 1
+    }
+  },
+  "apps/server/src/agent-service-reads/assignment-power.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    }
+  },
+  "apps/server/src/agent-service-reads/handed-work-reads.ts": {
+    "typescript/no-unsafe-assignment": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 3
+    }
+  },
+  "apps/server/src/agent-service-reads/move-read.ts": {
+    "typescript/strict-boolean-expressions": {
+      "count": 3
+    },
+    "typescript/switch-exhaustiveness-check": {
+      "count": 1
+    }
+  },
+  "apps/server/src/agent-service-reads/owner-request-assignment-reads.ts": {
+    "typescript/strict-boolean-expressions": {
+      "count": 3
+    }
+  },
+  "apps/server/src/agent-service-reads/requested-work.ts": {
+    "typescript/no-unsafe-argument": {
+      "count": 1
+    },
+    "typescript/no-unsafe-member-access": {
+      "count": 1
+    },
+    "typescript/strict-boolean-expressions": {
+      "count": 4
+    }
+  },
+  "apps/server/src/agent-service-reads/thread-activity-reads.ts": {
+    "typescript/consistent-return": {
+      "count": 1
+    }
+  },
+  "apps/server/src/agent-service-reads/thread-reads.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    },
+    "typescript/strict-boolean-expressions": {
+      "count": 1
+    }
+  },
+  "apps/server/src/agent-service/agent-turns/agent-turns.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/agent-service/agent-turns/settle-agent-turn.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/agent-service/agent-turns/stage2b-reliability.test.ts": {
+    "typescript/no-unsafe-member-access": {
+      "count": 2
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/agent-service/agent-turns/turn-context.test.ts": {
+    "typescript/no-unsafe-assignment": {
+      "count": 1
+    }
+  },
+  "apps/server/src/agent-service/assignments/agent-packet.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 5
+    }
+  },
+  "apps/server/src/agent-service/assignments/agent-packet.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/agent-service/assignments/assignment-ownership.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/agent-service/assignments/assignment-power.test.ts": {
+    "typescript/no-unsafe-assignment": {
+      "count": 1
+    }
+  },
+  "apps/server/src/agent-service/assignments/assignments.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    }
+  },
+  "apps/server/src/agent-service/assignments/marks-lines.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/agent-service/assignments/role-agents.test.ts": {
+    "typescript/no-unsafe-assignment": {
+      "count": 1
+    }
+  },
+  "apps/server/src/agent-service/canonical-waits-acceptance.test.ts": {
+    "typescript/no-unsafe-argument": {
+      "count": 3
+    },
+    "typescript/no-unsafe-assignment": {
+      "count": 2
+    }
+  },
+  "apps/server/src/agent-service/kill-at-each-step.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/agent-service/main-session/ask-files.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 6
+    }
+  },
+  "apps/server/src/agent-service/main-session/handoff-on-matter.test.ts": {
+    "typescript/no-unsafe-assignment": {
+      "count": 3
+    }
+  },
+  "apps/server/src/agent-service/main-session/main-session-blocks.test.ts": {
+    "typescript/no-unsafe-argument": {
+      "count": 2
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 3
+    }
+  },
+  "apps/server/src/agent-service/main-session/main-session-design.test.ts": {
+    "typescript/no-unsafe-argument": {
+      "count": 2
+    },
+    "typescript/no-unsafe-assignment": {
+      "count": 5
+    },
+    "typescript/no-unsafe-call": {
+      "count": 1
+    },
+    "typescript/no-unsafe-member-access": {
+      "count": 7
+    }
+  },
+  "apps/server/src/agent-service/main-session/main-session-http.test.ts": {
+    "typescript/no-unsafe-return": {
+      "count": 3
+    }
+  },
+  "apps/server/src/agent-service/main-session/main-session-lines.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 3
+    }
+  },
+  "apps/server/src/agent-service/main-session/main-session-lines.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    }
+  },
+  "apps/server/src/agent-service/main-session/main-session-open-requests.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 3
+    }
+  },
+  "apps/server/src/agent-service/main-session/main-session-phone-changes.test.ts": {
+    "typescript/no-unsafe-assignment": {
+      "count": 1
+    }
+  },
+  "apps/server/src/agent-service/main-session/main-session-prompt.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/agent-service/main-session/main-session-prompt.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    }
+  },
+  "apps/server/src/agent-service/main-session/main-session-steer.test.ts": {
+    "typescript/no-unsafe-argument": {
+      "count": 1
+    },
+    "typescript/no-unsafe-assignment": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/agent-service/main-session/main-session-turn-state.ts": {
+    "typescript/strict-boolean-expressions": {
+      "count": 3
+    }
+  },
+  "apps/server/src/agent-service/main-session/main-session.test.ts": {
+    "typescript/no-unsafe-assignment": {
+      "count": 3
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/agent-service/main-session/matter-conversation.test.ts": {
+    "typescript/no-unsafe-assignment": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 6
+    }
+  },
+  "apps/server/src/agent-service/main-session/spoken-and-told-ask-intake.ts": {
+    "typescript/no-unsafe-assignment": {
+      "count": 1
+    }
+  },
+  "apps/server/src/agent-service/main-session/spoken-and-told-asks.test.ts": {
+    "typescript/no-unsafe-member-access": {
+      "count": 1
+    }
+  },
+  "apps/server/src/agent-service/main-session/start-stages.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 8
+    }
+  },
+  "apps/server/src/agent-service/main-session/thread-deletions.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/agent-service/main-session/thread-entries.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/agent-service/matter-replacement-acceptance.test.ts": {
+    "typescript/no-unsafe-assignment": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/agent-service/moves/agent-changes.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    }
+  },
+  "apps/server/src/agent-service/moves/agent-moves-reuse.test.ts": {
+    "typescript/no-unsafe-assignment": {
+      "count": 2
+    }
+  },
+  "apps/server/src/agent-service/moves/chosen-matter.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/agent-service/moves/oversight.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 3
+    }
+  },
+  "apps/server/src/agent-service/owner-requests/contest-wakes.test.ts": {
+    "typescript/no-unsafe-assignment": {
+      "count": 1
+    },
+    "typescript/no-unsafe-member-access": {
+      "count": 3
+    },
+    "typescript/no-unsafe-return": {
+      "count": 2
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    }
+  },
+  "apps/server/src/agent-service/owner-requests/gate.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    }
+  },
+  "apps/server/src/agent-service/owner-requests/held-card-push.test.ts": {
+    "typescript/no-unsafe-call": {
+      "count": 1
+    },
+    "typescript/no-unsafe-member-access": {
+      "count": 1
+    }
+  },
+  "apps/server/src/agent-service/owner-requests/payment-post-deletion.test.ts": {
+    "typescript/no-unsafe-assignment": {
+      "count": 1
+    },
+    "typescript/no-unsafe-call": {
+      "count": 1
+    },
+    "typescript/no-unsafe-member-access": {
+      "count": 1
+    }
+  },
+  "apps/server/src/agent-service/owner-requests/spending-gate.test.ts": {
+    "typescript/no-unsafe-assignment": {
+      "count": 3
+    }
+  },
+  "apps/server/src/agent-service/owner-requests/spending-stop.ts": {
+    "typescript/no-unsafe-member-access": {
+      "count": 1
+    }
+  },
+  "apps/server/src/agent-service/registered-agent-tools/agent-owner-request-asks.test.ts": {
+    "typescript/no-unsafe-argument": {
+      "count": 3
+    },
+    "typescript/no-unsafe-assignment": {
+      "count": 5
+    },
+    "typescript/no-unsafe-return": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    }
+  },
+  "apps/server/src/agent-service/registered-agent-tools/agent-tool-mcp.ts": {
+    "typescript/no-unsafe-argument": {
+      "count": 1
+    }
+  },
+  "apps/server/src/agent-service/registered-agent-tools/agent-tool-server.test.ts": {
+    "typescript/no-unsafe-assignment": {
+      "count": 2
+    },
+    "typescript/no-unsafe-member-access": {
+      "count": 7
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 5
+    }
+  },
+  "apps/server/src/agent-service/registered-agent-tools/create-matter.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/agent-service/registered-agent-tools/main-session-questions.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 5
+    }
+  },
+  "apps/server/src/agent-service/registered-agent-tools/reader-role.test.ts": {
+    "typescript/no-unsafe-assignment": {
+      "count": 1
+    }
+  },
+  "apps/server/src/agent-service/registered-agent-tools/retired-tools.test.ts": {
+    "typescript/no-unsafe-assignment": {
+      "count": 2
+    },
+    "typescript/no-unsafe-member-access": {
+      "count": 1
+    }
+  },
+  "apps/server/src/agent-service/registered-agent-tools/server-lifetime.test.ts": {
+    "typescript/no-unsafe-argument": {
+      "count": 1
+    }
+  },
+  "apps/server/src/agent-service/registered-agent-tools/shared-writes.test.ts": {
+    "typescript/no-unsafe-argument": {
+      "count": 1
+    },
+    "typescript/no-unsafe-assignment": {
+      "count": 3
+    },
+    "typescript/no-unsafe-member-access": {
+      "count": 2
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 12
+    }
+  },
+  "apps/server/src/agent-service/registered-agent-tools/vault-1password.test.ts": {
+    "typescript/no-unsafe-assignment": {
+      "count": 3
+    }
+  },
+  "apps/server/src/agent-service/runtimes/send-guard-hook.test.ts": {
+    "typescript/no-unsafe-member-access": {
+      "count": 1
+    },
+    "typescript/no-unsafe-return": {
+      "count": 2
+    }
+  },
+  "apps/server/src/agent-service/runtimes/t3/t3-delegation.test.ts": {
+    "typescript/no-unsafe-argument": {
+      "count": 1
+    },
+    "typescript/no-unsafe-assignment": {
+      "count": 4
+    },
+    "typescript/no-unsafe-member-access": {
+      "count": 7
+    }
+  },
+  "apps/server/src/agent-service/runtimes/t3/t3-pi-parity.test.ts": {
+    "typescript/no-unsafe-assignment": {
+      "count": 1
+    }
+  },
+  "apps/server/src/agent-service/runtimes/t3/t3-runtime.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/agent-service/runtimes/t3/t3-server.test.ts": {
+    "typescript/no-unsafe-assignment": {
+      "count": 2
+    },
+    "typescript/no-unsafe-member-access": {
+      "count": 3
+    }
+  },
+  "apps/server/src/agent-service/runtimes/tool-guard.test.ts": {
+    "typescript/no-unsafe-argument": {
+      "count": 1
+    }
+  },
+  "apps/server/src/agent-service/runtimes/tool-guard.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/agent-service/store/agent-service-writes.ts": {
+    "typescript/no-unsafe-return": {
+      "count": 1
+    }
+  },
+  "apps/server/src/agent-service/store/quiet-line.test.ts": {
+    "typescript/no-unsafe-argument": {
+      "count": 1
+    }
+  },
+  "apps/server/src/agent-service/store/store-step.test.ts": {
+    "typescript/no-unsafe-argument": {
+      "count": 1
+    }
+  },
+  "apps/server/src/agent-service/store/store-writes.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/agent-service/test-support/test-agent-service.ts": {
+    "typescript/no-unsafe-assignment": {
+      "count": 1
+    },
+    "typescript/no-unsafe-member-access": {
+      "count": 3
+    },
+    "typescript/no-unsafe-return": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 4
+    }
+  },
+  "apps/server/src/agent-service/wakes/arrival-route.test.ts": {
+    "typescript/no-unsafe-argument": {
+      "count": 1
+    }
+  },
+  "apps/server/src/agent-service/wakes/call-ended.test.ts": {
+    "typescript/no-unsafe-argument": {
+      "count": 1
+    },
+    "typescript/no-unsafe-assignment": {
+      "count": 2
+    },
+    "typescript/no-unsafe-member-access": {
+      "count": 9
+    },
+    "typescript/no-unsafe-return": {
+      "count": 3
+    }
+  },
+  "apps/server/src/agent-service/wakes/close-over-matter-assignments.test.ts": {
+    "typescript/no-unsafe-assignment": {
+      "count": 1
+    },
+    "typescript/no-unsafe-member-access": {
+      "count": 2
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 4
+    }
+  },
+  "apps/server/src/agent-service/wakes/direct.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 5
+    }
+  },
+  "apps/server/src/agent-service/wakes/hand-back.ts": {
+    "typescript/no-unsafe-assignment": {
+      "count": 1
+    }
+  },
+  "apps/server/src/agent-service/wakes/one-wake-loop.test.ts": {
+    "typescript/no-unsafe-argument": {
+      "count": 1
+    }
+  },
+  "apps/server/src/agent-service/wakes/owner-holds.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/agent-service/wakes/wait-deadlines-and-events.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/agent-service/wakes/wait-on-own-messages.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/agent-service/wakes/wait-on-payments.test.ts": {
+    "typescript/no-unsafe-argument": {
+      "count": 2
+    },
+    "typescript/no-unsafe-assignment": {
+      "count": 1
+    },
+    "typescript/no-unsafe-member-access": {
+      "count": 2
+    }
+  },
+  "apps/server/src/agent-service/wakes/wait-on-places.test.ts": {
+    "typescript/no-unsafe-argument": {
+      "count": 1
+    },
+    "typescript/no-unsafe-assignment": {
+      "count": 1
+    }
+  },
+  "apps/server/src/agent-service/wakes/wait-on-words.test.ts": {
+    "typescript/no-unsafe-argument": {
+      "count": 1
+    }
+  },
+  "apps/server/src/agent-service/wakes/wait-session-lifecycle.test.ts": {
+    "typescript/no-unsafe-assignment": {
+      "count": 2
+    }
+  },
+  "apps/server/src/agent-service/wakes/wait-standing.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/agent-service/wakes/wake-recovery.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    }
+  },
+  "apps/server/src/agent-service/wakes/wakes-on-read.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  }
+}
