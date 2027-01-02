@@ -30,7 +30,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
@@ -65,6 +68,13 @@ internal fun NetworkSignInContent(app: App, network: String, name: String) {
     val activity = LocalActivity.current
     val context = LocalContext.current
     val visit = remember { Any() }
+    // As it was on his tap: a refresh meanwhile takes nothing away while it starts.
+    var installsFirst by rememberSaveable(network) { mutableStateOf(app.messagingNetworks.any { it.source == network && it.installsFirst }) }
+    val phaseNow = model.phase
+    LaunchedEffect(phaseNow) {
+        // The network asks something: what it needed is installed, so another way in installs nothing.
+        if (phaseNow is NetworkSignIn.Phase.Form || phaseNow is NetworkSignIn.Phase.Site || phaseNow is NetworkSignIn.Phase.Waiting) installsFirst = false
+    }
     LaunchedEffect(network) {
         val preferredFlow = if (
             network == "telegram" &&
@@ -113,7 +123,10 @@ internal fun NetworkSignInContent(app: App, network: String, name: String) {
         }
         SettingsColumn(padding) {
             when (phase) {
-                NetworkSignIn.Phase.Idle, NetworkSignIn.Phase.Starting -> UnderWay("Starting $name sign-in…")
+                NetworkSignIn.Phase.Idle, NetworkSignIn.Phase.Starting -> {
+                    if (installsFirst) Said(MessagingNetwork.INSTALLS_FIRST, isLarge = true)
+                    UnderWay("Starting $name sign-in…")
+                }
                 is NetworkSignIn.Phase.Form -> {
                     Form(model, phase)
                     OtherWay(model, phase.step, isOff = phase.isSending)
