@@ -5,7 +5,7 @@ import MacLink
 import Observation
 
 /// Keep only labels in SwiftUI. The reviewed values and the recovery key die with this visit.
-@MainActor @Observable public final class VaultSync {
+@preconcurrency @MainActor @Observable public final class VaultSync {
     public struct Row: Identifiable {
         public enum State { case local, computer, synced, conflict, duplicate, duplicateMatch, expired }
         public let id: UUID
@@ -134,7 +134,9 @@ import Observation
         }
         var attemptedWrite = false
         do {
-            guard (try? await authenticate(context)) == true else { throw VaultSyncError.authentication }
+            do {
+                guard try await authenticate(context) else { throw VaultSyncError.authentication }
+            } catch { throw VaultSyncError.authentication }
             try check()
             context.interactionNotAllowed = true
             let host = try await readHost()

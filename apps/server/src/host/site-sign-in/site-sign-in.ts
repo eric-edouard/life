@@ -285,21 +285,24 @@ export function confirmedSession(
   account: string | undefined
 ): SiteSignInResult {
   const name = account?.trim().toLowerCase();
-  const matches = !name || page.text.toLowerCase().split(/\s+/u).includes(name);
+  const matches =
+    name === undefined ||
+    name === "" ||
+    page.text.toLowerCase().split(/\s+/u).includes(name);
   const control =
     page.links.some(({ href }) =>
       /\/(?:log|sign)[_-]?out\/?$/iu.test(new URL(href).pathname)
     ) ||
     page.elements?.some(
       ({ tag, role, label, disabled }) =>
-        !disabled &&
+        disabled !== true &&
         (tag === "button" ||
           tag === "a" ||
           role === "button" ||
           role === "menuitem") &&
         /^(?:log ?out|sign ?out|déconnexion|se déconnecter)$/iu.test(label)
     );
-  return page.ready && matches && control
+  return page.ready && matches && control === true
     ? { outcome: "signedIn", why: "the site shows an active session" }
     : {
         outcome: "unknown",

@@ -79,7 +79,8 @@ private final class LoginItems: SavedLoginItems {
 
     private func save(_ values: [String: Any]) -> OSStatus {
         guard let data = values[kSecValueData as String] as? Data else { return errSecParam }
-        password.withLock { $0 = String(decoding: data, as: UTF8.self) }
+        guard let value = String(bytes: data, encoding: .utf8) else { return errSecParam }
+        password.withLock { $0 = value }
         writes.withLock { $0 += 1 }
         return errSecSuccess
     }
@@ -93,8 +94,12 @@ private final class LoginItems: SavedLoginItems {
     var generation = 1
 
     init() {
-        api.itemRead = { [unowned self] in self.host.withLock { $0 } }
-        api.itemWrite = { [unowned self] change in
+        api.itemRead = { [weak self] in
+            guard let self else { throw CancellationError() }
+            return self.host.withLock { $0 }
+        }
+        api.itemWrite = { [weak self] change in
+            guard let self else { throw CancellationError() }
             try self.host.withLock { snapshot in
                 var next = snapshot ?? CodeSaves(vault: change.vault, records: [], deleted: [])
                 guard let save = change.save, change.vault == next.vault else { throw VaultSyncError.stale }

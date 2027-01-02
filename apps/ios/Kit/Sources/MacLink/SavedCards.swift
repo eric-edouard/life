@@ -137,9 +137,9 @@ public struct SavedCard: Identifiable, Hashable, Sendable {
                 kSecUseAuthenticationContext as String: context,
             ]
             let (status, result) = items.copyMatching(query.merging([kSecReturnData as String: true]) { $1 })
-            guard status == errSecSuccess, let data = result as? Data,
-                let secret = try? JSONDecoder().decode(Secret.self, from: data)
-            else { return false }
+            guard status == errSecSuccess, let data = result as? Data else { return false }
+            let secret: Secret
+            do { secret = try JSONDecoder().decode(Secret.self, from: data) } catch { return false }
             guard secret.number == card.number else { continue }
             guard let old, saved.ref == old.ref, old.card.number == secret.number,
                 old.card.face == saved.face, old.card.holder.utf8.elementsEqual(secret.holder.utf8),

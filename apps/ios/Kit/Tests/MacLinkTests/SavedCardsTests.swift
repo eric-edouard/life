@@ -159,7 +159,7 @@ private func card(_ number: String = visa, _ year: Int = 2031, _ month: Int = 4,
     let ref = Data([1])
     items.rows = [[kSecAttrAccount as String: "Visa|4242|2099-04", kSecValuePersistentRef as String: ref]]
     let secret = try #require(item[kSecValueData as String] as? Data)
-    items.password = String(decoding: secret, as: UTF8.self)
+    items.password = try #require(String(bytes: secret, encoding: .utf8))
     #expect(!store.saveFromSync(changed, replacing: nil, context: context))
     #expect(!store.saveFromSync(changed, replacing: (Data([2]), original), context: context))
     #expect(!store.saveFromSync(original, replacing: (ref, changed), context: context))

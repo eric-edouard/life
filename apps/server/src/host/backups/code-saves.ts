@@ -13,7 +13,7 @@ type Collection = "saves" | "items";
 export const codeSavesPath = (
   state = LIFE_STATE_DIR,
   collection: Collection = "saves"
-) => join(state, "vault", collection + ".json");
+) => join(state, "vault", `${collection}.json`);
 const lock = (machine: string) => join(machine, "code-saves.lock");
 const conflict = () => new Error("Cannot combine these encrypted saves.");
 
@@ -55,7 +55,7 @@ export function changeCodeSaves(
       if (
         collection === "items"
           ? (stored === null) !== Boolean(change.create)
-          : change.create
+          : change.create === true
       )
         throw conflict();
       const current: CodeSaves = stored ?? {

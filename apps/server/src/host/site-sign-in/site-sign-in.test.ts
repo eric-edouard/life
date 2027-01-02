@@ -248,11 +248,11 @@ describe("what a sign-in's browser may ask of a CAPTCHA company", () => {
 
 test("a submitted form needs positive session and account evidence", () => {
   const account = "a@example.test";
-  const page = { ready: true, links: [], text: "Locked out " + account };
+  const page = { ready: true, links: [], text: `Locked out ${account}` };
   expect(confirmedSession(page, account).outcome).toBe("unknown");
   const active = {
     ...page,
-    text: "Profile " + account,
+    text: `Profile ${account}`,
     links: [{ text: "Exit", href: "https://site.test/logout" }],
   };
   expect(confirmedSession(active, account).outcome).toBe("signedIn");

@@ -70,8 +70,9 @@ test("a delayed Connect never reinstalls credentials after Disconnect or a newer
         },
       });
       await started.promise;
-      if (reconnect) await connectOnePassword("ops_newer", { runner });
-      else await disconnectOnePassword({ runner });
+      await (reconnect
+        ? connectOnePassword("ops_newer", { runner })
+        : disconnectOnePassword({ runner }));
       release.resolve();
       await expect(old).rejects.toThrow("newer 1Password change");
       expect(readOnePasswordConnection()?.token).toBe(
