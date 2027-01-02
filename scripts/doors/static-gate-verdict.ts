@@ -39,7 +39,8 @@ export const RUNS_PAGE = 20;
 export const JOBS_PAGE = 50;
 export const DEFAULT_WAIT_TIMEOUT_MS = 6 * 60_000;
 export const DEFAULT_POLL_INTERVAL_MS = 10_000;
-export const DEFAULT_JOBS_APPEAR_TIMEOUT_MS = 45_000;
+// Wait long enough for queued runs to materialize jobs before treating a jobless run as non-static.
+export const DEFAULT_JOBS_APPEAR_TIMEOUT_MS = 180_000;
 export const MAX_AUTO_RETRIES = 1;
 
 export const directGlobs = policy.directToMain.map(

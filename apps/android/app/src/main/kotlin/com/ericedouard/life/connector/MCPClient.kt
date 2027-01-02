@@ -178,7 +178,8 @@ class MCPClient(
 
     /** One plain request to Life at `path`: a read or, with `body`, his answer. Sent once: neither a redirect nor a refused
      * token repeats it, and a refusal ends nothing, as the next call finds out why. `seconds`: how long it may take.
-     * `isSecret`: it leaves this phone over the Mac link alone, encrypted to his computer. */
+     * `isSecret`: it leaves this phone over the Mac link alone, encrypted to his computer. `endsWithCaller`: a body that
+     * only reads, cut the moment its caller is cancelled. */
     suspend fun exchange(
         pairingId: String,
         path: String,
@@ -186,6 +187,7 @@ class MCPClient(
         seconds: Long = READ_TIMEOUT_SECONDS,
         isSecret: Boolean = false,
         refusal: String = NOT_ENCRYPTED,
+        endsWithCaller: Boolean = false,
     ): Reply = withContext(Dispatchers.IO) {
         failingAsLifeError {
             val (link, request) = plain(pairingId, path, body, refusal = refusal.takeIf { isSecret })
@@ -194,9 +196,10 @@ class MCPClient(
             var retriedDrop = false
             var attempts = 0
             while (attempts++ < 2) {
+                val call = client.newCall(request)
                 val send = {
                     val response = try {
-                        client.newCall(request).execute()
+                        call.execute()
                     } catch (e: IOException) {
                         if (canRetryDrop && !retriedDrop && isRetryableDrop(e)) throw RetryDrop()
                         throw e
@@ -209,7 +212,11 @@ class MCPClient(
                 }
                 // His answer goes on when its screen closes, so it is never cut half sent.
                 try {
-                    return@failingAsLifeError if (body != null) send() else runInterruptible { send() }
+                    return@failingAsLifeError when {
+                        endsWithCaller -> call.endingWithCaller(send)
+                        body != null -> send()
+                        else -> runInterruptible { send() }
+                    }
                 } catch (_: RetryDrop) {
                     currentCoroutineContext().ensureActive()
                     retriedDrop = true
@@ -412,6 +419,25 @@ class MCPClient(
                 bearer = bearer(pairingId, rejected = bearer)
             }
             throw LifeError.UnknownPhone
+        }
+    }
+
+    /** Runs `exchange` over this call, cut as the caller is cancelled: a blocked socket read hears no interrupt. */
+    private suspend fun <T> Call.endingWithCaller(exchange: () -> T): T = coroutineScope {
+        val ending = launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                awaitCancellation()
+            } finally {
+                this@endingWithCaller.cancel()
+            }
+        }
+        try {
+            exchange()
+        } catch (e: IOException) {
+            currentCoroutineContext().ensureActive()
+            throw e
+        } finally {
+            ending.cancel()
         }
     }
 

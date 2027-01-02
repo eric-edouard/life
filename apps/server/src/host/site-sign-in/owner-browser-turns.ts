@@ -30,6 +30,7 @@ import {
 import { createEndedBrowserTurnStream } from "../platform/browser-turn-stream";
 import type {
   BrowserTurnAction,
+  BrowserTurnApplied,
   BrowserView,
   BrowserViewport,
 } from "../platform/browser-view";
@@ -64,6 +65,7 @@ export type BrowserTurnOutcome =
   | "waiting";
 
 export interface BrowserTurnResult {
+  applied?: BrowserTurnApplied;
   approval?: SiteSignInApproval;
   onePasswordOtp?: SiteSignInOtp;
   outcome: BrowserTurnOutcome;
@@ -124,6 +126,13 @@ const withCardTurnQueue = async <T>(
   const tail = prior.then(() => mine);
   cardQueues.set(ref, tail);
   await prior;
+  if (cardLocks.has(ref)) {
+    release();
+    if (cardQueues.get(ref) === tail) {
+      cardQueues.delete(ref);
+    }
+    throw notDone("a sign-in for this card is already running.");
+  }
   cardLocks.add(ref);
   try {
     return await task();
@@ -470,7 +479,12 @@ const handlePublicBrowserTurn = async ({
       if (seen === "solved") {
         return { outcome: "closed", why: PAGE_CLOSED_WHY };
       }
-      return { outcome: "waiting", view: seen, why: "" };
+      return {
+        ...(seen.applied === undefined ? {} : { applied: seen.applied }),
+        outcome: "waiting",
+        ...(seen.view === undefined ? {} : { view: seen.view }),
+        why: "",
+      };
     }
 
     const seen = await lookAtOwnerBrowser(need.browser, action);
@@ -487,13 +501,22 @@ const handlePublicBrowserTurn = async ({
     if (seen === "solved") {
       await recordDoneSeenIfOpen(ref, { state: "seen" }, clock());
       await releaseOwnerBrowser(need.browser);
-      return { outcome: "solved", why: "" };
+      return {
+        ...(action === undefined ? {} : { applied: "sent" }),
+        outcome: "solved",
+        why: "",
+      };
     }
-    return { outcome: "waiting", view: seen, why: "" };
+    return {
+      ...(seen.applied === undefined ? {} : { applied: seen.applied }),
+      outcome: "waiting",
+      ...(seen.view === undefined ? {} : { view: seen.view }),
+      why: "",
+    };
   });
 };
 
-/** Handles a look or action on a registered turn (e.g. a sign-in CAPTCHA) under the shared per-card lock. */
+/** Handles a look or action on a registered turn (e.g. a sign-in CAPTCHA) under the shared per-card queue. */
 const handleRegisteredTurn = async ({
   action,
   cardVersion,
@@ -516,7 +539,9 @@ const handleRegisteredTurn = async ({
   }
   const { turn } = entry;
   if (turn.cardVersion === cardVersion) {
-    if (cardLocks.has(ref)) {
+    // Idle read-only polls bounce immediately if a step is already running; mutating taps queue cleanly behind any
+    // in-flight cancelled poll so no tap is dropped.
+    if (action === undefined && cardLocks.has(ref)) {
       return { outcome: "waiting", why: "" };
     }
     const settled = turn.settledOutcome?.();
@@ -524,65 +549,61 @@ const handleRegisteredTurn = async ({
       return { outcome: settled, why: "" };
     }
   }
-  return await withCardTurnLock(
-    ref,
-    "a sign-in for this card is already running.",
-    async () => {
-      if (turns.get(ref)?.turn !== turn) {
-        const settled = settledTurns.get(ref);
-        if (settled?.cardVersion === cardVersion) {
-          return settled.result;
-        }
-        throw notDone("this CAPTCHA is closed: start the sign-in again.");
+  return await withCardTurnQueue(ref, async () => {
+    if (turns.get(ref)?.turn !== turn) {
+      const settled = settledTurns.get(ref);
+      if (settled?.cardVersion === cardVersion) {
+        return settled.result;
       }
-      const notReady = turn.checkReady?.();
-      if (notReady !== undefined) {
-        unregisterBrowserTurn(ref, turn);
-        await turn.onCardClosed();
-        throw notDone(notReady);
-      }
-      const card = await readOpenRequestForOwner(ref).catch(
-        async (error: unknown): Promise<never> => {
-          unregisterBrowserTurn(ref, turn);
-          await turn.onCardClosed();
-          throw error;
-        }
-      );
-      if (card.cardVersion !== turn.cardVersion) {
-        unregisterBrowserTurn(ref, turn);
-        await turn.onCardClosed();
-        throw notDone(
-          "the card changed since his form showed it: open it again."
-        );
-      }
-      if (cardVersion !== turn.cardVersion) {
-        throw notDone(
-          "the card changed since his form showed it: open it again."
-        );
-      }
-      const result = await turn.run(action);
-      const notReadyAfter = turn.checkReady?.();
-      if (notReadyAfter !== undefined) {
-        unregisterBrowserTurn(ref, turn);
-        await turn.onCardClosed();
-        throw notDone(notReadyAfter);
-      }
-      if (result.outcome !== "waiting") {
-        unregisterBrowserTurn(ref, turn);
-        if (
-          result.outcome === "signedIn" ||
-          result.outcome === "codeNeeded" ||
-          result.outcome === "approvalNeeded"
-        ) {
-          settledTurns.set(ref, {
-            cardVersion: turn.cardVersion,
-            result: { ...result, why: "" },
-          });
-        }
-      }
-      return result;
+      throw notDone("this CAPTCHA is closed: start the sign-in again.");
     }
-  );
+    const notReady = turn.checkReady?.();
+    if (notReady !== undefined) {
+      unregisterBrowserTurn(ref, turn);
+      await turn.onCardClosed();
+      throw notDone(notReady);
+    }
+    const card = await readOpenRequestForOwner(ref).catch(
+      async (error: unknown): Promise<never> => {
+        unregisterBrowserTurn(ref, turn);
+        await turn.onCardClosed();
+        throw error;
+      }
+    );
+    if (card.cardVersion !== turn.cardVersion) {
+      unregisterBrowserTurn(ref, turn);
+      await turn.onCardClosed();
+      throw notDone(
+        "the card changed since his form showed it: open it again."
+      );
+    }
+    if (cardVersion !== turn.cardVersion) {
+      throw notDone(
+        "the card changed since his form showed it: open it again."
+      );
+    }
+    const result = await turn.run(action);
+    const notReadyAfter = turn.checkReady?.();
+    if (notReadyAfter !== undefined) {
+      unregisterBrowserTurn(ref, turn);
+      await turn.onCardClosed();
+      throw notDone(notReadyAfter);
+    }
+    if (result.outcome !== "waiting") {
+      unregisterBrowserTurn(ref, turn);
+      if (
+        result.outcome === "signedIn" ||
+        result.outcome === "codeNeeded" ||
+        result.outcome === "approvalNeeded"
+      ) {
+        settledTurns.set(ref, {
+          cardVersion: turn.cardVersion,
+          result: { ...result, why: "" },
+        });
+      }
+    }
+    return result;
+  });
 };
 
 /**
@@ -595,8 +616,27 @@ export const handleBrowserTurn = async (input: {
   cardVersion: string;
   ref: string;
   viewport?: BrowserViewport | undefined;
-}): Promise<BrowserTurnResult> =>
-  (await handlePublicBrowserTurn(input)) ?? (await handleRegisteredTurn(input));
+}): Promise<BrowserTurnResult> => {
+  const startedAt = performance.now();
+  const mode =
+    browserNeedOf(readSubmittedRequestById(input.ref)?.needs)?.mode ?? "signIn";
+  const result =
+    (await handlePublicBrowserTurn(input)) ??
+    (await handleRegisteredTurn(input));
+  // Strictly content-free telemetry: counts, enum outcomes, timings, and JPEG byte size alone (no coords/pictures/URLs).
+  log("browser-turn.step", {
+    action: input.action?.kind ?? "poll",
+    ...(result.applied === undefined ? {} : { applied: result.applied }),
+    mode,
+    outcome: result.outcome,
+    serverMs: Math.round(performance.now() - startedAt),
+    shotBytes:
+      result.view?.picture === undefined
+        ? 0
+        : Math.floor((result.view.picture.length * 3) / 4),
+  });
+  return result;
+};
 
 /**
  * Opens an adaptive binary CDP screencast stream for an open `mode: "page"` owner browser turn (`GET /browser-turn/stream`).

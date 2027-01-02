@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+import { sha256Hex } from "../../core/hash";
 import { withSyncLock } from "../../core/lock";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { MACHINE_DIR } from "../../core/platform";
@@ -128,7 +129,8 @@ export function beforeCodeRestore(
   state: string,
   incoming: string,
   parked: boolean,
-  collection: Collection = "saves"
+  collection: Collection = "saves",
+  parkedItemsSha256?: string
 ) {
   const parent = dirname(state);
   const snapshot = codeSavesPath(join(incoming, "state"), collection);
@@ -145,14 +147,24 @@ export function beforeCodeRestore(
     const file = codeSavesPath(folder, collection);
     if (!existsSync(file)) continue;
     try {
+      if (statSync(file).size > MAX_VAULT_BYTES) throw conflict();
+      const bytes = readFileSync(file);
+      const held = CodeSaves.parse(JSON.parse(bytes.toString("utf8")));
+      if (
+        collection === "items" &&
+        parked &&
+        folder === state &&
+        parkedItemsSha256 !== undefined &&
+        sha256Hex(bytes) === parkedItemsSha256
+      ) {
+        continue;
+      }
       if (
         (!parked || collection === "items") &&
-        (!existsSync(snapshot) ||
-          !readFileSync(file).equals(readFileSync(snapshot)))
+        (!existsSync(snapshot) || !bytes.equals(readFileSync(snapshot)))
       )
         throw conflict();
-      const held = readCodeSaves(folder, collection);
-      if (held) local = collection === "items" ? held : combine(held, local);
+      local = collection === "items" ? held : combine(held, local);
     } catch {
       throw new Error(
         `Cannot combine encrypted saves in ${folder}. Keep this folder for recovery.`

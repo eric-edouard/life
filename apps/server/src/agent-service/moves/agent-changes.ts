@@ -217,8 +217,8 @@ function apply(
         due("its subject changed");
       }
       break;
-    default:
-      // rename, change_model
+    case "change_model":
+    case "rename":
       refused =
         refusal(["active", "stopped"]) ??
         (c.action === "rename" && (c.name === undefined || c.name === "")
@@ -378,7 +378,7 @@ function leftMatterOf(agentService: AgentService, change: unknown) {
       c.data.agent !== ""
     )
   ) {
-    return;
+    return undefined;
   }
   const prev = currentAssignmentOf(
     agentService.db,
@@ -479,7 +479,7 @@ const applyOneAgentAsk = async (
   const facts = await prepareAgentChange(agentService, ask);
   const r = db.transaction(() => {
     if (agentChangeOf(db, ask.id)) {
-      return;
+      return undefined;
     }
     const left = leftMatterOf(agentService, ask.agentChange);
     const done = applyAsk(agentService, ask, facts);

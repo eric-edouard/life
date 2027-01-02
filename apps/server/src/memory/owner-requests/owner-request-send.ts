@@ -349,7 +349,9 @@ async function sendInTurn(
         const hold =
           !latest.draft || draftVersionOf(latest.draft) !== named
             ? DRAFT_CHANGED
-            : heldNow?.();
+            : checkHostTakeover().stopped
+              ? "Another computer took over Life."
+              : heldNow?.();
         if (!latest.draft || hold !== undefined) {
           throw notSent(hold ?? DRAFT_CHANGED);
         }

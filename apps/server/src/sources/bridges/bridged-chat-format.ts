@@ -158,8 +158,10 @@ export function bridgedChatFileOf(
   return {
     kind: chatFileKindOf(mime, is),
     mime,
-    ...(f.fileName ? { name: f.fileName } : {}),
-    ...(path ? { path } : {}),
+    ...(f.fileName !== undefined && f.fileName !== ""
+      ? { name: f.fileName }
+      : {}),
+    ...(path !== undefined && path !== "" ? { path } : {}),
     present: true,
     ref: `${ctx.source}:${f.id}`,
   };
@@ -172,7 +174,7 @@ function readMessageOfEvent(
   chat: string,
   eventId: string | null
 ) {
-  if (!eventId) {
+  if (eventId === null || eventId === "") {
     return null;
   }
   const row =
@@ -246,9 +248,11 @@ function editedOf(db: Database, r: MessageRow, d: DetailsRow[]) {
   if (versions.length < 2) {
     return null;
   }
-  const editedAt = d.findLast((x) => x.editedAt)?.editedAt;
+  const editedAt = d.findLast(
+    (x) => x.editedAt !== null && x.editedAt !== ""
+  )?.editedAt;
   return {
-    approximate: !editedAt,
+    approximate: editedAt === null || editedAt === undefined || editedAt === "",
     at: editedAt ?? versions.at(-1)?.seenAt ?? "",
     versions: versions.length,
   };
@@ -380,7 +384,7 @@ function messagePartsOf(
     )
   );
   const preview = parseChatJson(
-    d.findLast((x) => x.preview)?.preview,
+    d.findLast((x) => x.preview !== null && x.preview !== "")?.preview,
     StoredChatPreview.nullable(),
     null
   );

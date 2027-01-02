@@ -88,21 +88,35 @@ export async function cancelOpenTurn(
  * Cancels any in-process handle, settles `agentId`'s open turn (`turn`, read before whatever closes it) with `end`
  * atomically, then stops its runtime run (`stopOpenRun` after settlement so `runtime.stop` triggering `watchTurnRun`
  * cannot beat the caller's `end`): shared by `fenceOpenTurn`, `closeAssignment`, `endUnbegunTurns`, and
- * `agent-changes.ts` (agent `stop`).
+ * `agent-changes.ts` (agent `stop`). "cut" keeps the turn's events for the next one. False when there was no turn, or it
+ * had already ended before a cut.
  */
 export async function stopAndSettleOpenTurn(
   agentService: AgentService,
   agentId: string,
-  end: RunEnd,
+  end: RunEnd | "cut",
   turn = openTurn(agentService.db, agentId)
 ) {
   if (!turn) {
-    return;
+    return false;
   }
   closeTurnToolAccess(agentService.db, turn.id);
   await activeTurnOf(agentService.db, turn.id)?.cancel?.();
-  await settleAgentTurn(agentService, turn.id, end);
+  if (end === "cut") {
+    // Already ended by itself: a newer turn may hold the agent's session and credentials, so nothing is stopped.
+    if (
+      !runAgentServiceTransaction(agentService.db, () =>
+        closeTurnInTx(agentService.db, turn, "cut", {})
+      )
+    ) {
+      return false;
+    }
+    logTurnEnded(turn, "cut", undefined);
+  } else {
+    await settleAgentTurn(agentService, turn.id, end);
+  }
   await stopOpenRun(agentService, agentId, turn);
+  return true;
 }
 
 /**
@@ -131,7 +145,7 @@ export async function closeAssignment(
     return;
   }
   const open = openTurn(agentService.db, s.agent_id);
-  await endAssignment(agentService, s, outcome, (db) =>
+  await endAssignment(agentService, s, outcome, (db) => {
     deliverHandedWork(db, s.id, {
       includeUnstarted: closed,
       isFailure: true,
@@ -140,8 +154,8 @@ export async function closeAssignment(
       openCards: openCardsAtEndOf(s),
       refs: [],
       text: "This was closed, so Life stopped working on it.",
-    })
-  );
+    });
+  });
   if (open?.assignment_id === id) {
     await stopAndSettleOpenTurn(agentService, s.agent_id, { ok: true }, open);
   }
@@ -193,7 +207,7 @@ async function settleLostTurn(
   if (watched) {
     // Yield once so a normally-finishing turn whose `live.delete` just ran settles via `watchTurnRun` with usage.
     await Promise.resolve();
-    if (turnOf(agentService.db, t.id)?.ended_at) {
+    if ((turnOf(agentService.db, t.id)?.ended_at ?? "") !== "") {
       return;
     }
     await activeTurnOf(agentService.db, t.id)?.cancel?.();
@@ -223,11 +237,11 @@ async function reconcileOpenTurn(
     return;
   }
   const state =
-    t.session && runtime
+    t.session !== null && t.session !== "" && runtime !== undefined
       ? await runtime.state(t.session).catch(() => null)
       : "gone";
   if (
-    activeTurnOf(agentService.db, t.id)?.isReminding ||
+    activeTurnOf(agentService.db, t.id)?.isReminding === true ||
     (!check.watched && isWatchedTurn(agentService.db, t.id)) ||
     !(state === "idle" || state === "gone")
   ) {
@@ -339,7 +353,7 @@ export async function stopWithdrawn(agentService: AgentService, at = clock()) {
     for (const { assignment_id: id } of rows) {
       const s = assignmentOf(agentService.db, id);
       const t = s && openTurn(agentService.db, s.agent_id);
-      await (t && t.assignment_id === id && !t.begun_at
+      await (t && t.assignment_id === id && (t.begun_at ?? "") === ""
         ? cancelOpenTurn(agentService, t.agent_id, t)
         : undefined);
     }

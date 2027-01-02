@@ -133,6 +133,7 @@ export interface TurnRules {
   }) => boolean;
   waitsForNews?: true;
   waitsForQuestion?: true;
+  waitsForSteeredWords?: true;
   whileInactive?: true;
 }
 

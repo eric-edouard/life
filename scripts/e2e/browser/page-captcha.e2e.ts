@@ -197,22 +197,27 @@ try {
   );
   await assert.rejects(words({ id, kind: "look" }), /owner has this browser/u);
   const shown = await lookAtOwnerBrowser(id, undefined);
-  assert.ok(typeof shown === "object", JSON.stringify(shown));
-  const middle = { x: shown.width / 2, y: shown.height / 2 };
-  for (const action of [
-    { generation: "older", kind: "press" as const, ...middle },
-    {
-      generation: shown.generation,
-      kind: "press" as const,
-      x: shown.width + 1,
-      y: 1,
-    },
-  ]) {
-    assert.ok(typeof (await lookAtOwnerBrowser(id, action)) === "object");
-  }
+  assert.ok(
+    typeof shown === "object" && shown.view !== undefined,
+    JSON.stringify(shown)
+  );
+  const middle = { x: shown.view.width / 2, y: shown.view.height / 2 };
+  const staleRes = await lookAtOwnerBrowser(id, {
+    generation: "older",
+    kind: "press",
+    ...middle,
+  });
+  assert.ok(typeof staleRes === "object" && staleRes.applied === "stale");
+  const missedRes = await lookAtOwnerBrowser(id, {
+    generation: shown.view.generation,
+    kind: "press",
+    x: shown.view.width + 1,
+    y: 1,
+  });
+  assert.ok(typeof missedRes === "object" && missedRes.applied === "missed");
   assert.deepEqual(got, [], "a stale press or one outside reached it");
   let seen = await lookAtOwnerBrowser(id, {
-    generation: shown.generation,
+    generation: shown.view.generation,
     kind: "press",
     ...middle,
   });
@@ -236,11 +241,14 @@ try {
   await Bun.sleep(1000);
   await words({ id, kind: "captcha" });
   const slider = await lookAtOwnerBrowser(id, undefined);
-  assert.ok(typeof slider === "object", JSON.stringify(slider));
+  assert.ok(
+    typeof slider === "object" && slider.view !== undefined,
+    JSON.stringify(slider)
+  );
   let dragged = await lookAtOwnerBrowser(id, {
     fromX: 20,
     fromY: 30,
-    generation: slider.generation,
+    generation: slider.view.generation,
     kind: "drag",
     toX: 250,
     toY: 30,
@@ -259,10 +267,16 @@ try {
   await Bun.sleep(1000);
   await words({ id, kind: "captcha" });
   const walled = await lookAtOwnerBrowser(id, undefined);
-  assert.ok(typeof walled === "object", JSON.stringify(walled));
-  assert.ok(walled.height <= 60 && walled.width > 290, "cut to its frame");
+  assert.ok(
+    typeof walled === "object" && walled.view !== undefined,
+    JSON.stringify(walled)
+  );
+  assert.ok(
+    walled.view.height <= 60 && walled.view.width > 290,
+    "cut to its frame"
+  );
   let after = await lookAtOwnerBrowser(id, {
-    generation: walled.generation,
+    generation: walled.view.generation,
     kind: "press",
     x: 20,
     y: 20,
@@ -289,10 +303,19 @@ try {
     await Bun.sleep(1000);
     await words({ id, kind: "captcha" });
     const cut = await lookAtOwnerBrowser(id, undefined);
-    assert.ok(typeof cut === "object", JSON.stringify(cut));
-    const { generation } = cut;
-    await lookAtOwnerBrowser(id, { generation, kind: "press", x: 20, y: 70 });
-    await lookAtOwnerBrowser(id, {
+    assert.ok(
+      typeof cut === "object" && cut.view !== undefined,
+      JSON.stringify(cut)
+    );
+    const { generation } = cut.view;
+    const cutPress = await lookAtOwnerBrowser(id, {
+      generation,
+      kind: "press",
+      x: 20,
+      y: 70,
+    });
+    assert.ok(typeof cutPress === "object" && cutPress.applied === "missed");
+    const cutDrag = await lookAtOwnerBrowser(id, {
       fromX: 20,
       fromY: 10,
       generation,
@@ -300,6 +323,7 @@ try {
       toX: 20,
       toY: 70,
     });
+    assert.ok(typeof cutDrag === "object" && cutDrag.applied === "missed");
     await Bun.sleep(300);
     assert.equal(bought, 0, `${path}: an action reached the site's button`);
     assert.deepEqual(got, [], path);
@@ -319,9 +343,12 @@ try {
     await Bun.sleep(1000);
     await words({ id, kind: "captcha" });
     const own = await lookAtOwnerBrowser(id, undefined);
-    assert.ok(typeof own === "object", JSON.stringify(own));
+    assert.ok(
+      typeof own === "object" && own.view !== undefined,
+      JSON.stringify(own)
+    );
     await lookAtOwnerBrowser(id, {
-      generation: own.generation,
+      generation: own.view.generation,
       kind: "press",
       x: 20,
       y: 20,
@@ -336,10 +363,13 @@ try {
   await Bun.sleep(1000);
   await words({ id, kind: "captcha" });
   const bare = await lookAtOwnerBrowser(id, undefined);
-  assert.ok(typeof bare === "object", JSON.stringify(bare));
-  assert.deepEqual([bare.width, bare.height], [304, 78]);
+  assert.ok(
+    typeof bare === "object" && bare.view !== undefined,
+    JSON.stringify(bare)
+  );
+  assert.deepEqual([bare.view.width, bare.view.height], [304, 78]);
   await lookAtOwnerBrowser(id, {
-    generation: bare.generation,
+    generation: bare.view.generation,
     kind: "press",
     x: 1,
     y: 1,

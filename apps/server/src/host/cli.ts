@@ -7,6 +7,7 @@ import { errorOf, setLogProcess } from "../core/log-line";
 import { loadSignInKeys } from "../core/secret";
 import { OWNER_WRITES, UNDER_AGENT_ENV } from "../core/write-allowlists";
 import { PollParams } from "../events/events";
+import type { PluginCapability } from "../plugins/contract";
 import {
   registerPluginCardSubmitter,
   registerPluginHostReader,
@@ -129,6 +130,31 @@ function buildEventsCommand(slot: ExitSlot): Command {
     { options: ["--cursor <cursor>"] }
   );
   return cmd;
+}
+
+/** Commands that use live plugin subprocesses; narrow daemons restrict loaded capabilities. */
+const PLUGIN_COMMANDS: Readonly<
+  Record<string, readonly PluginCapability[] | true>
+> = {
+  "agent-service": ["payments", "source"],
+  ask: true,
+  "change-directory-entry": ["source"],
+  "chat-sync": ["events"],
+  events: ["payments", "source"],
+  gateway: true,
+  memory: true,
+  move: true,
+  settings: ["source"],
+  status: true,
+  watch: true,
+};
+
+/** Plugin capabilities `bun life <args>` should load, or `null` when the command uses no live plugins. Pure. */
+export function pluginCapabilitiesForCli(
+  args: readonly string[]
+): readonly PluginCapability[] | true | null {
+  const command = args.find((a) => !a.startsWith("-"));
+  return command === undefined ? null : (PLUGIN_COMMANDS[command] ?? null);
 }
 
 /** What leads an update to its write boundary, or answers while it does. Anything else could convert data too early. */
@@ -299,7 +325,10 @@ export async function runCli(
   const command = userArgs.find((a) => !a.startsWith("-"));
   setLogProcess(command);
   // Pre-parse refusal: registered agents are refused before parsing or running any owner-write command.
-  if (process.env[UNDER_AGENT_ENV] && isPreParseOwnerWrite(userArgs)) {
+  if (
+    (process.env[UNDER_AGENT_ENV] ?? "") !== "" &&
+    isPreParseOwnerWrite(userArgs)
+  ) {
     console.error("refused: Life's own agents never write as him");
     return 2;
   }
@@ -332,6 +361,13 @@ export async function main(
   const rawArgs = process.argv.slice(2);
   // Pre-init short-circuit for parked-Mac satellite mode: runs BEFORE primary secrets, plugins, or Voice init.
   if (rawArgs[0] === "satellite") {
+    if (
+      (process.env[UNDER_AGENT_ENV] ?? "") !== "" &&
+      isPreParseOwnerWrite(rawArgs)
+    ) {
+      process.stderr.write("refused: Life's own agents never write as him\n");
+      process.exit(2);
+    }
     setLogDir(satellitePaths(SATELLITE_ROOT).logDir);
     const code = await runSatelliteCli(rawArgs.slice(1));
     if (code !== 0) {
@@ -347,10 +383,15 @@ export async function main(
   loadSignInKeys();
   registerPluginHostReader(pluginHostReader);
   registerPluginCardSubmitter(pluginCardSubmitter);
-  // Owner-installed local plugins (`$LIFE_STATE_DIR/plugins/`): errors are logged and skipped, never fatal.
-  if (rawArgs[0] !== "plugin") await loadPlugins();
   // On Windows no command is the host itself: Life.app's Swift supervisor has no Windows twin, so `life.exe` is it.
   const userArgs = hostPlatform.defaultArgs(rawArgs);
+  // Owner-installed local plugins (`$LIFE_STATE_DIR/plugins/`): errors are logged and skipped, never fatal.
+  const pluginCaps = pluginCapabilitiesForCli(userArgs);
+  if (pluginCaps !== null) {
+    await loadPlugins(
+      pluginCaps === true ? undefined : { capabilities: pluginCaps }
+    );
+  }
 
   const crashed = async (e: unknown): Promise<never> => {
     if (e instanceof OwnerWriteRefusedError) {

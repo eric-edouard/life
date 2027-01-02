@@ -1075,3 +1075,66 @@ test("same-day restore replaces an ephemeral state/log/YYYY-MM-DD.jsonl written 
     await rm(logFile, { force: true });
   }
 });
+
+test("an interrupted restore retries cleanly after staged chat-marks.json migration and still refuses tampered bytes", async () => {
+  const dir = await exported();
+  const manifestFile = join(dir, "manifest.json");
+  const m = z
+    .looseObject({
+      counts: z.looseObject({
+        head: z.string().nullable(),
+        lines: z.record(z.string(), z.number()),
+        rows: z.record(z.string(), z.record(z.string(), z.number())),
+      }),
+      files: z.array(
+        z.object({
+          mtime: z.number(),
+          path: z.string(),
+          sha256: z.string(),
+          size: z.number(),
+        })
+      ),
+    })
+    .parse(JSON.parse(readFileSync(manifestFile, "utf8")));
+
+  const marksRel = "state/chat-marks.json";
+  const marksExport = join(dir, marksRel);
+  writeFileSync(
+    marksExport,
+    JSON.stringify({
+      archiveKinds: ["business"],
+      changed: [],
+      chats: {},
+      people: {},
+      seq: 1,
+      sources: {},
+    })
+  );
+  m.files = m.files.filter((f) => f.path !== marksRel);
+  m.files.push({
+    mtime: 0,
+    path: marksRel,
+    sha256: await sha256Of(marksExport),
+    size: readFileSync(marksExport).byteLength,
+  });
+  writeFileSync(manifestFile, JSON.stringify(m));
+
+  const to = install();
+  await restore(dir, to);
+  const installedMarks = join(to.state, "chat-marks.json");
+  const migratedText = readFileSync(installedMarks, "utf8");
+  expect(migratedText).not.toContain("archiveKinds");
+  expect(migratedText).toContain("cf_business");
+
+  // Simulate interruption after putState installed the migrated chat-marks.json and before data/ moved in.
+  await rm(to.data, { recursive: true });
+  await restore(dir, to);
+  expect(readFileSync(installedMarks, "utf8")).toBe(migratedText);
+  expect(isSetUp(to.data)).toBe(true);
+
+  // Tampered bytes on retry must still fail closed.
+  await rm(to.data, { recursive: true });
+  writeFileSync(installedMarks, '{"marks":{}}');
+  await expect(restore(dir, to)).rejects.toThrow("holds another file");
+  expect(existsSync(to.data)).toBe(false);
+});

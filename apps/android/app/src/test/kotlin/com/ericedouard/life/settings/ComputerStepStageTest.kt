@@ -11,7 +11,6 @@ import com.ericedouard.life.settings.phone.ComputerSystem
 import com.ericedouard.life.settings.phone.DraftSignIn
 import com.ericedouard.life.settings.phone.FinishLine
 import com.ericedouard.life.settings.phone.FinishStage
-import com.ericedouard.life.settings.phone.resolveStepSheetStage
 
 class ComputerStepStageTest {
     private fun view(

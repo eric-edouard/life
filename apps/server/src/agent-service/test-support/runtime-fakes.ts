@@ -17,7 +17,7 @@ const shellWordOf = (word: string) => `'${word.replaceAll("'", "'\\''")}'`;
 function writeRuntimeFake(source: string, suffix: string) {
   const key = sha256Hex(source) + suffix;
   const cached = written.get(key);
-  if (cached) {
+  if (typeof cached === "string" && cached !== "") {
     return cached;
   }
   const file = join(folder, key);

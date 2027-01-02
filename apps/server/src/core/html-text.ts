@@ -54,7 +54,7 @@ export const htmlTextOf = (html: string): string =>
     )
     .replaceAll(/<(?:[^>"']|"[^"]*"|'[^']*')+>/gu, " ")
     .replaceAll(/&#(x?)([0-9a-f]+);/gi, (entity, x: string, n: string) => {
-      const code = Number.parseInt(n, x ? 16 : 10);
+      const code = x ? Number.parseInt(n, 16) : Number.parseInt(n, 10);
       return Number.isInteger(code) &&
         code >= 0 &&
         code <= MAX_UNICODE_CODE_POINT

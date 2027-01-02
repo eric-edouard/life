@@ -8,8 +8,10 @@ import type { OwnerBrowserDialog } from "./browser-broker";
 import type { Send } from "./browser-pipe";
 import type {
   BrowserTurnAction,
+  BrowserTurnApplied,
   BrowserTurnFocusedField,
   BrowserTurnKey,
+  BrowserTurnLook,
   BrowserTurnSelect,
   BrowserView,
   BrowserViewport,
@@ -420,21 +422,24 @@ const applyPageAction = async (
   pages: PageLike[],
   viewport: BrowserViewport,
   action: BrowserTurnAction
-): Promise<boolean> => {
+): Promise<{ applied: BrowserTurnApplied; needsReattach: boolean }> => {
   const { send } = browser;
   if (action.kind === "dialog") {
+    if (browser.pendingDialog() === undefined) {
+      return { applied: "stale", needsReattach: false };
+    }
     await browser.answerDialog(action.accept, action.promptText);
     await delay(ACTION_SETTLE_MS);
-    return false;
+    return { applied: "sent", needsReattach: false };
   }
   if (action.kind === "closeTab") {
     // Ignore stale Close window taps if the popup already closed itself so the main checkout tab stays open.
     if (pages.length <= 1) {
-      return false;
+      return { applied: "stale", needsReattach: false };
     }
     await send("Target.closeTarget", { targetId: page.pageId });
     await delay(NAV_SETTLE_MS);
-    return true;
+    return { applied: "sent", needsReattach: true };
   }
   if (action.kind === "back") {
     const history = NavHistory.parse(
@@ -444,12 +449,13 @@ const applyPageAction = async (
     if (prev !== undefined) {
       await send("Page.navigateToHistoryEntry", { entryId: prev.id }, session);
       await delay(NAV_SETTLE_MS);
+      return { applied: "sent", needsReattach: false };
     }
-    return false;
+    return { applied: "stale", needsReattach: false };
   }
   if (action.kind === "press") {
     if (!isInViewport(viewport, action.x, action.y)) {
-      return false;
+      return { applied: "missed", needsReattach: false };
     }
     const at = { x: action.x, y: action.y };
     await send(
@@ -468,14 +474,14 @@ const applyPageAction = async (
       session
     );
     await delay(ACTION_SETTLE_MS);
-    return true;
+    return { applied: "sent", needsReattach: true };
   }
   if (action.kind === "drag") {
     if (
       !isInViewport(viewport, action.fromX, action.fromY) ||
       !isInViewport(viewport, action.toX, action.toY)
     ) {
-      return false;
+      return { applied: "missed", needsReattach: false };
     }
     await dispatchDrag(
       send,
@@ -483,11 +489,11 @@ const applyPageAction = async (
       { x: action.fromX, y: action.fromY },
       { x: action.toX, y: action.toY }
     );
-    return true;
+    return { applied: "sent", needsReattach: true };
   }
   if (action.kind === "scroll") {
     if (!isInViewport(viewport, action.x, action.y)) {
-      return false;
+      return { applied: "missed", needsReattach: false };
     }
     await send(
       "Input.dispatchMouseEvent",
@@ -501,22 +507,29 @@ const applyPageAction = async (
       session
     );
     await delay(ACTION_SETTLE_MS);
-    return false;
+    return { applied: "sent", needsReattach: false };
   }
   if (action.kind === "text") {
     await send("Input.insertText", { text: action.text }, session);
     await delay(ACTION_SETTLE_MS);
-    return false;
+    return { applied: "sent", needsReattach: false };
   }
   if (action.kind === "key") {
     await dispatchKey(send, session, action.key);
     await delay(ACTION_SETTLE_MS);
-    return false;
+    return { applied: "sent", needsReattach: false };
   }
   // action.kind === "select"
-  await evaluateAcrossTargets(send, session, selectOptionScript(action.index));
+  const outcome = await evaluateAcrossTargets(
+    send,
+    session,
+    selectOptionScript(action.index)
+  );
   await delay(ACTION_SETTLE_MS);
-  return false;
+  return {
+    applied: outcome === "ok" ? "sent" : "missed",
+    needsReattach: false,
+  };
 };
 
 /** Builds a cached view carrying a pending JS dialog without blocking on screenshot/eval. */
@@ -689,7 +702,7 @@ export const lookAtPageView = async (
   action: BrowserTurnAction | undefined,
   requestedViewport: BrowserViewport | undefined,
   canFillCard: boolean
-): Promise<BrowserView | undefined> => {
+): Promise<BrowserTurnLook | undefined> => {
   const viewport = clampViewport(requestedViewport);
   const resolved = await resolveActivePages(browser);
   if (resolved === undefined) {
@@ -704,16 +717,20 @@ export const lookAtPageView = async (
     state.isPopup =
       resolved.pages.length > 1 &&
       resolved.active.pageId !== resolved.pages[0]?.pageId;
-    return dialogSnapshotOf(
-      state,
-      resolved.active.pageId,
-      viewport,
-      openDialog,
-      canFillCard
-    );
+    return {
+      ...(action === undefined ? {} : { applied: "stale" }),
+      view: dialogSnapshotOf(
+        state,
+        resolved.active.pageId,
+        viewport,
+        openDialog,
+        canFillCard
+      ),
+    };
   }
 
   let current = resolved;
+  let applied: BrowserTurnApplied | undefined;
   if (action !== undefined) {
     const session = await ensurePageSession(
       browser,
@@ -721,7 +738,7 @@ export const lookAtPageView = async (
       current.active,
       viewport
     );
-    const needsReattach = await applyPageAction(
+    const acted = await applyPageAction(
       browser,
       session,
       current.active,
@@ -729,7 +746,8 @@ export const lookAtPageView = async (
       viewport,
       action
     );
-    if (needsReattach) {
+    applied = acted.applied;
+    if (acted.needsReattach) {
       const after = await resolveActivePages(browser);
       if (after === undefined) {
         state.isPopup = false;
@@ -746,13 +764,16 @@ export const lookAtPageView = async (
     current.pages.length > 1 &&
     current.active.pageId !== current.pages[0]?.pageId;
   if (dialogAfter !== undefined) {
-    return dialogSnapshotOf(
-      state,
-      current.active.pageId,
-      viewport,
-      dialogAfter,
-      canFillCard
-    );
+    return {
+      ...(applied === undefined ? {} : { applied }),
+      view: dialogSnapshotOf(
+        state,
+        current.active.pageId,
+        viewport,
+        dialogAfter,
+        canFillCard
+      ),
+    };
   }
 
   const session = await ensurePageSession(
@@ -777,5 +798,5 @@ export const lookAtPageView = async (
     picture: jpeg.toString("base64"),
   };
   state.lastView = view;
-  return view;
+  return { ...(applied === undefined ? {} : { applied }), view };
 };

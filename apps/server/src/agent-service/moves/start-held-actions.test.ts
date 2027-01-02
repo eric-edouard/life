@@ -222,7 +222,7 @@ const readConsumerSummary = async (
   const { forwardedCount, forwardedWords } = await readForwardedOutcome(f);
   const day = await readDayParts(DAY);
   if (typeof day === "string") {
-    throw new Error(`expected day parts, got: ${day}`);
+    throw new TypeError(`expected day parts, got: ${day}`);
   }
   const nightActions = listedActionsForNight(f.ledger, new Date(NIGHT_ISO));
   const logRefs = new Set(

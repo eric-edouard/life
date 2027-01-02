@@ -5,7 +5,9 @@ import { COULD_NOT_START, endOfMainTurn } from "./main-turn-end";
 
 // How a main session's run ends: no clock of Life's ends one that works.
 
-const never = new Promise<void>(() => undefined);
+const never = new Promise<void>(() => {
+  // Never settles.
+});
 const runOf = (
   begun: Promise<void> = Promise.resolve()
 ): {

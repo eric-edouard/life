@@ -124,9 +124,8 @@ export function messagesAutomation({
     if (await isInFront()) {
       throw r.no("Messages is in use on your Mac");
     }
-    const clipboard = r.text
-      ? ((await run(["pbpaste"])).stdout ?? "")
-      : undefined;
+    const clipboard =
+      r.text === true ? ((await run(["pbpaste"])).stdout ?? "") : undefined;
     try {
       const done = await run([
         cli,
@@ -136,7 +135,8 @@ export function messagesAutomation({
         join(IMESSAGE_CLI_DIR, "data"),
         ...args,
       ]);
-      if (done.killed) {
+      const isKilled = Boolean(done.killed);
+      if (isKilled) {
         throw r.unsure(`Messages didn't answer: read the chat`);
       }
       if (done.code !== 0) {

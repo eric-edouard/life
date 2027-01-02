@@ -114,7 +114,9 @@ async function call(id: string, key: string, name: string, args: object) {
   const body = await res.text();
   const data = body.split("\n").find((l) => l.startsWith("data:"));
   const result = res.ok
-    ? (JSON.parse(data ? data.slice(5) : body).result as {
+    ? (JSON.parse(
+        typeof data === "string" && data !== "" ? data.slice(5) : body
+      ).result as {
         content: { text: string }[];
         isError: boolean;
       })
@@ -649,7 +651,11 @@ describe("a read-only turn's reads", () => {
         annotations?: { readOnlyHint?: boolean };
         name: string;
       }[] =
-        JSON.parse(data ? data.slice(prefix.length) : "{}").result?.tools ?? [];
+        JSON.parse(
+          typeof data === "string" && data !== ""
+            ? data.slice(prefix.length)
+            : "{}"
+        ).result?.tools ?? [];
       expect(tools.map((t) => t.name)).toContain("read_day");
       expect(
         tools.filter((t) => t.annotations?.readOnlyHint !== true)

@@ -95,10 +95,10 @@ const windowOf = (
   level: number | undefined,
   limits: { maxAgeS?: number; maxCount?: number }
 ) =>
-  takes(level) &&
-  (Object.fromEntries(
-    Object.entries(limits).filter(([, v]) => v !== undefined)
-  ) as typeof limits);
+  takes(level) && {
+    ...(limits.maxAgeS === undefined ? {} : { maxAgeS: limits.maxAgeS }),
+    ...(limits.maxCount === undefined ? {} : { maxCount: limits.maxCount }),
+  };
 
 /**
  * What a room takes besides text, from its features: none of it when its bridge never said. His typing and read
@@ -118,7 +118,9 @@ export function chatTakesOf(f?: RoomFeatures, isJoined = false): ChatTakes {
     mentions: takes(f?.formatting?.user_link),
     reaction:
       takes(f?.reaction) &&
-      (f?.allowed_reactions?.length ? f.allowed_reactions : true),
+      (f?.allowed_reactions !== undefined && f.allowed_reactions.length > 0
+        ? f.allowed_reactions
+        : true),
     readReceipts: isJoined && f?.read_receipts === true,
     reply: takes(f?.reply),
     typing: isJoined && f?.typing_notifications === true,
@@ -146,10 +148,19 @@ function fileProblemOf(
     ) {
       return `this chat takes no ${file.mime} files`;
     }
-    if (ff.max_size && file.size > ff.max_size) {
+    if (
+      ff.max_size !== undefined &&
+      ff.max_size > 0 &&
+      file.size > ff.max_size
+    ) {
       return `this chat takes files up to ${sizeWords(ff.max_size)}`;
     }
-    if (file === d.files?.[0] && d.text && !takes(ff.caption)) {
+    if (
+      file === d.files?.[0] &&
+      d.text !== undefined &&
+      d.text !== "" &&
+      !takes(ff.caption)
+    ) {
       return "this chat takes no caption on a file: send the text as its own card";
     }
   }
@@ -167,7 +178,10 @@ export const partsOf = (d: Outgoing): Outgoing[] => [
 
 /** What of a draft the room can't take, in words for the asking agent; none when it takes all of it. */
 export function featureProblemOf(d: Outgoing, f?: RoomFeatures) {
-  if (!f && (d.onMessage || d.files || d.mentions)) {
+  if (
+    !f &&
+    ((d.onMessage !== undefined && d.onMessage !== "") || d.files || d.mentions)
+  ) {
     return "this chat takes text only: its bridge hasn't said what else it takes (a chat opened and used on the bridge does)";
   }
   return takesProblemOf(d, chatTakesOf(f)) ?? fileProblemOf(d, f);
@@ -195,7 +209,7 @@ export function contentOf(
     users: string[];
   }
 ) {
-  if (d.reaction) {
+  if (d.reaction !== undefined && d.reaction !== "") {
     return {
       "m.relates_to": {
         event_id: target,
@@ -208,15 +222,16 @@ export function contentOf(
   // Absent/empty approved formatting means the draft was approved as plain text (already normalized at ask time for
   // proposals, or verbatim for typed/forwarded/hand-edited): never re-parse as Markdown at delivery.
   const isApprovedPlain = !d.formatting || d.formatting.length === 0;
-  const formatted = d.text
-    ? formatMatrixMessage(d.text, {
-        features: effectiveFormattingOf(features, d.formatting),
-        mentions: d.mentions,
-        preserveLiteral: isApprovedPlain || (d.preserveLiteral ?? true),
-        syntax,
-        users,
-      })
-    : undefined;
+  const formatted =
+    d.text !== undefined && d.text !== ""
+      ? formatMatrixMessage(d.text, {
+          features: effectiveFormattingOf(features, d.formatting),
+          mentions: d.mentions,
+          preserveLiteral: isApprovedPlain || (d.preserveLiteral ?? true),
+          syntax,
+          users,
+        })
+      : undefined;
   return {
     body: formatted ? formatted.body : file?.name,
     ...(file
@@ -236,7 +251,7 @@ export function contentOf(
             : {}),
         }
       : {}),
-    ...(target
+    ...(target !== undefined && target !== ""
       ? { "m.relates_to": { "m.in_reply_to": { event_id: target } } }
       : {}),
   };

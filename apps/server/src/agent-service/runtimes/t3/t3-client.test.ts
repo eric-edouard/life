@@ -78,7 +78,7 @@ test("a call is a Request on the socket and its Exit is its answer; a Failure is
   f.sockets[0]?.frame({
     _tag: "Exit",
     exit: { _tag: "Failure", cause: "no" },
-    requestId: f.sockets[0]?.sent[1]?.id,
+    requestId: f.sockets[0].sent[1]?.id,
   });
   await expect(refused).rejects.toMatchObject({ kind: "refused" });
   expect(f.posts).toEqual(["/oauth/token", "/api/auth/websocket-ticket"]);
@@ -427,4 +427,37 @@ test("embedded readiness and HTTP transfers use a direct loopback connection", a
   } finally {
     sent.mockRestore();
   }
+});
+
+test("lost deduplicates reconnect timers across concurrent followers and close cancels pending reconnects", async () => {
+  const f = fakeServer();
+  let ticketAttempts = 0;
+  const client = t3ClientOf(
+    { bootstrapSecret: "s", url: "http://t3.test" },
+    {
+      ...f.deps,
+      fetch: (url) => {
+        if (url.endsWith("/api/auth/websocket-ticket")) {
+          ticketAttempts += 1;
+          return Promise.resolve(new Response("down", { status: 503 }));
+        }
+        return f.deps.fetch(url);
+      },
+    }
+  );
+  client.follow("t1", () => undefined);
+  client.follow("t2", () => undefined);
+  client.follow("t3", () => undefined);
+  await settle();
+  expect(ticketAttempts).toBe(1);
+
+  // One reconnect timer fires after 500 ms (not three).
+  await Bun.sleep(620);
+  expect(ticketAttempts).toBe(2);
+
+  // Closing cancels the pending reconnect timer and rejects new calls without connecting.
+  client.close();
+  await expect(client.dispatch({ type: "x" })).rejects.toThrow("closed");
+  await Bun.sleep(620);
+  expect(ticketAttempts).toBe(2);
 });

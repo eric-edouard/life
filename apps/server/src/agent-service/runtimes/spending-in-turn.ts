@@ -102,7 +102,7 @@ export function inTurnSpendingStop(
   return {
     /** The turn has cost `usd` so far: the stop's line, once the agent service answers one. */
     heard(usd: number): Promise<string | undefined> {
-      if (stop) {
+      if (typeof stop === "string" && stop !== "") {
         return Promise.resolve(stop);
       }
       latest = Math.max(latest, usd);

@@ -31,7 +31,12 @@ const queueRequestedHandBacks = (
     if (!(isOpenMatter(m) && back) || Date.parse(back.at) < Date.parse(since)) {
       return [];
     }
-    const s = open.find((a) => a.matter_id && matterNow(a.matter_id) === m.id);
+    const s = open.find(
+      (a) =>
+        a.matter_id !== null &&
+        a.matter_id !== "" &&
+        matterNow(a.matter_id) === m.id
+    );
     return s && Date.parse(s.opened_at) <= Date.parse(back.at)
       ? [
           {
@@ -68,10 +73,14 @@ export function pollHandBacks(
   }
   const holders = snapshot ?? readOpenMatterHolders();
   const last = readCursor(db, CURSOR);
-  const was: Record<string, string> = last ? JSON.parse(last) : {};
+  const was: Record<string, string> =
+    typeof last === "string" && last !== "" ? JSON.parse(last) : {};
   const onMatter = (matter: string) =>
     openAssignments(db).find(
-      (s) => s.matter_id && matterNow(s.matter_id) === matter
+      (s) =>
+        s.matter_id !== null &&
+        s.matter_id !== "" &&
+        matterNow(s.matter_id) === matter
     );
   db.transaction(() => {
     queue(
@@ -94,7 +103,11 @@ export function pollHandBacks(
       db,
       CURSOR,
       JSON.stringify(
-        Object.fromEntries([...holders].filter(([, heldAt]) => heldAt))
+        Object.fromEntries(
+          [...holders].filter(
+            ([, heldAt]) => typeof heldAt === "string" && heldAt !== ""
+          )
+        )
       )
     );
   })();

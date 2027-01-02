@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, expectTypeOf, test } from "bun:test";
 
 import { Settings } from "../../core/settings";
 import type { Requirement } from "../../wire/integration";
@@ -45,39 +45,37 @@ const { ai, google, payments, pendant, source, voice } = working;
 type Remedy = NonNullable<IntegrationHealth["remedy"]>;
 type Target = Pick<Integration, "fixAt" | "openStep">;
 
-const missing: {
-  [K in Requirement["kind"]]: [
-    Extract<Requirement, { kind: K }>,
-    IntegrationFacts,
-    Remedy?,
-  ][];
-} = {
-  credits: [[{ kind: "credits", with: "openrouter" }, ai, "ai"]],
-  device: [
-    [{ kind: "device", what: "pendant" }, pendant],
-    [{ kind: "device", what: "phone" }, source],
+const key = {
+  kind: "key",
+  name: "test",
+  opens: "https://example.test",
+} satisfies Requirement;
+const missing = [
+  [{ kind: "credits", with: "openrouter" }, ai, "ai"],
+  [{ kind: "device", what: "pendant" }, pendant],
+  [{ kind: "device", what: "phone" }, source],
+  [{ kind: "install", what: "claude_code" }, ai, "ai"],
+  [{ kind: "install", what: "codex" }, ai, "ai"],
+  [key, ai, "ai"],
+  [key, source, "network"],
+  [{ ...key, optional: true }, source],
+  [
+    { kind: "permission", check: "full_disk_access" },
+    source,
+    "permission:full_disk_access",
   ],
-  install: [
-    [{ kind: "install", what: "claude_code" }, ai, "ai"],
-    [{ kind: "install", what: "codex" }, ai, "ai"],
-  ],
-  key: [
-    [{ kind: "key", name: "test", opens: "https://example.test" }, ai, "ai"],
-  ],
-  permission: [
-    [
-      { kind: "permission", check: "full_disk_access" },
-      source,
-      "permission:full_disk_access",
-    ],
-  ],
-  sign_in: [
-    [{ kind: "sign_in", with: "claude" }, ai, "ai"],
-    [{ kind: "sign_in", with: "codex" }, ai, "ai"],
-    [{ kind: "sign_in", with: "google" }, google, "google"],
-    [{ kind: "sign_in", with: "network" }, source, "network"],
-  ],
-};
+  [{ kind: "sign_in", with: "claude" }, ai, "ai"],
+  [{ kind: "sign_in", with: "codex" }, ai, "ai"],
+  [{ kind: "sign_in", with: "google" }, google, "google"],
+  [{ kind: "sign_in", with: "network" }, source, "network"],
+] satisfies [Requirement, IntegrationFacts, Remedy?][];
+
+// A new provider, program or permission needs a case even when its kind already exists.
+expectTypeOf<Requirement>().toExtend<(typeof missing)[number][0]>();
+
+const settingsLinks = SETTINGS_LINKS.pages.map(
+  (page) => `life://open?screen=settings/${page}`
+);
 
 for (const windows of [false, true]) {
   const host = hostPlatformFor(windows);
@@ -138,18 +136,21 @@ for (const windows of [false, true]) {
       expect(remedy === undefined || (row.why?.trim().length ?? 0) > 0).toBe(
         true
       );
+      expect(row.fixAt === undefined || settingsLinks.includes(row.fixAt)).toBe(
+        true
+      );
       return row;
     };
 
-    expect(SETTINGS_LINKS.pages).toContain("privacy/google-accounts");
     const networkRows: Integration[] = [];
-    for (const [requirement, facts, remedy] of Object.values(missing).flat()) {
+    for (const [requirement, facts, remedy] of missing) {
       const unmet = { ...requirement, done: false };
       const blocked = { ...facts, requirements: [unmet] };
       const row = check(blocked, remedy);
       check({ ...blocked, on: false });
       check({ ...facts, requirements: [{ ...unmet, done: true }] });
       if (
+        requirement.kind === "permission" ||
         requirement.kind === "credits" ||
         requirement.kind === "install" ||
         (requirement.kind === "sign_in" && requirement.with !== "network")

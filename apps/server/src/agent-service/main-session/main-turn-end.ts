@@ -207,12 +207,14 @@ export async function settleMainSessionAnswer(
   const own = state.followUps.get(entry) ?? state.words[0];
   const text = words.trim()
     ? words
-    : own?.isSpoken === true && heard.reaction
+    : own?.isSpoken === true &&
+        typeof heard.reaction === "string" &&
+        heard.reaction !== ""
       ? `Life replied with ${heard.reaction}.`
       : own?.isPendantPaused === true
         ? PENDANT_PAUSED
         : words;
-  if (!(text.trim() || heard.reaction)) {
+  if (text.trim() === "" && (heard.reaction ?? "") === "") {
     return failed(NO_ANSWER, { failure: "ask_no_answer" });
   }
   const refs = [...new Set([...lifeRefsOf(text), ...heard.refs])];
@@ -221,7 +223,9 @@ export async function settleMainSessionAnswer(
       acts: entry === state.entry ? state.acts : [],
       entry,
       kind: "reply",
-      ...(heard.reaction ? { reaction: heard.reaction } : {}),
+      ...(typeof heard.reaction === "string" && heard.reaction !== ""
+        ? { reaction: heard.reaction }
+        : {}),
       refs,
       text,
     },
@@ -254,10 +258,10 @@ export async function endOfMainTurn(
 ): Promise<{ end: RunEnd; isEndedSettled: boolean }> {
   const late = Promise.withResolvers<"late">();
   const timer = setTimeout(() => late.resolve("late"), beginWithin);
-  run.begun.then(
-    () => clearTimeout(timer),
-    () => clearTimeout(timer)
-  );
+  void (async (): Promise<void> => {
+    await Promise.allSettled([run.begun]);
+    clearTimeout(timer);
+  })();
   const first = await Promise.race([
     run.ended,
     stopped.then(() => "stopped" as const),
@@ -280,7 +284,7 @@ export async function endOfMainTurn(
   }
   return {
     end:
-      first === "stopped" && end?.ok
+      first === "stopped" && end?.ok === true
         ? end
         : {
             ...end,

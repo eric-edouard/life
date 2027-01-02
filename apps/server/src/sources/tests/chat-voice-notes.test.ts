@@ -49,7 +49,7 @@ const TINY_VIDEO_MP4 = Buffer.from(
   "base64"
 );
 
-test.skipIf(!Bun.which("ffmpeg"))(
+test.skipIf(Bun.which("ffmpeg") === null)(
   "a voice note that is not Ogg Opus (a bridge's M4A) is made Ogg Opus; an Ogg one passes as it is",
   async () => {
     const dir = mkdtempSync(join(tmpdir(), "voice-note-"));
@@ -69,7 +69,7 @@ test.skipIf(!Bun.which("ffmpeg"))(
   }
 );
 
-test.skipIf(!Bun.which("ffmpeg"))(
+test.skipIf(Bun.which("ffmpeg") === null)(
   "a file with no audio (not media, or a video stream only) is null, never asked again",
   async () => {
     const dir = mkdtempSync(join(tmpdir(), "voice-note-"));

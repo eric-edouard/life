@@ -26,11 +26,16 @@ import { OWNER_REQUESTS } from "../memory/owner-requests/submitted-request-event
 import { LEDGER } from "../memory/store/memory-paths";
 import { scriptedWatch } from "../test-data/file-trigger-test-watch";
 import {
+  intakeIfOn,
   runPhases,
   TICK_PHASES,
   tickIfOn,
   tickOnWrites,
 } from "./agent-service-cycle";
+import { register, tellAssignment } from "./assignments/assignment-writes";
+import { openEntry } from "./main-session/thread-entries";
+import { flush, on, setup } from "./test-support/test-agent-service";
+import { wakeDue } from "./wakes/wake-due";
 
 // Regression case: agent-service-ticks-on-his-answer. His answer started its turn only at the clock's next tick (p50 4 s).
 
@@ -394,6 +399,34 @@ test("settings-switches-preserve-config: a paused agent service tick never reads
       runtimes: {},
     });
     expect(reads).toBe(0);
+  } finally {
+    writeSettings(SETTINGS, before);
+  }
+});
+
+test("intakeIfOn takes in a forwarded owner ask and steers it into a running worker turn without waiting for the next tick", async () => {
+  const before = readSettings();
+  try {
+    setSettings({ agentService: { ...before.agentService, off: false } });
+    const { agentService, dir, fake } = setup();
+    const id = register(agentService, {
+      brief: "Test brief: print labels",
+      folder: dir,
+      runtime: "fake",
+    });
+    await wakeDue(agentService);
+    await flush();
+    const own = on(agentService, id).id;
+    const entry = openEntry(agentService.db, {
+      words: "don't print the labels",
+    });
+    tellAssignment(agentService, own, "don't print the labels", {
+      entry,
+      ref: "tell-mid-tick-1",
+    });
+    await intakeIfOn(agentService);
+    expect(fake.steered).toHaveLength(1);
+    expect(fake.steered[0]?.text).toContain("don't print the labels");
   } finally {
     writeSettings(SETTINGS, before);
   }

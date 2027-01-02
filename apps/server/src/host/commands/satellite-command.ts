@@ -6,7 +6,7 @@ import { z } from "zod";
 
 import { clock } from "../../core/clock";
 import { sha256Hasher } from "../../core/hash";
-import { log } from "../../core/log";
+import { log, tendHeap } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { LOGS } from "../../core/platform";
 import {
@@ -398,6 +398,7 @@ export async function runSatelliteCli(
       return res === "ok" ? 0 : 1;
     }
     case "run": {
+      tendHeap("satellite");
       const ac = new AbortController();
       process.on("SIGINT", () => ac.abort());
       process.on("SIGTERM", () => ac.abort());

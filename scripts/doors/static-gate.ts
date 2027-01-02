@@ -46,6 +46,9 @@ export {
   staticRunVerdictOf,
 } from "./static-gate-verdict";
 
+const hasActiveJob = (jobs: StaticGateJob[]): boolean =>
+  jobs.some((job) => ACTIVE_STATUSES.has(job.status));
+
 const runUrlOf = (run: StaticGateRun, repository: string): string =>
   run.html_url ??
   (repository
@@ -459,10 +462,16 @@ export const ensureStaticCheckForMerge = (
         continue;
       }
       if (tracked.classification === "pending-jobs") {
+        // Never auto-dispatch a replacement while this run still has queued/in_progress jobs (e.g. Plan checks).
+        if (hasActiveJob(tracked.jobs)) {
+          pendingJobsSince = now();
+          continue;
+        }
         if (
           pendingJobsSince === undefined ||
           now() - pendingJobsSince < jobsAppearTimeoutMs
         ) {
+          pendingJobsSince ??= now();
           continue;
         }
         const otherActive = inspected.find(
@@ -474,6 +483,19 @@ export const ensureStaticCheckForMerge = (
           trackedRunId = otherActive.run.id;
           lastRunUrl = runUrlOf(otherActive.run, input.repository);
           pendingJobsSince = undefined;
+          continue;
+        }
+        const otherPlanning = inspected.find(
+          (item) =>
+            item.run.id !== tracked.run.id &&
+            ACTIVE_STATUSES.has(item.run.status) &&
+            item.classification === "pending-jobs" &&
+            hasActiveJob(item.jobs)
+        );
+        if (otherPlanning !== undefined) {
+          trackedRunId = otherPlanning.run.id;
+          lastRunUrl = runUrlOf(otherPlanning.run, input.repository);
+          pendingJobsSince = now();
           continue;
         }
         const existingFailed = inspected

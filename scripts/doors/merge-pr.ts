@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import process from "node:process";
 
 import { git as runGitProc } from "@life/server/src/core/git";
@@ -549,6 +550,31 @@ const parsePrViewJson = (raw: string): PrViewData | undefined => {
   }
 };
 
+/** Reads the locked admitted base SHA recorded by `publication.py` under `flock`. */
+export const readLockedPublicationBase = (
+  recordPath: string | undefined,
+  pr: string,
+  baseRefName: string
+): string | undefined => {
+  if (recordPath === undefined || recordPath === "") {
+    return undefined;
+  }
+  try {
+    const raw = parseJson(readFileSync(recordPath, "utf8"));
+    if (
+      raw?.phase === "preparing" &&
+      String(raw.target) === pr &&
+      raw.branch === baseRefName &&
+      isFullSha(raw.base)
+    ) {
+      return raw.base.toLowerCase();
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+};
+
 /** Static dispatch/wait is restricted strictly to `--prepare` (outside the publication lock); locked merges and `--check-only` are verify-only. */
 export const isStaticGateReadOnly = (
   prepare: boolean,
@@ -583,7 +609,17 @@ const main = (): void => {
   runOrExit(baseFetchOf(baseRefName, `refs/pull/${data.number}/head`));
   // FETCH_HEAD has one line per fetch: resolve the base explicitly, never depend on its order.
   const baseRef = `origin/${baseRefName}`;
-  const baseOid = runOrExit(["git", "rev-parse", baseRef]).trim().toLowerCase();
+  const lockedBaseOid =
+    checkOnly || prepare
+      ? undefined
+      : readLockedPublicationBase(
+          process.env.LIFE_PUBLICATION_RECORD,
+          String(data.number),
+          baseRefName
+        );
+  const baseOid =
+    lockedBaseOid ??
+    runOrExit(["git", "rev-parse", baseRef]).trim().toLowerCase();
   const readIssue = issueReaderOf(repository);
   const headRefOid = data.headRefOid.toLowerCase();
   const mergeBaseOid = runOrExit([

@@ -459,7 +459,9 @@ async function until(isDone: () => boolean | Promise<boolean>, ms: number) {
   }
 }
 
-test.skipIf(!(BUILT && CODEX && CLAUDE))(
+test.skipIf(
+  (BUILT ?? "") === "" || (CODEX ?? "") === "" || (CLAUDE ?? "") === ""
+)(
   "native delegation, Claude to Codex: the guard lets a local task through, the child's Life tool call carries the root turn's key, its send is refused, Stop reaches it, and a task still running at the run's end delivers its result within the turn",
   async () => {
     mkdirSync(work, { recursive: true });
@@ -481,7 +483,7 @@ test.skipIf(!(BUILT && CODEX && CLAUDE))(
     );
     const free = Bun.serve({ fetch: () => new Response(), port: 0 });
     const port = free.port ?? 0;
-    free.stop(true);
+    await free.stop(true);
     let server: Awaited<ReturnType<typeof startT3Server>> | undefined;
     let client: T3Client | undefined;
     /** Each usage report priced: `<instance>:<model>` and its fresh input tokens. */
@@ -652,12 +654,12 @@ test.skipIf(!(BUILT && CODEX && CLAUDE))(
         `left: child ${left} task ${leftStatus}, runs ${JSON.stringify((await runsOf(left ?? "")).map(statusOf))}, root runs ${rootRuns}`
       );
     } finally {
-      if (process.env.LIFE_T3_EVIDENCE) {
+      if ((process.env.LIFE_T3_EVIDENCE ?? "") !== "") {
         process.stdout.write(`${evidence.join("\n")}\n`);
       }
       await server?.stop();
-      models.server.stop(true);
-      life.server.stop(true);
+      await models.server.stop(true);
+      await life.server.stop(true);
     }
   },
   600_000

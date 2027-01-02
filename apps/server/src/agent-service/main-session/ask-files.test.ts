@@ -79,7 +79,10 @@ const his = async () => `Bearer ${await token({ agent: undefined })}`;
 const upload = async (body: string, bearer?: string) =>
   await app.request("/files", {
     body,
-    headers: bearer ? { authorization: bearer } : {},
+    headers:
+      typeof bearer === "string" && bearer !== ""
+        ? { authorization: bearer }
+        : {},
     method: "POST",
   });
 const download = async (id: string) =>
@@ -405,7 +408,7 @@ test("two uploads of the same bytes at once both keep the file", async () => {
     upload("same made-up photo", bearer),
   ]);
   expect(both.map((r) => r.status)).toEqual([200, 200]);
-  const kept = (await both[0]?.json()) as { id: string };
+  const kept = (await both[0].json()) as { id: string };
   expect(existsSync(askFilePathOf(kept.id))).toBe(true);
 });
 

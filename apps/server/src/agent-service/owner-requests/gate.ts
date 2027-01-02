@@ -72,12 +72,15 @@ export function replyAtOf(
   counted = readExchangeCounts
 ) {
   const ref =
-    draft && !draft.people
+    draft && (draft.people === undefined || draft.people === 0)
       ? draft.recent?.find((m) => m.sender.ref !== OWNER)?.sender.ref
       : undefined;
-  const hour = ref ? replyHourOf(counted()?.people[ref] ?? [], now) : undefined;
+  const hour =
+    typeof ref === "string" && ref !== ""
+      ? replyHourOf(counted()?.people[ref] ?? [], now)
+      : undefined;
   if (hour === undefined) {
-    return;
+    return undefined;
   }
   const hm = `${String(hour).padStart(2, "0")}:00`;
   const today = dayNow(now);
@@ -109,7 +112,9 @@ const followUpsOf = (
       const turn = turns
         .get(askedOn(d) ?? "")
         ?.find(
-          (t) => t.started_at <= d.at && (!t.ended_at || t.ended_at >= d.at)
+          (t) =>
+            t.started_at <= d.at &&
+            ((t.ended_at ?? "") === "" || (t.ended_at ?? "") >= d.at)
         );
       return turn !== undefined && FOLLOW_UP_CAUSES.has(turn.cause)
         ? [d.id]
@@ -151,22 +156,26 @@ export const queueSentBacks = (
     )
   );
   let isOwned = true;
-  const events = cards.all.flatMap((d) => {
+  const events: {
+    assignment: string;
+    eventId: string;
+    payload: { id: string };
+  }[] = [];
+  for (const d of cards.all) {
     if (!sentBack.has(d.id) || d.state !== "sent_back") {
-      return [];
+      continue;
     }
     const assignment = cards.owners.get(d.id);
-    isOwned &&= assignment !== undefined;
-    return assignment
-      ? [
-          {
-            assignment,
-            eventId: sentBackEventIdOf(d.id),
-            payload: { id: d.id },
-          },
-        ]
-      : [];
-  });
+    if (assignment === undefined || assignment === "") {
+      isOwned = false;
+      continue;
+    }
+    events.push({
+      assignment,
+      eventId: sentBackEventIdOf(d.id),
+      payload: { id: d.id },
+    });
+  }
   db.transaction(() => {
     if (events.length > 0) {
       queue(db, SENT_BACK, events);

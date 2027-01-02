@@ -120,7 +120,9 @@ export function answerOf(r: Run, from: string) {
     // no id came back
   }
   const id = out.messageId ?? out.id;
-  return id ? `gmail:${id}` : "gmail: no id came back";
+  return id !== undefined && id !== ""
+    ? `gmail:${id}`
+    : "gmail: no id came back";
 }
 
 /**
@@ -186,20 +188,25 @@ export function gmailSend({
     const from = d.from ?? "";
     const onMessage = d.onMessage ?? "";
     const rfc = onMessage ? messageIdOfMail(onMessage) : undefined;
-    if (onMessage && !(rfc && MESSAGE_ID.test(rfc))) {
+    if (
+      onMessage !== "" &&
+      (rfc === undefined || rfc === "" || !MESSAGE_ID.test(rfc))
+    ) {
       return { problem: "`onMessage` isn't a mail's id (`mail:<Message-ID>`)" };
     }
     const r = await gog(from, [
       "messages",
       "search",
-      rfc ? `rfc822msgid:${rfc}` : "in:sent",
+      rfc !== undefined && rfc !== "" ? `rfc822msgid:${rfc}` : "in:sent",
       "--max=1",
       "--ids-only",
     ]);
     if (wasKilled(r) || r.code !== 0) {
       return { problem: lookupFailed(r, from) };
     }
-    return rfc ? await resolveReplyId(from, rfc, onMessage, r.stdout) : {};
+    return rfc !== undefined && rfc !== ""
+      ? await resolveReplyId(from, rfc, onMessage, r.stdout)
+      : {};
   };
   return {
     block: () => Promise.resolve(undefined),
@@ -209,10 +216,17 @@ export function gmailSend({
     messageIdOf: (_chat, id) => readGmailIdOfSent(id),
     refusal: async (d) => {
       const cannot = takesProblemOf(d, TAKES);
-      if (cannot) {
+      if (cannot !== undefined && cannot !== "") {
         return cannot;
       }
-      if (!(d.from && d.to && d.subject)) {
+      if (
+        d.from === undefined ||
+        d.from === "" ||
+        d.to === undefined ||
+        d.to === "" ||
+        d.subject === undefined ||
+        d.subject === ""
+      ) {
         return "a mail needs `from`, `to` and `subject`";
       }
       if ((d.files ?? []).reduce((n, f) => n + f.size, 0) > FILE_MAX) {
@@ -221,7 +235,12 @@ export function gmailSend({
       if (!(await addresses()).includes(d.from.toLowerCase())) {
         return `${d.from} isn't one of his mail addresses`;
       }
-      if (!(isAddresses(d.to) && (!d.cc || isAddresses(d.cc)))) {
+      if (
+        !(
+          isAddresses(d.to) &&
+          (d.cc === undefined || d.cc === "" || isAddresses(d.cc))
+        )
+      ) {
         return "`to` and `cc` are addresses separated by commas";
       }
       return (await lookup(d)).problem;
@@ -233,22 +252,26 @@ export function gmailSend({
           ? notSent(found.problem)
           : found.problem;
       }
-      const from = d.from as string;
-      const folder = d.files
-        ? await mkdtemp(join(staging, "life-mail-"))
-        : undefined;
+      const from = d.from ?? "";
+      const files = d.files ?? [];
+      const folder =
+        files.length > 0
+          ? await mkdtemp(join(staging, "life-mail-"))
+          : undefined;
       try {
         const attach: string[] = [];
-        for (const [i, file] of (d.files ?? []).entries()) {
-          // Each in a folder of its own: two files of one name never overwrite each other.
-          const path = join(
-            folder as string,
-            String(i),
-            basename(file.name).replaceAll(",", "_")
-          );
-          await mkdir(dirname(path));
-          await copyFile(file.path, path, constants.COPYFILE_FICLONE);
-          attach.push(`--attach=${path}`);
+        if (folder !== undefined) {
+          for (const [i, file] of files.entries()) {
+            // Each in a folder of its own: two files of one name never overwrite each other.
+            const path = join(
+              folder,
+              String(i),
+              basename(file.name).replaceAll(",", "_")
+            );
+            await mkdir(dirname(path));
+            await copyFile(file.path, path, constants.COPYFILE_FICLONE);
+            attach.push(`--attach=${path}`);
+          }
         }
         const formatted = formatMailContent(
           d.text ?? "",
@@ -262,14 +285,16 @@ export function gmailSend({
           [
             ...GMAIL_SEND,
             `--to=${d.to}`,
-            ...(d.cc ? [`--cc=${d.cc}`] : []),
+            ...(d.cc !== undefined && d.cc !== "" ? [`--cc=${d.cc}`] : []),
             `--from=${from}`,
             `--subject=${d.subject}`,
             `--body=${formatted.text}`,
             ...(formatted.html !== undefined
               ? [`--body-html=${formatted.html}`]
               : []),
-            ...(found.id ? [`--reply-to-message-id=${found.id}`] : []),
+            ...(found.id !== undefined && found.id !== ""
+              ? [`--reply-to-message-id=${found.id}`]
+              : []),
             ...attach,
           ],
           sendMs(d)
@@ -279,7 +304,7 @@ export function gmailSend({
         }
         return [answerOf(r, from)];
       } finally {
-        if (folder) {
+        if (folder !== undefined) {
           await rm(folder, { force: true, recursive: true });
         }
       }

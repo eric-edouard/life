@@ -170,7 +170,7 @@ async function pollReplyNews(o: {
   onTestFinished(() => writeSettings(SETTINGS, before));
   // The chat as its source lists it: one-to-one with Ana unless a group.
   const line = fakeMessaging([
-    o.group
+    o.group === true
       ? { chat: "!chatKai", isGroup: true, members: ["ana", "stranger"] }
       : { chat: "!chatKai", members: ["ana"] },
   ]);
@@ -188,8 +188,8 @@ async function pollReplyNews(o: {
     },
     messaging: { ...before.messaging, agentReplies: o.agentReplies },
   });
-  if (o.muted) {
-    changeLocalChatState(
+  if (o.muted === true) {
+    await changeLocalChatState(
       {
         chats: [{ chat: chatRefOf("line", "!chatKai") }],
         mutedUntil: "always",
@@ -224,9 +224,10 @@ async function pollReplyNews(o: {
         matterKey: o.matterKey ?? "reply:!chatKai",
         origin: "inferred",
         people: o.people ?? ["person:test-ana"],
-        primary: o.noChannel
-          ? { ...by, at, quote: "A line", ref }
-          : { ...by, at, channel: "line", quote: "A line", ref },
+        primary:
+          o.noChannel === true
+            ? { ...by, at, quote: "A line", ref }
+            : { ...by, at, channel: "line", quote: "A line", ref },
         steps: [{ kind: o.stepKind ?? "to_do", ref }],
         title: "Back in town",
       },

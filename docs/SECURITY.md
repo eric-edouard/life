@@ -512,7 +512,7 @@ The no-store reply carries the code, proof and connection details. Life never lo
 Possession of this link lets someone pair as a Mac app. A move excludes Mac clients and their refreshes in both directions.
 
 Phone, Mac app, satellite and agent claims exclude one another. The paired phone and Mac app (`isOwnersApp`) can act on
-requests, typed cards, chats, network and site sign-ins, 1Password, attachments and page previews, settings (including
+requests, typed cards, chats, network and site sign-ins, 1Password (including the opt-in, off-by-default "Sign in without asking" switch on `POST /vault/1password/auto-sign-in`, which lets Life automatically answer a worker's new read-only `signin` card with `via: "auto"` on an exact-origin unique 1Password login during an owner-initiated full-power turn, bounded to one attempt, one-time session, and a visible thread record with Undo; switching it off aborts in-progress automatic sign-ins without closing owner-tapped ones; a malicious page read during an owner-started task could still prompt the worker to ask for another site in the connected vault, so logins he wants kept out stay out of that vault), attachments and page previews, settings (including
 `phone.*`), AI accounts, sleep, connected apps and Lives, plugins, host updates, backup status, reminder Done, Later,
 Stop and Undo, and the Messages automation test. Tool declarations govern both discovery and calls.
 Only his paired Mac app (`appKindOfAuth === "macApp"`) may reach the overview door on the connector (`GET /status/overview`,
@@ -935,9 +935,14 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   and forgets the ID; on again, a new ID. Local "Save diagnostics" in the Mac menu bar and setup error screen,
   and "Save diagnostics" in Windows' tray, write only an allowlisted non-PII summary archive (`setup-summary.json` and enum `setup-events.json`, never raw logs) to
   `~/Downloads` and uploads nothing.
-- With OpenRouter as his engine, its key alone to OpenRouter's credits API (`creditsNow`, `models/providers/api-engines.ts`), at most once a
-  minute while the integrations or model spending are read, to show whether his balance is above zero and what is left: nothing of his data.
-  While he changes to OpenRouter in setup, also every 3 seconds until his credits are in, 10 minutes at most (`waitForOpenRouterCredits`).
+- While OpenRouter is an active provider (memory, agents, or cloud speech), its key alone goes to OpenRouter's credits
+  API (`openrouter.ai/api/v1/credits`, `creditsNow` in `models/providers/api-engines.ts`) and key-usage API
+  (`openrouter.ai/api/v1/key`, `readOpenRouterKeyUsage` in `models/providers/api-engines.ts`), each cached for at most
+  once a minute while integrations or current-month model spending are read, to show whether his balance is above zero,
+  what is left, and his key's monthly spend: nothing of his data. Switching away from OpenRouter stops these polls even
+  when earlier days in the month have OpenRouter spend.
+  While he changes to OpenRouter in setup, `/api/v1/credits` is also checked every 3 seconds until his credits are in,
+  10 minutes at most (`waitForOpenRouterCredits`).
   With any engine, also while the list after a move shows an OpenRouter key that didn't come over, to tick it only once OpenRouter takes the new one
   (`host/status/move-summary.ts`), until he clicks Done.
 - Before asking the selected model who spoke, Life masks recognized secrets in the conversation title and
@@ -1039,8 +1044,11 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   The watching stays on the phone; nothing is sent. Off: refuse it, or remove Life's companion device in Android's settings.
 - The Omi's Bluetooth address goes to his own computer, inside the name its recordings are kept under (`android-omi-<address>`), so two
   Omis are never mixed. No one else gets it: a conversation's id carries only a digest of that name.
-- Claude Code and Codex, when Life runs them on his subscription (its model calls), send Anthropic and
-  OpenAI their own usage telemetry besides the calls themselves. Off: turn telemetry off in that CLI's own settings.
+- Claude Code and Codex, when Life runs them on his subscription (its memory and voice model calls): Life disables
+  Claude Code's non-essential traffic, cloud MCP servers and IDE auto-connect (`CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`,
+  `ENABLE_CLAUDEAI_MCP_SERVERS=false`, `CLAUDE_CODE_AUTO_CONNECT_IDE=0`) on both macOS and Windows (`models/providers/claude.ts`),
+  and passes `-c analytics.enabled=false` and `-c check_for_update_on_startup=false` to Codex (`models/providers/codex/codex-verify.ts`).
+  Off: choose another engine.
 - To a registered agent's runtime on the embedded T3: Codex, which sends its turns to OpenAI on his ChatGPT sign-in, or
   Claude Code, which sends them to Anthropic on the Claude login he chose (`agentService.claudeLogin`) with Claude Code's
   own telemetry on (its sessions read none of his settings, so his telemetry switch there doesn't reach them), and T3's
@@ -1143,9 +1151,11 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   on this computer. With the `gmail` source on, requests for each signed-in mailbox's messages (copied into
   `archive/gmail.sqlite`, `sources/mail/gmail-archive.ts`), a message's raw copy when Life reads one of its files
   (`readGmailFileBytes`), and for his Google Contacts' names and handles
-  (`sources/contacts/google-contacts.ts`). While any of these is set, and at each `connectGoogle`, one cheap read per service
-  (Gmail labels, calendars, task lists, one contact) per signed-in account every 5 minutes, proving Google granted what
-  was asked; the answers are dropped (his issue life#1667). Nothing goes to Life's developer.
+  (`sources/contacts/google-contacts.ts`). At sign-in Life checks Google’s grants with one read per service
+  (Gmail labels, calendars, task lists, one contact) and drops the answers. While a Google source or destination is set,
+  status reads reuse the account check for five minutes and the grant checks for six hours per account set and consent
+  revision. An explicit agent call to `read_integrations` repeats these checks for the signed-in accounts without
+  saving the results. Nothing goes to Life's developer.
 - Optional owner voice setup sends a confirmed pendant or iPhone clip to the paired Mac or Windows PC
   (`POST /owner-voice`, phone grant). Only the local speech service on loopback receives it for analysis.
   The separate setup clip has no cloud transcription, audio logs or retained copy. Ordinary pendant processing and backup still apply. The biometric reference, model revision, duration

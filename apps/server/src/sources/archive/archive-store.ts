@@ -91,15 +91,15 @@ export interface NotesArchive {
   ) => Pick<NoteVersion, "deleted" | "files" | "text"> | null;
 }
 
-/** Runs `use` on the Notes archive in `dir`, closed after. */
-export function withNotesArchive<T>(dir: string, use: (a: NotesArchive) => T) {
+/** Runs `work` on the Notes archive in `dir`, closed after. */
+export function withNotesArchive<T>(dir: string, work: (a: NotesArchive) => T) {
   const db = openNotes(dir);
   try {
     const body = db.query<
       Pick<NoteVersion, "deleted" | "files" | "text">,
       [number]
     >("select text, files, deleted from versions where rowid = ?");
-    return use({
+    return work({
       appendVersions: (versions) =>
         insertRecords(
           db,
@@ -147,11 +147,11 @@ export interface PhoneArchive {
   appendCalls: (calls: readonly PhoneCallVersion[]) => number;
 }
 
-/** Runs `use` on the phone archive in `dir`, closed after. */
-export function withPhoneArchive<T>(dir: string, use: (a: PhoneArchive) => T) {
+/** Runs `work` on the phone archive in `dir`, closed after. */
+export function withPhoneArchive<T>(dir: string, work: (a: PhoneArchive) => T) {
   const db = openPhone(dir);
   try {
-    return use({
+    return work({
       appendCalls: (calls) =>
         insertRecords(
           db,
@@ -194,14 +194,14 @@ export interface ScreenArchive {
   appendEvents: (events: readonly ScreenEvent[]) => number;
 }
 
-/** Runs `use` on the Screen Time archive in `dir`, closed after. */
+/** Runs `work` on the Screen Time archive in `dir`, closed after. */
 export function withScreenArchive<T>(
   dir: string,
-  use: (a: ScreenArchive) => T
+  work: (a: ScreenArchive) => T
 ) {
   const db = openScreen(dir);
   try {
-    return use({
+    return work({
       appendEvents: (events) =>
         insertRecords(
           db,

@@ -84,6 +84,26 @@ describe("heavy lane memory and release guards", (): void => {
     },
     MEMORY_TEST_TIMEOUT_MS
   );
+
+  for (const lane of ["eval", "light"] as const) {
+    it(
+      `${lane} lane blocks on low memory and resumes once memory clears`,
+      async (): Promise<void> => {
+        using state = testWorkspace();
+        memoryShims(state.path, LOW_FREE_PERCENT, 0);
+        const job = queuedJob(state.path, lane);
+        try {
+          await readUntil(job.stderr, `lane=${lane}, guard=mem/swap`);
+          memoryShims(state.path);
+          expect(await awaitReadyAndFinish(job)).toBe(0);
+        } finally {
+          job.kill();
+          await job.exited;
+        }
+      },
+      MEMORY_TEST_TIMEOUT_MS
+    );
+  }
 });
 
 it(

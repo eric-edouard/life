@@ -201,7 +201,7 @@ function settingsRefusalOf(settings: T3Config["settings"]): string | undefined {
   if (settings?.personalConfig === undefined || settings.personalConfig) {
     return "T3 loads his own provider setup (it didn't take Life's settings)";
   }
-  if (!settings.hostedWebSearchOffThreads?.includes(READS_THREAD)) {
+  if (settings.hostedWebSearchOffThreads?.includes(READS_THREAD) !== true) {
     return "T3 leaves Codex's web search on read-only turns (it didn't take Life's settings)";
   }
   return undefined;

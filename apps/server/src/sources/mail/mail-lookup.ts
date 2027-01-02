@@ -31,7 +31,7 @@ export function mailRoot(base = MAIL): string {
     .filter((d) => VERSION_DIR.test(d))
     .sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
   const latest = versions.at(-1);
-  if (!latest) {
+  if (latest === undefined || latest === "") {
     throw new Error(`no Mail store under ${base}`);
   }
   return join(base, latest);
@@ -83,7 +83,7 @@ export const mailIndexFileOf = (root: string) =>
 // "imap://<uuid>/%5BGmail%5D/Sent%20Mail" -> { account: uuid, path: ["[Gmail]", "Sent Mail"] }
 export function parseMailboxUrl(url: string) {
   const m = MAILBOX_URL.exec(url);
-  return m?.[1] && m[2] !== undefined
+  return m?.[1] !== undefined && m[1] !== "" && m[2] !== undefined
     ? { account: m[1], path: m[2].split("/").map(decodeURIComponent) }
     : null;
 }
@@ -101,8 +101,8 @@ export function readMailAt(
   root = mailRoot()
 ): MessageAt | undefined {
   const header = messageIdOfMail(id);
-  if (!header) {
-    return;
+  if (header === undefined || header === "") {
+    return undefined;
   }
   const db = openNativeStore(mailIndexFileOf(root), "mail", MAIL_AT_SHAPE);
   try {
@@ -113,8 +113,11 @@ export function readMailAt(
           where m.deleted = 0 and (g.message_id_header in (?, ?) or m.global_message_id = ?)`
       )
       .get(header, `<${header}>`, header);
-    const at = row?.received && new Date(row.received * 1000).toISOString();
-    return at ? { first: at, last: at } : undefined;
+    if (row === null || row.received === 0) {
+      return undefined;
+    }
+    const at = new Date(row.received * 1000).toISOString();
+    return { first: at, last: at };
   } finally {
     db.close();
   }
@@ -128,7 +131,7 @@ export function readSkippedMail(ids: readonly string[], root = mailRoot()) {
   const byHeader = new Map(
     ids.flatMap((id) => {
       const h = messageIdOfAppleMail(id);
-      return h ? [[h, id] as const] : [];
+      return h !== undefined && h !== "" ? [[h, id] as const] : [];
     })
   );
   const skipped = new Set<string>();
@@ -156,7 +159,7 @@ export function readSkippedMail(ids: readonly string[], root = mailRoot()) {
       const id =
         byHeader.get(normalizeMessageId(r.header)) ??
         byHeader.get(String(r.global));
-      if (id) {
+      if (id !== undefined && id !== "") {
         skipped.add(id);
       }
     }

@@ -8,7 +8,7 @@ import { readComponentOverview } from "../../../scripts/gen/component-overview";
 import { ComponentOverview } from "./pages/component-overview";
 
 test("the Components page renders every exported drawing and every outstanding Swift view", async () => {
-  const library = await import(
+  const library: unknown = await import(
     join(import.meta.dir, "../../../docs/design/system/index.js")
   );
   const markup = renderToStaticMarkup(
@@ -17,7 +17,9 @@ test("the Components page renders every exported drawing and every outstanding S
       overview={readComponentOverview()}
     />
   );
-  for (const name of Object.keys(library)) {
+  const names =
+    typeof library === "object" && library !== null ? Object.keys(library) : [];
+  for (const name of names) {
     expect(markup).toContain(`>${name}</h2>`);
   }
   for (const [name, file] of Object.entries(notDesigned)) {

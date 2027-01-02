@@ -108,7 +108,9 @@ const gatedTurn = (
 /** A run that begins and never ends. */
 const aHangingRun = (): Launched["run"] => ({
   begun: Promise.resolve(),
-  ended: new Promise(() => undefined),
+  ended: new Promise(() => {
+    // Never settles.
+  }),
 });
 
 /** A made-up card of assignment `s`, asked and pending; its id. */

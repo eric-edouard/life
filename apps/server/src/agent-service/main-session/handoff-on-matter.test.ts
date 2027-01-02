@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 
-import { assignmentOf } from "../../agent-service-reads/agent-service-read";
+import {
+  assignmentOf,
+  openTurn,
+  turnOf,
+} from "../../agent-service-reads/agent-service-read";
 import { askFilePathOf } from "../../agent-service-reads/ask-files";
 import { undeliveredWork } from "../../agent-service-reads/handed-work-reads";
 import { questionAskKeyOf } from "../../agent-service-reads/open-questions";
@@ -442,7 +446,7 @@ test("a handoff on an existing matter lands on its assignment, beside his other 
   const replyTo = (words: string) => {
     const asking = entries.find((e) => e.words === words)?.id;
     return entries
-      .filter((e) => e.follows === asking && asking !== undefined)
+      .filter((e) => asking !== undefined && e.follows === asking)
       .map((e) => e.answer);
   };
   expect(replyTo(BIKE_ASK)).toEqual(["Spoke Shop opens Sunday."]);
@@ -1401,4 +1405,44 @@ test("read_assignment distinguishes legitimate busy wait, active wait after pick
     pickup: "blocked",
     unreadOwnerAsk: false,
   });
+});
+
+test("forward_owner_ask_to_agent `interrupt` cuts the named assignment's running turn; a question refuses it", async () => {
+  const { t, worker } = opened();
+  const handed = await asked(
+    t,
+    TAP_ASK,
+    handOn(t, { agent: worker, matter: TAP, said: TAP_ASK })
+  );
+  const to = /"assignment":"(asg_[a-z0-9]+)"/.exec(handed)?.[1];
+  expect(to).toBeDefined();
+  await tick(t);
+  const running = openTurn(t.agentService.db, worker);
+  expect(running?.assignment_id).toBe(to);
+
+  const words = "Stop, do not buy anything for the tap";
+  const refused = await asked(
+    t,
+    words,
+    handOn(t, {
+      agent: worker,
+      interrupt: true,
+      kind: "question",
+      said: words,
+      to,
+    })
+  );
+  expect(refused).toContain("cannot `interrupt`");
+  expect(openTurn(t.agentService.db, worker)?.id).toBe(running?.id);
+
+  const again = "Stop now, do not buy anything for the tap";
+  const cut = await asked(
+    t,
+    again,
+    handOn(t, { agent: worker, interrupt: true, said: again, to })
+  );
+  expect(cut).toContain('"interrupted":true');
+  expect(turnOf(t.agentService.db, running?.id ?? 0)?.outcome).toBe("cut");
+  await tick(t);
+  expect(t.fake.said.at(-1)?.message).toContain(again);
 });

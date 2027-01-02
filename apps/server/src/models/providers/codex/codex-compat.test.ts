@@ -12,7 +12,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { runModelCli } from "../cli-engines";
-import { askCodexWith, codexQuotaWith, readCodexReadiness } from "./codex";
+import {
+  askCodexWith,
+  codexAppServerArgsOf,
+  codexQuotaWith,
+  readCodexReadiness,
+} from "./codex";
 import type { CodexResolveResult, StagedCodexBinary } from "./codex-binary";
 import type {
   CodexCallerMode,
@@ -21,6 +26,8 @@ import type {
 } from "./codex-verify";
 import {
   classifyCodexError,
+  codexMemoryArgsOf,
+  codexVoiceArgsOf,
   probeCodexBinary,
   verifyCodexBinary,
 } from "./codex-verify";
@@ -135,6 +142,7 @@ const seedFakeCodexBinary = async (
     "  exit 1",
     "fi",
     'if [ "$1" = "app-server" ]; then',
+    '  printf \'%s\\n\' "$*" > "$CODEX_HOME/app-server-args.txt"',
     "  read line1; read line2; read line3",
     '  echo \'{"id":2,"result":{"rateLimits":{"primary":{"usedPercent":42,"resetsAt":1800000000}}}}\'',
     "  exit 0",
@@ -442,6 +450,32 @@ const runTransientTimeoutEvictionScenario = async (): Promise<{
 };
 
 describe("local-codex-compatibility: classification and scoped cache", (): void => {
+  it("disables Codex analytics and startup update checks in memory, voice, and app-server args", (): void => {
+    const memoryArgs = codexMemoryArgsOf({
+      binary: "/staged/codex",
+      catalog: "/tmp/catalog.json",
+      cwd: "/tmp/work",
+      images: [],
+      model: "gpt-6.3-astra",
+      reply: "/tmp/reply.txt",
+      system: "SYS",
+    });
+    const voiceArgs = codexVoiceArgsOf({
+      binary: "/staged/codex",
+      catalog: "/tmp/catalog.json",
+      cwd: "/tmp/work",
+      model: "gpt-6.3-astra",
+      reply: "/tmp/reply.txt",
+      schema: "/tmp/schema.json",
+      system: "SYS",
+    });
+    const appServerArgs = codexAppServerArgsOf("/staged/codex");
+    for (const args of [memoryArgs, voiceArgs, appServerArgs]) {
+      expect(args).toContain("analytics.enabled=false");
+      expect(args).toContain("check_for_update_on_startup=false");
+    }
+  });
+
   it("classifies model catalog rejection before stderr truncation with source-specific recovery", async (): Promise<void> => {
     await withTempDir("life-codex-cat-", async (dir: string): Promise<void> => {
       const [bundledErr, localErr] = await Promise.all([
@@ -564,6 +598,12 @@ describe("local-codex-compatibility: verified execution and quota", (): void => 
         });
         const quota = await codexQuotaWith(fakeBin, codexHome);
         expect(quota?.used).toBe(EXPECTED_QUOTA_USED);
+        const appServerArgs = await readFile(
+          join(codexHome, "app-server-args.txt"),
+          "utf8"
+        );
+        expect(appServerArgs).toContain("-c analytics.enabled=false");
+        expect(appServerArgs).toContain("-c check_for_update_on_startup=false");
       }
     );
   });

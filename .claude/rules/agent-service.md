@@ -77,8 +77,8 @@ Every agent service turn, a worker's or the main session's, goes through one pat
    nudge, a steer; `turn-spine.test.ts`); a proven refusal before the prompt (`SessionLive`, `PrePromptCancelled`)
    rolls the claim back. Once the model answers, the turn is begun (`markTurnBegun`); a turn that never began counts
    nothing it was handed.
-3. **Steer**: a wake for a busy agent goes into its running turn, never a queue (`steerRunningTurns`; the main session's
-   `steerIntoTurn`). Steered events are handed to the turn like its own.
+3. **Steer**: a wake for a busy agent goes into its running turn, never a queue (`steerRunningTurns`, also run mid-tick by `intakeIfOn`; the main session's
+   `steerIntoTurn`). Steered events are handed to the turn like its own. His steered words lead with priority over work in progress and refuse `set_assignment_wake_conditions`, `finish_assignment`, `report_work_result` or a card once (`applyRefusal`), so settlement counts them once only after the worker saw them. When his words stop or contradict work in progress, `forward_owner_ask_to_agent` with `interrupt: true` (requiring `to` naming an open assignment) stores the words first, then stops only that assignment's running turn and its delegated tasks (`stopAndSettleOpenTurn(..., "cut")`) so the next turn starts at once with them.
 4. **Refuse**: an agent's tool server lists only its role's tools (`allowedAgentRoles`, `registered-agent-tool.ts`); before each, it asks whether
    this turn may call it (`refusalOf`, `turn-refusal.ts`, turn state alone): the main session only on a turn of his
    words, never a finish or a card while his words wait unread.
