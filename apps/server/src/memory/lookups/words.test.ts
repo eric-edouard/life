@@ -5,12 +5,13 @@ import { DAY, MIN } from "../../core/clock";
 import { EMBEDDER_MODEL } from "../../core/embedder";
 import { setSettings, settings } from "../../core/settings";
 import type { SourceEvent } from "../../records/source";
+import { withWhatsappArchive } from "../../sources/archive/archive-store";
 import { readImessage } from "../../sources/imessage/imessage";
 import { readAppleNotes } from "../../sources/notes/notes";
 import { copyNotes } from "../../sources/notes/notes-copy";
 import { readWhatsapp } from "../../sources/whatsapp/whatsapp";
-import { copyWhatsapp } from "../../sources/whatsapp/whatsapp-copy";
 import {
+  copyWhatsappFixture,
   imessageFixture,
   noteData,
   notesFixture,
@@ -53,14 +54,57 @@ test("chats: WhatsApp, LINE and iMessage, deleted messages shown marked, today i
   const wa = whatsappFixture();
   wa.add(1, "S1", 0, "pay the carpenter", 300);
   wa.add(2, "S2", 0, "meet at 9", 200);
-  copyWhatsapp(wa.source, wa.dir, wa.now);
+  copyWhatsappFixture(wa);
   // S1 is deleted for everyone (text wiped, a placeholder at its time); S2 is edited.
-  wa.wa.run("update ZWAMESSAGE set ZTEXT = null where ZSTANZAID = 'S1'");
-  wa.wa.run(
-    "update ZWAMESSAGE set ZTEXT = 'meet at 10' where ZSTANZAID = 'S2'"
-  );
-  wa.add(3, "S3", 14, null, 300);
-  copyWhatsapp(wa.source, wa.dir, wa.now + 5000);
+  withWhatsappArchive(wa.dir, (archive) => {
+    archive.appendMessages(
+      [
+        {
+          at: new Date(wa.now - 300_000).toISOString(),
+          chat: "120@g.us",
+          chatName: "Team",
+          fromMe: 0,
+          id: "S1",
+          media: "",
+          seenAt: new Date(wa.now + 5000).toISOString(),
+          sender: "+66600000001",
+          senderName: null,
+          shared: 0,
+          text: "",
+          type: 0,
+        },
+        {
+          at: new Date(wa.now - 200_000).toISOString(),
+          chat: "120@g.us",
+          chatName: "Team",
+          fromMe: 0,
+          id: "S2",
+          media: "",
+          seenAt: new Date(wa.now + 5000).toISOString(),
+          sender: "+66600000001",
+          senderName: null,
+          shared: 0,
+          text: "meet at 10",
+          type: 0,
+        },
+        {
+          at: new Date(wa.now - 300_000).toISOString(),
+          chat: "120@g.us",
+          chatName: "Team",
+          fromMe: 0,
+          id: "S3",
+          media: "",
+          seenAt: new Date(wa.now + 5000).toISOString(),
+          sender: "+66600000001",
+          senderName: null,
+          shared: 0,
+          text: "",
+          type: 14,
+        },
+      ],
+      false
+    );
+  });
   const ana = lineChat("send the invoice", true);
   const imessage = imessageFixture();
   const sources = {
@@ -329,7 +373,7 @@ test("search's chats: all words, no accents or case, across the three apps, each
   for (const [i, text] of lines.entries()) {
     wa.add(i + 1, `Q${i}`, 0, text, 700 - i * 100);
   }
-  copyWhatsapp(wa.source, wa.dir, wa.now);
+  copyWhatsappFixture(wa);
   const ana = lineChat("the glazier can fix the vitre on friday");
   const imessage = imessageFixture("la vitre sera prête mardi");
   const sources = {
@@ -450,7 +494,7 @@ test("search's chats: past the best 10 passages the cut is said; a passage found
       100_000 - i * 2400
     );
   }
-  copyWhatsapp(wa.source, wa.dir, wa.now);
+  copyWhatsappFixture(wa);
   const sources = {
     whatsapp: (since: Date) =>
       readWhatsapp(since, undefined, { archive: wa.dir, whatsapp: wa.source }),

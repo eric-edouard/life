@@ -1,29 +1,18 @@
-import { Database } from "bun:sqlite";
-import { afterEach, expect, setSystemTime, spyOn, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { afterEach, expect, setSystemTime, test } from "bun:test";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { z } from "zod";
 
 import { queuedEvents } from "../../agent-service-reads/agent-service-read";
-import { clock, DAY, HOUR, MIN, SECOND } from "../../core/clock";
-import { setSettings, settings } from "../../core/settings";
-import * as sqlite from "../../core/sqlite";
-import { callFilterOf, readEndedCalls } from "../../events/ended-calls";
-import { readPeople } from "../../memory/people/read-people";
+import { clock, DAY, HOUR, MIN } from "../../core/clock";
+import { callFilterOf } from "../../events/ended-calls";
 import type { SourceEvent } from "../../records/source";
-import { ARCHIVE, archiveDb } from "../../sources/archive/archived";
-import { toAppleS } from "../../sources/shared/normalize";
-import { readEndedWhatsappCalls } from "../../sources/whatsapp/whatsapp";
-import { copyWhatsapp } from "../../sources/whatsapp/whatsapp-copy";
-import { WHATSAPP } from "../../sources/whatsapp/whatsapp-lids";
 import {
   conversation,
   pageFixture,
-  proto,
   turnFixture,
-  whatsappFixture,
 } from "../../test-data/store-fixtures";
 import { apply, Page } from "../../voice-server/voice-server-feed";
 import { openStore } from "../../voice-server/voice-store";
@@ -142,132 +131,6 @@ test("a call that ended with its words in queues one call.ended: facts and recor
   await poll();
   expect(queued()).toHaveLength(1);
   expect(agent).toBeTruthy();
-});
-
-test("explicit WhatsApp call history queues a 26-hour call once while default recovery never touches Desktop CallHistory", async () => {
-  const { agent, agentService, heard, poll, queued } = await calling();
-  const people = await readPeople();
-  const { add, source, wa } = whatsappFixture();
-  const seconds = (26 * HOUR) / SECOND;
-  const start = T0 + 5 * MIN;
-  const end = start + seconds * SECOND;
-  const nativeStart = toAppleS(start);
-  const on = settings().sources;
-  const historyFile = join(WHATSAPP, "CallHistory.sqlite");
-  mkdirSync(WHATSAPP, { recursive: true });
-  const history = new Database(historyFile);
-  try {
-    setSettings({ sources: ["whatsapp"] });
-    const explicitWhatsapp = [
-      {
-        ...chatSource([]),
-        readEnded: (since: Date, through: Date) =>
-          readEndedWhatsappCalls(since, through, ARCHIVE, WHATSAPP),
-      },
-    ];
-    agentService.sources = explicitWhatsapp;
-    writeWait(
-      agentService.db,
-      asgOf(agentService, agent),
-      {
-        events: [{ chat: "120@g.us", from_me: false }],
-        reason: "call",
-        until: ahead(10 * DAY),
-      },
-      false
-    );
-    add(1, "long", 59, null, -300);
-    add(2, "other", 59, null, -302);
-    add(3, "text", 0, "ordinary message", -300);
-    for (const [pk, video] of [
-      [1, 1],
-      [2, 0],
-    ] as const) {
-      wa.run("insert into ZWAMEDIAITEM (Z_PK, ZMETADATA) values (?, ?)", [
-        pk,
-        proto([87, proto([1, proto([1, video], [3, seconds])])]),
-      ]);
-    }
-    wa.run("update ZWAMESSAGE set ZMEDIAITEM = Z_PK where ZMESSAGETYPE = 59");
-    copyWhatsapp(source, ARCHIVE);
-    heard({
-      conversations: [conversation("c1"), conversation("c2")],
-      jobs: [job("j1", 1), job("j2", 5)],
-      turns: [turn("j1", 0, 6), turn("j2", 0, 5 + 26 * 60 + 1, "c2")],
-    });
-    setSystemTime(new Date(end + 7 * DAY - HOUR));
-    const candidates = (now = clock().getTime()) =>
-      readEndedCalls(people, explicitWhatsapp, now);
-    expect(candidates()).toEqual([]); // No native call history schema yet.
-    history.run(
-      "create table ZWACDCALLEVENT (ZCALLIDSTRING text, ZDATE real, ZDURATION real)"
-    );
-    const native = (callId: string, date: number, duration: number) =>
-      history.run("insert into ZWACDCALLEVENT values (?, ?, ?)", [
-        callId,
-        date,
-        duration,
-      ]);
-    native("text", nativeStart, seconds);
-    native("other", nativeStart, seconds);
-    expect(candidates()).toEqual([]); // These clocks match only the video call with a different id.
-    native("long", nativeStart + 2, seconds - 2);
-    expect(candidates()).toEqual([]); // Same end, conflicting start.
-    history.run(
-      "update ZWACDCALLEVENT set ZDATE = ?, ZDURATION = 0 where ZCALLIDSTRING = 'long'",
-      [nativeStart]
-    );
-    await poll();
-    expect(queued()).toEqual([]);
-    history.run(
-      "update ZWACDCALLEVENT set ZDURATION = ? where ZCALLIDSTRING = 'long'",
-      [seconds + 0.5]
-    );
-    const id = "whatsapp:120@g.us/long";
-    const span = {
-      at: at(5),
-      id,
-      until: new Date(end).toISOString(),
-      video: true,
-    };
-    // #4429: routine default polling never opens WhatsApp Desktop CallHistory.sqlite.
-    const openNative = spyOn(sqlite, "openNativeStore");
-    try {
-      expect(readEndedCalls(people, undefined, clock().getTime())).toEqual([]);
-      expect(openNative).not.toHaveBeenCalled();
-      expect(candidates()).toMatchObject([span]);
-      expect(openNative).toHaveBeenCalled();
-    } finally {
-      openNative.mockRestore();
-    }
-    expect(candidates(end - 1)).toEqual([]);
-    expect(candidates(end)).toMatchObject([span]); // Native end is half a second later.
-    expect(candidates(end + 7 * DAY)).toMatchObject([span]);
-    expect(candidates(end + 7 * DAY + 1)).toEqual([]);
-    // Voice is off: a populated watcher store supplies no recordings until Voice is enabled.
-    await poll();
-    expect(queued()).toEqual([]);
-    setSettings({ sources: ["whatsapp", "voice"] });
-    await poll();
-    await poll();
-    expect(queued().map((e) => e.event_id)).toEqual([`${id}.ended`]);
-    expect(JSON.parse(queued()[0]?.payload ?? "{}")).toMatchObject(span);
-    native("long", nativeStart, 1); // A duplicate native id outside the end window is still ambiguous.
-    expect(candidates()).toEqual([]);
-    history.run(
-      "update ZWACDCALLEVENT set ZDATE = ? where ZCALLIDSTRING = 'other'",
-      [nativeStart + 2]
-    );
-    expect(candidates()).toMatchObject([
-      { id: "whatsapp:120@g.us/other", video: false },
-    ]);
-  } finally {
-    history.close();
-    wa.close();
-    rmSync(historyFile, { force: true });
-    rmSync(archiveDb("whatsapp"), { force: true });
-    setSettings({ sources: on });
-  }
 });
 
 test("an agent created after the call gets nothing", async () => {

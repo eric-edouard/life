@@ -1,8 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import type { StoreShape } from "../../core/sqlite";
-import { openNativeStore } from "../../core/sqlite";
 import {
   BRIDGES,
   mediaOf,
@@ -12,18 +10,14 @@ import {
 import type { Picture } from "../shared/contract";
 import {
   readWhatsappLidPhones,
+  readWhatsappPortals,
   senderOf,
   WHATSAPP_READER_SHAPE,
-  readWhatsappPortals,
   whatsappGhostJidOf,
 } from "./whatsapp-lids";
 
 /** Only avatars from linked portals and their peers or message authors. */
-export function readWhatsappPictures(
-  whatsapp?: string,
-  bridges = BRIDGES
-): Picture[] {
-  if (whatsapp !== undefined) return readWhatsappChatPictures(whatsapp);
+export function readWhatsappPictures(bridges = BRIDGES): Picture[] {
   const portals = readWhatsappPortals(bridges);
   if (!portals.length) return [];
   const sender = senderOf(readWhatsappLidPhones(bridges));
@@ -63,39 +57,4 @@ export function readWhatsappPictures(
     if (jid !== undefined) add(g.avatar, { handles: [sender(jid)] });
   }
   return pictures;
-}
-
-/**
- * Each group's own picture (a chat picture) as the Mac app keeps it: `ZWAPROFILEPICTUREITEM`'s file for an `@g.us`
- * id (a path under the app's container), by that id, the group's chat key. None without the app's store.
- */
-export const WHATSAPP_CHAT_PICTURE_SHAPE: StoreShape = {
-  ZWAPROFILEPICTUREITEM: ["Z_PK", "ZJID", "ZPATH"],
-};
-
-export function readWhatsappChatPictures(whatsapp: string): Picture[] {
-  const file = join(whatsapp, "ChatStorage.sqlite");
-  if (!existsSync(file)) {
-    return [];
-  }
-  const db = openNativeStore(
-    file,
-    "whatsapp-pictures",
-    WHATSAPP_CHAT_PICTURE_SHAPE
-  );
-  try {
-    return db
-      .query<{ chat: string; path: string }, []>(
-        "select ZJID as chat, ZPATH as path from ZWAPROFILEPICTUREITEM where ZJID like '%@g.us' and ZPATH is not null order by Z_PK"
-      )
-      .all()
-      .flatMap((r) => {
-        const picture = join(whatsapp, r.path);
-        return existsSync(picture)
-          ? [{ bytes: readFileSync(picture), chat: r.chat, handles: [] }]
-          : [];
-      });
-  } finally {
-    db.close();
-  }
 }

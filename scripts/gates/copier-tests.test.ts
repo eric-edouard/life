@@ -73,12 +73,12 @@ const COPIERS: Record<string, CopierTests> = {
   },
   whatsapp: {
     interrupt: [
-      `${SOURCES_DIR}/tests/copier-passes.test.ts`,
-      "capture-copier-resumes-after-crash-without-replay: a pass that dies mid-slice commits nothing, and the next re-reads only that slice",
+      `${SOURCES_DIR}/whatsapp/whatsapp-bridge-copy.test.ts`,
+      "a failed slice rolls back and resumes without replaying edits after a committed slice",
     ],
     rerun: [
-      `${SOURCES_DIR}/whatsapp/whatsapp-copy.test.ts`,
-      "capture-bounded-ingest-whatsapp: paged copyWhatsapp matches unpaged row-for-row across null-chat, edit, delete, and cross-page shared keys and is idempotent",
+      `${SOURCES_DIR}/whatsapp/whatsapp-bridge-copy.test.ts`,
+      "a missing owner send cannot hold new traffic, pending originals precede edits and get a final lookup after sleep",
     ],
   },
 };

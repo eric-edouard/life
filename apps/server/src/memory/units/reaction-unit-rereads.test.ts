@@ -13,10 +13,10 @@ import { readBridged } from "../../sources/bridges/bridged-reads";
 import { readImessage, toAppleNs } from "../../sources/imessage/imessage";
 import { networkNamed } from "../../sources/shared/networks";
 import { readWhatsapp } from "../../sources/whatsapp/whatsapp";
-import { copyWhatsapp } from "../../sources/whatsapp/whatsapp-copy";
 import { whatsappReactionIdOf } from "../../sources/whatsapp/whatsapp-reactions";
 import { ANA, lineHomeserver } from "../../test-data/matrix-homeserver-fixture";
 import {
+  copyWhatsappFixture,
   imessageFixture,
   proto,
   whatsappFixture,
@@ -119,7 +119,7 @@ test("reaction-unit-reread-whatsapp: a reaction today on a two-day-old target su
       ]),
     ]),
   ]);
-  copyWhatsapp(f.source, f.dir, now);
+  copyWhatsappFixture(f);
   expect(
     readWhatsapp(new Date(now - 5 * DAY), new Date(now + 1), {
       archive: f.dir,

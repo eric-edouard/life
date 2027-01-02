@@ -103,8 +103,6 @@ const FOREIGN_SCHEMA: Record<string, string> = {
   big: "scripts/gates/query-plans.test.ts: the plan scanner's own fixture table, not a store",
   small:
     "scripts/gates/query-plans.test.ts: the plan scanner's own fixture table, not a store",
-  zwacdcallevent:
-    "WhatsApp's CallHistory.sqlite (Core Data), read by sources/whatsapp/whatsapp.ts",
 };
 
 // The performance and shape gates: the query-plan tests and every gate test.

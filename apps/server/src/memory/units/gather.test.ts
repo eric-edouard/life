@@ -5,8 +5,10 @@ import { readSettings, setSettings } from "../../core/settings";
 import { Correction } from "../../records/correction";
 import type { FileEntry } from "../../records/file-entry";
 import { ARCHIVE } from "../../sources/archive/archived";
-import { copyWhatsapp } from "../../sources/whatsapp/whatsapp-copy";
-import { whatsappFixture } from "../../test-data/store-fixtures";
+import {
+  copyWhatsappFixture,
+  whatsappFixture,
+} from "../../test-data/store-fixtures";
 import { loadTruth } from "../identity/read-truth";
 import { CORRECTIONS, FILES, UNITS } from "../store/memory-paths";
 import { localDate } from "../time/zone-store";
@@ -29,9 +31,10 @@ const read = (ref: string): FileEntry => ({
 
 test("a processing run shows a file he deleted as a tag, never its description", async () => {
   const before = readSettings().sources;
-  const { add, now, source } = whatsappFixture();
+  const f = whatsappFixture();
+  const { add, now } = f;
   add(1, "P1", 1, null, 300, "Media/120@g.us/a/photo.jpg");
-  copyWhatsapp(source, ARCHIVE, now);
+  copyWhatsappFixture(f, ARCHIVE);
   const entry = read("whatsapp:120@g.us/P1");
   writeFileSync(FILES, `${JSON.stringify(entry)}\n`);
   const day = localDate(new Date(now).toISOString());
@@ -77,9 +80,10 @@ test("a processing run shows a file he deleted as a tag, never its description",
 // Regression case: deleted-unit-never-rebuilt (the chat's words came back from its source, for the next model step to read).
 test("deleted-unit-never-rebuilt: a chat-day he deleted whole is not gathered again, and its row stays out of every read", async () => {
   const before = readSettings().sources;
-  const { add, now, source } = whatsappFixture();
+  const f = whatsappFixture();
+  const { add, now } = f;
   add(1, "P1", 0, "Made-up words about the harbour", 300);
-  copyWhatsapp(source, ARCHIVE, now);
+  copyWhatsappFixture(f, ARCHIVE);
   const day = localDate(new Date(now).toISOString());
   const run = async () =>
     await gather(

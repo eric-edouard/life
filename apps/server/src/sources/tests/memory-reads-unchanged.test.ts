@@ -9,15 +9,11 @@ import {
   lineHomeserver,
   ME,
 } from "../../test-data/matrix-homeserver-fixture";
-import { proto, whatsappFixture } from "../../test-data/store-fixtures";
 import { archiveCheckpointPath, incomingArchived } from "../archive/archived";
 import { copyBridged } from "../bridges/bridged-copy";
 import { readBridged } from "../bridges/bridged-reads";
 import { OWNER } from "../matrix/matrix-homeserver";
 import { NETWORKS } from "../shared/networks";
-import { readWhatsapp } from "../whatsapp/whatsapp";
-import { incomingWhatsapp } from "../whatsapp/whatsapp-bridge";
-import { copyWhatsapp } from "../whatsapp/whatsapp-copy";
 
 // memory-reads-unchanged: reactions enter memory through read, while incoming and messages stay unchanged.
 // Stickers stay in Messaging; chat rows alone wake no unit build. The nightly rebuild reads active reactions.
@@ -109,33 +105,4 @@ test("memory-reads-unchanged: his real-app message under double puppeting (sent 
   expect(incomingArchived("line", "eventId", undefined, archive).rows).toEqual(
     []
   );
-});
-
-test("memory-reads-unchanged: WhatsApp reads and arrivals are the same before and after its details and their fill", () => {
-  const { add, dir, now, source, wa } = whatsappFixture();
-  const store = join(dir, "whatsapp.sqlite");
-  const reads = () => ({
-    incoming: incomingWhatsapp(undefined, dir),
-    read: readWhatsapp(new Date(0), undefined, {
-      archive: dir,
-      whatsapp: source,
-    }),
-  });
-  add(1, "3EB0A1B2C3D4E5F6", 0, "dinner?", 30 * 24 * 3600);
-  add(2, "3EB0FFFF00001111", 0, "yes", 60);
-  wa.run("insert into ZWAMEDIAITEM (Z_PK, ZMETADATA) values (2, ?)", [
-    proto([5, "3EB0A1B2C3D4E5F6"]),
-  ]);
-  wa.run("update ZWAMESSAGE set ZMEDIAITEM = 2 where Z_PK = 2");
-  copyWhatsapp(source, dir, now);
-  const before = reads();
-  const rows = rowsOf(store);
-  wipeChatRows(store, ["message_details"]);
-  rmSync(archiveCheckpointPath("whatsapp-details", dir), { force: true });
-  expect(copyWhatsapp(source, dir, now + 5000)).toEqual({
-    chatRows: 1,
-    messages: 0,
-  });
-  expect(reads()).toEqual(before);
-  expect(rowsOf(store)).toEqual(rows);
 });

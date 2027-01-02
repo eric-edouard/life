@@ -18,8 +18,8 @@ import type { FileEntry } from "../../records/file-entry";
 import type { SourceEvent, SourceFile } from "../../records/source";
 import { readImessage } from "../../sources/imessage/imessage";
 import { readWhatsapp } from "../../sources/whatsapp/whatsapp";
-import { copyWhatsapp } from "../../sources/whatsapp/whatsapp-copy";
 import {
+  copyWhatsappFixture,
   imessageFixture,
   whatsappFixture,
 } from "../../test-data/store-fixtures";
@@ -276,13 +276,14 @@ test("a phone call has no words and no file, and is kept: its readers write its 
 });
 
 test("media rows are files: the archive's copy, a document's name, a photo never downloaded", () => {
-  const { add, dir, now, source } = whatsappFixture();
+  const f = whatsappFixture();
+  const { add, dir, now, source } = f;
   add(1, "P1", 1, null, 300, "Media/120@g.us/a/photo.jpg");
   add(2, "D1", 8, "plan R19.pdf", 200, "Media/120@g.us/b/doc.pdf");
   add(3, "P2", 1, null, 100);
   // A link's media is its preview, not a file.
   add(4, "L1", 7, "https://example.com", 50, "Media/120@g.us/c/preview.jpg");
-  copyWhatsapp(source, dir, now);
+  copyWhatsappFixture(f);
   const read = (d: Date) =>
     readWhatsapp(d, undefined, { archive: dir, whatsapp: source });
   const since = new Date(now - HOUR);

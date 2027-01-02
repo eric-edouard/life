@@ -1,14 +1,16 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
-import { rmSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { proto, whatsappFixture } from "../../test-data/store-fixtures";
+import {
+  copyWhatsappFixture,
+  proto,
+  whatsappFixture,
+} from "../../test-data/store-fixtures";
 import { openWhatsapp } from "../archive/archive-store";
-import { archiveCheckpointPath } from "../archive/archived";
 import { toAppleS } from "../shared/normalize";
 import { phoneCallOf } from "./whatsapp";
-import { copyWhatsapp } from "./whatsapp-copy";
 
 // WhatsApp's message details (sources/whatsapp/whatsapp-details.ts) on a made-up ChatStorage.
 
@@ -25,8 +27,12 @@ function setUp() {
       title?: string;
       url?: string;
     }
-  ) =>
-    f.wa.run(
+  ) => {
+    if (over.media !== undefined && over.media !== "") {
+      mkdirSync(join(f.source, "Message/Media"), { recursive: true });
+      writeFileSync(join(f.source, "Message", over.media), "thumb");
+    }
+    return f.wa.run(
       "insert into ZWAMEDIAITEM (Z_PK, ZMEDIALOCALPATH, ZMETADATA, ZTITLE, ZMEDIAURL) values (?, ?, ?, ?, ?)",
       [
         pk,
@@ -36,6 +42,7 @@ function setUp() {
         over.url ?? null,
       ]
     );
+  };
   const details = () => {
     const db = new Database(join(f.dir, "whatsapp.sqlite"));
     try {
@@ -67,7 +74,10 @@ function setUp() {
       db.close();
     }
   };
-  const copy = (ms = 0) => copyWhatsapp(f.source, f.dir, f.now + ms);
+  const copy = () => {
+    const { chatRows, messages } = copyWhatsappFixture(f);
+    return { chatRows, messages };
+  };
   return { ...f, copy, count, details, item };
 }
 
@@ -133,30 +143,9 @@ test("two passes over a null-chat row add one details row (`chat is`)", () => {
   );
   item(9, { title: "N", url: "https://example.com/n" });
   expect(copy().chatRows).toBe(1);
-  expect(copy(5000).chatRows).toBe(0);
+  expect(copy().chatRows).toBe(0);
   expect(details().map((d) => [d.chat, d.id])).toEqual([[null, "N1"]]);
   expect(count("message_details")).toBe(1);
-});
-
-test("one-time fill: details of messages older than the copy's window, on its own cursor, once", () => {
-  const { add, copy, count, details, dir, item, wa } = setUp();
-  const MONTH_S = 30 * 24 * 3600;
-  add(1, "OLD1", 7, "https://example.com/old", MONTH_S);
-  item(1, { title: "Old", url: "https://example.com/old" });
-  withItem(wa, 1);
-  copy();
-  // As before details existed: none kept, no fill yet; the routine window (7 days) never reads the old message again.
-  const db = new Database(join(dir, "whatsapp.sqlite"));
-  db.run("delete from message_details");
-  db.close();
-  rmSync(archiveCheckpointPath("whatsapp-details", dir), { force: true });
-  add(2, "NEW1", 0, "hello", 60);
-  expect(copy(5000)).toEqual({ chatRows: 1, messages: 1 });
-  expect(details().map((d) => [d.id, d.stream])).toEqual([["OLD1", 1]]);
-  expect(copy(10_000)).toEqual({ chatRows: 0, messages: 0 });
-  rmSync(archiveCheckpointPath("whatsapp-details", dir), { force: true });
-  expect(copy(15_000)).toEqual({ chatRows: 0, messages: 0 });
-  expect([count("messages"), count("message_details")]).toEqual([2, 1]);
 });
 
 test("phoneCallOf reads 87.1 call records and leaves blobs without 87.1 without a duration", () => {
@@ -183,8 +172,8 @@ test("capture-details-crash-mid-slice: a pass whose details insert dies keeps no
   expect(count("message_details")).toBe(0);
   db.run("drop trigger crash");
   db.close();
-  copy(5000);
-  copy(10_000);
+  copy();
+  copy();
   expect(count("message_details")).toBe(3);
   expect(count("messages")).toBe(3);
 });

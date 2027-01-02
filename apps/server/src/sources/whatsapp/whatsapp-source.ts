@@ -10,7 +10,6 @@ import {
   newestWhatsapp,
   readWhatsapp,
   readWhatsappMessageAt,
-  readWhatsappPushName,
 } from "./whatsapp";
 import {
   incomingWhatsapp,
@@ -91,7 +90,6 @@ const bridgedWhatsappSource: Descriptor = {
     opensHint:
       "a new person's id as <digits>@s.whatsapp.net (a group it never saw can't be opened)",
   },
-  shownNameOf: (handle: string) => readWhatsappPushName(handle),
   shownTextOf: withoutForwardedLine,
   silentAfter: 24 * HOUR,
 };

@@ -4,23 +4,23 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { proto, whatsappFixture } from "../../test-data/store-fixtures";
-import { openWhatsapp } from "../archive/archive-store";
+import {
+  copyWhatsappFixture,
+  proto,
+  whatsappFixture,
+} from "../../test-data/store-fixtures";
+import { openWhatsapp, withWhatsappArchive } from "../archive/archive-store";
 import { archiveDb, archivedMessageId } from "../archive/archived";
 import { BRIDGES } from "../matrix/matrix-homeserver";
 import { toAppleS } from "../shared/normalize";
-import { readWhatsapp, readWhatsappPushName } from "./whatsapp";
+import { readWhatsapp } from "./whatsapp";
 import { whatsappMessaging } from "./whatsapp-chats";
-import { copyWhatsapp } from "./whatsapp-copy";
 import {
   readWhatsappLidPhones,
   whatsappChatKeyOf,
   whatsappChatKeysOf,
 } from "./whatsapp-lids";
-import {
-  readWhatsappChatPictures,
-  readWhatsappPictures,
-} from "./whatsapp-pictures";
+import { readWhatsappPictures } from "./whatsapp-pictures";
 
 // WhatsApp's chats as Messaging reads them (sources/whatsapp/whatsapp-chats.ts): a made-up archive, app store and bridge.
 
@@ -76,18 +76,47 @@ test("without a sending bridge, old and current stores share one history and kee
   const live = whatsappFixture();
   const { dir, now, source, wa } = live;
   const bridges = join(dir, "no-bridges");
-  const checkpoint = join(dir, "checkpoint.json");
   try {
     older.add(1, "old", 0, "from the archive", 365 * 86_400);
     older.add(2, "shared", 0, "saved before deletion", 60);
     live.add(1, "shared", 0, "saved before deletion", 60);
-    copyWhatsapp(source, dir, now, false, checkpoint, bridges);
-    wa.run(
-      "update ZWAMESSAGE set ZMESSAGETYPE = 14, ZTEXT = null where Z_PK = 1"
-    );
-    live.add(2, "new", 0, "new arrival", 1);
-    copyWhatsapp(source, dir, now + 5000, false, checkpoint, bridges);
-    copyWhatsapp(older.source, dir, now + 10_000, true, checkpoint, bridges);
+    copyWhatsappFixture(live, dir, bridges);
+    withWhatsappArchive(dir, (archive) => {
+      archive.appendMessages(
+        [
+          {
+            at: new Date(now - 60_000).toISOString(),
+            chat: "120@g.us",
+            chatName: "Team",
+            fromMe: 0,
+            id: "shared",
+            media: "",
+            seenAt: new Date(now + 5000).toISOString(),
+            sender: "+66600000001",
+            senderName: null,
+            shared: 0,
+            text: "",
+            type: 14,
+          },
+          {
+            at: new Date(now - 1000).toISOString(),
+            chat: "120@g.us",
+            chatName: "Team",
+            fromMe: 0,
+            id: "new",
+            media: "",
+            seenAt: new Date(now + 5000).toISOString(),
+            sender: "+66600000001",
+            senderName: null,
+            shared: 0,
+            text: "new arrival",
+            type: 0,
+          },
+        ],
+        false
+      );
+    });
+    copyWhatsappFixture(older, dir, bridges);
     const reads = whatsappMessaging({
       archive: dir,
       bridges,
@@ -421,30 +450,6 @@ test("whatsapp-lid-one-phone: a @lid the bridge and the address book map to two 
   }
 });
 
-test("a WhatsApp group's own picture is its profile picture item's file, by its @g.us id; a person's or a pathless item gives none", () => {
-  const source = mkdtempSync(join(tmpdir(), "wa-groups-"));
-  const db = new Database(join(source, "ChatStorage.sqlite"));
-  db.run(
-    "create table ZWAPROFILEPICTUREITEM (Z_PK integer, ZJID text, ZPATH text)"
-  );
-  db.run(`insert into ZWAPROFILEPICTUREITEM values
-    (1, '120@g.us', 'Media/Profile/120-1.thumb'),
-    (2, '155@s.whatsapp.net', 'Media/Profile/155-1.thumb'),
-    (3, '121@g.us', null),
-    (4, '122@g.us', 'Media/Profile/122-1.thumb')`);
-  db.close();
-  mkdirSync(join(source, "Media/Profile"), { recursive: true });
-  writeFileSync(join(source, "Media/Profile/120-1.thumb"), "group-image");
-  writeFileSync(join(source, "Media/Profile/155-1.thumb"), "person-image");
-  expect(
-    readWhatsappChatPictures(source).map((p) => [
-      p.chat,
-      Buffer.from(p.bytes).toString(),
-    ])
-  ).toEqual([["120@g.us", "group-image"]]);
-  rmSync(source, { force: true, recursive: true });
-});
-
 test("a chat opened by a phone is read under that phone and each @lid mapped to it; any other chat under its own key (#2514)", () => {
   const bridges = join(BRIDGES, "..", `wa-${crypto.randomUUID()}`);
   mkdirSync(join(bridges, "whatsapp"), { recursive: true });
@@ -468,37 +473,15 @@ test("a chat opened by a phone is read under that phone and each @lid mapped to 
   ]);
 });
 
-test("a sender's push name is read by their handle: a phone as its JID or a @lid mapped to it, a @lid only as itself; none without the table", () => {
-  const { source, wa } = whatsappFixture();
-  expect(readWhatsappPushName("+33 6 00 00 00 08", source)).toBeUndefined();
-  const contacts = new Database(join(source, "ContactsV2.sqlite"));
-  contacts.run(
-    "insert into ZWAADDRESSBOOKCONTACT values ('555@lid', '+33 6 00 00 00 09')"
-  );
-  contacts.close();
-  wa.run("create table ZWAPROFILEPUSHNAME (ZJID text, ZPUSHNAME text)");
-  wa.run(
-    "insert into ZWAPROFILEPUSHNAME values ('33600000008@s.whatsapp.net', 'Ari'), ('777@lid', 'Bo'), ('888@lid', ''), ('555@lid', 'Cy'), ('777@s.whatsapp.net', 'Not Bo')"
-  );
-  expect(readWhatsappPushName("+33 6 00 00 00 08", source)).toBe("Ari");
-  expect(readWhatsappPushName("777@lid", source)).toBe("Bo");
-  expect(readWhatsappPushName("888@lid", source)).toBeUndefined();
-  // Their name only under the @lid WhatsApp maps their phone to.
-  expect(readWhatsappPushName("+33600000009", source)).toBe("Cy");
-  // An unmapped @lid is never read as the phone its digits spell.
-  expect(readWhatsappPushName("999@lid", source)).toBeUndefined();
-});
-
-test("whatsapp-lid-one-phone: a @lid only the bridge maps is that phone in the stored sender, the read sender, the push name and the chat keys", () => {
-  const { add, dir, now, source, wa } = whatsappFixture();
+test("whatsapp-lid-one-phone: a @lid only the bridge maps is that phone in the stored sender, the read sender and the chat keys", () => {
+  const f = whatsappFixture();
+  const { add, dir, now, source, wa } = f;
   const bridges = join(dir, "bridges");
   wa.run("insert into ZWAGROUPMEMBER values (2, '888@lid', null)");
-  wa.run("create table ZWAPROFILEPUSHNAME (ZJID text, ZPUSHNAME text)");
-  wa.run("insert into ZWAPROFILEPUSHNAME values ('888@lid', 'Dee')");
   add(1, "S1", 0, "before the bridge");
   wa.run("update ZWAMESSAGE set ZGROUPMEMBER = 2");
   // No bridge yet: the copy stores the raw @lid, as every copy did before the bridge knew it.
-  copyWhatsapp(source, dir, now, false, undefined, bridges);
+  copyWhatsappFixture(f, dir, bridges);
   mkdirSync(join(bridges, "whatsapp"), { recursive: true });
   const bridge = new Database(join(bridges, "whatsapp", "whatsapp.db"));
   bridge.run("create table whatsmeow_lid_map (lid text, pn text)");
@@ -507,7 +490,7 @@ test("whatsapp-lid-one-phone: a @lid only the bridge maps is that phone in the s
   add(2, "S2", 0, "after", 30);
   wa.run("update ZWAMESSAGE set ZGROUPMEMBER = 2 where Z_PK = 2");
   add(3, "S3", 0, "from the address book's lid", 20);
-  copyWhatsapp(source, dir, now + 5000, false, undefined, bridges);
+  copyWhatsappFixture(f, dir, bridges);
   const stored = new Database(archiveDb("whatsapp", dir), { readonly: true });
   expect(
     stored.query("select id, sender from messages order by id").all()
@@ -524,7 +507,6 @@ test("whatsapp-lid-one-phone: a @lid only the bridge maps is that phone in the s
       whatsapp: source,
     }).map((e) => e.sender)
   ).toEqual(["+66600000009", "+66600000009", "+66600000001"]);
-  expect(readWhatsappPushName("+66600000009", source, bridges)).toBe("Dee");
   expect(
     whatsappChatKeysOf("66600000009@s.whatsapp.net", bridges, source)
   ).toEqual(["66600000009@s.whatsapp.net", "888@lid"]);
@@ -779,7 +761,7 @@ test("linked rooms refresh active reactions, marks and local avatars without Des
   mkdirSync(media, { recursive: true });
   writeFileSync(join(media, "ef"), "avatar");
   expect(
-    readWhatsappPictures(undefined, bridges).map((p) => p.chat ?? p.handles[0])
+    readWhatsappPictures(bridges).map((p) => p.chat ?? p.handles[0])
   ).toEqual([GROUP, "+33600000001"]);
   const reads = whatsappMessaging({
     archive,
@@ -830,7 +812,7 @@ test("linked rooms refresh active reactions, marks and local avatars without Des
   expect(reads.page(BEN, {}, 1)[0]?.reactions).toEqual([]);
   bridge.run("insert into user_login values ('','@owner:life.local','456')");
   expect(reads.chatOfRoom?.("!dm")).toBeUndefined();
-  expect(readWhatsappPictures(undefined, bridges)).toEqual([]);
+  expect(readWhatsappPictures(bridges)).toEqual([]);
 });
 
 test("whatsapp-no-blank-message: WhatsApp's own local rows are hidden, and content Life can't show says so", () => {

@@ -5,10 +5,12 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { gzipSync } from "node:zlib";
 
-import { clock, MIN } from "../core/clock";
+import { clock, DAY, MIN } from "../core/clock";
 import { setSettings, settings } from "../core/settings";
 import { toAppleNs } from "../sources/imessage/imessage";
 import { toAppleS } from "../sources/shared/normalize";
+import { copyWhatsappHistorySlice } from "../sources/whatsapp/whatsapp-copy";
+import { readWhatsappLidPhones } from "../sources/whatsapp/whatsapp-lids";
 import { openStore } from "../voice-server/voice-store";
 import { voiceDbOf } from "./voice-store-test-db";
 
@@ -133,6 +135,23 @@ export function whatsappFixture() {
   };
   return { add, dir, now, source, wa };
 }
+
+/** Copies a made-up `whatsappFixture` into `archive` via the active Desktop history slicer. */
+export const copyWhatsappFixture = (
+  f: Pick<ReturnType<typeof whatsappFixture>, "dir" | "now" | "source" | "wa">,
+  archive = f.dir,
+  bridges = join(f.source, "no-bridges")
+) =>
+  copyWhatsappHistorySlice(
+    {
+      dir: archive,
+      phones: readWhatsappLidPhones(bridges, f.source),
+      slice: 2000,
+      source: f.source,
+      whatsapp: f.wa,
+    },
+    { afterPk: 0, before: f.now + 365 * DAY }
+  );
 
 const varint = (n: number): number[] =>
   n < 128 ? [n] : [(n % 128) + 128, ...varint(Math.floor(n / 128))];

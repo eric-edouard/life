@@ -20,7 +20,6 @@ import type {
 } from "../archive/archive-store";
 import { withWhatsappArchive } from "../archive/archive-store";
 import { ARCHIVE, archiveDb, shownChatNameOf } from "../archive/archived";
-import { isInstagramExport } from "../instagram/instagram-export";
 import type { ExportContext, ExportDoor } from "../shared/contract";
 import { stripDirectionMarks } from "../shared/normalize";
 import { SAME_WITHIN } from "../shared/source-windows";
@@ -344,9 +343,9 @@ const WRONG_FILE =
   "That is no WhatsApp chat export: in WhatsApp choose Export chat, then import its .txt (or the folder holding it). Nothing was kept.";
 
 /**
- * WhatsApp's chat export through `import`: a `.txt`, or the folder holding it (not an Instagram export's, which holds
- * `.txt` files too). Kept as it came in `imports/whatsapp/`; the archiver reads it on its next pass. One named as
- * WhatsApp's that Life can't read yet is kept too (an update reads it); any other unreadable file is the wrong one.
+ * WhatsApp's chat export through `import`: a `.txt`, or the folder holding it. Kept as it came in `imports/whatsapp/`;
+ * the archiver reads it on its next pass. One named as WhatsApp's that Life can't read yet is kept too (an update reads
+ * it); any other unreadable file is the wrong one.
  */
 export const whatsappExportDoor = {
   dry(path, ctx) {
@@ -363,7 +362,7 @@ export const whatsappExportDoor = {
         };
   },
   extractZip: extractWhatsappZip,
-  isExport: (path) => isWhatsappExport(path) && !isInstagramExport(path),
+  isExport: isWhatsappExport,
   keep(path, ctx, { requireMessages = false } = {}) {
     const parsed = readOrShapeOf(path, ctx);
     const isUnknown = parsed instanceof ShapeReport;

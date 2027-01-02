@@ -11,10 +11,10 @@ import { readBridged } from "../../sources/bridges/bridged-reads";
 import { readImessage, toAppleNs } from "../../sources/imessage/imessage";
 import { networkNamed } from "../../sources/shared/networks";
 import { readWhatsapp } from "../../sources/whatsapp/whatsapp";
-import { copyWhatsapp } from "../../sources/whatsapp/whatsapp-copy";
 import { whatsappReactionIdOf } from "../../sources/whatsapp/whatsapp-reactions";
 import { ANA, lineHomeserver } from "../../test-data/matrix-homeserver-fixture";
 import {
+  copyWhatsappFixture,
   imessageFixture,
   proto,
   whatsappFixture,
@@ -89,7 +89,7 @@ test("reaction-units-all-sources: all three readers emit structured reactions, n
       ),
     ]),
   ]);
-  copyWhatsapp(f.source, f.dir, now);
+  copyWhatsappFixture(f);
   const whatsapp = reactionOf(
     readWhatsapp(since, undefined, { archive: f.dir, whatsapp: f.source })
   );
@@ -232,7 +232,7 @@ test("whatsapp-reaction-lid-unit: an @lid-only chat puts ordinary messages and r
       proto([1, proto([1, "REACTION"], [2, "777@lid"], [3, "👍"], [4, now])]),
     ]),
   ]);
-  copyWhatsapp(f.source, f.dir, now);
+  copyWhatsappFixture(f);
   const events = readWhatsapp(new Date(now - DAY), undefined, {
     archive: f.dir,
     bridges: f.source,

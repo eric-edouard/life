@@ -123,6 +123,8 @@ export interface WhatsappArchive {
   ) => (string | null)[];
   /** The earliest and newest copied (not exported) message's instant. */
   nativeSpan: () => { first?: string; last?: string };
+  /** Runs writes in one archive transaction so a mid-slice failure leaves no partial rows. */
+  transaction: <T>(run: () => T) => T;
 }
 
 /** Runs `run` on the WhatsApp archive in `dir`, closed after. */
@@ -296,6 +298,7 @@ export function withWhatsappArchive<T>(
             : {}),
         };
       },
+      transaction: (fn) => db.transaction(fn)(),
     });
   } finally {
     db.close();

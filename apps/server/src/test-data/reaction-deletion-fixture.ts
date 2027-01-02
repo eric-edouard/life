@@ -12,9 +12,8 @@ import {
   readWhatsapp,
   readWhatsappMessageAt,
 } from "../sources/whatsapp/whatsapp";
-import { copyWhatsapp } from "../sources/whatsapp/whatsapp-copy";
 import { ANA, lineHomeserver } from "./matrix-homeserver-fixture";
-import { proto, whatsappFixture } from "./store-fixtures";
+import { copyWhatsappFixture, proto, whatsappFixture } from "./store-fixtures";
 
 const TEXT = "Secret beacon rendezvous";
 type Read = (since: Date, before?: Date) => SourceEvent[];
@@ -58,7 +57,7 @@ export function whatsappReactionDeletionFixture(
       proto([1, proto([1, "REACTION"], [2, "777@lid"], [3, "👍"], [4, at])]),
     ]),
   ]);
-  copyWhatsapp(f.source, f.dir, at);
+  copyWhatsappFixture(f);
   const fixture = reactionFixtureOf(
     "whatsapp",
     f.dir,
