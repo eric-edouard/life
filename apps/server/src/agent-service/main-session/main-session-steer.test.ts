@@ -114,9 +114,7 @@ test("a steer says when no question is open any more, and one open again after i
     () => undefined
   );
   await flush();
-  expect(t.fake.steered[0]?.text).toContain(
-    "No question of yours is still open in his thread."
-  );
+  expect(t.fake.steered[0]?.text).toContain('{"noLongerListed":["1"]}');
   t.fake.hear(ref, { kind: "words", text: "Booked." });
   t.fake.exit(ref);
   await Promise.all([first, second]);
@@ -1010,4 +1008,58 @@ test("a delayed Stop from another phone cannot end a newer tap on the same quest
   expect(askEntryOf(t.agentService.db, key)?.answered_at).toBeNull();
   await stopMainSession(t.agentService, key, "2026-12-29T10:02:00.000Z");
   expect(await answer).toMatchObject({ what: STOPPED });
+});
+
+test("clean mid-turn steers emit open-items deltas only without forcing full restate on the next turn; failed/unsure steers restate", async () => {
+  const { db } = t.agentService;
+  seeding(db).run(
+    `insert into thread_entry (asked_at, words, answer) values ('2026-12-24T08:00:00.000Z', 'Plan Saturday', 'Train or car?\n\n\`\`\`life:question\n{"answers":["Train","Car"]}\n\`\`\`\n')`
+  );
+  const first = askLife(
+    t.agentService,
+    { words: "Check plans" },
+    () => undefined
+  );
+  await flush();
+  const ref = t.fake.said[0]?.ref ?? "";
+  expect(t.fake.said[0]?.message).toContain("Train or car?");
+  // Clean mid-turn steer while open items are unchanged: omits unchanged open questions completely.
+  const second = askLife(
+    t.agentService,
+    { words: "Also check weather" },
+    () => undefined
+  );
+  await flush();
+  const cleanSteerMsg = t.fake.steered.at(-1)?.text ?? "";
+  expect(cleanSteerMsg).toContain("Also check weather");
+  expect(cleanSteerMsg).not.toContain("Train or car?");
+  expect(cleanSteerMsg).not.toContain("No reminder of his");
+  t.fake.hear(ref, { kind: "words", text: "Done." });
+  t.fake.exit(ref);
+  await first;
+  await second;
+  // Next turn after a clean steer does NOT restate the unchanged open question.
+  const third = askLife(t.agentService, { words: "Thanks" }, () => undefined);
+  await flush();
+  expect(t.fake.said.at(-1)?.message).not.toContain("Train or car?");
+  // Unsure steer (runtime.steer throws) triggers restateOpenItems so the following turn restates open items whole.
+  const origSteer = t.fake.runtime.steer.bind(t.fake.runtime);
+  t.fake.runtime.steer = () => Promise.reject(new Error("transport drop"));
+  const fourth = askLife(
+    t.agentService,
+    { words: "Wait one more" },
+    () => undefined
+  );
+  await flush();
+  t.fake.runtime.steer = origSteer;
+  t.fake.hear(ref, { kind: "words", text: "Got it." });
+  t.fake.exit(ref);
+  await third;
+  await fourth;
+  const fifth = askLife(t.agentService, { words: "Status?" }, () => undefined);
+  await flush();
+  expect(t.fake.said.at(-1)?.message).toContain("Train or car?");
+  t.fake.hear(ref, { kind: "words", text: "All good." });
+  t.fake.exit(ref);
+  await fifth;
 });

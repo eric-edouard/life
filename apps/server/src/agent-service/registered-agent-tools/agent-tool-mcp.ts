@@ -118,7 +118,7 @@ export function readsServerOf(
     server.pages.set(
       "signin",
       role === "main"
-        ? "Only a worker with website sign-in tools can ask for a sign-in. Use `forward_owner_ask_to_agent` to hand the task to a worker. Never ask for a password or recovery key."
+        ? "Only a worker with website sign-in tools can ask for a sign-in. Use `forward_owner_ask_to_agent` (or `change_registered_agent` `start` when no worker is active) to hand the task to a worker. Never ask for a password or recovery key."
         : "Website sign-in is unavailable in this role or on this computer. Report the missing access. Never ask for a password or recovery key."
     );
   }

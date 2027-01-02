@@ -16,6 +16,11 @@ import { setSettings, settings } from "../../core/settings";
 import { voiceChannelOf } from "../../events/event-channels";
 import { saysOf } from "../../host/http/mcp-tool";
 import { canSignInNow } from "../../memory/asks/sign-in-ready";
+import {
+  ADMIN_IS_A_WORKERS,
+  BROWSER_IS_A_WORKERS,
+  SIGN_IN_IS_A_WORKERS,
+} from "../../memory/needs-owner/submit-owner-request-parts";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 import { register } from "../assignments/assignment-writes";
 import { sendRefusalOf } from "../runtimes/tool-guard";
@@ -31,6 +36,8 @@ import {
 } from "../test-support/test-agent-service";
 import { readsServerOf } from "./agent-tool-mcp";
 import { mainSessionToolsOf } from "./main-session-tools";
+import { outsideWorkToolsOf } from "./outside-work-tools";
+import { workToolsOf } from "./work-tools";
 
 const dir = mkdtempSync(join(tmpdir(), "agent-tools-roles-"));
 const service: AgentService = {
@@ -203,13 +210,16 @@ test("each role opens every tool page it is pointed to and is told to call only 
         [
           "answer_follow_up",
           "forward_owner_ask_to_agent",
+          "change_reminder",
           "read_assignment",
           "submit_request_for_owner",
+          "change_registered_agent",
           "search",
           "fetch",
+          "read_people_and_organizations",
           "read_chat_history",
-          "read_life_status",
           "read_matter",
+          "read_registered_agents",
           "search_chat_messages",
         ],
       ],
@@ -656,5 +666,81 @@ test("thread-question-his-alone: fetch('question:<entry>') opens for his app and
   } finally {
     own.mockRestore();
     read.mockRestore();
+  }
+});
+
+test("submit_request_for_owner omits role-leaking params, refusal hints name both handoff tools, and read_signed_in_site/read_agent_turn_context copy is tight", async () => {
+  const own = spyOn(platform, "isOwnLife").mockReturnValue(true);
+  try {
+    const propsOf = async (id: string, power: AgentPower) => {
+      const tool = z
+        .object({
+          inputSchema: z.object({
+            properties: z.record(z.string(), z.unknown()),
+          }),
+        })
+        .parse(
+          (await listAgentTools(service, id, power)).find(
+            (t) => t.name === "submit_request_for_owner"
+          )
+        );
+      return new Set(Object.keys(tool.inputSchema.properties));
+    };
+    const mainProps = await propsOf(ofRole("main"), "full");
+    for (const omitted of [
+      "answersAsk",
+      "acknowledgeRecentMail",
+      "keep",
+      "merges",
+    ]) {
+      expect(mainProps.has(omitted)).toBe(false);
+    }
+    expect(mainProps.has("said")).toBe(true);
+    const workerId = agent();
+    const workerProps = await propsOf(workerId, "full");
+    expect(workerProps.has("said")).toBe(false);
+    expect(workerProps.has("answersAsk")).toBe(true);
+    const readerProps = await propsOf(workerId, "reads");
+    for (const omitted of [
+      "withdraw",
+      "said",
+      "sendNow",
+      "reviewFiles",
+      "keep",
+      "merges",
+      "pluginActionProposalId",
+    ]) {
+      expect(readerProps.has(omitted)).toBe(false);
+    }
+    const mainSignInPage = await fetchAtReadsOf(
+      service,
+      ofRole("main"),
+      "ask/signin",
+      "full"
+    );
+    for (const text of [
+      SIGN_IN_IS_A_WORKERS,
+      ADMIN_IS_A_WORKERS,
+      BROWSER_IS_A_WORKERS,
+      mainSignInPage,
+    ]) {
+      expect(text).toContain("forward_owner_ask_to_agent");
+      expect(text).toContain("change_registered_agent");
+    }
+    const readSite = outsideWorkToolsOf(service, workerId).find(
+      (t) => t.name === "read_signed_in_site"
+    );
+    const [siteLine, sitePage] = saysOf(readSite?.says ?? "");
+    expect(siteLine.length).toBeLessThanOrEqual(300);
+    expect(sitePage).toContain("within 30 minutes");
+    expect(sitePage).toContain("On decline stop.");
+    const turnCtx = workToolsOf(service, workerId).find(
+      (t) => t.name === "read_agent_turn_context"
+    );
+    expect(saysOf(turnCtx?.says ?? "")[0]).toStartWith(
+      "Already included at turn 1 (and summarized on resume); call only after compaction or if you need a full refresh."
+    );
+  } finally {
+    own.mockRestore();
   }
 });

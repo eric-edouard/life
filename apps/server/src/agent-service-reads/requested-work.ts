@@ -10,7 +10,7 @@ import {
   requestedWorkSince,
   settings,
 } from "../core/settings";
-import { WORK_REPORTED } from "../events/events";
+import { MAIN_QUESTION, WORK_REPORTED } from "../events/events";
 import { refKeyOf } from "../memory/corrections/deletions";
 import {
   isStandingAskOf,
@@ -30,6 +30,7 @@ import type {
 } from "./agent-service-read";
 import {
   agentOf,
+  assignmentOf,
   eventRefOf,
   openAssignments,
   readCursor,
@@ -595,3 +596,40 @@ export const isClosedSubject = (
   matterNow?: (id: string) => string
 ): boolean =>
   typeof s.matter_id === "string" && isClosedMatter(s.matter_id, matterNow);
+
+/** Visible `main_question` ids for assignment `assignmentId` under requests-only mode (undefined when unrestricted). */
+export const visibleMainQuestionIdsOf = (
+  db: Database,
+  assignmentId: string
+): string[] | undefined => {
+  if (ownerWorkSince() === undefined) {
+    return undefined;
+  }
+  const s = assignmentOf(db, assignmentId);
+  return s
+    ? requestedWakeOf(db, s)
+        .events.filter((e) => e.name === MAIN_QUESTION)
+        .map((e) => e.eventId)
+    : [];
+};
+
+/** Whether open assignment `s` holds an unread, unsettled visible `main_question` row. Pure read. */
+export function hasUnreadMainQuestion(db: Database, s: { id: string }) {
+  const visible = visibleMainQuestionIdsOf(db, s.id);
+  return Boolean(
+    db
+      .query(
+        `select 1 from main_question mq
+         where mq.assignment_id = ?1 and mq.read_at is null
+         and (?2 = '' or mq.id in (select value from json_each(nullif(?2, ''))))
+         and not exists (select 1 from assignment s where s.id = mq.assignment_id and s.closed_at is not null)
+         and not exists (select 1 from event e where e.assignment_id = mq.assignment_id and e.event_id = mq.id and (e.consumed_at is not null or e.dropped_at is not null))
+         and not exists (select 1 from turn t where (?3 = '' or julianday(mq.asked_at) >= julianday(?3)) and t.assignment_id = mq.assignment_id and t.started_at >= mq.asked_at and t.begun_at is not null and t.ended_at is not null and (t.outcome is null or t.outcome not in ('cut', 'failed')))`
+      )
+      .get(
+        s.id,
+        visible === undefined ? "" : JSON.stringify(visible),
+        requestedWorkSince() ?? ""
+      )
+  );
+}

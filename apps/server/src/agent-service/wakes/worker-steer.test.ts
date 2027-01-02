@@ -9,6 +9,7 @@ import {
   openTurn,
   turnOf,
 } from "../../agent-service-reads/agent-service-read";
+import { hasUnreadMainQuestion } from "../../agent-service-reads/requested-work";
 import { clock } from "../../core/clock";
 import type { Caller } from "../../host/connector/tool-call";
 import { appendOwnerInstruction } from "../../memory/matters/apply-instruction";
@@ -21,12 +22,17 @@ import { seedMatterEvents } from "../../test-data/test-matters";
 import { trackActiveTurn } from "../agent-turns/active-turns";
 import { stopAndSettleOpenTurn } from "../agent-turns/recover-agent-turns";
 import { watchTurnRun } from "../agent-turns/settle-agent-turn";
+import { nudgeTextOf } from "../agent-turns/turn-modes";
 import {
   openAssignment,
   register,
   tellAssignment,
   setAssignmentWakeConditions,
 } from "../assignments/assignment-writes";
+import {
+  askAssignment,
+  readAssignmentQuestion,
+} from "../main-session/main-questions";
 import { forwardOwnerAskToAgent } from "../main-session/main-session-handed-work";
 import { receiveSpokenAndForwardedOwnerAsks } from "../main-session/spoken-and-told-ask-intake";
 import { openEntry } from "../main-session/thread-entries";
@@ -212,7 +218,7 @@ test("steered-finish-refused: his words steered in refuse the next finish_assign
   await steerRunningTurns(agentService);
   expect(fake.steered).toHaveLength(1);
   await expect(finishAssignmentViaTool(agentService, id)).rejects.toThrow(
-    "he spoke while you worked"
+    "steered message above"
   );
   // The model's next step.
   setSystemTime(clock().getTime() + 60_000);
@@ -858,4 +864,49 @@ test("a reads turn never gains power from a stranger's steered message, which st
     "reads"
   );
   expect(fake.stopped).toHaveLength(0);
+});
+
+test("state-aware tryRemind nudges cover unread questions, full/read-only matters, and non-matter turns", () => {
+  expect(
+    nudgeTextOf(null, {
+      hasMatter: false,
+      hasUnreadQuestion: false,
+      isReads: false,
+    })
+  ).toBe(
+    "Before you stop, call `set_assignment_wake_conditions` (what you wait for, until when) or `finish_assignment`."
+  );
+  const fullMatter = nudgeTextOf(null, {
+    hasMatter: true,
+    hasUnreadQuestion: false,
+    isReads: false,
+  });
+  expect(fullMatter).toContain("end_matter_steps");
+  expect(fullMatter).toContain("set_assignment_wake_conditions");
+  expect(fullMatter).toContain("finish_assignment");
+  expect(fullMatter).toContain("closes this assignment");
+  const readsMatter = nudgeTextOf(null, {
+    hasMatter: true,
+    hasUnreadQuestion: false,
+    isReads: true,
+  });
+  expect(readsMatter).not.toContain("end_matter_steps");
+  expect(readsMatter).toContain("closes this assignment");
+  const unreadMatter = nudgeTextOf(null, {
+    hasMatter: true,
+    hasUnreadQuestion: true,
+    isReads: false,
+  });
+  expect(unreadMatter).toContain("read_assignment_question");
+  expect(unreadMatter).toContain("answer_assignment_question");
+  expect(unreadMatter).toContain("end_matter_steps");
+  const { agentService } = setup();
+  const id = register(agentService, { brief: "W", runtime: "claude" });
+  const s = on(agentService, id);
+  expect(hasUnreadMainQuestion(agentService.db, s)).toBe(false);
+  const asked = askAssignment(agentService, s.id, "Where does this stand?");
+  if ("error" in asked) throw new Error(asked.error);
+  expect(hasUnreadMainQuestion(agentService.db, s)).toBe(true);
+  readAssignmentQuestion(agentService, s, asked.id);
+  expect(hasUnreadMainQuestion(agentService.db, s)).toBe(false);
 });

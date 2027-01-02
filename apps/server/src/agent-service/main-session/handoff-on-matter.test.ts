@@ -1446,3 +1446,54 @@ test("forward_owner_ask_to_agent `interrupt` cuts the named assignment's running
   await tick(t);
   expect(t.fake.said.at(-1)?.message).toContain(again);
 });
+
+test("notActiveOf and assignmentRecordOf return differentiated actionable errors", async () => {
+  const { t, worker } = opened();
+  const { db } = t.agentService;
+  await asked(t, "Check the order", async (mainId) => {
+    expect(mainId).toStartWith("agt_");
+    // Missing agent -> points to read_registered_agents and change_registered_agent start.
+    expect(
+      await handOn(t, { agent: "agt_deadbeef0000", said: "Check the order" })(
+        mainId
+      )
+    ).toContain("read_registered_agents");
+    // Built-in role -> explains built-in role.
+    expect(
+      await handOn(t, { agent: mainId, said: "Check the order" })(mainId)
+    ).toContain("built-in role (main)");
+    // Stopped worker -> suggests resume or start.
+    seeding(db).run("update agent set status = 'stopped' where id = ?", [
+      worker,
+    ]);
+    const stoppedErr = await handOn(t, {
+      agent: worker,
+      said: "Check the order",
+    })(mainId);
+    expect(stoppedErr).toContain("stopped");
+    expect(stoppedErr).toContain("resume");
+    // Ended worker -> suggests starting a new worker.
+    seeding(db).run("update agent set status = 'ended' where id = ?", [worker]);
+    const endedErr = await handOn(t, {
+      agent: worker,
+      said: "Check the order",
+    })(mainId);
+    expect(endedErr).toContain("ended");
+    expect(endedErr).toContain("change_registered_agent");
+    // Unknown assignment -> includes asg_ hint.
+    expect(assignmentRecordOf(t.agentService, "matter_bad")).toMatchObject({
+      error: expect.stringContaining("asg_…") as unknown,
+    });
+    // Built-in role assignment -> differentiates built-in role with asg_ hint.
+    const mainAsg =
+      db
+        .query<{ id: string }, [string]>(
+          "select id from assignment where agent_id = ? limit 1"
+        )
+        .get(mainId)?.id ?? "";
+    expect(assignmentRecordOf(t.agentService, mainAsg)).toMatchObject({
+      error: expect.stringContaining("built-in role main") as unknown,
+    });
+    return "";
+  });
+});

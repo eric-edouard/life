@@ -21,6 +21,7 @@ import { readAssignmentPower } from "../../agent-service-reads/assignment-power"
 import { handedAsksOf } from "../../agent-service-reads/handed-work-reads";
 import { reminderById } from "../../agent-service-reads/reminder-reads";
 import { isLookedBefore } from "../../agent-service-reads/reminder-schedule";
+import { hasUnreadMainQuestion } from "../../agent-service-reads/requested-work";
 import { HIS_WORDS } from "../../agent-service-reads/wake-policy";
 import { clock } from "../../core/clock";
 import { commitPaths } from "../../core/git";
@@ -77,7 +78,7 @@ import {
 } from "./active-turns";
 import { recordFailedTurn, recordRan } from "./cannot-run-notices";
 import { readFailedStandingAsk } from "./failed-standing-ask";
-import { turnRuleOf } from "./turn-modes";
+import { nudgeTextOf, turnRuleOf } from "./turn-modes";
 
 // One settlement path for every agent service turn (clock wakes, Ask Life, reminders, move fencing, recovery): tracks active
 // in-process turns with their exact frozen/handed event rows and cancel hooks, marks a turn begun once, and settles
@@ -113,12 +114,6 @@ function commitAgentFiles(a: AgentRow, s: AssignmentRow) {
     });
   }
 }
-
-const REMINDER =
-  "Before you stop, call `set_assignment_wake_conditions` (what you wait for, until when) or `finish_assignment`.";
-
-const SETTLE_REMINDER =
-  "Before you stop, call `settle_reminder`: `tell`, `quiet` or `wait`.";
 
 const now = () => clock().toISOString();
 
@@ -590,12 +585,14 @@ async function tryRemind(
       session: decision.session,
       turnId: t.id,
     });
-    const nudgeText =
-      decision.agent.role === "reminders"
-        ? SETTLE_REMINDER
-        : decision.agent.role === "peers"
-          ? "Call `reply_to_peer` once to answer this peer ask (or pass `askOwner: true` to ask the owner)."
-          : REMINDER;
+    const isReads =
+      isReadsSession(db, t.agent_id, decision.session) ||
+      activeTurnCredentialOf(db, t.id)?.power === "reads";
+    const nudgeText = nudgeTextOf(decision.agent.role, {
+      hasMatter: t.matter_id !== null,
+      hasUnreadQuestion: hasUnreadMainQuestion(db, { id: t.assignment_id }),
+      isReads,
+    });
     const run = await decision.runtime.send(
       sessionAgent,
       decision.session,
