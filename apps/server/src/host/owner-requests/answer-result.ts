@@ -231,7 +231,13 @@ async function answer(
     fromScheduled,
     heldNow: call.heldNow,
     isOwnerVerified:
-      via === "connector" && isOwnersApp(call) && a.ownerVerified === true
+      via === "connector" &&
+      a.ownerVerified === true &&
+      (proposed?.options.some(
+        (o) => o.unlocksHost === true && a.options.includes(o.id)
+      ) === true
+        ? call.isHisPhone === true
+        : isOwnersApp(call))
         ? true
         : undefined,
     look: lookForDone,

@@ -18,8 +18,8 @@ export const UNDER_AGENT: Readonly<Record<string, string>> = {
  * refuses them in an agent's shell (`send-guard.test.ts` checks each). Life's own agents never write as him.
  */
 export const OWNER_WRITES: Record<string, true | readonly string[]> = {
-  // His agent accounts on the embedded T3 (setup's Agents page): turned on, signed in, installed, updated.
-  "agent-service": ["providers"],
+  // His agent accounts on the embedded T3 (setup's Agents page): turned on, signed in, installed, updated, or paired.
+  "agent-service": ["providers", "t3-pair"],
   agents: ["change"],
   ai: true,
   ask: true,
@@ -27,11 +27,13 @@ export const OWNER_WRITES: Record<string, true | readonly string[]> = {
   backup: ["start", "unsaved-key", "key-saved"],
   bridge: ["add", "link", "remove"],
   "change-directory-entry": true,
+  "change-todo-item": true,
   "chat-marks": true,
   "chat-sync": ["join-proof", "double-puppet"],
   "computer-screen": ["ask", "forget", "install-ocr"],
   "connect-google": true,
   design: ["set", "reset-all", "undo"],
+  "gog-keyring": true,
   "imessage-automation": ["off", "check"],
   init: true,
   instructions: ["add", "replace", "end", "delete", "convert-v2"],
@@ -57,8 +59,8 @@ export const OWNER_WRITES: Record<string, true | readonly string[]> = {
   ],
   "setup-languages": true,
   "sign-in": true,
-  // Whose voice Life obeys is his to say: an agent could save anyone's as his.
-  voice: ["owner-confirm"],
+  // Whose voice Life obeys and his backup password are his alone.
+  voice: ["owner-confirm", "backup-password"],
   "web-address": ["pick", "change", "own-domain"],
 };
 

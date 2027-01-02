@@ -1,4 +1,4 @@
-import { clock, DAY, HOUR, MIN } from "../../core/clock";
+import { clock, DAY, MIN } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { Refused } from "../../core/refused";
@@ -13,6 +13,10 @@ import {
   isPassingHold,
 } from "../../memory/owner-requests/owner-request-after-answer";
 import type { HeldNow } from "../../memory/owner-requests/owner-request-delivery";
+import {
+  MISSED_SCHEDULED_SEND,
+  SCHEDULED_SEND_WINDOW_MS,
+} from "../../memory/owner-requests/owner-request-delivery";
 import {
   requestInstructionsOf,
   withDraftPerson,
@@ -32,12 +36,10 @@ import { pushFailedScheduledCard } from "./owner-request-push";
 // arrived, with no model running. Fires once per card within its 2 h window; past the window appends one durable
 // `send-failed` line and never retries. Any failure reopens the card and pushes once; success is silent.
 
-/** How long past `sendAt` a scheduled card may still fire before expiring as missed. */
-export const SCHEDULED_SEND_WINDOW_MS = 2 * HOUR;
-
-/** The `not sent:` reason of a scheduled card whose 2 h window passed: the computer was off or asleep, or its chat stayed busy. */
-export const MISSED_SCHEDULED_SEND =
-  "not sent: its time passed before your computer could send it";
+export {
+  MISSED_SCHEDULED_SEND,
+  SCHEDULED_SEND_WINDOW_MS,
+} from "../../memory/owner-requests/owner-request-delivery";
 
 /** When each failure's push may be tried again: what is owed is on the card (`firedSchedule`), so a restart loses none. */
 const nextPushAt = new Map<string, number>();
@@ -123,10 +125,14 @@ export async function sendScheduledCard(
         ? await (opts.readPeopleNow ?? readPeople)()
         : undefined;
     const heldNow: HeldNow = () => {
+      const at = opts.now ?? clock();
+      if (at.getTime() >= sendAtMs + SCHEDULED_SEND_WINDOW_MS) {
+        return MISSED_SCHEDULED_SEND.replace(/^not sent: /, "");
+      }
       if (schedule.via === "ask" && people && card.draft) {
         const inForce = requestInstructionsOf(
           withDraftPerson(people, { draft: card.draft, matter: card.matter }),
-          opts.now ?? clock()
+          at
         );
         if (effectOf(inForce, "send-on-ask", "ask-before-send") === false) {
           return '"Always ask before sending" was turned on here since.';

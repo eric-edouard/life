@@ -326,7 +326,7 @@ export const AGENT_TOOLS = [
         throw notDone("only his phone says he opened the app.");
       }
       if (
-        call.isMacApp === true &&
+        call.isHisPhone !== true &&
         (ask.fromNotification === true ||
           ask.cancelReason !== undefined ||
           ask.reminder?.due !== undefined)

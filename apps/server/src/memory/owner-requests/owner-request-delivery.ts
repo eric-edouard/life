@@ -151,8 +151,11 @@ export type { CardStep } from "./draft-send-parts";
 export { FRESHEN_MS, STEP, isAsStamped } from "./draft-send-parts";
 export type { HeldNow } from "./send-outcome";
 export {
+  ASSISTANT_ASK_HELD,
   DELETED_HELD,
   LIVE_VOICE_HELD,
+  MISSED_SCHEDULED_SEND,
   PARTLY_UNCONFIRMED,
+  SCHEDULED_SEND_WINDOW_MS,
   TURNED_AWAY,
 } from "./send-outcome";
