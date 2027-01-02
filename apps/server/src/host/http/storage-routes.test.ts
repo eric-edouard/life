@@ -17,7 +17,6 @@ import {
   approvalVolumeOf,
   withStorageRequest,
   encryptionRefusalOf,
-  storageMountLineOf,
 } from "../acts/encrypt-by-his-word";
 import * as macLink from "../connector/mac-link";
 import { storageFailureOf } from "../health/storage-encryption";

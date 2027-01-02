@@ -77,7 +77,7 @@ struct EncryptionSheet: View {
                 } else if state.state == "on" {
                     if state.asksAtRestart == true {
                         Text(
-                            "Life’s files are encrypted. After a restart, your Mac may show a window asking for a password to open them. You can close it: Life opens them by itself."
+                            "Life’s files are encrypted. After a restart, your computer may show a window asking for a password to open them. You can close it: Life opens them by itself."
                         )
                     } else {
                         Text("Life’s files are encrypted. Restarts work as before, with nothing to type.")
@@ -196,7 +196,7 @@ struct EncryptionSheet: View {
                     let answer = try await life.macPassword.approve(
                         typed: typed, link: link,
                         reason: settings.value?.storageEncryption?.asksAtRestart == true
-                            ? "Stop your Mac asking for a password" : "Encrypt Life’s files", keepTyped: false
+                            ? "Stop your computer asking for a password" : "Encrypt Life’s files", keepTyped: false
                     ) { secret in
                         let result = try await life.changeEncryption(
                             password: secret, deleteOriginal: nil, for: target.target)

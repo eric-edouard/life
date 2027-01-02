@@ -115,7 +115,7 @@ data class StorageEncryption(
                     if (swap == null) {
                         var reported = false
                         var wasUpdating = false
-                        val answer = runs.passwords.approve(typed, link, if (status.asksAtRestart) "Stop your Mac asking for a password" else "Encrypt Life’s files", keepTyped = false) {
+                        val answer = runs.passwords.approve(typed, link, if (status.asksAtRestart) "Stop your computer asking for a password" else "Encrypt Life’s files", keepTyped = false) {
                             when (send(it).outcome) {
                                 "accepted" -> MacPassword.Verdict.Accepted
                                 "reported" -> {
@@ -170,7 +170,7 @@ data class StorageEncryption(
         when (status.state) {
             "on" -> {
                 StoragePicture(true)
-                Said(if (status.asksAtRestart) "Life’s files are encrypted. After a restart, your Mac may show a window asking for a password to open them. You can close it: Life opens them by itself."
+                Said(if (status.asksAtRestart) "Life’s files are encrypted. After a restart, your computer may show a window asking for a password to open them. You can close it: Life opens them by itself."
                     else "Life’s files are encrypted. Restarts work as before, with nothing to type.", isLarge = true)
                 PlainRow("Computer", "On", detailColor = status.color)
                 if (status.asksAtRestart) {
