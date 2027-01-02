@@ -103,7 +103,7 @@ DOORS_ORDINARY_PROSE = re.compile(
 SPENDING_PATH = re.compile(
     r"spending|money-tools|spends(?:\.test)?\.ts|run-log|source-use|"
     r"agent-tools\.ts|fixtures/(?:wire/life|design)/read_(?:model_spending|matter|registered_agents)|"
-    r"^docs/(?:SCHEMA|glossary|operations)\.md$"
+    r"^docs/(?:SCHEMA|glossary|operations)\.md$|^docs/glossary/[^/]+\.md$"
 )
 SPENDING_LINE = re.compile(
     r'amountOf\(|basis["\']?\s*:|meteredUsageCost|estimatedListPriceCost|hasCompleteCostData|'
@@ -654,6 +654,7 @@ def request_patch(paths):
     for path in paths:
         if not (path.startswith("apps/server/src/") and path.endswith(".ts") or
                 path.startswith("docs/") and path.count("/") == 1 and path.endswith(".md") or
+                path.startswith(("docs/glossary/", "docs/product/", "docs/security/")) and path.endswith(".md") or
                 path in {"scripts/gates/names.test.ts", "scripts/gen/prompt-catalog.ts"}):
             continue
         text = Path(path).read_text()
