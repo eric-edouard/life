@@ -187,12 +187,53 @@ private func setup(
         FinishStage(
             .backup, view: try view(["backup": "done"], ["backup": "true"]), isOutOfReach: false
         ).state == .done)
-    // Asked again for an account Google refused, a step the last read calls done still asks.
-    let healthy = try view(["google": "done"])
-    #expect(ComputerStepStage("google", view: healthy, asksAgain: true, isOutOfReach: false).state == .ask)
-    #expect(ComputerStepStage("google", view: healthy, isOutOfReach: false).state == .done)
     let google = try view(["google": "broken"], atComputer: ["google": "done"])
     #expect(ComputerStepStage("google", view: google, isRepair: true, isOutOfReach: false).state == .ask)
+}
+
+/// From a refused mail, broken → waiting → done is a sign-in: it says so once, and the way back to the draft.
+@Test func aDraftsSignInIsDoneOnceItsStepWasSeenToChange() throws {
+    var signIn = DraftSignIn(address: "ana@example.test")
+    let broken = try view(["google": "broken"])
+    let asked = signIn.stage(broken, isOutOfReach: false)
+    #expect(asked.state == .ask && asked.title == "ana@example.test" && asked.back == nil)
+    #expect(asked.button(isOpening: false) == "Open it on my computer")
+    signIn.opened(after: broken)
+    let open = signIn.stage(try view(["google": "waiting"]), isOutOfReach: false)
+    #expect(open.state == .open && open.back == "Back to the draft")
+    #expect(
+        open.lines.map(\.words) == [
+            "This iPhone asked your computer", "Sign in to ana@example.test", "Tap Try again on your draft",
+        ])
+    #expect(open.lines[1].note == "This page updates by itself")
+    #expect(signIn.stage(try view(["google": "waiting"]), isOutOfReach: true).state == .noAnswer)
+    let done = signIn.stage(try view(["google": "done"]), isOutOfReach: false)
+    #expect(done.state == .done && done.back == "Back to the draft" && done.lines.isEmpty)
+    #expect(done.lead.contains("ana@example.test") && done.lead.contains("Try again"))
+    // The setup list still says it stopped: not done.
+    let stopped = try view(["google": "broken"], atComputer: ["google": "done"])
+    #expect(signIn.stage(stopped, isOutOfReach: false).state == .ask)
+}
+
+/// A step that read done all along says nothing of the account Google just refused.
+@Test func aHealthyReadNeverEndsADraftsSignIn() throws {
+    let healthy = try view(["google": "done"])
+    var signIn = DraftSignIn(address: "ana@example.test")
+    let asked = signIn.stage(healthy, isOutOfReach: false)
+    #expect(asked.state == .ask && asked.back == nil && asked.lead.contains("refused this mail"))
+    signIn.opened(after: healthy)
+    let open = signIn.stage(healthy, isOutOfReach: false)
+    #expect(open.state == .open && open.back == "Back to the draft")
+    #expect(open.lines[1].words == "Sign in to ana@example.test")
+    #expect(open.lines[1].note == "Google shows as signed in there, but Life can’t confirm this account")
+    // No read just before the window opened: nothing to compare with.
+    var unread = DraftSignIn(address: "ana@example.test")
+    #expect(unread.stage(nil, isOutOfReach: false).state == .ask)
+    unread.opened(after: nil)
+    #expect(unread.stage(try view(["google": "waiting"]), isOutOfReach: false).state == .open)
+    #expect(unread.stage(healthy, isOutOfReach: false).state == .open)
+    // Settings keeps its own rule.
+    #expect(ComputerStepStage("google", view: healthy, isOutOfReach: false).state == .done)
 }
 
 @Test func allGoodNeedsEveryAnswer() throws {

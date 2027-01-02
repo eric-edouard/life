@@ -60,6 +60,8 @@ data class ComputerStepStage(
     val title: String,
     val lead: String,
     val lines: List<FinishLine>,
+    /** The way back to what sent him here, once the window was asked for (`DraftSignIn`). */
+    val back: String? = null,
 ) {
     /** Null: there is nothing to tap. */
     fun button(isOpening: Boolean): String? = when (state) {
@@ -71,18 +73,17 @@ data class ComputerStepStage(
     }
 
     companion object {
-        /** Where `id` stands from what Life read (pure). `asksAgain`: it is done, and he asks to do it again (the iPhone's). */
+        /** Where `id` stands from what Life read (pure). */
         fun of(
             id: String, view: SettingsView?, isRepair: Boolean = false,
             didNotHold: Boolean = false, isOutOfReach: Boolean,
             outOfReachReason: OutOfReachReason? = null,
-            asksAgain: Boolean = false,
         ): ComputerStepStage {
             val step = view?.macStep(id)
             val isNetwork = id.startsWith("network:")
             val isLocked = view?.hostUnlock?.let { it.isLocked != false } == true
             val state = when {
-                step?.status == MacStep.Status.Done && view.isStopped(id).not() && !asksAgain -> FinishStage.State.Done
+                step?.status == MacStep.Status.Done && view.isStopped(id).not() -> FinishStage.State.Done
                 isOutOfReach -> FinishStage.State.NoAnswer
                 step?.status == MacStep.Status.Waiting -> if (isLocked) FinishStage.State.Locked else FinishStage.State.Open
                 step?.status in setOf(MacStep.Status.Needed, MacStep.Status.Broken, MacStep.Status.Done) -> FinishStage.State.Ask

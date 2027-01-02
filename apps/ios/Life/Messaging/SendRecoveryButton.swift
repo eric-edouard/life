@@ -17,10 +17,9 @@ struct SendRecoveryButton: View {
             case .pair: door.openSettings(.phone(.pair), zoom: .from(source))
             case .reconnect(let place): door.open(.settings(place), zoom: .from(source))
             case .showPIN(let ref): door.openAsk(.ref(ref), zoom: .from(source))
-            // Asked again even where the last read says it is signed in: Google just refused it.
             case .signInToGoogle(let address):
                 door.open(
-                    .setupStep(.init(id: "google", asksAgain: true, googleAddress: address)), zoom: .from(source))
+                    .setupStep(.init(id: "google", googleAddress: address, isForDraft: true)), zoom: .from(source))
             }
         }
         .buttonStyle(.pill(asksGoogle ? .quiet : .filled, size: .compact))

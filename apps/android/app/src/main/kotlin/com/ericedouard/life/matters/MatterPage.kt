@@ -616,7 +616,7 @@ private fun MatterInlineRequestRow(
                     own = app.ownInPlaceOf(ask.ref),
                     held = app.heldSendOf(card),
                     onRecover = app::openRecovery,
-                    googleSignIn = { address, close -> GoogleSignIn(app, address, close) },
+                    googleSignIn = { address, close -> GoogleSignIn(app, address, isForDraft = true, close = close) },
                 )
                 if (rowState.isFullContentExpanded && (isHeld || (!isBusy && !hasCardLocalState))) {
                     // Out of sight while his answer runs, its room kept.

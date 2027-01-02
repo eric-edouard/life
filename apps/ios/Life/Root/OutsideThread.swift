@@ -125,6 +125,8 @@ enum OutsideThread {
         var didNotHold = false
         /// From Google accounts: the account to sign in to again, empty for one more.
         var googleAddress: String?
+        /// From a draft whose mail Google refused for `googleAddress`, and back to it.
+        var isForDraft = false
     }
 
     struct Confirmation {

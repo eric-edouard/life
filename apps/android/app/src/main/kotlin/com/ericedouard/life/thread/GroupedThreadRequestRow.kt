@@ -374,7 +374,7 @@ internal fun GroupedThreadRequestRow(
                     own = app.ownInPlaceOf(ask.ref),
                     held = app.heldSendOf(card),
                     onRecover = app::openRecovery,
-                    googleSignIn = { address, close -> GoogleSignIn(app, address, close) },
+                    googleSignIn = { address, close -> GoogleSignIn(app, address, isForDraft = true, close = close) },
                     openRequest = shortCall?.let { { app.pages.open(app.cardPage(ask.ref)) } },
                 )
                 if (onDismiss != null && !showsCompactHeader && !isBusy && replacing == null) {

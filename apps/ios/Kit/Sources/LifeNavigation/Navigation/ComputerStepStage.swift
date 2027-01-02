@@ -66,6 +66,12 @@ public struct ComputerStepStage: Hashable, Sendable {
     public let title: String
     public let lead: String
     public let lines: [FinishLine]
+    /// The way back to what sent him here, once the window was asked for (`DraftSignIn`).
+    public let back: String?
+
+    init(state: FinishStage.State, title: String, lead: String, lines: [FinishLine], back: String?) {
+        (self.state, self.title, self.lead, self.lines, self.back) = (state, title, lead, lines, back)
+    }
 
     /// Where `id` stands from what Life read (pure).
     /// - Parameters:
@@ -90,6 +96,7 @@ public struct ComputerStepStage: Hashable, Sendable {
             case .unknown, nil: .unknown
             }
         self.state = state
+        back = nil
         let again =
             isRepair || step?.status == .broken
             ? ComputerStepWords.again(step, ai: view?.aiOverview?.memory.configuredProvider) : nil

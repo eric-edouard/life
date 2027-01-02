@@ -369,7 +369,7 @@ class CardPage(
                                 // His chat's composer stands on this page, with its own Pair again.
                                 ?.let { if (chatPage != null && it.recovery == SendRecovery.Pair) it.copy(recovery = null) else it },
                             onRecover = app::openRecovery,
-                            googleSignIn = { address, close -> GoogleSignIn(app, address, close) },
+                            googleSignIn = { address, close -> GoogleSignIn(app, address, isForDraft = true, close = close) },
                             dictationHost = app.dictationHost,
                             partyPicture = { party ->
                                 val id = party.picture?.id

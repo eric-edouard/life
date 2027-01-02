@@ -6,8 +6,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import com.ericedouard.life.settings.ai.AiOverview
 import com.ericedouard.life.settings.phone.ComputerStepStage
+import com.ericedouard.life.settings.phone.ComputerSystem
+import com.ericedouard.life.settings.phone.DraftSignIn
 import com.ericedouard.life.settings.phone.FinishLine
 import com.ericedouard.life.settings.phone.FinishStage
+import com.ericedouard.life.settings.phone.resolveStepSheetStage
 
 class ComputerStepStageTest {
     private fun view(
@@ -26,6 +29,54 @@ class ComputerStepStageTest {
             agents = AiOverview.User("Claude"),
         ),
     )
+
+    /** From a refused mail, broken, waiting, then done is a sign-in: it says so, and the way back to the draft. */
+    @Test fun aDraftsSignInIsDoneOnceItsStepWasSeenToChange() {
+        val fresh = DraftSignIn("ana@example.test")
+        val broken = view("google", MacStep.Status.Broken)
+        val asked = fresh.stage(broken, isOutOfReach = false)
+        assertEquals(FinishStage.State.Ask, asked.state)
+        assertEquals("ana@example.test", asked.title)
+        assertNull(asked.back)
+        val signIn = fresh.opened(broken)
+        val open = signIn.stage(view("google", MacStep.Status.Waiting), isOutOfReach = false)
+        assertEquals(FinishStage.State.Open, open.state)
+        assertEquals("Back to the draft", open.back)
+        assertEquals(
+            listOf("This phone asked your computer", "Sign in to ana@example.test", "Tap Try again on your draft"),
+            open.lines.map { it.words },
+        )
+        assertEquals("This page updates by itself", open.lines[1].note)
+        assertEquals(FinishStage.State.NoAnswer, signIn.stage(view("google", MacStep.Status.Waiting), isOutOfReach = true).state)
+        val done = signIn.stage(view("google", MacStep.Status.Done), isOutOfReach = false)
+        assertEquals(FinishStage.State.Done, done.state)
+        assertEquals("Back to the draft", done.back)
+        assertTrue("ana@example.test" in done.lead && "Try again" in done.lead)
+    }
+
+    /** A step that read done all along says nothing of the account Google just refused. */
+    @Test fun aHealthyReadNeverEndsADraftsSignIn() {
+        val healthy = view("google", MacStep.Status.Done)
+        val fresh = DraftSignIn("ana@example.test")
+        fun resolved(signIn: DraftSignIn?) = resolveStepSheetStage(
+            "google", healthy, isOutOfReach = false, hasOpened = false, isRepair = false, didNotHold = false,
+            system = ComputerSystem.Mac, isOpening = false, draftSignIn = signIn,
+        )
+        assertEquals(FinishStage.State.Ask, resolved(fresh).state)
+        assertNull(resolved(fresh).back)
+        assertTrue("refused this mail" in resolved(fresh).lead)
+        val open = resolved(fresh.opened(healthy))
+        assertEquals(FinishStage.State.Open, open.state)
+        assertEquals("Back to the draft", open.back)
+        assertEquals("Sign in to ana@example.test", open.lines[1].words)
+        assertEquals("Google shows as signed in there, but Life can’t confirm this account", open.lines[1].note)
+        // No read just before the window opened: nothing to compare with.
+        assertEquals(FinishStage.State.Ask, fresh.stage(null, isOutOfReach = false).state)
+        assertEquals(FinishStage.State.Open, fresh.opened(null).stage(healthy, isOutOfReach = false).state)
+        // Settings keeps its own rule.
+        assertEquals(FinishStage.State.Done, resolved(null).state)
+        assertNull(resolved(null).back)
+    }
 
     @Test fun genericStepStatesAndRepairCopy() {
         val open = ComputerStepStage.of("ai", view("ai", MacStep.Status.Waiting, isLocked = false), isOutOfReach = false)
@@ -58,11 +109,6 @@ class ComputerStepStageTest {
         val noAnswer = ComputerStepStage.of("google", view("google", MacStep.Status.Needed), isOutOfReach = true)
         assertEquals(FinishStage.State.NoAnswer, noAnswer.state)
         assertEquals("Try again", noAnswer.button(false))
-
-        // Asked again for an account Google refused, a step the last read calls done still asks.
-        val healthy = view("google", MacStep.Status.Done)
-        assertEquals(FinishStage.State.Ask, ComputerStepStage.of("google", healthy, isOutOfReach = false, asksAgain = true).state)
-        assertEquals(FinishStage.State.Done, ComputerStepStage.of("google", healthy, isOutOfReach = false).state)
 
         val unknown = ComputerStepStage.of("google", null, isOutOfReach = false)
         assertEquals(FinishStage.State.Unknown, unknown.state)
