@@ -458,9 +458,9 @@ export {
   settledBetween,
 } from "./submitted-request-windows";
 
+export { resolveDraft } from "./draft-ask";
 export {
   draftPersonOf,
   isDraftRecipientGuessOf,
-  resolveDraft,
   resolveStandingChatTarget,
-} from "./draft-ask";
+} from "./draft-ask-parts";

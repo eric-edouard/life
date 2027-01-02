@@ -10,16 +10,18 @@ import {
   readAgentCardIdsTouchedSince,
   readRequestClosureEvents,
 } from "../owner-requests/owner-request-store";
+import {
+  draftReplyOutcomeOf,
+  isDroppedOf,
+} from "../owner-requests/submitted-request-acts";
 import type { SubmittedRequestForOwner } from "../owner-requests/submitted-request-events";
 import { readSentRefsOf } from "../owner-requests/submitted-request-events";
 import {
   CARD_FOLD,
   cardActsOf,
-  draftReplyOutcomeOf,
   foldSubmittedRequestEvent,
-  isDroppedOf,
 } from "../owner-requests/submitted-request-state";
-import { resolveSkillEvidenceBatch } from "../reads/learned-skills";
+import { resolveSkillEvidenceBatch } from "../reads/skill-evidence";
 import { readySources, tables } from "../units/sources";
 
 export interface FeedbackItem {

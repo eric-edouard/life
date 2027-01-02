@@ -20,7 +20,7 @@ import type { ProjectedLearnedSkill } from "../reads/learned-skills";
 import {
   canonicalSkillRefOf,
   resolveSkillEvidenceBatch,
-} from "../reads/learned-skills";
+} from "../reads/skill-evidence";
 import type {
   CollectedEntry,
   FeedbackItem,

@@ -52,7 +52,8 @@ import { dayNow, localDate } from "../time/zone-store";
 import { isAgentReport, isMailerHandle, UNKNOWN } from "../units/units";
 import { matterOverridesNow } from "./instructions";
 import { asleepUntilOf } from "./matter-asleep";
-import type { GateMatter, MatterOverrides } from "./matter-delivery";
+import type { MatterOverrides } from "./matter-attention";
+import type { GateMatter } from "./matter-delivery";
 import { matterGateOf, withOverridesOf } from "./matter-delivery";
 import { isClosingMatter, isOpenMatter } from "./matter-events";
 import {

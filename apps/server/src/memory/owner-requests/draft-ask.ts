@@ -47,10 +47,7 @@ import { readEditOriginal } from "./edit-original";
 export {
   chatTakesLinesOf,
   draftPersonOf,
-  isDraftRecipientGuessOf,
-  resolveStandingChatTarget,
   withDraftConfirms,
-  withoutNeedlessTranslation,
 } from "./draft-ask-parts";
 
 // A card's draft as it is asked (.claude/rules/acts-and-sends.md, "Life sends only…"): which chat it names and what of it

@@ -1,24 +1,12 @@
 import { join } from "node:path";
 
-import { z } from "zod";
-
 import { clock } from "../../core/clock";
 import { linesOf } from "../../core/file-lines";
 import { filesIn } from "../../core/files";
 import { git } from "../../core/git";
 import { OWNER_DATA_DIR } from "../../core/paths";
-import { Correction } from "../../records/correction";
-import { FactCheckAnswer } from "../../records/fact-check-answer";
-import { INFERRED_USE_AT, InferredPerson } from "../../records/inferred-person";
-import {
-  isBookkeeping,
-  isComplaint,
-  isTaskLine,
-  LedgerEntry,
-  withoutHandedContext,
-} from "../../records/ledger-entry";
+import { InferredPerson } from "../../records/inferred-person";
 import { Observation, ObservationId } from "../../records/observation";
-import { Supersession } from "../../records/supersession";
 import { readCorrections } from "../corrections/corrections";
 import {
   isGone,
@@ -31,7 +19,6 @@ import {
   isSourceHidden,
 } from "../corrections/hidden-sources";
 import {
-  hides,
   hiding,
   isCitedOnlyByFrozen,
   isCurrent,
@@ -62,10 +49,7 @@ import {
 import { authorFrom, chatHandles } from "../people/who";
 import { latestInUseOf } from "../refs/ref-kinds";
 import { runAt } from "../runs/run-ids";
-import {
-  deletedObservationsOf,
-  withoutLinesCiting,
-} from "../search/index-rows";
+import { deletedObservationsOf } from "../search/index-rows";
 import { lifeNameWords, lifeNamesOfTurns } from "../search/named-by-life";
 import {
   CORRECTIONS,
@@ -80,16 +64,19 @@ import { readIndex } from "../store/read-index";
 import { readUnit } from "../units/read-units";
 import { kindOf } from "../units/sources";
 import { deletedQuotesOf, quoteKeyOf } from "../units/unit-lines";
+import type { ChangeContext, ChangeFilter } from "./change-feed-items";
+import {
+  itemOf,
+  matchesFilter,
+  PageCommitRef,
+  pageRef,
+  redactFeedItems,
+  whyIdsOf,
+} from "./change-feed-items";
 import type { Source } from "./feed-page";
 import { feedPage, fileSource, listSource, parseCursor } from "./feed-page";
 
-export {
-  feedPage,
-  fileSource,
-  listSource,
-  parseCursor,
-  type Source,
-} from "./feed-page";
+export { feedPage, fileSource, parseCursor, type Source } from "./feed-page";
 
 // What changed in the memory, and why to trust it, as JSON for the status reads: `read_memory_changes` (every observation, supersession,
 // correction, inferred person, action and page change, by cursor) and `read_observation` (one observation with its evidence).
@@ -99,20 +86,10 @@ export {
 
 // --- the change feed -----------------------------------------------------------------------------------------------
 
-const PEOPLE_PATH = /^memory\/pages\/people\//;
-const AREAS_PATH = /^memory\/pages\/areas\//;
-const MD = /\.md$/;
 const DIFF_FILE = /^diff --git /m;
 /** A frontmatter line of a page (`built: …`, `lines: …`): every other changed line is the page's text. */
 const FRONT_KEY = new RegExp(`^(${Object.keys(PageMeta.shape).join("|")}):`);
 const A_PATH = /^a\/(\S+)/;
-
-/** memory/pages/people/x.md -> person:x, memory/pages/areas/y.md -> area:y. */
-const pageRef = (path: string) =>
-  path
-    .replace(PEOPLE_PATH, "person:")
-    .replace(AREAS_PATH, "area:")
-    .replace(MD, "");
 
 /** Every committed change to a page file, oldest first, one line per commit and file (git keeps every page version). */
 function pageCommits() {
@@ -227,7 +204,7 @@ const indexed = () =>
   );
 
 /** What decides where an observation stands and whether a correction shows yet: the small ledgers, the pages, the index. */
-async function readContext() {
+async function readContext(): Promise<ChangeContext> {
   // The page files are read once: the pages and what only a frozen section cites both come from them.
   const parsed = await readParsedPages();
   const statusInputs = await readReaderStatusInputs(
@@ -250,215 +227,12 @@ async function readContext() {
     pages: indexPages(parsed),
   };
 }
-type Context = Awaited<ReturnType<typeof readContext>>;
-
-/**
- * Has a correction reached the index and the pages yet? Exact for hidden observations (still in the index, still cited
- * on a page) and for a kept line (on its page). null: does not apply, no index, or an identity correction (not tracked).
- */
-function reflected(c: Correction, ctx: Context) {
-  const h = hides(c);
-  if (h) {
-    const cited = (id: string) =>
-      (ctx.pages.cites.get(id) ?? []).some(
-        (p) => typeof h.page !== "string" || h.page === "" || p.page === h.page
-      );
-    return {
-      index:
-        (typeof h.page === "string" && h.page !== "") || !ctx.index
-          ? null
-          : !h.observations.some((id) => ctx.index?.has(id) === true),
-      pages: !h.observations.some(cited),
-    };
-  }
-  if (c.kind === "keep-mine") {
-    // Any section: a line under one its page lacks shows in Now.
-    const lines = Object.values(ctx.pages.pages.get(c.page) ?? {}).flat();
-    return { index: null, pages: lines.some((l) => l.includes(c.text)) };
-  }
-  return { index: null, pages: null };
-}
-
-interface Item {
-  /** Refs the item is about: person:, area:, project:, task: (what `about` filters on). */
-  about: string[];
-  /** When it happened in his life (a line said, a request made); null when it is Life's own act. */
-  happenedAt: string | null;
-  /** Stable: the ledger and line (`corrections#24`), or the commit and file for a page. */
-  id: string;
-  /** The ledger record as written (a page change: its commit and path). */
-  record: object;
-  /** When Life recorded it; for an observation, the start of the run that wrote it. */
-  recordedAt: string;
-  run: string | null;
-  type: string;
-  [extra: string]: unknown;
-}
-
-/** The task an action line is part of, as a ref: an ask's own id, a task line's target (a reply on no task has none). */
-const taskRef = (a: LedgerEntry) => {
-  if (a.kind === "ask") {
-    return `task:${a.id}`;
-  }
-  return isTaskLine(a) && a.target !== "chat" ? `task:${a.target}` : null;
-};
-
-const refs = (list: unknown[]) =>
-  list.filter((x): x is string => typeof x === "string" && x !== "");
-
-/** The item one source line is: its record, typed by its source, with when and what it is about. */
-const PageCommitLine = z.object({
-  at: z.string(),
-  path: z.string(),
-  sha: z.string(),
-  subject: z.string().optional(),
-});
-const PageCommitRef = z.object({
-  path: z.string(),
-  sha: z.string(),
-});
-const WhyRef = z.object({
-  by: z.string().optional(),
-  observation: z.string().optional(),
-});
-
-function itemOf(
-  source: string,
-  line: string,
-  n: number,
-  ctx: Context
-): Item | null {
-  if (!line) {
-    return null;
-  }
-  const id = `${source}#${n}`;
-  const raw: unknown = JSON.parse(line);
-  if (source === "pages") {
-    const { at, ...record } = PageCommitLine.parse(raw);
-    const about = [pageRef(record.path)];
-    const recordedAt = new Date(at).toISOString();
-    const pageId = `page:${record.sha}:${record.path}`;
-    return {
-      about,
-      happenedAt: null,
-      id: pageId,
-      record,
-      recordedAt,
-      run: null,
-      type: "page.changed",
-    };
-  }
-  if (source === "corrections") {
-    const c = Correction.parse(raw);
-    const r = c as Record<string, unknown>;
-    const about = refs([r.page, r.person, r.from, r.to]);
-    return {
-      about,
-      happenedAt: null,
-      id,
-      record: c,
-      recordedAt: c.at,
-      reflected: reflected(c, ctx),
-      run: null,
-      type: `correction.${c.kind}`,
-    };
-  }
-  if (source === "supersessions") {
-    const s = Supersession.parse(raw);
-    return {
-      about: refs([s.page]),
-      happenedAt: null,
-      id,
-      record: s,
-      recordedAt: s.at,
-      run: s.madeBy.run,
-      type: "observation.superseded",
-    };
-  }
-  if (source === "inferred") {
-    const p = InferredPerson.parse(raw);
-    return {
-      about: refs([
-        `person:${p.id}`,
-        typeof p.area === "string" && p.area !== ""
-          ? `area:${p.area}`
-          : undefined,
-      ]),
-      // The latest record for a name as written wins: an older one no longer decides any name.
-      current: p.namesAndHandles.some((s) => ctx.inferredLatest.get(s) === n),
-      happenedAt: null,
-      id,
-      record: p,
-      recordedAt: p.at,
-      run: p.madeBy.run,
-      type: "inferred_person",
-      used: p.confidence >= INFERRED_USE_AT,
-    };
-  }
-  if (source === "ledger") {
-    const a = LedgerEntry.parse(raw);
-    if (isBookkeeping(a) || isComplaint(a)) {
-      return null;
-    }
-    const run = typeof a.via === "string" ? null : a.via.run;
-    return {
-      about: refs([taskRef(a)]),
-      happenedAt: a.instruction?.at ?? a.at,
-      id,
-      record: withoutHandedContext(a),
-      recordedAt: a.at,
-      run,
-      // An ask is handed to the agent, not done by Life, and its task's lines are the agent's or Life's chasing: no outcome of their own.
-      type:
-        isTaskLine(a) || a.kind === "ask"
-          ? `ledger.${a.kind}`
-          : `ledger.${a.result}`,
-    };
-  }
-  if (source === "fact-check-answers") {
-    const r = FactCheckAnswer.parse(raw);
-    return {
-      about: [],
-      happenedAt: null,
-      id,
-      record: r,
-      recordedAt: r.at,
-      run: null,
-      type: `fact_check_answer.${r.answer ?? "undone"}`,
-    };
-  }
-  const o = Observation.parse(raw);
-  if (isCitedOnlyByFrozen(o, ctx) || isSourceHidden(o.source.channel)) {
-    return null;
-  }
-  const status = observationStatusOf(o, ctx);
-  return {
-    about: refs([
-      ...o.subjects,
-      o.speaker,
-      typeof o.area === "string" && o.area !== ""
-        ? `area:${o.area}`
-        : undefined,
-    ]),
-    happenedAt: o.at,
-    id,
-    // He deleted its words: the item says so by its ids alone, never his words.
-    record:
-      status.state === "deleted"
-        ? { id: o.id, madeBy: o.madeBy, unit: o.unit }
-        : o,
-    recordedAt: runAt(o.madeBy.run),
-    run: o.madeBy.run,
-    status,
-    type: "observation.extracted",
-  };
-}
 
 /**
  * The observations among `ids` he deleted: by the index's rows (id, message ref, unit, unit hash), and by the ledger's
  * origins (the same), so one not indexed yet, or no index at all, is still caught.
  */
-async function readGoneObservations(ids: string[], ctx: Context) {
+async function readGoneObservations(ids: string[], ctx: ChangeContext) {
   if (ids.length === 0) {
     return new Set<string>();
   }
@@ -475,50 +249,8 @@ async function readGoneObservations(ids: string[], ctx: Context) {
 }
 
 /** The observations cited in page `lines` he deleted. */
-const goneCitesOf = (lines: string[], ctx: Context) =>
+const goneCitesOf = (lines: string[], ctx: ChangeContext) =>
   readGoneObservations(lines.flatMap(citesOf), ctx);
-
-/** The observation ids an item's why rests on. */
-const whyIdsOf = (it: Item) => {
-  const parsed = WhyRef.safeParse(
-    it.type === "observation.superseded" ? it.record : it.status
-  );
-  if (!parsed.success) {
-    return [];
-  }
-  return [parsed.data.by, parsed.data.observation].filter((x): x is string =>
-    Boolean(x)
-  );
-};
-
-export interface ChangeFilter {
-  /** A ref the change is about: person:<id>, area:<id>, project:<id>, task:<id> (an ask and its lines). */
-  about?: string;
-  cursor?: string;
-  limit?: number;
-  /** A run id (`madeBy.run`). */
-  run?: string;
-  /** Recorded at or after this ISO instant. */
-  since?: string;
-  /** Types or type prefixes: observation, observation.superseded, correction, inferred_person, ledger, ledger.ask, ledger.update, ledger.nudge, ledger.steer, ledger.failed, fact_check_answer, page. */
-  types?: string[];
-}
-
-export const matchesFilter = (
-  it: Pick<Item, "about" | "recordedAt" | "run" | "type">,
-  f: ChangeFilter
-) =>
-  ((f.types?.length ?? 0) === 0 ||
-    f.types?.some((t) => it.type === t || it.type.startsWith(`${t}.`)) ===
-      true) &&
-  // A run id as `read_processing_runs` gives it (`memory.extract/<run>`) or bare.
-  (typeof f.run !== "string" ||
-    f.run === "" ||
-    it.run === f.run.slice(f.run.lastIndexOf("/") + 1)) &&
-  (typeof f.since !== "string" ||
-    f.since === "" ||
-    it.recordedAt >= new Date(f.since).toISOString()) &&
-  (typeof f.about !== "string" || f.about === "" || it.about.includes(f.about));
 
 const monthName = (file: string) =>
   `observations/${file.replace(".jsonl", "")}`;
@@ -591,55 +323,10 @@ export async function changeFeed(f: ChangeFilter = {}) {
           );
         })()
       : new Set<string>();
-  const recordNow = (it: Item) => {
-    if (it.type === "observation.superseded") {
-      const parsed = Supersession.safeParse(it.record);
-      return parsed.success ? whyNow(parsed.data, gone) : it.record;
-    }
-    if (it.type === "inferred_person") {
-      const parsed = InferredPerson.safeParse(it.record);
-      if (!parsed.success) {
-        return it.record;
-      }
-      const p = parsed.data;
-      const evidence = p.evidence.map((e) =>
-        deletedEvidence.has(quoteKeyOf(e.unit, e.quote))
-          ? { deleted: true as const, unit: e.unit }
-          : e
-      );
-      const allGone =
-        evidence.length > 0 && evidence.every((e) => "deleted" in e);
-      return allGone
-        ? { ...p, evidence, name: null, relation: null }
-        : { ...p, evidence };
-    }
-    return it.record;
-  };
   return {
     count: page.items.length,
     cursor: page.cursor,
-    items: page.items.map((it): Item => {
-      if (it.type === "page.changed") {
-        const parsed = PageCommitRef.safeParse(it.record);
-        const diff = parsed.success
-          ? diffs.get(`${parsed.data.sha}:${parsed.data.path}`)
-          : undefined;
-        return {
-          ...it,
-          ...(diff && {
-            added: withoutLinesCiting(diff.added, gone),
-            removed: withoutLinesCiting(diff.removed, gone),
-          }),
-        };
-      }
-      return {
-        ...it,
-        record: recordNow(it),
-        ...(it.status !== undefined && it.status !== null
-          ? { status: whyNow(it.status, gone) }
-          : {}),
-      };
-    }),
+    items: redactFeedItems(page.items, diffs, gone, deletedEvidence),
     observedAt: clock().toISOString(),
     remaining: page.remaining,
   };

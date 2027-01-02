@@ -33,13 +33,9 @@ import { readMatterById, readMergedInto } from "./matter-index-reads";
 export {
   type CodeEffect,
   type Effect,
-  EFFECT_LABELS,
-  EFFECTS,
   ExactAlertSpec,
   InstructionRequest,
   type InstructionSubject,
-  MOST_SAID,
-  NO_EFFECT_LABEL,
   type SendOnScheduleTarget,
 } from "./instruction-schemas";
 

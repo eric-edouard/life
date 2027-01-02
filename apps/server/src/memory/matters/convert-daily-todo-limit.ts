@@ -9,9 +9,9 @@ import { errorOf } from "../../core/log-line";
 import { LedgerEntry } from "../../records/ledger-entry";
 import { commitMemory } from "../store/commit-memory";
 import { LEDGER } from "../store/memory-paths";
+import { MOST_SAID } from "./instruction-schemas";
 import {
   INSTRUCTIONS_FILE,
-  MOST_SAID,
   OwnerInstruction,
   withInstructionLock,
 } from "./instructions";

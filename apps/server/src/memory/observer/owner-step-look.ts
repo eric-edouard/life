@@ -53,13 +53,11 @@ import {
   askVerdicts,
   openMatterFor,
   ownerStepInputOf,
+  ownerStepSaid,
   proofProblemOf,
-  said,
   Turn,
   Verdict,
 } from "./owner-step-look-parts";
-
-export type { OwnerStepAsk } from "./owner-step-look-parts";
 
 // The night's look at his owner steps (`ownerStepsOf`, plus told `to_do`s about him): the model judges each one new or changed since its last look, and
 // a matter opens only for what would hurt to miss. The model names steps and matters; code cites, checks and writes.
@@ -286,7 +284,8 @@ async function judge(
   }
   const at = look.now.toISOString();
   for (const raw of verdicts) {
-    const named = z.object({ steps: said.steps }).safeParse(raw).data?.steps;
+    const named = z.object({ steps: ownerStepSaid.steps }).safeParse(raw)
+      .data?.steps;
     const ids = [...new Set(named)];
     const known = ids.flatMap((id) => shown.get(id) ?? []);
     const isOpen = ids.every(

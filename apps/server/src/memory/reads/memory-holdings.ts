@@ -36,26 +36,28 @@ export {
   screenWindowStart,
   wantedScreen,
 } from "./screen-blocks";
+export { DAY_SECTIONS } from "./day-format";
 export { readInstructionsView } from "./instructions-view";
+export { readLearnedSkillsCatalog } from "./learned-skills";
 export { openById } from "./open-by-id";
-export { paymentDayOf, paymentWordsOf, readPaymentDays } from "./payments-read";
-export { area, topicsOf } from "./read-area-page";
-export { DAY_SECTIONS, day } from "./read-day";
-export type { Dated, PartInputs, PersonalParts } from "./read-person-page";
+export { paymentDayOf, paymentWordsOf } from "./payments";
+export { readPaymentDays } from "./payments-read";
+export type { Dated, PartInputs, PersonalParts } from "./person-page-parts";
 export {
   ending,
   evidenceRead,
   offersOf,
   orNone,
   paged,
-  person,
   readOf,
-} from "./read-person-page";
+} from "./person-page-parts";
+export { area, topicsOf } from "./read-area-page";
+export { day } from "./read-day";
+export { person } from "./read-person-page";
 export { readSourceUse, sourceUseLine, sourceUseText } from "./source-use";
 
 export {
   readSkillIndex,
-  readLearnedSkillsCatalog,
   readSkillDetail,
   readSkillSelections,
   skillContextOf,

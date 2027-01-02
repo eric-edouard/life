@@ -25,12 +25,8 @@ import { OWNER } from "../identity/read-truth";
 import { episodeLine } from "../search/index-rows";
 import { EPISODES, INDEX, UNITS, ZONES } from "../store/memory-paths";
 import { noteZones } from "../time/note-zones";
-import {
-  dayLines,
-  day as readDay,
-  readDayParts,
-  shownEpisode,
-} from "./read-day";
+import { dayLines } from "./day-format";
+import { day as readDay, readDayParts, shownEpisode } from "./read-day";
 
 test("day: its key observations in no episode, then its units, a recorded conversation among them", () => {
   const lines = dayLines({

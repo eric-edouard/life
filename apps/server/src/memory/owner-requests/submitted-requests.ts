@@ -24,22 +24,24 @@ import {
 } from "./owner-request-store";
 import { inOwnerRequestsTurn } from "./owner-requests-lock";
 import { sentDraftsOf } from "./sent-drafts";
+import {
+  actEndsAtOf,
+  sendsAheadEndOf,
+  withOutcomeOf,
+} from "./submitted-request-acts";
 import type { SubmittedRequestForOwner } from "./submitted-request-events";
 import {
   isOwnerComposedMessage,
   OWNER_REQUESTS,
 } from "./submitted-request-events";
 import {
-  actEndsAtOf,
   CARD_FOLD,
   foldSubmittedRequestEvent,
   isSendingOf,
   isSettledOf,
   REVISION_WAIT,
   readAll,
-  sendsAheadEndOf,
   stateOf,
-  withOutcomeOf,
 } from "./submitted-request-state";
 
 // A request for the owner is a question an agent puts to him, as one card: a title and a question of one line each, the exact

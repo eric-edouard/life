@@ -22,10 +22,12 @@ import {
 } from "../matters/matter-writer";
 import { oneCallOf } from "../matters/rule-matches";
 import { dayStart, localDate } from "../time/zone-store";
-import { MAX_OBSERVER_ROUNDS, MAX_READS } from "./matter-observer";
-import { buildObserverAction, ObserverAction } from "./matter-observer-actions";
+import { MAX_OBSERVER_ROUNDS } from "./matter-observer";
+import { ObserverAction } from "./matter-observer-action-parts";
+import { buildObserverAction } from "./matter-observer-actions";
 import type { ObserverReaders } from "./matter-observer-readers";
 import { runRead } from "./matter-observer-readers";
+import { MAX_READS } from "./matter-observer-views";
 import type { ObserverReadResult } from "./matter-reread";
 import { citeUnitRefs, ReadRequest, rereadCitedRefs } from "./matter-reread";
 
@@ -35,20 +37,24 @@ export type Seen = Record<
   { at: string; coveredBy?: string; digest?: string }
 >;
 
-export const said = {
+export const ownerStepSaid = {
   because: z.string().optional(),
   steps: z.array(z.string()),
 };
 export const Verdict = z.discriminatedUnion("verdict", [
-  z.object({ ...said, verdict: z.literal("noticed") }),
-  z.object({ ...said, matter: z.string(), verdict: z.literal("covered") }),
+  z.object({ ...ownerStepSaid, verdict: z.literal("noticed") }),
   z.object({
-    ...said,
+    ...ownerStepSaid,
+    matter: z.string(),
+    verdict: z.literal("covered"),
+  }),
+  z.object({
+    ...ownerStepSaid,
     proof: RawRef.pick({ at: true, quote: true, ref: true }),
     verdict: z.literal("done"),
   }),
   z.object({
-    ...said,
+    ...ownerStepSaid,
     deadline: z.unknown().optional(),
     delivery: z.unknown().optional(),
     goal: z.unknown(),

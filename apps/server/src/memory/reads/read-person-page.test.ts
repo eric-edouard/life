@@ -8,7 +8,8 @@ import { join } from "node:path";
 import type { Unit } from "../../records/unit";
 import { buildIndex } from "../../test-data/build-index";
 import { baseOf, yearMonthsOf } from "../../test-data/person-read";
-import { heardEvidence, heldLines } from "./read-person-page";
+import { heardEvidence } from "./person-page-parts";
+import { heldLines } from "./read-person-page";
 
 const years = [2023, 2024];
 const months = yearMonthsOf(years);

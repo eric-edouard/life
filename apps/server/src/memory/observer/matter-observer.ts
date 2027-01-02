@@ -38,11 +38,13 @@ import type {
   BuildContext,
   ObserveRejection,
   RoundNotes,
-} from "./matter-observer-actions";
+} from "./matter-observer-action-parts";
 import {
-  buildObserverAction,
   NO_SUCH_INSTRUCTION,
   ObserverAction,
+} from "./matter-observer-action-parts";
+import {
+  buildObserverAction,
   rewriteActionRefs,
 } from "./matter-observer-actions";
 import type { ObserverReaders } from "./matter-observer-readers";
@@ -67,8 +69,6 @@ import type { ObserverReadResult } from "./matter-reread";
 import { rereadCitedRefs } from "./matter-reread";
 import type { FilterMatchFn, MeaningHit, MeaningWait } from "./meaning-waits";
 import { checkMeaningHits } from "./meaning-waits";
-
-export { MAX_READS } from "./matter-observer-views";
 
 // The observer has no native tools: at most 3 rounds / 12 reads. When code refused part
 // of its answer it is asked once more, with the reads left and one round for them.

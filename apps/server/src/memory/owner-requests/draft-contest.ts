@@ -1,17 +1,21 @@
-import { clipWords } from "../../core/clip-words";
 import { clock, DAY, HOUR, MIN } from "../../core/clock";
 import { AGENT_SERVICE_ID, OWNER_ASKER } from "../../core/life-names";
 import { notDone } from "../../core/refused";
 import type { MessagingReads } from "../../sources/shared/chat-contract";
 import type { Descriptor } from "../../sources/shared/contract";
 import type { Cursor, StoredDraft } from "../asks/draft";
-import {
-  bubblesOf,
-  isNewMessageDraft,
-  secondOf,
-  shownRecipientOf,
-} from "../asks/draft";
+import { isNewMessageDraft, secondOf } from "../asks/draft";
 import { enabledSources } from "../units/sources";
+import {
+  ASKED_LIFE_INSTEAD,
+  firstWordsOf,
+  isShapedByHim,
+  onlyOwnOf,
+  ownRevisedOf,
+  refuseShapedMerge,
+  REPLACED_WORK_REVISION,
+  revisedOf,
+} from "./draft-revision-rules";
 import { isVisibleToOwner } from "./owner-request-delivery";
 import { isRedraftOf } from "./request-submission";
 import type {
@@ -259,14 +263,6 @@ export function contestOf(
     : { ...d, replaces: held.id };
 }
 
-/** Whether an agent's draft is partly his: edited by hand, redrafted on his change, or being changed now. Another message he asks for never takes it away. */
-const isShapedByHim = (
-  d: Pick<SubmittedRequestForOwner, "changed" | "handEditedAt" | "revision">
-) =>
-  d.handEditedAt !== undefined ||
-  d.revision !== undefined ||
-  isRedraftOf(d.changed);
-
 /**
  * The open cards he asked for (`owner`'s, never his typed ones) in the chat of `d`'s draft, not past their deadline: what
  * an agent's card `d` waits behind. None for his own card, nor for one he shaped (`isShapedByHim`): those words are his too. His
@@ -309,7 +305,7 @@ const isOwnPastDeadlineOf = (
  * send running: `isSending`), which a new card of `asker`'s contests (it waits on it), if any. Throws when `asker`'s own
  * card holds it, or a card already waits on it. The cards a merge settles (`merging`) are out of the way.
  */
-export function heldChatOf(
+function heldChatOf(
   list: SubmittedRequestForOwner[],
   draft: StoredDraft | undefined,
   asker: Asker,
@@ -358,7 +354,7 @@ export function heldChatOf(
  * asked as any card, for a card that is no redraft, or while a send runs there, another asker's card is pending there,
  * he edited one of its own there by hand, or it has none of its own there.
  */
-export function editReplacesOf(
+function editReplacesOf(
   list: SubmittedRequestForOwner[],
   changed: readonly string[] | undefined,
   draft: StoredDraft | undefined,
@@ -387,12 +383,6 @@ export function editReplacesOf(
 /** Why a card its asker's redraft took the place of was withdrawn: its own act, so it hears no withdrawal. */
 export const CHANGED_DRAFT = "he changed its draft";
 
-/** Why a non-draft card replaced by a newer work revision (`revises`) was withdrawn. */
-export const REPLACED_WORK_REVISION = "replaced by a newer revision";
-
-/** Why another asker's card gave way to the one he asked Life for: its asker hears it (`isWithdrawnForIt`). */
-const ASKED_LIFE_INSTEAD = "he asked Life for a message into its chat instead";
-
 /**
  * The card waiting on `id` waits on now: `id`, or the card that took its place on his change (`CHANGED_DRAFT`), so a
  * revision keeps the chat held.
@@ -414,125 +404,6 @@ export function heldNowOf(
   }
   return held;
 }
-
-/** The latest card that replaced `id` (`withdrawn.replacedBy`, `supersededBy`), while the same asker's own: another asker's, his own typed card and a Face ID check are never named. */
-function replacedByOf(
-  list: readonly SubmittedRequestForOwner[],
-  id: string
-): SubmittedRequestForOwner | undefined {
-  const byId = new Map(list.map((x) => [x.id, x]));
-  let cur = byId.get(id);
-  const seen = new Set<string>();
-  while (cur && !seen.has(cur.id)) {
-    seen.add(cur.id);
-    const nextId = cur.withdrawn?.replacedBy ?? cur.supersededBy;
-    if (nextId === undefined || nextId === "") {
-      break;
-    }
-    const next = byId.get(nextId);
-    if (
-      !next ||
-      !isSameAsker(next, cur) ||
-      isOwnerComposedMessage(next) ||
-      next.options.some((o) => o.verifiesOwner === true)
-    ) {
-      break;
-    }
-    cur = next;
-  }
-  return cur && cur.id !== id ? cur : undefined;
-}
-
-/**
- * The card a revision (`revises`) by `asker` takes the place of:
- * - For a draft card: its own open card he asked to change (`revision`, with `changed: ["edit:words"]`).
- * - For a non-draft card (e.g., work-inspection approval when deliverable changes): its own open card (never Face ID,
- *   sign-in or admin) with non-empty `changed`, replacing the previous decision atomically.
- * The agent service's `claim` checks assignment ownership (`isMine`). Throws otherwise.
- */
-function revisedOf(
-  list: SubmittedRequestForOwner[],
-  id: string,
-  changed: readonly string[] | undefined,
-  asker: Asker
-) {
-  const d = list.find((x) => x.id === id);
-  const isOwn =
-    asker.asker === AGENT_SERVICE_ID
-      ? d?.asker === AGENT_SERVICE_ID
-      : d !== undefined && isSameAsker(d, asker);
-  // His Send can land between his "Change something…" and this revision: say so, so his change is never lost unsaid.
-  if (d && isOwn && d.revision && d.state === "answered") {
-    throw notDone(
-      `he already answered ${id} before your revision came; tell him his change wasn't made.`
-    );
-  }
-  if (d?.options.some((o) => o.verifiesOwner === true) === true) {
-    throw notDone(`${id} is a Face ID check and cannot be revised.`);
-  }
-  const isWorkRevision =
-    d !== undefined &&
-    isOwn &&
-    d.state === "open" &&
-    (d.draft === undefined ||
-      ((d.reviewFiles?.length ?? 0) > 0 && d.handEditedAt === undefined)) &&
-    !d.options.some(
-      (o) =>
-        o.pays === true ||
-        o.purchaseReport !== undefined ||
-        o.signsIn === true ||
-        o.runsAdmin === true
-    );
-  if (isWorkRevision) {
-    if (changed === undefined || changed.length === 0) {
-      throw notDone(
-        'a revision says what changed in `changed` (e.g. `["condition"]`, `["option"]`, or `["edit:words"]`).'
-      );
-    }
-    return d;
-  }
-  if (!(d && isOwn && d.state === "open" && d.revision)) {
-    if (d && isSameAsker(d, asker) && d.state !== "open") {
-      const latest = replacedByOf(list, id);
-      if (latest) {
-        throw notDone(
-          `${id} was replaced by ${latest.id} (${latest.state === "open" ? "still open" : `now ${latest.state}`}); read ${latest.id} before revising or asking a new card without \`revises\`.`
-        );
-      }
-      throw notDone(
-        `${id} is ${d.state}, no longer open; ask a new card without \`revises\` if still needed.`
-      );
-    }
-    throw notDone(
-      `${id} is no open card of yours he asked to change; read it again.`
-    );
-  }
-  if (changed?.includes("edit:words") !== true) {
-    throw notDone('a revision says `changed: ["edit:words"]`.');
-  }
-  return d;
-}
-
-/** Refuses a merge when either the held or waiting card was shaped by the owner (`isShapedByHim`). */
-const refuseShapedMerge = (
-  merged:
-    | { held: SubmittedRequestForOwner; waiting: SubmittedRequestForOwner }
-    | undefined
-) => {
-  if (!merged) {
-    return;
-  }
-  const shaped = isShapedByHim(merged.held)
-    ? merged.held
-    : isShapedByHim(merged.waiting)
-      ? merged.waiting
-      : undefined;
-  if (shaped) {
-    throw notDone(
-      `${shaped.id} was edited or shaped by him; read it again and never merge over his words.`
-    );
-  }
-};
 
 /**
  * A new card's place among the cards into its chats: the cards it takes the place of at once (`replacing`: the card
@@ -619,53 +490,6 @@ export function contestOfAskIn(
   };
 }
 
-/** The main session's own card `id` that its ask `revises`, whatever he said of it; throws, saying what to do next, when it can't be replaced. */
-function ownRevisedOf(list: SubmittedRequestForOwner[], id: string) {
-  const d = list.find((x) => x.id === id);
-  if (
-    d?.asker !== OWNER_ASKER ||
-    d.agent !== undefined ||
-    isOwnerComposedMessage(d)
-  ) {
-    throw notDone(
-      `${id} is no card of yours; ask without \`revises\`: another asker's draft in that chat gives way to your card.`
-    );
-  }
-  if (d.options.some((o) => o.verifiesOwner === true)) {
-    throw notDone(`${id} is a Face ID check and cannot be revised.`);
-  }
-  const isReplaceable = (x: SubmittedRequestForOwner) =>
-    isPending(x) || x.state === "held" || x.state === "scheduled";
-  if (!isReplaceable(d)) {
-    const latest = replacedByOf(list, id);
-    if (latest && isReplaceable(latest)) {
-      throw notDone(
-        `${id} was replaced by ${latest.id} (${latest.state === "open" ? "still open" : `now ${latest.state}`}); read ${latest.id} and pass \`revises: "${latest.id}"\` or ask a new card without \`revises\`.`
-      );
-    }
-    throw notDone(
-      `${id} is ${d.state}, no longer open; ask a new card without \`revises\` if a message is still needed.`
-    );
-  }
-  return d;
-}
-
-/** The main session's own card a redraft without `revises` takes the place of: the only one in its chat, if any. */
-function onlyOwnOf(own: SubmittedRequestForOwner[]) {
-  const [only] = own;
-  if (own.length > 1) {
-    throw notDone(
-      `you have ${own.length} cards open there (${own.map((d) => d.id).join(", ")}); name the one to replace in \`revises\`.`
-    );
-  }
-  if (only?.handEditedAt !== undefined) {
-    throw notDone(
-      `he edited ${only.id} by hand; read it, then replace it with \`revises: "${only.id}"\` if he asked for that.`
-    );
-  }
-  return only;
-}
-
 /**
  * A card he asked the main session for, among the cards into its chat: it waits on none (only a running send there
  * refuses it). Every other asker's card there gives way (`yielding`), but one he shaped (`isShapedByHim`); its own others stay
@@ -738,13 +562,6 @@ export function contestOfMainSessionAsk(
       : [],
   };
 }
-
-/** A draft's first words, else its first file's name or its reaction: how the main session tells two of its cards apart. */
-const firstWordsOf = (d: StoredDraft) =>
-  clipWords(
-    bubblesOf(d)[0] ?? d.files?.[0]?.name ?? d.reaction ?? shownRecipientOf(d),
-    8
-  );
 
 /** What tells whether a card holds a message of his. */
 type Shaped = Pick<

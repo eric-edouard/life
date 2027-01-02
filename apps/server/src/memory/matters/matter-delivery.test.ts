@@ -6,8 +6,9 @@ import { Correction } from "../../records/correction";
 import { CORRECTIONS, MATTER_LOG } from "../store/memory-paths";
 import { appendOwnerInstruction } from "./apply-instruction";
 import { INSTRUCTIONS, matterOverridesNow } from "./instructions";
+import type { MatterOverrides } from "./matter-attention";
 import { askLookAtOf, nextLookOfMatter, workLevelOf } from "./matter-attention";
-import type { GateMatter, MatterOverrides } from "./matter-delivery";
+import type { GateMatter } from "./matter-delivery";
 import { matterGateOf, shouldInterrupt } from "./matter-delivery";
 
 const NOW = new Date("2026-12-07T10:00:00.000Z");

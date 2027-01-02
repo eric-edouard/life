@@ -11,8 +11,9 @@ import type { Draft } from "../appointments/calendar-events";
 import { reconcile } from "../appointments/calendar-events";
 import { readBy } from "../episodes/read-episodes";
 import { EPISODES, INDEX, UNITS } from "../store/memory-paths";
+import { dayLines } from "./day-format";
 import { described, drafts, readPastEvents, writtenOf } from "./past-events";
-import { dayLines, readDayParts } from "./read-day";
+import { readDayParts } from "./read-day";
 
 const episode = (over: Partial<Episode> = {}): Episode => ({
   copies: [],
