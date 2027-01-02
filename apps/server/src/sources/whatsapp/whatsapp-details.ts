@@ -79,16 +79,19 @@ function copyDetails(
       Boolean(inChat.get(session, stanza))
     );
     const preview =
-      r.type === LINK && (r.url || r.title)
+      r.type === LINK &&
+      ((r.url !== null && r.url !== "") || (r.title !== null && r.title !== ""))
         ? JSON.stringify({
             description: null,
-            image: r.media || null,
+            image: r.media !== null && r.media !== "" ? r.media : null,
             title: r.title ?? null,
             url: r.url ?? null,
           })
         : null;
     const stream = archive.firstVersionStream(r.chat, r.id);
-    return (replyTo || preview) && stream
+    return ((replyTo !== null && replyTo !== "") || preview !== null) &&
+      typeof stream === "number" &&
+      stream !== 0
       ? [
           {
             chat: r.chat,
@@ -170,7 +173,9 @@ export function fillWhatsappDetails(
   );
   backfilledTo(
     checkpoint,
-    last && last < range.through ? last : range.through,
+    typeof last === "number" && last !== 0 && last < range.through
+      ? last
+      : range.through,
     range.through
   );
   return added;

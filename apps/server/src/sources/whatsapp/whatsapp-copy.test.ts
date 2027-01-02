@@ -3,6 +3,9 @@ import { expect, test } from "bun:test";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { z } from "zod";
+
+import { parseJsonWith } from "../../core/json";
 import { openReadOnly } from "../../core/sqlite";
 import { whatsappFixture } from "../../test-data/store-fixtures";
 import { archiveCheckpointPath, archiveDb } from "../archive/archived";
@@ -127,13 +130,21 @@ test("capture-whatsapp-stamp-gate: skips when all 4 stores are unchanged, busts 
     expect(
       copyWhatsapp(source, dir, now, false, checkpoint, bridges).messages
     ).toBe(3);
+    const completedCheckpoint = z.object({ completedAt: z.number() });
+    const detailsProgress = z.object({
+      after: z.number(),
+      through: z.number(),
+    });
     // 1. Unchanged stores: stamp gate skips without advancing checkpoint timestamp.
     expect(
       copyWhatsapp(source, dir, now + 5000, false, checkpoint, bridges)
     ).toEqual({ chatRows: 0, messages: 0 });
     expect(
-      (JSON.parse(readFileSync(checkpoint, "utf8")) as { completedAt: number })
-        .completedAt
+      parseJsonWith(
+        readFileSync(checkpoint, "utf8"),
+        completedCheckpoint,
+        "checkpoint"
+      ).completedAt
     ).toBe(now);
 
     // 2. CallHistory.sqlite change busts the stamp gate and advances checkpoint.
@@ -142,8 +153,11 @@ test("capture-whatsapp-stamp-gate: skips when all 4 stores are unchanged, busts 
     ]);
     copyWhatsapp(source, dir, now + 10_000, false, checkpoint, bridges);
     expect(
-      (JSON.parse(readFileSync(checkpoint, "utf8")) as { completedAt: number })
-        .completedAt
+      parseJsonWith(
+        readFileSync(checkpoint, "utf8"),
+        completedCheckpoint,
+        "checkpoint"
+      ).completedAt
     ).toBe(now + 10_000);
 
     // 3. Bridge lid-map change busts the stamp gate.
@@ -152,8 +166,11 @@ test("capture-whatsapp-stamp-gate: skips when all 4 stores are unchanged, busts 
     );
     copyWhatsapp(source, dir, now + 15_000, false, checkpoint, bridges);
     expect(
-      (JSON.parse(readFileSync(checkpoint, "utf8")) as { completedAt: number })
-        .completedAt
+      parseJsonWith(
+        readFileSync(checkpoint, "utf8"),
+        completedCheckpoint,
+        "checkpoint"
+      ).completedAt
     ).toBe(now + 15_000);
 
     // 3b. ContactsV2.sqlite change busts the stamp gate.
@@ -164,19 +181,21 @@ test("capture-whatsapp-stamp-gate: skips when all 4 stores are unchanged, busts 
     contactsDb.close();
     copyWhatsapp(source, dir, now + 17_000, false, checkpoint, bridges);
     expect(
-      (JSON.parse(readFileSync(checkpoint, "utf8")) as { completedAt: number })
-        .completedAt
+      parseJsonWith(
+        readFileSync(checkpoint, "utf8"),
+        completedCheckpoint,
+        "checkpoint"
+      ).completedAt
     ).toBe(now + 17_000);
 
     // 4. Open fillWhatsappDetails range (after < through) is NEVER skipped by the stamp gate.
     writeFileSync(detailsCheckpoint, JSON.stringify({ after: 0, through: 3 }));
     copyWhatsapp(source, dir, now + 20_000, false, checkpoint, bridges);
     expect(
-      (
-        JSON.parse(readFileSync(detailsCheckpoint, "utf8")) as {
-          after: number;
-          through: number;
-        }
+      parseJsonWith(
+        readFileSync(detailsCheckpoint, "utf8"),
+        detailsProgress,
+        "details-checkpoint"
       ).after
     ).toBe(3);
 

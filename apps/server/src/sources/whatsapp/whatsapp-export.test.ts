@@ -319,7 +319,9 @@ it("a file of no known shape is a shape report, and no copy of it is kept", asyn
     shapeError = error;
   }
   expect(shapeError).toBeInstanceOf(ShapeReport);
-  expect((shapeError as ShapeReport).fields).toStrictEqual({
+  expect(
+    shapeError instanceof ShapeReport ? shapeError.fields : undefined
+  ).toStrictEqual({
     counts: { lines: 2 },
     files: [],
     format: "whatsapp-txt",
@@ -419,7 +421,7 @@ it("identical nearby messages in separate chats are never collapsed across expor
   })
     .filter((m) => m.text === "Ok")
     .map((m) => m.chatName)
-    .sort();
+    .sort((a, b) => (a ?? "").localeCompare(b ?? ""));
   expect(oks).toStrictEqual(["Bram Cole", OTHER]);
 
   // Also verify same-pass import of two separate unnamed self-chats keeps both identical nearby messages.

@@ -89,19 +89,19 @@ function eventOf(
   const address = addressOf(r.address);
   const photo: Photo = {
     ...(address ? { address } : {}),
-    ...(r.caption ? { caption: r.caption } : {}),
-    ...(description ? { description } : {}),
+    ...(r.caption !== null && r.caption !== "" ? { caption: r.caption } : {}),
+    ...(description !== undefined && description !== "" ? { description } : {}),
     ...(r.favorite ? { favorite: true } : {}),
     ...(ocr.length > 0 ? { ocr } : {}),
     ...(r.offset === null ? {} : { offset: r.offset }),
     pictured,
-    ...(r.place ? { place: r.place } : {}),
+    ...(r.place !== null && r.place !== "" ? { place: r.place } : {}),
     ...(r.lat !== NO_COORDINATE && r.lon !== NO_COORDINATE
       ? { point: { lat: r.lat, lon: r.lon } }
       : {}),
     scenes,
     ...(r.kind === VIDEO ? { video: true } : {}),
-    ...(r.zone ? { zone: r.zone } : {}),
+    ...(r.zone !== null && r.zone !== "" ? { zone: r.zone } : {}),
   };
   return {
     at: fromAppleS(r.date).toISOString(),
@@ -118,9 +118,13 @@ function eventOf(
       addressBeyond(photo),
       scenes.join(", "),
       pictured.length > 0 && `with ${pictured.map((p) => p.name).join(", ")}`,
-      photo.caption && `"${photo.caption}"`,
+      photo.caption !== undefined &&
+        photo.caption !== "" &&
+        `"${photo.caption}"`,
       photo.ocr && `text: ${ocrText(photo.ocr)}`,
-      photo.description && `described: ${photo.description}`,
+      photo.description !== undefined &&
+        photo.description !== "" &&
+        `described: ${photo.description}`,
     ]
       .filter(Boolean)
       .join(" · "),

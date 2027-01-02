@@ -167,7 +167,7 @@ function readWhatsappMessages(
       more: (r) => ({
         ...(r.call && { phoneCall: phoneCallOf(r.call) }),
         files:
-          r.media || r.name || SENT_AS[r.type]
+          r.media || r.name || SENT_AS[r.type] !== undefined
             ? [
                 sourceFile({
                   mime: r.media ? Bun.file(r.media).type : SENT_AS[r.type],
@@ -250,7 +250,7 @@ export function readWhatsapp(
   const calls = Map.groupBy(
     events.flatMap((e) => {
       const id = idPartsOf("whatsapp", e.id)?.key;
-      if (!(e.phoneCall && id)) {
+      if (!(e.phoneCall && id !== undefined && id !== "")) {
         return [];
       }
       e.phoneCall.history = null;
@@ -308,7 +308,10 @@ export function readWhatsapp(
         reaction: {
           key: r.key,
           onId: `whatsapp:${target.chat}/${target.onId}`,
-          onSender: target.onSender ? sender(target.onSender) : undefined,
+          onSender:
+            target.onSender !== undefined && target.onSender !== ""
+              ? sender(target.onSender)
+              : undefined,
           onText: target.onText,
         },
         sender: r.fromMe ? "me" : sender(r.sender),

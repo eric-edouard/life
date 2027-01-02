@@ -13,7 +13,7 @@ export function deleteLineOf(
   sentAt: string,
   now: Date
 ) {
-  return windowProblemOf(chatTakesOf(f), "unsend", sentAt, now)
+  return windowProblemOf(chatTakesOf(f), "unsend", sentAt, now) !== undefined
     ? undefined
     : "It is deleted for both of you; they see that a message was deleted.";
 }
@@ -28,7 +28,14 @@ export async function redactMatrixEvent(
   at: { confirmMs: number; homeserver: string; token?: string },
   isGone: () => boolean
 ) {
-  if (!(at.token && room && event)) {
+  if (
+    at.token === undefined ||
+    at.token === "" ||
+    room === undefined ||
+    room === "" ||
+    event === undefined ||
+    event === ""
+  ) {
     throw notDeleted("the bridge holds no such message");
   }
   const res = await fetch(

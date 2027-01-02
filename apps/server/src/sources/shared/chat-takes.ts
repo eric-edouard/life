@@ -16,14 +16,14 @@ export const NO_MESSAGE_ACTS = {
 
 /** What of a draft the chat can't take, in words for the asking agent; none when it takes all of it. */
 export function takesProblemOf(d: Outgoing, t: ChatTakes) {
-  if (d.reaction) {
-    if (!t.reaction) {
+  if (d.reaction !== undefined && d.reaction !== "") {
+    if (t.reaction === false) {
       return "this chat takes no reactions";
     }
     if (Array.isArray(t.reaction) && !t.reaction.includes(d.reaction)) {
       return `this chat takes only these reactions: ${t.reaction.join(" ")}`;
     }
-  } else if (d.onMessage && !t.reply) {
+  } else if (d.onMessage !== undefined && d.onMessage !== "" && !t.reply) {
     return "this chat takes no replies";
   }
   if (d.mentions && !t.mentions) {
@@ -66,7 +66,7 @@ export const formattingWordsOf = (
 
 /** What a chat takes, in words for the agent drafting into it (`read_chat_history` with its chat). */
 export const takesWordsOf = (t: ChatTakes) =>
-  `a draft into this chat takes text${formattingWordsOf(t.formatting)}${t.file ? ", files" : ""}${t.reply ? ", a reply (`onMessage`)" : ""}${t.reaction ? `, a reaction (an emoji on \`onMessage\`${Array.isArray(t.reaction) ? `: only ${t.reaction.join(" ")}` : ""})` : ""}${t.mentions ? ", mentions" : ""}${t.edit !== false ? `, an edit of his text (replacesMessage, phone approval required${t.edit.maxAgeS !== undefined ? `, within ${windowDurationOf(t.edit.maxAgeS)}` : ""}${t.edit.maxCount !== undefined ? `, at most ${t.edit.maxCount} edits` : ""})` : ""}; nothing else`;
+  `a draft into this chat takes text${formattingWordsOf(t.formatting)}${t.file ? ", files" : ""}${t.reply ? ", a reply (`onMessage`)" : ""}${t.reaction !== false ? `, a reaction (an emoji on \`onMessage\`${Array.isArray(t.reaction) ? `: only ${t.reaction.join(" ")}` : ""})` : ""}${t.mentions ? ", mentions" : ""}${t.edit !== false ? `, an edit of his text (replacesMessage, phone approval required${t.edit.maxAgeS !== undefined ? `, within ${windowDurationOf(t.edit.maxAgeS)}` : ""}${t.edit.maxCount !== undefined ? `, at most ${t.edit.maxCount} edits` : ""})` : ""}; nothing else`;
 
 /** A window in seconds as he reads it: "15 minutes", "48 hours", "2 days". */
 function windowDurationOf(seconds: number) {
@@ -92,7 +92,7 @@ export function windowProblemOf(
 ): string | undefined {
   const w = t[act];
   const doing = act === "edit" ? "editing" : "unsending";
-  if (!w) {
+  if (w === false) {
     return `this chat allows no ${doing}`;
   }
   if (
@@ -101,7 +101,7 @@ export function windowProblemOf(
   ) {
     return `this chat allows ${doing} for ${windowDurationOf(w.maxAgeS)} after it was sent`;
   }
-  if (act === "edit" && t.edit && t.edit.maxCount !== undefined) {
+  if (act === "edit" && t.edit !== false && t.edit.maxCount !== undefined) {
     return edits >= t.edit.maxCount
       ? `this chat allows ${t.edit.maxCount} edits of a message`
       : undefined;

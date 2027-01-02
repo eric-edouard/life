@@ -1,7 +1,10 @@
 import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 
+import { z } from "zod";
+
 import { DAY, SECOND } from "../../core/clock";
+import { parseJsonWith } from "../../core/json";
 import { withReadOnlyDb } from "../../core/sqlite";
 import type { SourceEvent } from "../../records/source";
 import { BRIDGED_CHAT_TABLES } from "../archive/archive-store";
@@ -100,7 +103,9 @@ function readBridgedReactions(
     .map((r) => ({
       at: r.at,
       chat: r.chat,
-      ...(r.chatName ? { chatName: r.chatName } : {}),
+      ...(r.chatName !== null && r.chatName !== ""
+        ? { chatName: r.chatName }
+        : {}),
       fromMe: r.fromMe === 1,
       id: archivedMessageId(bridge, r.chat, r.eventId),
       isReaction: true,
@@ -216,17 +221,23 @@ export function readBridged(
   }
 }
 
+const storedBridgeFilesSchema = z.array(
+  z.object({
+    fileName: z.string().optional(),
+    id: z.string(),
+    mimeType: z.string().optional(),
+    path: z.string().optional(),
+  })
+);
+
 function bridgeFiles(
   { files, type }: { files?: string | null; type: string },
   bridge: string
 ) {
-  return (
-    JSON.parse(files ?? "[]") as {
-      fileName?: string;
-      id: string;
-      mimeType?: string;
-      path?: string;
-    }[]
+  return parseJsonWith(
+    files ?? "[]",
+    storedBridgeFilesSchema,
+    "bridged files"
   ).map((f) =>
     sourceFile({
       mime: bridgedMimeOf(type, f.mimeType),
@@ -242,10 +253,12 @@ const NOTICE = "type like '%notice%'";
 
 /** When the call a notice says ended: an end notice at its own time, a whole call (LINE) its length after. */
 const callEndOf = (call: CallNotice | undefined, at: number) => {
-  if (call?.ends) {
+  if (call?.ends === true) {
     return at;
   }
-  return call?.seconds ? at + call.seconds * SECOND : undefined;
+  return call?.seconds !== undefined && call.seconds !== 0
+    ? at + call.seconds * SECOND
+    : undefined;
 };
 
 /**

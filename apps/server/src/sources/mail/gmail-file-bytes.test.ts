@@ -3,6 +3,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import type { GogRunner } from "../../core/gog";
 import { readGmailFileBytes, readGmailIdOfSent } from "./gmail-archive";
 import { gmailCopier } from "./gmail-copy";
 
@@ -50,7 +51,7 @@ function fakeGog() {
       threadId: "th-g3",
     },
   };
-  const run = (cmd: string[]) => {
+  const run: GogRunner = (cmd) => {
     calls.push(cmd);
     const isLive = cmd.some((a) => a.startsWith("newer_than"));
     const page = { messages: isLive ? [{ id: "g3", threadId: "th-g3" }] : [] };
@@ -62,7 +63,7 @@ function fakeGog() {
       stdout: JSON.stringify(stdout),
     });
   };
-  return { calls, run: run as never };
+  return { calls, run };
 }
 
 test("a Gmail file's bytes come from its message's raw copy, read as the account that copied it, once for all its files", async () => {
@@ -79,15 +80,15 @@ test("a Gmail file's bytes come from its message's raw copy, read as the account
   expect((await read("gmail:g3#2"))?.toString()).toBe("png");
   const fetched = g.calls.slice(before);
   expect(fetched).toHaveLength(1);
-  expect(fetched[0]).toEqual(
-    expect.arrayContaining([
-      "get",
-      "g3",
-      "--format=raw",
-      "--readonly",
-      `--account=${ME}`,
-    ])
-  );
+  for (const arg of [
+    "get",
+    "g3",
+    "--format=raw",
+    "--readonly",
+    `--account=${ME}`,
+  ]) {
+    expect(fetched[0]).toContain(arg);
+  }
   // A message the archive never copied is asked of no one.
   expect(await read("gmail:nowhere#1")).toBeUndefined();
   expect(g.calls.length).toBe(before + 1);
