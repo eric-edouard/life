@@ -38,6 +38,45 @@ internal struct HelperTests {
         }
     }
 
+    @Test("helper-run-returns-every-time")
+    internal func everyFinishedCommandReturns() async throws {
+        let directory: URL = .temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let workers: Int = 4
+        let commands: Int = 60
+        let returned: OSAllocatedUnfairLock<Int> = .init(initialState: 0)
+        for _ in 0..<workers {
+            // Unstructured: a lost one must fail the count below, never hold the test.
+            Task {
+                for number in 0..<commands {
+                    // Output open to the last: it closes as the command ends, just when the wait for the end begins.
+                    let ran: Helper.CommandResult = await Helper.run(
+                        executable: URL(filePath: "/bin/sh"), ["-c", "sleep 0.0\(number % 5); echo {}"],
+                        environment: [:], input: nil, directory: directory)
+                    if ran.code == 0 { returned.withLock { $0 += 1 } }
+                }
+            }
+        }
+        let deadline: ContinuousClock.Instant = .now + .seconds(60)
+        while returned.withLock({ $0 }) < workers * commands, .now < deadline {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        #expect(returned.withLock { $0 } == workers * commands)
+    }
+
+    @Test("helper-run-cancelled-still-reads-the-exit")
+    internal func cancelledCallerWaitsForTheEnd() async {
+        let directory: URL = .temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let run: Task<Helper.CommandResult, Never> = Task {
+            await Helper.run(
+                executable: URL(filePath: "/bin/sh"), ["-c", "exec >&- 2>&-; sleep 1; exit 7"],
+                environment: [:], input: nil, directory: directory)
+        }
+        run.cancel()
+        #expect(await run.value.code == 7)
+    }
+
     @Test("A helper that hangs is ended at its limit, and the next one runs")
     internal func hungHelperIsBounded() async {
         let shell: URL = .init(filePath: "/bin/sh")
