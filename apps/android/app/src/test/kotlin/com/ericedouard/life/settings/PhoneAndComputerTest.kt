@@ -106,6 +106,9 @@ class PhoneAndComputerTest {
         val backup = view.macStep("backup")!!
         assertEquals("Stopped working", view.word(backup))
         assertEquals("Waiting for your computer", view.word(backup.copy(status = MacStep.Status.Waiting)))
+        val unchecked = backup.copy(status = MacStep.Status.Unknown)
+        assertEquals("Couldn’t check", view.word(unchecked))
+        assertNull("an older computer sends no word for it", view.copy(stepWords = emptyMap()).word(unchecked))
     }
 
     @Test fun aNotificationReadsWithHisWordsAndLifesWhereHeAsked() {

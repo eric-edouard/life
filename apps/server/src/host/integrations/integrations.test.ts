@@ -668,6 +668,56 @@ test("fresh-source-omits-everything-range: howFarBackOf omits Everything when no
   expect(howFarBack.choices.some((c) => c.from === "2026-12-06")).toBe(false);
 });
 
+test("Google not answering gives Gmail no sign-in advice, an empty account list does", () => {
+  const gmail = (googleUnread?: true) =>
+    integrationHealthOf(
+      integrationFactsOf(
+        sourceOf("gmail"),
+        reads({ googleUnread, on: new Set(["gmail"]) })
+      )
+    );
+  expect(gmail(true)).toMatchObject({
+    isUnread: true,
+    state: "connecting",
+    word: "not checked",
+  });
+  expect(gmail()).toMatchObject({
+    state: "waiting_on_user",
+    why: "Sign in with Google.",
+  });
+});
+
+test("an unread login or installation check never asks for another sign-in or install", () => {
+  for (const engine of ["claude", "codex"] as const) {
+    const terms = providerOf(engine).integration;
+    for (const installed of [true, false]) {
+      const check = {
+        credits: null,
+        host: "example.test",
+        installed,
+        keys: [],
+        online: true,
+        signedIn: false,
+      };
+      const failed = integrationOf({
+        facts: aiFactsOf({ ...check, isUnread: true }, terms),
+        group: "ai",
+        icon: engine,
+        id: "ai",
+        name: engine,
+        terms,
+      });
+      expect(failed).toMatchObject({ isUnread: true, state: "connecting" });
+      expect(failed.why).toContain(
+        engine === "claude" ? "Claude sign-in" : "ChatGPT sign-in"
+      );
+      const confirmed = integrationHealthOf(aiFactsOf(check, terms));
+      expect(confirmed.state).toBe("waiting_on_user");
+      expect(confirmed.why).toContain(installed ? "Sign in" : "Install");
+    }
+  }
+});
+
 test("openrouter-zero-vs-unknown-credits: unset key or online null/zero credits are not done, while offline with key set stays done", () => {
   const openrouterKey = (set: boolean) => [
     {
@@ -733,7 +783,7 @@ test("ai-key-refused: a 401 says the key is refused; a 403, a 5xx or a timeout s
     for (const status of [403, 500, 503, "timeout"] as const) {
       expect(await readWith(status)).toEqual({
         isUnread: true,
-        state: "waiting_on_user",
+        state: "connecting",
       });
     }
   } finally {

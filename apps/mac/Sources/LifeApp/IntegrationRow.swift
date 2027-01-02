@@ -7,6 +7,7 @@ import SwiftUI
 struct IntegrationRow: View {
     let integration: Integration
     var onSignIn: (() -> Void)?
+    var openSetup: (() -> Void)?
     let openDiskAccess: () -> Void
     var showInFinder: () -> Void = {
         NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
@@ -62,6 +63,10 @@ struct IntegrationRow: View {
                     Chip(words: "Show Life in Finder", small: true, act: showInFinder)
                 }
                 .padding(.horizontal, Brand.Spacing.row)
+            }
+            if let openSetup {
+                Chip(words: "Open setup", small: true, act: openSetup)
+                    .padding(.horizontal, Brand.Spacing.row)
             }
             if let onSignIn {
                 Chip(words: "Sign back in", small: true, act: onSignIn)

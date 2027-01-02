@@ -206,6 +206,8 @@ export function aiFactsOf(
       ...terms.requirements.map((r) => ({
         ...r,
         done: isEngineDoneOf(r, check),
+        ...((r.kind === "install" || r.kind === "sign_in") &&
+          check.isUnread && { isUnread: true as const }),
         ...(r.kind === "credits" &&
           check.credits === null &&
           check.isKeyRefused !== true &&
@@ -242,6 +244,7 @@ export function integrationOf(
     Integration,
     | "canReconnectFromPhone"
     | "isHiddenInSetup"
+    | "isUnread"
     | "privacy"
     | "requirements"
     | "state"
@@ -271,6 +274,7 @@ export function integrationOf(
     id: o.id,
     ...(o.isHiddenInSetup ? { isHiddenInSetup: true } : {}),
     ...(o.isHomeserverMissing ? { isHomeserverMissing: true } : {}),
+    ...(h.isUnread === true && { isUnread: true as const }),
     name: o.name,
     ...(o.needsSignIn ? { needsSignIn: true } : {}),
     privacy: o.terms.privacy,

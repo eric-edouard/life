@@ -24,6 +24,7 @@ export interface AIRead {
   /** The memory's AI as an integration; absent when it could not be read. */
   integration?: {
     isOffline: boolean;
+    isUnread?: true;
     isWaiting: boolean;
     /** It waits on nothing but its credit: with an unread balance, that proves nothing. */
     isWaitingOnCredit?: boolean;
@@ -119,11 +120,12 @@ function agentAccountsOf(r: AIRead): Account[] {
   );
 }
 
-/** Waiting on credit alone while no empty balance was read: the balance is what isn't known, never that he has none. */
-const isCreditUnread = (r: AIRead) =>
-  r.integration?.isWaiting === true &&
-  r.integration.isWaitingOnCredit === true &&
-  (r.creditUsd === undefined || r.creditUsd > 0);
+/** Keep an inconclusive account check separate from an empty balance, even beside an older credit read. */
+const isAccountUnread = (r: AIRead) =>
+  r.integration?.isUnread === true ||
+  (r.integration?.isWaiting === true &&
+    r.integration.isWaitingOnCredit === true &&
+    (r.creditUsd === undefined || r.creditUsd > 0));
 
 function memoryAccountOf(r: AIRead): Account[] {
   if (r.isDeferred === true || r.accounts === undefined) {
@@ -136,7 +138,7 @@ function memoryAccountOf(r: AIRead): Account[] {
       {
         ...own,
         left:
-          r.creditUsd === undefined || isCreditUnread(r)
+          r.creditUsd === undefined || isAccountUnread(r)
             ? "Unknown"
             : `${moneyOf(Math.max(0, r.creditUsd))} left`,
         level: null,
@@ -188,7 +190,7 @@ function aiProblemOf(
       status: `Your ${label} credit is used up. New messages wait until you add more.`,
     };
   }
-  if (r.integration?.isWaiting === true && !isCreditUnread(r)) {
+  if (r.integration?.isWaiting === true && !isAccountUnread(r)) {
     return {
       line: "Finish setup",
       status: `${label} isn’t set up. New messages wait until it is.`,
@@ -240,7 +242,7 @@ export function aiNodeOf(r: AIRead): OverviewNode {
   if (problem) {
     return overviewNodeOf({ ...base, ...problem, health: "broken" });
   }
-  if (r.integration === undefined || isCreditUnread(r)) {
+  if (r.integration === undefined || isAccountUnread(r)) {
     return overviewNodeOf({
       ...base,
       health: "unknown",

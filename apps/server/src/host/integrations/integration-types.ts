@@ -88,6 +88,8 @@ export interface Integration {
   isHiddenInSetup?: true;
   /** On a messaging integration: true while the homeserver isn't installed, so its first sign-in downloads it first. */
   isHomeserverMissing?: true;
+  /** One of the checks could not answer. No action was established. */
+  isUnread?: true;
   name: string;
   /** On a messaging integration: true only when its bridge needs app keys or sign-in (never missing FDA or a down store). */
   needsSignIn?: true;

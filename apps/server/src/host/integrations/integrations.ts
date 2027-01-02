@@ -62,6 +62,7 @@ import {
   isHiddenInSetupOf,
   pendantOf,
   readIntegrationReads,
+  requirementOf,
 } from "./integration-facts";
 import type { IntegrationFacts } from "./integration-health";
 import { googleMissingOf } from "./integration-health";
@@ -495,10 +496,9 @@ export async function integrationsNow(
       kind: "google",
       missing,
       on: isGoogleSet(reads.on),
-      requirements: GOOGLE_TERMS.requirements.map((x) => ({
-        ...x,
-        done: isDoneOf(x, "google", reads),
-      })),
+      requirements: GOOGLE_TERMS.requirements.map((x) =>
+        requirementOf(x, "google", reads)
+      ),
     },
     group: "sources",
     icon: "google",

@@ -1,7 +1,7 @@
 import { cached } from "../../core/cached";
 import {
   readAccountsShortOfGrant,
-  readGoogleAccounts,
+  readGoogleAccountsResult,
   readGoogleConsentRevision,
 } from "../../core/gog";
 import { systemZone } from "../../core/platform";
@@ -19,7 +19,7 @@ import { safe } from "../health/safe-read";
 import { readFullDiskAccess } from "../platform/mac-access";
 import { archiveFailing } from "../processes/archive";
 import { missingOf, requirementsOf } from "./integration-builders";
-import type { IntegrationFacts } from "./integration-health";
+import type { IntegrationFacts, MetRequirement } from "./integration-health";
 import {
   archiveWhyOf,
   PHONE_SILENT_MS,
@@ -107,17 +107,23 @@ export async function readIntegrationReads(now: Date) {
     readNetworkIntegrationReads(now),
     cached("voice-server", 30_000, () => safe(readVoiceServerStatus)),
     cached("turn", 3000, () => safe(newestTurn)),
-    // Who is signed in with Google: gog's own list, read once per 5 minutes and no accounts when it fails.
     // Never write `gog-accounts.json` from a read-only integrations probe.
-    readGoogleAccounts(undefined, { persist: false }),
+    readGoogleAccountsResult(undefined, { persist: false }),
   ]);
   // Only while Google is set: one cheap read per service per working account proves Google granted what gog asked for
   // (his consent screen lets him untick any, #1667); its answers are dropped. Keep them 6 hours, unless the
   // accounts, validity or consent revision change.
   const accountsShortOfGrant = isGoogleSet(network.on)
-    ? await readAccountsShortOfGrant(google, revision)
+    ? await readAccountsShortOfGrant(google.accounts, revision)
     : [];
-  return { ...network, accountsShortOfGrant, google, life, turn };
+  return {
+    ...network,
+    accountsShortOfGrant,
+    google: google.accounts,
+    ...(google.failed && { googleUnread: true as const }),
+    life,
+    turn,
+  };
 }
 
 export type IntegrationReads = Omit<
@@ -137,7 +143,9 @@ export type FactReads = Omit<
 > & {
   bridgeFiles?: ReadonlySet<Network["name"]>;
   storeAbsent?: Map<string, boolean>;
-} & Partial<Pick<IntegrationReads, "google" | "life" | "turn">>;
+} & Partial<
+    Pick<IntegrationReads, "google" | "googleUnread" | "life" | "turn">
+  >;
 
 /** Whether one of integration `name`'s requirements is met, from the reads alone. */
 export function isDoneOf(
@@ -180,10 +188,21 @@ export const isHiddenInSetupOf = (d: Descriptor, r: IntegrationReads) =>
   d.setupBy !== undefined ||
   ((d.imported === true || d.retired === true) && !r.on.has(d.name));
 
+export function requirementOf(
+  r: Requirement,
+  name: string,
+  reads: FactReads
+): MetRequirement {
+  const done = isDoneOf(r, name, reads);
+  return r.kind === "sign_in" && r.with === "google" && reads.googleUnread
+    ? { ...r, done, isUnread: true }
+    : { ...r, done };
+}
+
 interface BaseFacts {
   missing: string | undefined;
   on: boolean;
-  requirements: (Requirement & { done: boolean })[];
+  requirements: MetRequirement[];
 }
 
 /** The Pendant, as the voice server last heard from the phone. */
@@ -281,10 +300,7 @@ export function integrationFactsOf(
   const base: BaseFacts = {
     missing: r.missing.get(d.name),
     on: r.on.has(d.name),
-    requirements: requirementsOf(d).map((x) => ({
-      ...x,
-      done: isDoneOf(x, d.name, r),
-    })),
+    requirements: requirementsOf(d).map((x) => requirementOf(x, d.name, r)),
   };
   return d.kind === "voice"
     ? pendantFactsOf(base, d, r)

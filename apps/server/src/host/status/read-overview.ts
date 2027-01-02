@@ -388,6 +388,7 @@ export function createOverview(
         ...(ai && {
           integration: {
             isOffline: ai.state === "broken",
+            isUnread: ai.isUnread,
             isWaiting: ai.state === "waiting_on_user",
             isWaitingOnCredit: ai.requirements.every(
               (q) =>

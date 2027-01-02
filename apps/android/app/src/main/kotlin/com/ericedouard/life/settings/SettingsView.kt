@@ -179,13 +179,13 @@ data class SettingsView(
         return settings.filter { it.key !in NOT_LISTED && (it.needs != "pendant" || hasPendant) }
     }
 
-    /** What `step` is now, in a word; null when that isn't known. */
+    /** What `step` is now, in a word; null when the computer sent no word for it. */
     fun word(step: MacStep): String? = when (step.status) {
         MacStep.Status.Waiting -> "Waiting for your computer"
         MacStep.Status.Done -> stepWords["done"]
         MacStep.Status.Needed -> stepWords["needed"]
         MacStep.Status.Broken -> stepWords["broken"]
-        MacStep.Status.Unknown -> null
+        MacStep.Status.Unknown -> stepWords["unknown"]
     }
 
     /** The step at the computer that a switch `shown` on still waits for: until then it does nothing. */

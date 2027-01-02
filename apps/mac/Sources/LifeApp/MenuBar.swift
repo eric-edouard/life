@@ -10,6 +10,10 @@ struct MenuBar: View {
     let supervisor: Supervisor
     let updates: MacUpdates?
     let openLife, quit: () -> Void
+    /// Opens setup at a page, and at a row of its Permissions page.
+    var showSetup: @MainActor (Supervisor, String, PermissionID?) -> Void = {
+        SetupWindow.show(supervisor: $0, step: $1, permissionRow: $2?.rawValue)
+    }
     @State private var checked = false
     @State private var didDiagnosticsFail = false
     @State private var isRestarting = false
@@ -314,8 +318,15 @@ struct MenuBar: View {
     private func triggerHandoff(_ handoff: ComputerHandoff) {
         switch handoff.action {
         case .setupPage(let page):
-            SetupWindow.show(supervisor: supervisor, step: page)
-        case .access, .messagesAutomation:
+            showSetup(supervisor, page, nil)
+        case .access(let check, _):
+            // Free space has no row there: Life opens its own pane.
+            if let row = PermissionID(wireName: check) {
+                showSetup(supervisor, SetupStep.permissions.rawValue, row)
+            } else {
+                Task { await supervisor.openHandoff(handoff.id) }
+            }
+        case .messagesAutomation:
             Task { await supervisor.openHandoff(handoff.id) }
         case .nothingToOpen:
             break
@@ -363,12 +374,9 @@ struct MenuBar: View {
                                     network: network, title: integration.name, supervisor: supervisor)
                             }
                         } : nil,
+                    openSetup: integration.menuSetupPage.map { page in { showSetup(supervisor, page, nil) } },
                     openDiskAccess: {
-                        if let url = URL(
-                            string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")
-                        {
-                            NSWorkspace.shared.open(url)
-                        }
+                        showSetup(supervisor, SetupStep.permissions.rawValue, .fullDiskAccess)
                     }
                 )
             }
