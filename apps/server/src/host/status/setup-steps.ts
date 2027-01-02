@@ -250,7 +250,10 @@ export const fullDiskAccessStepOf = (
   reads: Pick<IntegrationReads, "fullDiskAccess" | "storeAbsent"> | undefined,
   hasWorked: boolean
 ): SetupStepFact =>
-  needsLocalFullDiskAccess(current, reads?.storeAbsent)
+  needsLocalFullDiskAccess(
+    current,
+    (source) => reads?.storeAbsent.get(source.name) === true
+  )
     ? permissionStepOf(reads?.fullDiskAccess, hasWorked)
     : done(true);
 

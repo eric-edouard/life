@@ -1,4 +1,4 @@
-import { describe, expect, it, test } from "bun:test";
+import { describe, expect, it, spyOn, test } from "bun:test";
 import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -19,6 +19,7 @@ import {
   SETUP_CATALOG,
 } from "../../wire/settings/mac-step-catalog";
 import { openSetupOf } from "../platform/host-platform-mac";
+import * as macAccess from "../platform/mac-access";
 import { computerScreenStepOf, readSetupSteps } from "../status/setup-steps";
 import {
   macStepStatusOf,
@@ -607,18 +608,21 @@ test("unlock Mac step is done when off or Accessibility is granted, and needed w
 });
 
 test("device- and feature-aware permission gating: dead TCC permissions stay done, offloaded satellite sources require no local permission, and feature permissions only demand access when enabled", async () => {
-  const helper = join(HOME, "fake-eventkit-perm-gate");
   const permSteps = macStepsOf().filter((s) => s.permission !== undefined);
-  mkdirSync(HOME, { recursive: true });
-  writeFileSync(
-    helper,
-    `#!/bin/sh\necho '${JSON.stringify({ accessibility: "missing", automation: "missing", calendars: "missing", contacts: "missing", full_disk_access: "missing", photos: "missing", reminders: "missing", screen_recording: "missing" })}'\n`
-  );
-  chmodSync(helper, 0o755);
-  process.env.LIFE_EVENTKIT = helper;
+  using access = spyOn(macAccess, "readAccessNow").mockResolvedValue({
+    statuses: {
+      accessibility: "missing",
+      automation: "missing",
+      calendars: "missing",
+      contacts: "missing",
+      full_disk_access: "missing",
+      photos: "missing",
+      reminders: "missing",
+      screen_recording: "missing",
+    },
+  });
   const prev = readSettings();
   try {
-    rmSync(ACCESS_STATUSES, { force: true });
     // Minimal config: no local FDA sources, Photos & Screen offloaded to satellite, calls/unlock/reminders off.
     const minimal = Settings.parse({
       photos: { source: "satellite" },
@@ -723,10 +727,21 @@ test("device- and feature-aware permission gating: dead TCC permissions stay don
         )
       ).get("permission:calendars")
     ).toBe("done");
+
+    const local = Settings.parse({ sources: ["photos"] });
+    const disk = async () =>
+      (await readMacStepStatuses(permSteps, undefined, local)).get(
+        "permission:full_disk_access"
+      );
+    using absent = spyOn(photosSource, "storeAbsent").mockReturnValue(true);
+    expect(await disk()).toBe("done");
+    absent.mockReturnValue(false);
+    expect(await disk()).toBe("needed");
+    access.mockResolvedValue({ statuses: {} });
+    expect(await disk()).toBe("unknown");
+    access.mockResolvedValue({ statuses: { full_disk_access: "done" } });
+    expect(await disk()).toBe("done");
   } finally {
     writeSettings(SETTINGS, prev);
-    delete process.env.LIFE_EVENTKIT;
-    rmSync(helper, { force: true });
-    rmSync(ACCESS_STATUSES, { force: true });
   }
 });

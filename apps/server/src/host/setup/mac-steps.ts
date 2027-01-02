@@ -19,6 +19,7 @@ import { readOwnerEntry } from "../../memory/identity/read-truth";
 import { OBSERVATIONS } from "../../memory/store/memory-paths";
 import { enabledSources, SOURCES } from "../../memory/units/sources";
 import { matrixService } from "../../sources/matrix/matrix-service";
+import type { Descriptor } from "../../sources/shared/contract";
 import { NETWORKS } from "../../sources/shared/networks";
 import type {
   MacStep,
@@ -35,7 +36,7 @@ import { isWorkingOrConnecting } from "../integrations/integration-health";
 import { integrationsNow } from "../integrations/integrations";
 import { effectiveVoiceTranscriberOf } from "../platform/computer";
 import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
-import { readAccessNow } from "../platform/mac-access";
+import { readAccessNow, readFullDiskAccess } from "../platform/mac-access";
 import { notifyArgs } from "../platform/notify";
 import { clearDisplayProbes } from "../settings/display-probes";
 import type { SetupStepFact } from "./shared-setup-facts";
@@ -121,15 +122,15 @@ export const transcriptionStepStatus = (
 /** Whether any enabled source in `current` reads a local Full Disk Access-protected store. */
 export const needsLocalFullDiskAccess = (
   current: Settings,
-  storeAbsent?: ReadonlyMap<string, boolean>
+  isAbsent: (source: Descriptor) => boolean
 ): boolean =>
   current.todoList?.backend === "reminders" ||
   enabledSources(undefined, current.sources).some((d) => {
-    if (storeAbsent?.get(d.name) === true) return false;
-    return d.photos !== undefined
-      ? current.photos?.source !== "satellite"
-      : d.integration?.requirements.some((r) => r.kind === "permission") ===
-          true;
+    const needsAccess =
+      d.photos !== undefined
+        ? current.photos?.source !== "satellite"
+        : d.integration?.requirements.some((r) => r.kind === "permission");
+    return needsAccess === true && !isAbsent(d);
   });
 
 /** The Mac's access statuses: read now through the permissions helper, else as last read (Life.app not running it). */
@@ -137,7 +138,10 @@ const readAccess = async (): Promise<AccessStatuses> => {
   try {
     return await readAccessNow();
   } catch {
-    return readAccessStatuses();
+    const cached = readAccessStatuses();
+    // The disk probe is independent of the permissions helper.
+    cached.statuses.full_disk_access = readFullDiskAccess();
+    return cached;
   }
 };
 
@@ -228,17 +232,23 @@ export async function readMacStepStatuses(
       case "reminders":
         return todoList?.backend === "reminders";
       case "full_disk_access":
-        return needsLocalFullDiskAccess(currentSettings);
+        return needsLocalFullDiskAccess(
+          currentSettings,
+          (source) => !source.bridge && source.storeAbsent?.() === true
+        );
       default:
         return true;
     }
   };
   const readNow = (s: MacStep): MacStepStatus => {
     if (s.permission) {
-      if (!isPermissionRequired(s.permission)) {
+      const status = access?.statuses[s.permission];
+      if (status === "done" || !isPermissionRequired(s.permission)) {
         return "done";
       }
-      return access?.statuses[s.permission] === "done" ? "done" : "needed";
+      return s.permission === "full_disk_access" && status === undefined
+        ? "unknown"
+        : "needed";
     }
     switch (s.id) {
       case "ai": {

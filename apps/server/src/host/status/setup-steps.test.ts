@@ -389,6 +389,9 @@ test("setup-steps-disk: lost access overrides a skip only for a local store that
     )
   ).toBe("done");
   expect(fullDiskAccessStepOf(current, undefined, true).state).toBe("unknown");
+  const unread = { ...reads, fullDiskAccess: undefined };
+  expect(fullDiskAccessStepOf(current, unread, true).state).toBe("unknown");
+  expect(stateOf(fullDiskAccessStepOf(current, unread, true))).toBe("skipped");
   const off = Settings.parse({ sources: [] });
   expect(fullDiskAccessStepOf(off, reads, true).state).toBe("done");
   reads.storeAbsent.set("imessage", true);
