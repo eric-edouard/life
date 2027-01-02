@@ -551,6 +551,9 @@ test("redact-shapes: each label, assignment and shape of password hides in text 
         "correct horse battery staple",
         "Use The Force",
         "See You Soon",
+        "The Lord of the Rings",
+        "Le Seigneur des Anneaux",
+        "In the Mood for Love",
         "hidden valley ranch",
       ])
         for (const after of ["", " (temporary)", ", see you at 8", "\nThanks"])
@@ -617,6 +620,9 @@ test("redact-shapes: a code hides whole before and after its label, in text and 
       `Use ${code} as your login code`,
       `${code} is your one-time verification code`,
       `${code} is your Blue Reef Bank verification code`,
+      `${code} - Acme verification code`,
+      `${code}: Blue Reef login code`,
+      `Acme: your verification code is ${code}.`,
       `${code} est votre nouveau code de confirmation`,
       `Your verification code is ${code}`,
       `Votre code de vérification est ${code}`,
@@ -670,6 +676,12 @@ test("redact-shapes: what a sentence says of a password or a code stays, in text
     "Votre mot de passe est expiré, cliquez ici",
     "Password: open the app and choose one",
     "Password: see note",
+    "Sam42 sends the door code in 15minutes",
+    "Password: See the mail from Sam",
+    "Your password is being reset.",
+    "Your password is being changed by Sam",
+    "The password is with Sam",
+    "The password is the Netflix one",
     "Your access token is expiring soon",
     "Votre code de vérification est valable 10 minutes",
     "Le mot de passe est celui du wifi",
@@ -708,4 +720,44 @@ test("redact-shapes: a value after an adverb, a plural or a short label hides", 
     "Mot de passe provisoire : tulipe",
   ])
     expect(leaksOf(text, /tulip/)).toEqual([]);
+});
+
+test("redact-shapes: the messages services send hide their code whole, wherever they put it", () => {
+  for (const code of [
+    "abcd42",
+    "ABcd42",
+    "12ab34",
+    "AB12CD",
+    "482913",
+    "482 913",
+    "482-913",
+    "4821",
+  ])
+    for (const message of [
+      (c: string) => `<#> ${c} is your Acme verification code`,
+      (c: string) =>
+        `${c} is your Acme code. Don't share this verification code`,
+      (c: string) => `${c} — your login code`,
+      (c: string) => `[Acme] Verification code: ${c}`,
+      (c: string) => `Enter ${c} as your confirmation code`,
+      (c: string) => `Use verification code ${c} to sign in`,
+      (c: string) => `Dear customer, ${c} is your one time password`,
+      (c: string) => `OTP ${c} for your purchase`,
+      (c: string) => `Your login code\n${c}`,
+      (c: string) => `Verification code\n\n${c}\n\nThanks`,
+      (c: string) => `Confirmation code for your order is ${c}`,
+      (c: string) => `Your security code ${c} (valid 5 min)`,
+      (c: string) => `Your password has been reset to ${c}`,
+      (c: string) => `New password ${c}`,
+      (c: string) => `Code de vérification Acme : ${c}`,
+      (c: string) => `Votre code d'accès est le ${c}`,
+      (c: string) =>
+        `${c} est votre code de connexion Acme, code de vérification`,
+      (c: string) => `Votre mot de passe temporaire : ${c}`,
+    ]) {
+      const safe = redact(message(code));
+      expect(safe).toContain("[secret removed]");
+      expect(safe).not.toContain(code);
+      expect(safe).not.toContain(code.slice(-3));
+    }
 });

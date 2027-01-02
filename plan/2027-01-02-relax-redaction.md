@@ -18,7 +18,7 @@ The owner, 2 Jan 2027: "We need to RELAX the redactor rules it's not the first t
 4. No setting, no migration, no reprocessing. Recent units are rebuilt by the normal nightly.
 
 5. **What a label assigns is the value**, however ordinary it looks. The shapes, each a matrix in `redact.test.ts` (`redact-shapes`) with the sentences that must stay beside it:
-   - What follows a label is the value unless it goes on as a sentence: a state that ends there or that a joining word follows ("is expired", "is valid until Friday", never "is correct horse battery staple"), what to do or where it is ("open the app", "in the note"), or a determiner with small words after it. After a colon only the last two count, a determiner from five words. An adverb before it is skipped.
+   - What follows a label is the value unless it goes on as a sentence: a state that ends there or that a joining word follows ("is expired", "is valid until Friday", never "is correct horse battery staple"), what to do or where it is ("open the app", "in the note"), or a determiner with small words after it. After a colon only the last two count, a determiner from five words. A name or title ("My Blue House", "The Lord of the Rings") is always the value. An adverb before it is skipped.
    - A code: letters and digits whole, right before its label or after it, in text and speech.
    - A recovery phrase: every line of 3 to 8 letter words under its heading, whatever the line breaks and numbers, until a capital opens a line after lines in small letters, and any run of twelve in a text that names one.
    - A card: its check digit at 14, 15 or 16 digits, whatever its spacing and what stands beside it.

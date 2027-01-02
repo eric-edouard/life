@@ -22,7 +22,7 @@ export const REMOVED_MARK =
 const PASSWORD =
   /(?<![\p{L}\p{N}])(?:passwords?|passwd|pwd|passcode|passphrase|mots? de passe|mdp|(?:seed|recovery|mnemonic)[ _-]phrase|phrase (?:de (?:récupération|secours)|secrète)|private[ _-]?key|recovery[ _-]?key|api[ _-]?key|(?:(?:access|auth|refresh)[ _-]?)?token|client[ _-]?secret|secret[ _-]?key|wi-?fi key|clé wi-?fi)(?![\p{L}\p{N}])/iu;
 const CODE =
-  /(?<![\p{L}\p{N}])(?:pin(?: code)?|otp|passcode|cvv|cvc|digicode|code secret|safe combination|(?:2fa|door|gate|entry|access|building|wi-?fi|verification|confirmation|security|login|sign[ -]in|one[ -]time|authentication) code|code (?:d['’]accès|de la porte|du coffre|wi-?fi|de vérification|de confirmation|de sécurité))(?![\p{L}\p{N}])/iu;
+  /(?<![\p{L}\p{N}])(?:pin(?: code)?|otp|passcode|cvv|cvc|(?:one[ -]time|temporary) password|mot de passe (?:unique|temporaire|provisoire)|digicode|code secret|safe combination|(?:2fa|door|gate|entry|access|building|wi-?fi|verification|confirmation|security|login|sign[ -]in|one[ -]time|authentication) code|code (?:d['’]accès|de la porte|du coffre|wi-?fi|de vérification|de confirmation|de sécurité))(?![\p{L}\p{N}])/iu;
 const VERIFICATION =
   /\b(?:(?:verification|confirmation|security|login|sign[ -]in|one[ -]time|authentication) code|code de (?:vérification|confirmation|sécurité)|otp|2fa code)\b/i;
 const PHRASE =
@@ -67,12 +67,12 @@ const PLAIN_END = String.raw`(?=[,;:.!?)…]?(?:\s|$))`;
 const JOINS = String.raw`(?:the|a|an|my|your|our|his|her|their|its|i|you|we|he|she|they|it|this|that|these|and|or|but|so|if|as|than|because|when|since|until|after|before|in|on|at|to|for|from|by|with|of|is|was|are|will|not|too|very|again|now|still|yet|already|anymore|here|there|below|above|today|tomorrow|yesterday|soon|everywhere|under|date|note|mail|email|le|la|les|l['’]\S+|un|une|mon|ma|ton|ta|son|sa|votre|notre|ce|cette|ça|je|j['’]\S+|tu|il|elle|on|nous|vous|et|ou|mais|donc|si|comme|que|qu['’]\S+|car|quand|depuis|jusqu['’]\S+|dans|sur|pour|par|avec|de|du|des|d['’]\S+|en|au|aux|est|pas|trop|très|encore|maintenant|déjà|ici|ci-dessous|ci-dessus|là|hier|demain|aujourd['’]hui|bientôt|partout|\d+\s+(?:min|sec|hour|day|week|heure|jour|semaine)\p{Ll}*)(?![\p{L}\p{N}-])`;
 /** After a verb, whatever follows: "is not tulip-shaped", "is too short". */
 const QUALIFIES = new RegExp(
-  `^(?:not|no|never|about|going|more|less|too|very|so|pas|plus|moins|ne|trop|très|bien|case sensitive|sensible à)${PLAIN_END}`,
+  `^(?:not|no|never|about|being|going|more|less|too|very|so|pas|plus|moins|ne|trop|très|bien|case sensitive|sensible à)${PLAIN_END}`,
   "u"
 );
 /** After a verb: a state, in small letters, that ends there or that the sentence goes on from. */
 const IS_IN_STATE = new RegExp(
-  `^(?:there|here|out|used|unique|disponible|valable|noté|easy|hard|simple|fine|ok|okay|good|ready|done|set|somewhere|attached|written|below|above|being|required|needed|wrong|incorrect|correct|invalid|valid|expired|expiring|due|reset|changed|updated|saved|stored|safe|secure|weak|strong|long|short|different|missing|empty|working|available|optional|revoked|encrypted|locked|blocked|disabled|enabled|shared|protected|hidden|lost|forgotten|broken|là|ici|facile|difficile|requis|obligatoire|nécessaire|erroné|incorrecte?|faux|bon|même|expiré|changé|modifié|réinitialisé|enregistré|bloqué|révoqué|désactivé|faible|fort|court|différent|oublié|invalide|valide|now|still|always|also|only|maintenant|toujours|encore)(?:[,;:.!?)…]?\\s*$|[,;:.!?)…]\\s|\\s+${JOINS})`,
+  `^(?:there|here|out|used|unique|disponible|valable|noté|easy|hard|simple|fine|ok|okay|good|ready|done|set|somewhere|attached|written|below|above|required|needed|wrong|incorrect|correct|invalid|valid|expired|expiring|due|reset|changed|updated|saved|stored|safe|secure|weak|strong|long|short|different|missing|empty|working|available|optional|revoked|encrypted|locked|blocked|disabled|enabled|shared|protected|hidden|lost|forgotten|broken|là|ici|facile|difficile|requis|obligatoire|nécessaire|erroné|incorrecte?|faux|bon|même|expiré|changé|modifié|réinitialisé|enregistré|bloqué|révoqué|désactivé|faible|fort|court|différent|oublié|invalide|valide|now|still|always|also|only|maintenant|toujours|encore)(?:[,;:.!?)…]?\\s*$|[,;:.!?)…]\\s|\\s+${JOINS})`,
   "u"
 );
 /** A state no list names, with the sentence going on after it: "is trying to sign in", "was rotated this morning". */
@@ -94,6 +94,9 @@ const DETERMINER = new RegExp(
   `^(?:a|an|the|your|my|our|his|her|their|le|la|les|un|une|ton|ta|votre|notre|son|sa|mon|ma)${PLAIN_END}`,
   "iu"
 );
+/** A name or a title, as a passphrase often is: "My Blue House", "The Lord of the Rings", "Le Seigneur des Anneaux". */
+const TITLE =
+  /^(?:\p{Lu}\S*|(?:a|an|the|your|my|our|le|la|les|un|une|ton|ta|votre|mon|ma)\s+(?=\p{Lu}))(?:\s*(?:\p{Lu}\S*|\p{N}\S*|&|of|the|a|an|and|in|on|at|to|for|from|with|my|your|de|du|des|la|le|les|et|en|au|aux|à|sur|dans)(?=\s|$))*$/u;
 const ADVERB =
   /^(?:now|still|always|also|only|just|probably|actually|maintenant|toujours|encore|aussi|sûrement)\s+/iu;
 const LINK_START = /^https?:\/\//i;
@@ -104,19 +107,17 @@ function saysNoValue(label: string, value: string) {
   // "is now tulip" gives a value, "is now working" none.
   const said = value.replace(ADVERB, "");
   if (said !== value && said.trim()) return saysNoValue(label, said);
-  // Its first clause: "My Blue House!, see you at 8" is still a name.
-  const words = (value.split(/[,;:!?(…]/u)[0] ?? "").trim().split(/\s+/);
+  const clause = (value.split(/[,;:!?(…]/u)[0] ?? "").trim();
+  const count = clause.split(/\s+/).length;
+  if (count > 1 && TITLE.test(clause)) return false;
   const isColon = /[:=：][\t\p{Zs}]*$/u.test(label);
   if (!isColon && [QUALIFIES, IS_IN_STATE, STATE].some((r) => r.test(value)))
     return true;
-  // "My Blue House" and "Use The Force" are names, as a passphrase is.
-  const hasSmallWord = words.slice(1).some((w) => /^\P{L}*\p{Ll}/u.test(w));
-  if (SAYS_WHAT_TO_DO.test(value)) return hasSmallWord;
-  if (words.length > 1 && IS_ELSEWHERE.test(value))
-    return hasSmallWord || /^\p{Ll}/u.test(value);
-  // After a colon a few words are the value, whatever they open with ("my blue house").
   return (
-    DETERMINER.test(value) && hasSmallWord && words.length > (isColon ? 4 : 1)
+    SAYS_WHAT_TO_DO.test(value) ||
+    (count > 1 && IS_ELSEWHERE.test(value)) ||
+    // After a colon a few words are the value, whatever they open with ("my blue house").
+    (count > (isColon ? 4 : 1) && DETERMINER.test(value))
   );
 }
 
@@ -133,12 +134,12 @@ const INLINE_CODE = new RegExp(
 );
 /** A code right before the label that says what it is: "ABcd42 is your login code", "4821, c'est le digicode". */
 const CODE_BEFORE = new RegExp(
-  `(?<![\\p{L}\\p{N}.,:/-])(${MIXED_CODE.source}|\\d(?:[- ]?\\d){2,7}|[a-z]{5,8})(?=[\\t\\p{Zs},]*(?:is|was|as|est|était|c['’]est|comme|[:=–-])[\\t\\p{Zs}]+(?:(?:your|the|my|our|a|votre|le|la|un|mon|ton)[\\t\\p{Zs}]+(?:[\\p{L}\\p{N}'’-]+[\\t\\p{Zs}]+){0,4}?)?${CODE.source})`,
+  `(?<![\\p{L}\\p{N}.,:/-])(${MIXED_CODE.source}|\\d(?:[- ]?\\d){2,7}|[a-z]{5,8})(?=[\\t\\p{Zs},]*(?:is|was|as|est|était|c['’]est|comme|[:=–-])[\\t\\p{Zs}]+(?:(?:your|the|my|our|a|votre|le|la|un|mon|ton)[\\t\\p{Zs}]+(?:[\\p{L}\\p{N}'’-]+[\\t\\p{Zs}]+){0,4}?|(?:[\\p{L}\\p{N}'’-]+[\\t\\p{Zs}]+){0,2}?)${CODE.source})`,
   "giu"
 );
-/** Digits right after a password's label, no assignment: "mdp 48213". */
+/** Digits right after a password's label, no assignment: "mdp 48213", "password was reset to 482 913". */
 const INLINE_DIGITS = new RegExp(
-  `(${PASSWORD.source}[\\t\\p{Zs}]+)\\d{4,}(?![\\p{L}\\p{N}])`,
+  `(${PASSWORD.source}[\\t\\p{Zs}]+(?:[^.!?\\r\\n]{0,20}(?:set|changed) to[\\t\\p{Zs}]+)?)\\d(?:[- ]?\\d){3,}(?![\\p{L}\\p{N}])`,
   "giu"
 );
 const LEADING_CODE = new RegExp(
@@ -161,6 +162,9 @@ const SWITCHING_CODE =
 /** Digits with a capital after a letter: "ABcd42", never "Sam42" or "1Password". */
 const INNER_CAPITAL_CODE =
   /(?<![\p{L}\p{N}-])(?=[A-Za-z]*\d)(?=[A-Za-z\d]*[a-z])(?=[A-Za-z\d]*[A-Za-z][A-Z])[A-Za-z\d]{5,10}(?![\p{L}\p{N}-])/gu;
+/** Small letters then digits, or the reverse: "abcd42", "42abcd", never "Sam42" or "15minutes". */
+const SMALL_LETTER_CODE =
+  /(?<![\p{L}\p{N}-])(?=[a-z\d]{6,10}(?![\p{L}\p{N}-]))(?:[a-z]+\d{2,}|\d{2,}(?!min|sec|hour|day|week|month|year|euro|jour|heure|mois|px)[a-z]+)/gu;
 /** A link whole, else a word between spaces, quotes, markup and assignments. */
 const LINK_OR_WORD = /https?:\/\/[^\s"'<>]+|[^\s"'“”«»<>()[\],;:=&/|%?]+/gi;
 
@@ -173,6 +177,7 @@ const codesHiddenOf = (line: string) =>
     .replace(CAPITALS_CODE, HIDDEN)
     .replace(SWITCHING_CODE, HIDDEN)
     .replace(INNER_CAPITAL_CODE, HIDDEN)
+    .replace(SMALL_LETTER_CODE, HIDDEN)
     .replace(WRITTEN_NUMBER, (n) => {
       const digits = digitsOf(n).length;
       return digits < 3 || digits > 8 || NOT_A_CODE.test(n) ? n : HIDDEN;
@@ -332,7 +337,9 @@ function hideSecrets(texts: readonly string[], isSpeech: boolean): string[] {
         (WORD_LIST.test(words) ||
           (PHRASE_LINE.test(words) &&
             (isPhraseCapital || !startsWithCapital(words))))) ||
-      (hasCode && CODE_LINE.test(line));
+      (hasCode &&
+        (CODE_LINE.test(line) ||
+          (!/\s/.test(words) && codesHiddenOf(words) === HIDDEN)));
     if (before === "phrase" || before === "heading")
       isPhraseCapital = startsWithCapital(words);
     inPhrase =
