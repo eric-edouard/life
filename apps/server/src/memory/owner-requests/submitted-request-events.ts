@@ -76,8 +76,6 @@ export const SubmittedRequestDetails = Ask.extend({
   /** The agent service's assignment that asked it (`submitAgentRequest`), which owns it when the agent service's own row of it is missing; cards before it have none. */
   assignment: optionalNonemptyText,
   at: isoDateTime,
-  /** Outside connector client label (`clientName (clientId)` or `clientId`) that asked this card on his token (`submitRequestAtConnector`), never from an asker's input. */
-  callerClient: optionalNonemptyText,
   /** The open card of another asker that held the draft's chat when this one was asked: this one waits on it (`contestOf`). */
   contests: SubmittedRequestId.optional(),
   /** The draft as Life stored it when asked (`resolveDraft`): `to` the chat's name, `chat` and the stamps; a card asked before Life could send has none, and sends nothing. */

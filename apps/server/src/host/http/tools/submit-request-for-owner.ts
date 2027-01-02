@@ -15,10 +15,7 @@ import type {
 } from "../../../memory/asks/draft";
 import { readSubmittedRequestVersion } from "../../../memory/needs-owner/owner-request-model";
 import { submitOwnerRequest } from "../../../memory/needs-owner/submit-owner-request";
-import {
-  cardAgeOf,
-  chatKeyOf,
-} from "../../../memory/owner-requests/draft-contest";
+import { chatKeyOf } from "../../../memory/owner-requests/draft-contest";
 import { askFieldsProblemOf } from "../../../memory/owner-requests/owner-request-problems";
 import {
   OwnerRequestSubmission,
@@ -29,16 +26,11 @@ import {
   askedOrRecentMailWarningOf,
   resolveDraft,
 } from "../../../memory/owner-requests/requests-for-owner";
-import {
-  isPendingOrHeld,
-  readAll,
-} from "../../../memory/owner-requests/submitted-request-state";
-import { agentQuestionsNow } from "../../../memory/owner-requests/submitted-requests";
+import { readAll } from "../../../memory/owner-requests/submitted-request-state";
 import { askDeepLinkOf, parseRef } from "../../../memory/refs/refs";
 import { findMessageIn } from "../../../memory/units/message-by-id";
 import { enabledSources } from "../../../memory/units/sources";
 import { notifyPluginEvent } from "../../../plugins/loader";
-import { clientNameOf } from "../../connector/oauth-store";
 import { isOwnersApp } from "../../connector/tool-call";
 import type { Caller } from "../../connector/tool-call";
 import {
@@ -116,28 +108,6 @@ export const requestSubmitterOf =
       : { ...asked, ...addedTo(asked, settled !== undefined) };
   };
 
-/** Label for an outside connector client (neither a paired agent nor his own Life app), from what the connector already knows. */
-function connectorCallerClientOf(caller: Caller): string | undefined {
-  if (
-    caller.agent !== undefined ||
-    isOwnersApp(caller) ||
-    caller.reader.kind !== "app" ||
-    caller.reader.clientId === ""
-  ) {
-    return undefined;
-  }
-  const { clientId } = caller.reader;
-  let name: string | undefined;
-  try {
-    name = clientNameOf(clientId);
-  } catch {
-    name = undefined;
-  }
-  return name !== undefined && name !== "" && name !== clientId
-    ? `${name} (${clientId})`
-    : clientId;
-}
-
 /**
  * A card asked from the connector: his token's as his own (`owner`) or a paired agent's as its, submitted directly with
  * a `cursor` for its answer (with a targeted warning if the owner recently emailed the draft's recipients); his phone's
@@ -151,37 +121,16 @@ export function submitRequestAtConnector(
   requestId?: string
 ): Promise<Record<string, unknown>> {
   const { agent } = caller;
-  const callerClient = connectorCallerClientOf(caller);
   // Taken before the ask, so its answer is past the cursor.
   const cursor =
     agent === undefined ? undefined : ownerRequestCursorOf(clock());
   return requestSubmitterOf({
-    addedTo: (asked, settled): Record<string, unknown> => {
-      const now = clock();
-      const ownOpen =
-        !settled && callerClient !== undefined && typeof asked.id === "string"
-          ? agentQuestionsNow(now)
-              .filter(
-                (d) =>
-                  d.id !== asked.id &&
-                  isPendingOrHeld(d) &&
-                  d.callerClient === callerClient
-              )
-              .map((d) => ({
-                age: cardAgeOf(d.at, now),
-                id: d.id,
-                pastDeadline: Date.parse(d.deadline) <= now.getTime(),
-                title: d.title,
-              }))
-          : [];
-      return {
-        ...(!settled && typeof asked.id === "string"
-          ? { deepLink: askDeepLinkOf(asked.id) }
-          : {}),
-        ...(cursor === undefined ? {} : { cursor }),
-        ...(ownOpen.length > 0 ? { ownOpenCards: ownOpen } : {}),
-      };
-    },
+    addedTo: (asked, settled): Record<string, unknown> => ({
+      ...(!settled && typeof asked.id === "string"
+        ? { deepLink: askDeepLinkOf(asked.id) }
+        : {}),
+      ...(cursor === undefined ? {} : { cursor }),
+    }),
     ask: async (
       ask,
       isAcknowledged,
@@ -202,10 +151,7 @@ export function submitRequestAtConnector(
                 alsoRefuses: askFieldsProblemOf,
                 refuseOwnerSteered: true,
               }
-            : {
-                ...(callerClient === undefined ? {} : { callerClient }),
-                requestId: reservedId,
-              }
+            : { requestId: reservedId }
         )
       );
       if (
