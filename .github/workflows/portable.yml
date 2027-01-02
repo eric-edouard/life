@@ -203,26 +203,27 @@ jobs:
           set -euo pipefail
           auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')
           git -c "http.${GITHUB_SERVER_URL}/.extraheader=AUTHORIZATION: basic ${auth}" \
-            fetch --no-tags --filter=blob:none origin +refs/heads/main:refs/remotes/origin/main >/dev/null 2>&1 || true
+            fetch --no-tags --filter=blob:none origin +refs/heads/main:refs/remotes/origin/main
           if [[ "${{ github.ref_name }}" == "main" || "${{ github.ref_name }}" == "production" ]]; then
             exit 0
           fi
           info=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" \
             --jq '[.merge_base_commit.sha // "", (.ahead_by // 0)] | @tsv' 2>/dev/null || true)
           IFS=$'\t' read -r base ahead <<< "$info"
-          if [[ -z "${base:-}" ]]; then
-            exit 0
-          fi
-          if [[ "$base" == "$GITHUB_SHA" ]]; then
+          if [[ -n "${base:-}" && "$base" == "$GITHUB_SHA" ]]; then
             echo "scope_base=$base" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          if [[ "${ahead:-0}" =~ ^[0-9]+$ ]] && (( ahead > 0 && ahead <= 50 )); then
+          if [[ -n "${base:-}" && "${ahead:-0}" =~ ^[0-9]+$ ]] && (( ahead > 0 && ahead <= 50 )); then
             git -c "http.${GITHUB_SERVER_URL}/.extraheader=AUTHORIZATION: basic ${auth}" \
               fetch --no-tags --depth=$((ahead + 1)) origin "$GITHUB_SHA" >/dev/null 2>&1 || true
-            if git merge-base --is-ancestor "$base" HEAD 2>/dev/null; then
-              echo "scope_base=$base" >> "$GITHUB_OUTPUT"
-            fi
+          fi
+          if ! git merge-base origin/main HEAD >/dev/null 2>&1; then
+            git -c "http.${GITHUB_SERVER_URL}/.extraheader=AUTHORIZATION: basic ${auth}" \
+              fetch --no-tags --filter=blob:none --unshallow origin "$GITHUB_SHA"
+          fi
+          if [[ -n "${base:-}" ]] && git merge-base --is-ancestor "$base" HEAD 2>/dev/null; then
+            echo "scope_base=$base" >> "$GITHUB_OUTPUT"
           fi
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
