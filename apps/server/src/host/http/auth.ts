@@ -262,6 +262,7 @@ export const PUBLIC_PORT_ROUTES: Readonly<
     "/plugin-chat/*",
     "/plugins/propose-action",
     "/host-update",
+    "/requests/:id/continue",
     "/notifications-test",
     "/notification-sounds/:id",
     "/code-saves",

@@ -358,7 +358,8 @@ export const RequestNeed = z.discriminatedUnion("kind", [
 ]);
 export type RequestNeed = z.infer<typeof RequestNeed>;
 type Kind = RequestNeed["kind"];
-type Of<K extends Kind> = Extract<RequestNeed, { kind: K }>;
+export type RequestNeedOf<K extends Kind> = Extract<RequestNeed, { kind: K }>;
+type Of<K extends Kind> = RequestNeedOf<K>;
 
 /** An amount as he reads it: grouped, two decimals only when it has cents, then its currency ("4,500 THB"). */
 export const amountWordsOf = (value: number, currency: string) =>
@@ -567,29 +568,31 @@ export const needsShownOf = (
   payWith: PayWith = [],
   computer = hostname().replace(/\.local$/u, ""),
   eventTarget?: { account: string; calendar: string } | null
-) =>
-  [...needs, ...payWithNeedOf(needs, payWith)].map((n) => {
+) => {
+  const amount = amountOf(needs);
+  return [...needs, ...payWithNeedOf(needs, payWith)].map((n) => {
+    if (n.kind === "access") {
+      const steps = accessStepsOf(n.steps, access);
+      return { ...n, line: accessLineOf(steps), steps };
+    }
+    const line = needLineOf(n);
     if (n.kind === "qr") {
-      return { ...n, line: needLineOf(n), ...qrAsksOf(n, amountOf(needs)) };
+      return { ...n, line, ...qrAsksOf(n, amount) };
     }
     // The command as Life writes it, quoted, and the computer it runs on: his app draws both as sent.
     if (n.kind === "admin") {
-      const commandLine = commandLineOf(n.command);
-      return { ...n, commandLine, computer, line: needLineOf(n) };
+      return { ...n, commandLine: commandLineOf(n.command), computer, line };
     }
     if (n.kind === "event" && eventTarget !== undefined) {
       return {
         ...n,
-        line: needLineOf(n) + eventTargetWordsOf(eventTarget),
+        line: line + eventTargetWordsOf(eventTarget),
         ...(eventTarget === null ? { missingCalendar: true } : {}),
       };
     }
-    if (n.kind !== "access") {
-      return { ...n, line: needLineOf(n) };
-    }
-    const steps = accessStepsOf(n.steps, access);
-    return { ...n, line: accessLineOf(steps), steps };
+    return { ...n, line };
   });
+};
 
 /** An amount in a bank's currency is exact to the cent: half a cent either side. */
 export const HALF_CENT = 0.005;
@@ -618,12 +621,18 @@ const qrAsksOf = (
   };
 };
 
-/** Whether the code his phone draws (the first `qr` with its `payload`) asks another amount than the card's: Life then looks for no payment. */
-export const isQrAskingOtherOf = (needs: readonly RequestNeed[] = []) => {
-  const qr = needs.find(
-    (n): n is Of<"qr"> =>
+/** The first `qr` need carrying a non-empty `payload` (the code his phone draws). */
+export const drawnQrOf = <N extends RequestNeed>(
+  needs: readonly N[] = []
+): Extract<N, { kind: "qr" }> | undefined =>
+  needs.find(
+    (n): n is Extract<N, { kind: "qr" }> =>
       n.kind === "qr" && typeof n.payload === "string" && n.payload !== ""
   );
+
+/** Whether the code his phone draws (the first `qr` with its `payload`) asks another amount than the card's: Life then looks for no payment. */
+export const isQrAskingOtherOf = (needs: readonly RequestNeed[] = []) => {
+  const qr = drawnQrOf(needs);
   return qr ? qrAsksOf(qr, amountOf(needs)).asksOther === true : false;
 };
 
@@ -686,7 +695,7 @@ const nameWordsOf = (name: string) => {
 
 /** The payee's names, each as its words: the account's `holder` and `holderLocalScript`, else the link's `vendor`, as the bank shows them. */
 export const payeeNamesOf = (needs: readonly RequestNeed[] = []) => {
-  const account = needs.find((n): n is Of<"account"> => n.kind === "account");
+  const account = accountNeedOf(needs);
   const names = account
     ? [account.holder, account.holderLocalScript]
     : [needs.find((n): n is Of<"link"> => n.kind === "link")?.vendor];
@@ -737,39 +746,44 @@ export const needRefsOf = (needs: readonly RequestNeed[] = []) =>
       : []
   );
 
+const findNeed = <K extends Kind, N extends RequestNeed>(
+  needs: readonly N[],
+  kind: K
+): Extract<N, { kind: K }> | undefined =>
+  needs.find((n): n is Extract<N, { kind: K }> => n.kind === kind);
+
+/** The card's one `account` need, if it has one. */
+export const accountNeedOf = <N extends RequestNeed>(
+  needs: readonly N[] = []
+) => findNeed(needs, "account");
 /** The card's one `admin` need, if it has one. */
-export const adminNeedOf = (
-  needs: readonly RequestNeed[] = []
-): Of<"admin"> | undefined =>
-  needs.find((n: RequestNeed): n is Of<"admin"> => n.kind === "admin");
-
+export const adminNeedOf = (needs: readonly RequestNeed[] = []) =>
+  findNeed(needs, "admin");
 /** The card's one `signin` need, if it has one. */
-export const signInNeedOf = (
-  needs: readonly RequestNeed[] = []
-): Of<"signin"> | undefined =>
-  needs.find((n: RequestNeed): n is Of<"signin"> => n.kind === "signin");
-
+export const signInNeedOf = (needs: readonly RequestNeed[] = []) =>
+  findNeed(needs, "signin");
 /** The card's one `browser` need, if it has one. */
-export const browserNeedOf = (
-  needs: readonly RequestNeed[] = []
-): Of<"browser"> | undefined =>
-  needs.find((n: RequestNeed): n is Of<"browser"> => n.kind === "browser");
-
+export const browserNeedOf = (needs: readonly RequestNeed[] = []) =>
+  findNeed(needs, "browser");
 /** The event a card's `adds` option writes: its one `event` need. */
 export const eventOf = (needs: readonly RequestNeed[] = []) =>
-  needs.find((n): n is Of<"event"> => n.kind === "event");
-
+  findNeed(needs, "event");
 /** The steps an access card's look ticks: its one `access` need. */
 export const accessOf = (needs: readonly RequestNeed[] = []) =>
-  needs.find((n): n is Of<"access"> => n.kind === "access");
-
-/** Whether a card asks him to pay: it needs an amount or an account (the phone's debt line, its payee). Pure. */
-export const isPaymentOf = (needs: readonly RequestNeed[] = []) =>
-  needs.some((n) => n.kind === "amount" || n.kind === "account");
-
+  findNeed(needs, "access");
 /** The amount a card's payment is looked for by: its one `amount` need. */
-export const amountOf = (needs: readonly RequestNeed[] = []) =>
-  needs.find((n): n is Of<"amount"> => n.kind === "amount");
+export const amountOf = <N extends RequestNeed>(needs: readonly N[] = []) =>
+  findNeed(needs, "amount");
+
+/** Whether `card` is a payment card: explicit `doneSeenBy: "payment"` or carries an `amount`, `account`, or `qr` need. */
+export const isPaymentCard = (card: {
+  doneSeenBy?: string | null;
+  needs?: readonly RequestNeed[];
+}): boolean =>
+  card.doneSeenBy === "payment" ||
+  card.needs?.some(
+    (n) => n.kind === "amount" || n.kind === "account" || n.kind === "qr"
+  ) === true;
 
 /** A currency's symbol, as an amount is written. */
 const SYMBOLS: Record<string, string> = {
