@@ -89,14 +89,19 @@ export function appointmentDraft(
   reminderMinutes = PREFERENCE_DEFAULTS.calendarReminderMinutes
 ) {
   const when = meetingTimeOf(a, zoneNow(), published);
+  const agreed = agreedOf(a);
   const lines = [
     isConfirmed
       ? "Added by Life from your messages, confirmed."
       : "Added by Life from your messages, not confirmed yet.",
     ...(!isArrival(a) && a.timeGuessed ? ["The time is Life's guess."] : []),
     ...mapLinksOf({ name: a.place }),
-    ...(agreedOf(a)?.link ? [`Meeting link: ${agreedOf(a)?.link}`] : []),
-    ...(agreedOf(a)?.unit ? [`Agreed in ${agreedOf(a)?.unit}.`] : []),
+    ...(typeof agreed?.link === "string" && agreed.link !== ""
+      ? [`Meeting link: ${agreed.link}`]
+      : []),
+    ...(agreed?.unit !== undefined && agreed.unit !== ""
+      ? [`Agreed in ${agreed.unit}.`]
+      : []),
     isArrival(a)
       ? `Appointment ${a.id}.`
       : `Appointment ${a.id}, read from ${a.observations.join(", ")}.`,
@@ -125,14 +130,19 @@ type AppointmentDraft = ReturnType<typeof appointmentDraft> & Draft;
 
 const occurrenceFrom = (
   o?: PublishedMeeting & { localStart?: string }
-): AppointmentEvent["occurrence"] =>
-  o && {
-    ...(o.allDay ? { allDay: true } : {}),
+): AppointmentEvent["occurrence"] => {
+  if (!o) {
+    return undefined;
+  }
+  const start = o.localStart ?? o.start;
+  return {
+    ...(o.allDay === true ? { allDay: true } : {}),
     from: o.from,
-    ...((o.localStart ?? o.start) ? { start: o.localStart ?? o.start } : {}),
+    ...(start !== undefined && start !== "" ? { start } : {}),
     to: o.to,
-    ...(o.zone ? { zone: o.zone } : {}),
+    ...(o.zone !== undefined && o.zone !== "" ? { zone: o.zone } : {}),
   };
+};
 
 const reminderOf = (minutes: number) =>
   minutes === 0 ? [] : [`popup:${minutes}m`];
@@ -184,8 +194,9 @@ function canReuseUnlistedAppointment(
     );
   }
   return (
-    !!published.timing &&
-    !published.allDay &&
+    published.timing !== undefined &&
+    published.timing !== "" &&
+    published.allDay !== true &&
     published.to <= at &&
     readings.some(
       (a) =>
@@ -444,11 +455,17 @@ async function sync(now: Date) {
     lifeHash: d.hash,
     lifeTiming: d.timing,
     ...(d.allDay ? {} : { lifeStart: d.localStart }),
-    ...(d.zone ? { lifeZone: d.zone } : {}),
+    ...(d.zone !== undefined && d.zone !== "" ? { lifeZone: d.zone } : {}),
     ...(d.isConfirmed ? { lifeConfirmed: "yes" } : {}),
     ...(d.agreed ? { lifeAgreed: "yes" } : {}),
-    ...(d.agreed?.link ? { lifeLink: d.agreed.link } : {}),
-    ...(d.agreed?.unit ? { lifeUnit: d.agreed.unit } : {}),
+    ...(d.agreed?.link !== undefined &&
+    d.agreed.link !== null &&
+    d.agreed.link !== ""
+      ? { lifeLink: d.agreed.link }
+      : {}),
+    ...(d.agreed?.unit !== undefined && d.agreed.unit !== ""
+      ? { lifeUnit: d.agreed.unit }
+      : {}),
   });
   let removedCount = 0;
   for (const e of remove) {
@@ -548,11 +565,11 @@ async function sync(now: Date) {
 export async function readPublishedMeeting(last: AppointmentEvent) {
   const s = settings().appointmentsCalendar;
   if (!(s && isOn("appointmentsCalendar")) || last.op !== "created") {
-    return;
+    return undefined;
   }
   const event = await googleCalendar(last.calendar, s.account).read(last.event);
   if (!isAppointmentEvent(event, last)) {
-    return;
+    return undefined;
   }
   return publishedMeetingOf(
     event,
@@ -600,7 +617,7 @@ export const removeAppointment = (id: string, now = clock()) =>
           occurrenceFrom(publishedMeetingOf(event)) ?? last.occurrence;
       }
     } catch (error) {
-      return failed((error as Error).message);
+      return failed(error instanceof Error ? error.message : String(error));
     }
     appendEvent(
       "refused",

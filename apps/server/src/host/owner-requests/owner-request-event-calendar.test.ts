@@ -2,6 +2,7 @@ import { afterEach, expect, spyOn, test } from "bun:test";
 
 import { setSettings, settings } from "../../core/settings";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
+import { OWNER_REQUESTS_VERSION } from "../../memory/owner-requests/submitted-request-events";
 import * as google from "../outputs/google-calendar";
 import {
   addEventByHisWord,
@@ -10,8 +11,14 @@ import {
 
 const before = settings();
 afterEach(() => setSettings(before));
-const card = {
+const card: Omit<SubmittedRequestForOwner, "state"> = {
+  asker: "planner",
+  at: "2026-11-20T00:00:00.000Z",
+  context: "Kit confirmed the course.",
+  deadline: "2026-11-30T00:00:00.000Z",
   id: "dec_000000000001",
+  kind: "asked",
+  links: [],
   needs: [
     {
       end: "2026-12-01T12:00:00+07:00",
@@ -22,16 +29,26 @@ const card = {
       title: "Dive course",
     },
   ],
-} as unknown as Omit<SubmittedRequestForOwner, "state">;
+  onSilence: null,
+  options: [
+    { adds: true, id: "add", label: "Add" },
+    { id: "no", label: "No" },
+  ],
+  question: "Add to calendar?",
+  schemaVersion: OWNER_REQUESTS_VERSION,
+  title: "Dive course",
+};
 
 test("the card's event is written once as Life's own card event: busy, popup reminders only, no guests, never the appointments' mark", async () => {
   setSettings({
     ...before,
     appointmentsCalendar: { account: "me@example.com", calendar: "primary" },
   });
+  const baseCalendar = google.googleCalendar("", "");
   const create = spyOn(google, "googleCalendar").mockReturnValue({
+    ...baseCalendar,
     create: () => Promise.resolve("gcal-1"),
-  } as never);
+  });
   expect(
     await addEventByHisWord(card, {
       account: "me@example.com",
@@ -47,14 +64,15 @@ test("the card's event is written once as Life's own card event: busy, popup rem
   create.mockRestore();
   const made = spyOn(google, "googleCalendar");
   made.mockReturnValue({
-    create: (f: unknown, props: unknown, read: (event: unknown) => void) => {
+    ...baseCalendar,
+    create: (f, props, read) => {
       expect(f).toMatchObject({
         busy: true,
         reminders: ["popup:0m", "popup:60m", "popup:1440m"],
         summary: "Dive course",
       });
       expect(props).toEqual({ lifeDecision: card.id, lifeOutput: "decision" });
-      read({
+      read?.({
         start: { dateTime: "2026-12-01T01:00:00Z" },
         end: { dateTime: "2026-12-01T05:00:00Z" },
         reminders: {
@@ -67,7 +85,7 @@ test("the card's event is written once as Life's own card event: busy, popup rem
       });
       return Promise.resolve("gcal-2");
     },
-  } as never);
+  });
   expect(
     await addEventByHisWord(card, {
       account: "me@example.com",
@@ -87,11 +105,12 @@ test("with the calendar off in his settings, nothing is written and the error sa
   ).rejects.toThrow("calendar is off");
 });
 
-const { removeOwned } = google.googleCalendar("", "");
 /** A calendar holding `held` (id to private properties), spied on: which calendar it was opened as, what it removed. */
 function calendarHolding(held: Record<string, Record<string, string>>) {
   const removed: string[] = [];
+  const base = google.googleCalendar("", "");
   const opened = spyOn(google, "googleCalendar").mockReturnValue({
+    ...base,
     read: (id: string) =>
       Promise.resolve(
         held[id] ? { extendedProperties: { private: held[id] }, id } : null
@@ -100,8 +119,7 @@ function calendarHolding(held: Record<string, Record<string, string>>) {
       removed.push(id);
       return Promise.resolve();
     },
-    removeOwned,
-  } as never);
+  });
   return { opened, removed };
 }
 const added = {
@@ -143,7 +161,11 @@ test("Undo refuses an event of another card or not Life's, removing nothing", as
     )
   );
   expect(
-    refused.map((r) => r.status === "rejected" && r.reason.message)
+    refused.map((r) =>
+      r.status === "rejected" && r.reason instanceof Error
+        ? r.reason.message
+        : undefined
+    )
   ).toEqual(
     Array.from(
       { length: 3 },
@@ -162,7 +184,11 @@ test("Undo refuses a line missing its calendar, account or event id", async () =
     )
   );
   expect(
-    refused.map((r) => r.status === "rejected" && r.reason.message)
+    refused.map((r) =>
+      r.status === "rejected" && r.reason instanceof Error
+        ? r.reason.message
+        : undefined
+    )
   ).toEqual(
     Array.from(
       { length: 3 },

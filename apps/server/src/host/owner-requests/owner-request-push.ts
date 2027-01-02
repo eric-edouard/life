@@ -138,12 +138,13 @@ function gateStatesOf(now: Date) {
     ),
     // His hand edit counts as silent (amendment O): a card he already wrote himself is never pushed as new.
     silent: new Set(
-      open.flatMap((d, i) =>
-        states[i]?.[1].state === "delivered" &&
-        (states[i]?.[1].silent === true || d.handEditedAt !== undefined)
+      open.flatMap((d, i) => {
+        const state = states[i]?.[1];
+        return state?.state === "delivered" &&
+          (state.silent === true || d.handEditedAt !== undefined)
           ? [d.id]
-          : []
-      )
+          : [];
+      })
     ),
   };
 }

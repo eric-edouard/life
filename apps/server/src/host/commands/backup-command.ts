@@ -15,7 +15,7 @@ import { addSub, refusingCommand } from "./cli-output";
 
 const printKey = (keyOf: () => string) =>
   refusingCommand(() => {
-    console.log(keyOf());
+    process.stdout.write(`${keyOf()}\n`);
     return 0;
   });
 
@@ -28,7 +28,7 @@ export const buildBackupCommand = (slot: ExitSlot): Command => {
     async () => {
       const result = await backup();
       if (result.state !== "off") {
-        console.error(result.at, result.error ?? "ok");
+        process.stderr.write(`${result.at} ${result.error ?? "ok"}\n`);
       }
       return Number(result.state === "failed");
     },
@@ -64,11 +64,13 @@ export const buildBackupCommand = (slot: ExitSlot): Command => {
     return 0;
   });
   addSub(cmd, "folders", slot, () => {
-    console.log(JSON.stringify(cloudFoldersOf()));
+    process.stdout.write(`${JSON.stringify(cloudFoldersOf())}\n`);
     return 0;
   });
   addSub(cmd, "check", slot, async () => {
-    console.log(JSON.stringify({ ready: await isBackupReady() }));
+    process.stdout.write(
+      `${JSON.stringify({ ready: await isBackupReady() })}\n`
+    );
     return 0;
   });
   return cmd;

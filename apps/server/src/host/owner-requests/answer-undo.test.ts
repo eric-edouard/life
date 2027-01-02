@@ -69,8 +69,13 @@ const takeAnswer = (db: Database, id: string) => {
     [requestAnswerEventIdOf(read(id))]
   );
 };
-const read = (id: string) =>
-  agentQuestionsNow().find((d) => d.id === id) as SubmittedRequestForOwner;
+const read = (id: string): SubmittedRequestForOwner => {
+  const found = agentQuestionsNow().find((d) => d.id === id);
+  if (!found) {
+    throw new Error(`missing card ${id}`);
+  }
+  return found;
+};
 
 beforeEach(() => rmSync(OWNER_REQUESTS, { force: true }));
 afterEach(() => {
@@ -144,11 +149,14 @@ test("a half-sent draft keeps the ids that went when the next part was not sent,
     return id;
   };
   const known = await sendWith(notSent("no room"));
-  expect(read(known).send).toMatchObject({
-    error: expect.stringContaining("the next was not sent"),
+  const knownSend = read(known).send;
+  expect(knownSend).toMatchObject({
     eventId: "whatsapp:155/1",
     kind: "send-failed",
   });
+  expect(knownSend?.kind === "send-failed" ? knownSend.error : "").toContain(
+    "the next was not sent"
+  );
   const unknown = await sendWith(mayHaveGone("no answer"));
   expect(read(unknown).send?.eventId).toBeUndefined();
   // Undo: deleting what went withdraws the half-sent answer; with nothing known to delete, it is refused.
@@ -169,10 +177,14 @@ test("a partway Undo's deleted parts are kept until the answer is voided, and th
     via: "connector",
   });
   const sent = read(id);
-  expect(sent.sendStarted?.at).toBeDefined();
+  const startedAt = sent.sendStarted?.at;
+  expect(startedAt).toBeDefined();
+  if (startedAt === undefined) {
+    throw new Error("missing sendStarted");
+  }
   expect(
     firstSentAtOf({ ...sent, send: { at: "2099-01-01T00:00:00.000Z" } })
-  ).toBe(sent.sendStarted?.at as string);
+  ).toBe(startedAt);
   await recordPartsDeleted(id, ["whatsapp:155/2"]);
   expect(read(id).partsDeleted?.deleted).toEqual(["whatsapp:155/2"]);
   expect(read(id).state).toBe("answered");
@@ -182,14 +194,10 @@ test("a partway Undo's deleted parts are kept until the answer is voided, and th
 
 test("Undo while the send his answer started is under way: refused with nothing written, so it can never send twice", async () => {
   const { id } = await card();
-  let deliver = (_: string[]) => undefined as unknown;
-  const handed = new Promise<string[]>((r) => {
-    deliver = r;
-  });
-  let started = () => undefined as unknown;
-  const delivering = new Promise((r) => {
-    started = r as never;
-  });
+  const { promise: handed, resolve: deliver } =
+    Promise.withResolvers<string[]>();
+  const { promise: delivering, resolve: started } =
+    Promise.withResolvers<void>();
   const sending = answerSubmittedRequest(id, ["send"], undefined, {
     deliver: async (_d, _txn, steps) => {
       await steps.beforeHandOff?.();
@@ -303,19 +311,24 @@ test("undo-added-calendar-event: Undo removes Life's event from the calendar it 
     add,
     via: "connector",
   });
-  expect(read(id).added?.eventId).toBe("gcal-2");
+  const addedCard = read(id);
+  const { added } = addedCard;
+  if (!added) {
+    throw new Error("missing added");
+  }
+  expect(added.eventId).toBe("gcal-2");
   // An add that failed, or one written before the line named its calendar, offers no Undo.
   expect(
     undoOf({
-      ...read(id),
-      added: { ...read(id).added, error: "off" },
-    } as SubmittedRequestForOwner)
+      ...addedCard,
+      added: { ...added, error: "off" },
+    })
   ).toBeNull();
   expect(
     undoOf({
-      ...read(id),
-      added: { ...read(id).added, calendar: undefined },
-    } as SubmittedRequestForOwner)
+      ...addedCard,
+      added: { ...added, calendar: undefined },
+    })
   ).toBeNull();
   setSettings(before);
 });

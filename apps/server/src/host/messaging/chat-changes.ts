@@ -131,17 +131,26 @@ const ChatChangedArguments = z
   .object({ chats: z.array(z.string().min(1)).max(200).optional() })
   .strict();
 
+const ChatChangeSchema = z.enum([
+  "annotations",
+  "draft",
+  "edit",
+  "marks",
+  "message",
+  "networkReach",
+  "receipt",
+  "reread",
+  "typing",
+]);
+const NewestSchema = z.object({ at: z.string(), id: z.string() });
+const ReadThroughSchema = z.object({
+  delivered: z.string().nullable(),
+  theirs: z.string().nullable(),
+});
+const TypingSchema = z.array(z.string());
+
 /** What moved in a chat (`changes` of a fact). */
-export type ChatChange =
-  | "annotations"
-  | "draft"
-  | "edit"
-  | "marks"
-  | "message"
-  | "networkReach"
-  | "receipt"
-  | "reread"
-  | "typing";
+export type ChatChange = z.infer<typeof ChatChangeSchema>;
 
 /** One `chat.changed` fact as the poll hands it. */
 export interface ChatChangedFact {
@@ -191,14 +200,13 @@ export const chatChangedReadsNow = (): ChatChangedReads => {
     now: clock,
     path: CHAT_CHANGES,
     refOf: (source, chat) => {
-      if (!keys.has(source)) {
+      let keyFn = keys.get(source);
+      if (!keyFn) {
         const m = enabledSources().find((d) => d.name === source)?.messaging;
-        keys.set(source, m ? m.readChatKeyOf() : (k) => k);
+        keyFn = m ? m.readChatKeyOf() : (k) => k;
+        keys.set(source, keyFn);
       }
-      return chatRefOf(
-        source,
-        (keys.get(source) as (k: string) => string)(chat)
-      );
+      return chatRefOf(source, keyFn(chat));
     },
   };
 };
@@ -222,7 +230,7 @@ const movedAtOf = (c: Card, now: Date, later?: string) =>
   ]
     .filter((a): a is string => Boolean(a))
     .sort(byInstant)
-    .at(-1) as string;
+    .at(-1) ?? c.at;
 
 interface Row {
   at: string;
@@ -243,18 +251,18 @@ const factOf = (r: Row): ChatChangedFact => {
       : undefined;
   return {
     at: r.at,
-    changes: JSON.parse(r.changes),
+    changes: z.array(ChatChangeSchema).parse(JSON.parse(r.changes)),
     chat: r.chat,
     source: r.source,
     ...(r.newest !== null && r.newest !== ""
-      ? { newest: JSON.parse(r.newest) }
+      ? { newest: NewestSchema.parse(JSON.parse(r.newest)) }
       : {}),
     ...(parsedNotify?.success === true ? { notify: parsedNotify.data } : {}),
     ...(r.readThrough !== null && r.readThrough !== ""
-      ? { readThrough: JSON.parse(r.readThrough) }
+      ? { readThrough: ReadThroughSchema.parse(JSON.parse(r.readThrough)) }
       : {}),
     ...(r.typing !== null && r.typing !== ""
-      ? { typing: JSON.parse(r.typing) }
+      ? { typing: TypingSchema.parse(JSON.parse(r.typing)) }
       : {}),
   };
 };

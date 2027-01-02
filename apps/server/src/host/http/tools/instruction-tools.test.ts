@@ -138,11 +138,11 @@ const read = async (args: object = {}) =>
 async function cli(
   ...args: string[]
 ): Promise<{ code: number; json: unknown }> {
-  const out = spyOn(console, "log").mockImplementation(() => undefined);
-  const err = spyOn(console, "error").mockImplementation(() => undefined);
+  const out = spyOn(process.stdout, "write").mockReturnValue(true);
+  const err = spyOn(process.stderr, "write").mockReturnValue(true);
   try {
     const code = await runCommander(buildInstructionsCommand, args);
-    const printed = out.mock.calls.map((c) => String(c[0])).join("\n");
+    const printed = out.mock.calls.map((c) => String(c[0])).join("");
     return { code, json: printed ? parseJson(printed) : undefined };
   } finally {
     out.mockRestore();

@@ -167,10 +167,11 @@ function listedReachesOf(
       (e) => e.source === s.name && !isEntryHiddenInLife(fold, e, hidden)
     );
     const unread = chats
-      .filter(
-        (e) =>
-          !(fold.marks[e.ref]?.mutedUntil || marksInLifeOf(fold, e).archived)
-      )
+      .filter((e) => {
+        const mutedUntil = fold.marks[e.ref]?.mutedUntil;
+        const isMuted = mutedUntil !== undefined && mutedUntil !== "";
+        return !isMuted && marksInLifeOf(fold, e).archived !== true;
+      })
       .reduce((n, e) => n + e.unread, 0);
     // A signal the network carries: one of its chats takes it, as the chat acts check (`send.takes`).
     let readReceipts = false;
@@ -244,7 +245,12 @@ const listPageAnswerOf = (args: {
   const listed = (isOut ? out : live.filter(isAsked))
     .map((r) => ({ key: keyOf(r), row: r }))
     .sort((a, b) => compareKeys(a.key, b.key));
-  const after = request.before ? keyOfCursor(request.before) : undefined;
+  const after =
+    request.before !== undefined &&
+    request.before !== null &&
+    request.before !== ""
+      ? keyOfCursor(request.before)
+      : undefined;
   const limit = Math.min(request.limit ?? 50, LIMIT_MAX);
   const from = after
     ? listed.filter((r) => compareKeys(r.key, after) > 0)
@@ -267,7 +273,9 @@ const listPageAnswerOf = (args: {
     networkReach: listedReachesOf(fold, hidden),
     owner,
     unreadChats: live.filter(
-      (r) => (r.unread > 0 || r.marks.markedUnread) && !r.marks.mutedUntil
+      (r) =>
+        (r.unread > 0 || r.marks.markedUnread) &&
+        (r.marks.mutedUntil === null || r.marks.mutedUntil === "")
     ).length,
     version,
   };

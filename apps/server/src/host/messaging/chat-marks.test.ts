@@ -4,9 +4,10 @@ import { existsSync, readFileSync, rmSync } from "node:fs";
 import { rowsOf } from "../../core/jsonl";
 import { listNotificationSounds } from "../../core/notification-sounds";
 import { SECRETS, writeSecret } from "../../core/secret";
-import { HIDDEN_MAX } from "../../records/chat-mark";
+import { ChatMarksFile, HIDDEN_MAX } from "../../records/chat-mark";
 import { OwnerChange } from "../../records/owner-change";
 import type { MessagingReads } from "../../sources/shared/chat-contract";
+import { fakeMessaging } from "../../test-data/messaging-fake";
 import type { ChatCursor, ReadThrough } from "../../wire/chat-message";
 import { NO_NETWORK_MARKS } from "../../wire/chat-message";
 import { OWNER_CHANGES } from "../health/owner-changes";
@@ -41,11 +42,34 @@ let network = new Map<string, ChatCursor>();
 /** A fake source: every message `m<n>` exists at minute n; a `@lid` folds to Ben's phone JID. */
 /** How many times a source read its chat key rule (its lid map), counted per test. */
 let keyRuleReads = 0;
-const fake = {
+const baseReads = fakeMessaging([]).reads;
+const fake: MessagingReads = {
+  ...baseReads,
   page: (_chat: string, at: { around?: string }) => {
-    const n = Number(at.around?.slice(1));
-    return Number.isFinite(n)
-      ? [{ at: atMinute(n), id: at.around as string }]
+    const id = at.around;
+    const n = id === undefined ? Number.NaN : Number(id.slice(1));
+    return id !== undefined && Number.isFinite(n)
+      ? [
+          {
+            at: atMinute(n),
+            call: null,
+            chat: _chat,
+            deleted: null,
+            delivery: null,
+            edited: null,
+            files: [],
+            fromMe: false,
+            id,
+            kind: "text",
+            link: null,
+            reactions: [],
+            replyTo: null,
+            sender: "other",
+            senderName: null,
+            sticker: null,
+            text: "",
+          },
+        ]
       : [];
   },
   readChatKeyOf: () => {
@@ -73,7 +97,7 @@ const fake = {
           : [];
       })
     ),
-} as unknown as MessagingReads;
+};
 const messagingOf = () => fake;
 const atMinute = (n: number) =>
   new Date(Date.UTC(2026, 11, 9, 10, n)).toISOString();
@@ -82,7 +106,8 @@ const change = (
   c: Parameters<typeof changeLocalChatState>[0],
   by: ChatMarksBy = PHONE
 ) => changeLocalChatState(c, by, messagingOf);
-const marksFile = () => JSON.parse(readFileSync(CHAT_MARKS, "utf8"));
+const marksFile = (): ChatMarksFile =>
+  ChatMarksFile.parse(JSON.parse(readFileSync(CHAT_MARKS, "utf8")));
 
 let keptOauth: Buffer | null = null;
 beforeEach(() => {
@@ -177,7 +202,7 @@ test("several chats are one write: one seq, one changed entry each; pinned 1 ove
     [ANA, 2],
     [CAI, 3],
   ]);
-  expect(file.chats[MAI].pinned).toBe(4);
+  expect(file.chats[MAI]?.pinned).toBe(4);
   // A refusal of any chat writes nothing.
   await expect(
     change({ archived: true, chats: [{ chat: ANA }, { chat: "chat:nope" }] })
@@ -190,9 +215,12 @@ test("pinned is an order: a third pinned at 1 moves the others down, unpinning c
   await change({ chats: [{ chat: ANA }], pinned: 1 });
   await change({ chats: [{ chat: MAI }], pinned: 1 });
   const order = () =>
-    Object.entries(marksFile().chats as Record<string, { pinned: number }>)
-      .sort((a, b) => a[1].pinned - b[1].pinned)
-      .map(([ref, m]) => `${m.pinned} ${ref}`);
+    Object.entries(marksFile().chats)
+      .flatMap(([ref, m]) =>
+        m.pinned === undefined ? [] : ([[ref, m.pinned]] as const)
+      )
+      .sort((a, b) => a[1] - b[1])
+      .map(([ref, pinned]) => `${pinned} ${ref}`);
   expect(order()).toEqual([`1 ${MAI}`, `2 ${ANA}`, `3 ${BEN}`]);
   await change({ chats: [{ chat: ANA }], pinned: null });
   expect(order()).toEqual([`1 ${MAI}`, `2 ${BEN}`]);
@@ -220,7 +248,7 @@ test("hide past 500 in one chat is refused with words; unhide removes, with no o
     change({ chats: [{ chat: BEN }], hide: ids(500, 1) })
   ).rejects.toThrow("at most 500");
   await change({ chats: [{ chat: BEN }], unhide: ids(0, 2) });
-  expect(marksFile().chats[BEN].hidden).toHaveLength(498);
+  expect(marksFile().chats[BEN]?.hidden).toHaveLength(498);
   expect(rowsOf(OWNER_CHANGES, OwnerChange).map((c) => c.what)).toEqual([
     "hid 500 message(s)",
   ]);
@@ -337,7 +365,7 @@ test("each mark is one owner change naming the app's OAuth client; a read cleari
     ["chat-marks", "his tap in Life for iPhone", BEN, "notify set to off"],
     ["chat-marks", "his tap in the app forgotten-client", ANA, "pinned at 2"],
   ]);
-  expect(marksFile().chats[BEN].markedUnread).toBeUndefined();
+  expect(marksFile().chats[BEN]?.markedUnread).toBeUndefined();
   expect(marksFile().seq).toBe(8);
 });
 
@@ -456,12 +484,12 @@ test("stored keys that fold to one chat keep its hidden messages within HIDDEN_M
     beforeLidMap
   );
   await change({ chats: [{ chat: BEN }], pinned: 1 });
-  expect(marksFile().chats[BEN].hidden).toHaveLength(HIDDEN_MAX);
+  expect(marksFile().chats[BEN]?.hidden).toHaveLength(HIDDEN_MAX);
   expect(
     readChatMarks(new Date(), messagingOf).chats[BEN]?.hidden
   ).toHaveLength(HIDDEN_MAX);
   await change({ chats: [{ chat: BEN }], unhide: ids(300) });
-  expect(marksFile().chats[BEN].hidden).toHaveLength(HIDDEN_MAX - 300);
+  expect(marksFile().chats[BEN]?.hidden).toHaveLength(HIDDEN_MAX - 300);
 });
 
 test("a read or a change reads each source's chat key rule once, however many chats are marked", async () => {

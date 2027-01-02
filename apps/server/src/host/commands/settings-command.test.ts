@@ -23,10 +23,10 @@ afterEach(async (): Promise<void> => {
 it("bun life settings set asks his yes to widen what leaves, resets a key, and refuses the old whole-part write", async (): Promise<void> => {
   const run = (args: string[]): Promise<number> =>
     runCommander(buildSettingsCommand, args);
-  const quiet = [spyOn(console, "log"), spyOn(console, "error")];
-  for (const s of quiet) {
-    s.mockImplementation(() => undefined);
-  }
+  const quiet = [
+    spyOn(process.stdout, "write").mockReturnValue(true),
+    spyOn(process.stderr, "write").mockReturnValue(true),
+  ];
   try {
     // Widening what leaves the Mac needs his "Are you sure?".
     const repos = ["set", "githubRepos", '["ada/engine"]', "--said", "read it"];
@@ -60,7 +60,7 @@ it("bun life settings set asks his yes to widen what leaves, resets a key, and r
 it("settings-setup-allowlist: setup refuses ordinary keys before changing any pair", async (): Promise<void> => {
   const run = (args: string[]): Promise<number> =>
     runCommander(buildSettingsCommand, args);
-  const quiet = spyOn(console, "error").mockImplementation(() => undefined);
+  const quiet = spyOn(process.stderr, "write").mockReturnValue(true);
   try {
     expect(await run(["set", "connector", "false", "--setup"])).toBe(2);
     expect(
@@ -100,20 +100,16 @@ const withQuietCli = async <T>(
 ): Promise<T> => {
   const run = (args: string[]): Promise<number> =>
     runCommander(buildSettingsCommand, args);
-  const logSpy = spyOn(console, "log").mockImplementation(() => undefined);
-  const errSpy = spyOn(console, "error").mockImplementation(() => undefined);
-  const writeSpy = spyOn(process.stderr, "write").mockImplementation(
-    () => true
-  );
+  const stdoutSpy = spyOn(process.stdout, "write").mockReturnValue(true);
+  const stderrSpy = spyOn(process.stderr, "write").mockReturnValue(true);
   const prevAgent = Bun.env.LIFE_AGENT_SERVICE_AGENT;
   Bun.env.LIFE_AGENT_SERVICE_AGENT = agent ?? "";
   try {
     return await fn(run);
   } finally {
     Bun.env.LIFE_AGENT_SERVICE_AGENT = prevAgent ?? "";
-    logSpy.mockRestore();
-    errSpy.mockRestore();
-    writeSpy.mockRestore();
+    stdoutSpy.mockRestore();
+    stderrSpy.mockRestore();
   }
 };
 

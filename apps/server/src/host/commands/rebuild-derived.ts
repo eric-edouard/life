@@ -3,8 +3,7 @@ import { existsSync, renameSync, rmSync } from "node:fs";
 import type { DerivedStore } from "../../memory/derived-stores";
 import { DERIVED_STORES } from "../../memory/derived-stores";
 import { locked } from "../../memory/store/memory-lock";
-import type { ProcessingStepName } from "../night/processing-steps";
-import { processingStepOf, stepContext } from "../night/processing-steps";
+import { PROCESSING_STEPS, stepContext } from "../night/processing-steps";
 
 // `bun life memory rebuild-derived [--only <name>]`: each derived store moved aside, built again by its step (or left
 // for its next read), the old copy deleted on success and put back on a failure. Under memory's lock.
@@ -26,14 +25,15 @@ async function rebuildOne(store: DerivedStore) {
   }
   try {
     if ("step" in store.rebuild) {
+      const stepName = store.rebuild.step;
       store.rebuild.cold?.();
-      const result = await processingStepOf(
-        store.rebuild.step as ProcessingStepName
-      ).run(stepContext());
+      const step = PROCESSING_STEPS.find((s) => s.name === stepName);
+      if (!step) {
+        throw new Error(`unknown rebuild step ${stepName}`);
+      }
+      const result = await step.run(stepContext());
       if (hasFailed(result)) {
-        throw new Error(
-          `${store.rebuild.step} failed: ${JSON.stringify(result)}`
-        );
+        throw new Error(`${stepName} failed: ${JSON.stringify(result)}`);
       }
     }
   } catch (e) {
@@ -57,7 +57,9 @@ async function rebuildOne(store: DerivedStore) {
 
 /** Rebuilds every derived store, or the one named `only`; throws when another run holds memory's lock. */
 export async function rebuildDerived(only?: string) {
-  const stores = DERIVED_STORES.filter((s) => !only || s.name === only);
+  const stores = DERIVED_STORES.filter(
+    (s) => only === undefined || only === "" || s.name === only
+  );
   if (stores.length === 0) {
     throw new Error(
       `no derived store named ${only} (${DERIVED_STORES.map((s) => s.name).join(", ")})`

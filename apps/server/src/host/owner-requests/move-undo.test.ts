@@ -30,6 +30,7 @@ import {
   LEDGER,
   MATTER_LOG,
 } from "../../memory/store/memory-paths";
+import { Correction } from "../../records/correction";
 import { LedgerEntry } from "../../records/ledger-entry";
 import { action } from "../../test-data/record-fixtures";
 import type { MatterSeed } from "../../test-data/test-matters";
@@ -63,10 +64,10 @@ const matter = (): MatterSeed => ({
   ],
   title: "Garden gate",
 });
-const now = (ref: string, kind: string) => ({
+const now = (ref: string, kind: "promise" | "todo_item") => ({
   at: "2026-12-01T10:00:00.000Z",
   day: "2026-12-01",
-  kind: kind as "todo_item",
+  kind,
   quote: "Fix the gate",
   ref,
   text: "Fix the gate",
@@ -112,7 +113,7 @@ const tap = () =>
     }
   );
 
-let tick: ReturnType<typeof spyOn>;
+let tick: ReturnType<typeof spyOn<typeof todo, "changeMatterTodoItems">>;
 const clear = () => {
   for (const f of [CORRECTIONS, LEDGER, MATTER_LOG]) {
     rmSync(f, { force: true });
@@ -159,10 +160,21 @@ test("undo-reopens-matter-log: his Undo of Mark step done opens the matter in th
 test("move-ended-right-after-close: a failure before the close leaves the matter log open", async () => {
   ledger({ completed: true });
   const write = spyOn(files, "recordCorrection").mockImplementation((said) => {
-    if ((said as { kind?: string }).kind === "outdated") {
+    if (
+      typeof said === "object" &&
+      said !== null &&
+      "kind" in said &&
+      said.kind === "outdated"
+    ) {
       throw new Error("disk full");
     }
-    return Promise.resolve(said as never);
+    return Promise.resolve(
+      Correction.parse({
+        at: clock().toISOString(),
+        schemaVersion: 1,
+        ...(typeof said === "object" && said !== null ? said : {}),
+      })
+    );
   });
   try {
     await expect(tap()).rejects.toThrow("disk full");
@@ -181,12 +193,10 @@ test("step-ending-written-same-minute: his tick ends the item's step in the log 
   ledger({ completed: true });
   todo.endStepsOfTodoLines(readLedger().slice(-1));
   const logged = readMatterById(M, NO_DELETIONS, MATTER_LOG);
-  expect(logged).toMatchObject({
-    lifecycle: "open",
-    steps: expect.arrayContaining([
-      expect.objectContaining({ endedBy: "code", ending: "done" }),
-    ]),
-  });
+  expect(logged).toMatchObject({ lifecycle: "open" });
+  expect(
+    logged?.steps.some((s) => s.endedBy === "code" && s.ending === "done")
+  ).toBe(true);
   await tap();
   expect(
     endStepsOnRecords(
@@ -213,34 +223,35 @@ test("undo-step-done: his Undo of Mark step done unticks its item, puts the matt
     items: [ITEM],
     kind: "move-ended",
     matter: M,
-    matterEventId: expect.any(String),
     ref: REF,
     steps: [ITEM, OBS],
     title: "Fix the gate",
   });
   expect(
+    ended?.kind === "move-ended" && typeof ended.matterEventId === "string"
+  ).toBe(true);
+  expect(
     moveEndToUndoOf(readCorrections(), REF, isStoreBack, new Set())
   ).toBeDefined();
   // The open requests keep the card, settled, with its Undo.
   const shown = await readLifeConversation();
-  expect(asksOf(shown)).toContainEqual(
-    expect.objectContaining({
-      requestForOwner: expect.objectContaining({
-        answer: expect.objectContaining({ options: ["done"] }),
-        context: "Action needed from you.",
-        options: [
-          { icon: "done", id: "done", label: "Mark step done" },
-          { icon: "drop", id: "drop", label: "Drop" },
-        ],
-        said: expect.objectContaining({ text: "Fix the gate" }),
-        title: "Fix the gate",
-        undo: { line: null },
-      }),
-      isOpen: false,
-      ref: REF,
-      state: "settled",
-    })
-  );
+  const shownRow = asksOf(shown).find((a) => a.ref === REF);
+  expect(shownRow).toMatchObject({
+    isOpen: false,
+    ref: REF,
+    requestForOwner: {
+      answer: { options: ["done"] },
+      context: "Action needed from you.",
+      options: [
+        { icon: "done", id: "done", label: "Mark step done" },
+        { icon: "drop", id: "drop", label: "Drop" },
+      ],
+      said: { text: "Fix the gate" },
+      title: "Fix the gate",
+      undo: { line: null },
+    },
+    state: "settled",
+  });
   // A deletion since his tap hides the words it stored.
   await recordCorrection({
     cuts: [],
@@ -252,12 +263,10 @@ test("undo-step-done: his Undo of Mark step done unticks its item, puts the matt
     withSources: false,
   });
   const hidden = await readLifeConversation();
-  expect(asksOf(hidden)).toContainEqual(
-    expect.objectContaining({
-      requestForOwner: expect.objectContaining({ context: null, said: null }),
-      ref: REF,
-    })
-  );
+  expect(asksOf(hidden).find((a) => a.ref === REF)).toMatchObject({
+    ref: REF,
+    requestForOwner: { context: null, said: null },
+  });
 
   const undone = await undoAnswer(REF);
   expect(undone).toMatchObject({
@@ -473,12 +482,9 @@ test("undo-step-done: a deletion while his tap ran, after its words were read, h
     }
   );
   const shown = await readLifeConversation();
-  expect(asksOf(shown)).toContainEqual(
-    expect.objectContaining({
-      requestForOwner: expect.objectContaining({ said: expect.anything() }),
-      ref: REF,
-    })
-  );
+  const shownRow = asksOf(shown).find((a) => a.ref === REF);
+  expect(shownRow?.requestForOwner.said).toBeDefined();
+  expect(shownRow?.requestForOwner.said).not.toBeNull();
   await recordCorrection({
     at: "2000-01-01T00:00:00.000Z",
     cuts: [],
@@ -490,12 +496,10 @@ test("undo-step-done: a deletion while his tap ran, after its words were read, h
     withSources: false,
   });
   const hidden = await readLifeConversation();
-  expect(asksOf(hidden)).toContainEqual(
-    expect.objectContaining({
-      requestForOwner: expect.objectContaining({ context: null, said: null }),
-      ref: REF,
-    })
-  );
+  expect(asksOf(hidden).find((a) => a.ref === REF)).toMatchObject({
+    ref: REF,
+    requestForOwner: { context: null, said: null },
+  });
 });
 
 // Regression step-ending-written-same-minute: his `outdated` said in words (no tap) ends its step in the log at once, as his.
@@ -534,21 +538,32 @@ test("undo-completed-once: every completion condition is required, including the
     throw new Error("expected tap");
   }
   expect(isStoreBack(end)).toBe(true); // no suffix
-  const undoEvent = (kind: "reopened" | "step_reopened", step?: string) =>
-    appendMatterEvent({
+  const undoEvent = (kind: "reopened" | "step_reopened", step?: string) => {
+    if (kind === "reopened") {
+      return appendMatterEvent({
+        at: clock().toISOString(),
+        by: "owner",
+        kind,
+        matterId: M,
+        refs: [],
+        undoes: anchor,
+      });
+    }
+    const stepId = readMatterById(M)?.steps.find((s) =>
+      s.refs.some((r) => r.ref === step)
+    )?.id;
+    if (stepId === undefined) {
+      throw new Error(`missing step ${step ?? ""}`);
+    }
+    return appendMatterEvent({
       at: clock().toISOString(),
       by: "owner",
       kind,
       matterId: M,
+      step: stepId,
       undoes: anchor,
-      ...(kind === "reopened"
-        ? { refs: [] }
-        : {
-            step: readMatterById(M)?.steps.find((s) =>
-              s.refs.some((r) => r.ref === step)
-            )?.id,
-          }),
-    } as Parameters<typeof appendMatterEvent>[0]);
+    });
+  };
   undoEvent("step_reopened", ITEM);
   expect(isStoreBack(end)).toBe(true); // matter still closed
   undoEvent("reopened");
@@ -593,7 +608,11 @@ test("explicit-reopen-settles-tap: its uncited reopens never authorize an Undo r
 test("undo-reads-log-event-ids: a replaced anchor with the same count, missing anchor and wrong citation all refuse", async () => {
   await tap();
   const end = readCorrections().find((c) => c.kind === "move-ended");
-  if (end?.kind !== "move-ended" || !end.matterEventId) {
+  if (
+    end?.kind !== "move-ended" ||
+    end.matterEventId === undefined ||
+    end.matterEventId === ""
+  ) {
     throw new Error("expected anchor");
   }
   expect(isStoreBack({ ...end, matterEventId: undefined })).toBe(false);
@@ -709,7 +728,7 @@ test("a closing matter with a cited step restoration is not already undone until
     steps: [ITEM],
     title: "Gate",
   });
-  if (end.kind !== "move-ended" || !anchor) {
+  if (end.kind !== "move-ended" || anchor === undefined || anchor === "") {
     throw new Error("expected tap");
   }
   const step = readMatterById(M)?.steps.find((s) =>

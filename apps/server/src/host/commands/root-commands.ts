@@ -341,7 +341,7 @@ export function addRootCommands(program: Command, slot: ExitSlot): void {
     program,
     "setup-languages [json] [mode]",
     slot,
-    (raw = "", displayedMode = "") =>
+    (raw: string = "", displayedMode: string = "") =>
       refusingCommand(() =>
         setupLanguages(raw, displayedMode, () => {
           if (hostPlatform.keepsVoice === "supervisor") {

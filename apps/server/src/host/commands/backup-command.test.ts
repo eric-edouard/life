@@ -13,7 +13,7 @@ import { runCommander } from "./cli-output";
 describe("commands backup-command", (): void => {
   it("host-backup-command-protocol: stderr preserves time then status, and paused backup stays quiet", async (): Promise<void> => {
     const run = spyOn(backups, "backup");
-    const output = spyOn(console, "error").mockImplementation(() => undefined);
+    const output = spyOn(process.stderr, "write").mockReturnValue(true);
     const at = "2026-12-10T03:00:00.000Z";
     try {
       run.mockResolvedValue({ state: "off" });
@@ -21,10 +21,12 @@ describe("commands backup-command", (): void => {
       expect(output).not.toHaveBeenCalled();
       run.mockResolvedValue({ at, state: "ok" });
       expect(await runCommander(buildBackupCommand, ["run"])).toBe(0);
-      expect(output.mock.calls).toStrictEqual([[at, "ok"]]);
+      expect(output.mock.calls).toStrictEqual([[`${at} ok\n`]]);
       run.mockResolvedValue({ at, error: "staging: failed", state: "failed" });
       expect(await runCommander(buildBackupCommand, ["run"])).toBe(1);
-      expect(output.mock.calls.at(-1)).toStrictEqual([at, "staging: failed"]);
+      expect(output.mock.calls.at(-1)).toStrictEqual([
+        `${at} staging: failed\n`,
+      ]);
     } finally {
       run.mockRestore();
       output.mockRestore();
@@ -34,11 +36,11 @@ describe("commands backup-command", (): void => {
   it("backup start --until-paired prints no key, and asking for it makes setup show it from then on", async (): Promise<void> => {
     const before = settings().backup;
     const folder = mkdtempSync(join(tmpdir(), "life-backup-command-"));
-    const output = spyOn(console, "log").mockImplementation(() => undefined);
+    const output = spyOn(process.stdout, "write").mockReturnValue(true);
     setSettings({ backup: null });
     const run = async (...args: string[]) => {
       expect(await runCommander(buildBackupCommand, args)).toBe(0);
-      return String(output.mock.calls.at(-1)?.[0]);
+      return String(output.mock.calls.at(-1)?.[0]).replace(/\n$/u, "");
     };
     try {
       expect(await run("start", folder, "--until-paired")).toBe("");

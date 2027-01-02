@@ -92,14 +92,14 @@ export async function startCommand(refresh: boolean): Promise<number> {
       hasVoiceJobs()
     )
   ) {
-    console.log("voice: no jobs to refresh");
+    process.stdout.write("voice: no jobs to refresh\n");
     return 0;
   }
   const states = await voiceStart();
   if (states.server === "running" || states.server === "restarted") {
     await reconcileVoiceSwitches(settings(), { tries: 5, waitMs: SECOND });
   }
-  console.log(JSON.stringify(states, undefined, 2));
+  process.stdout.write(`${JSON.stringify(states, undefined, 2)}\n`);
   return 0;
 }
 
@@ -107,8 +107,8 @@ function isCompiledHelper(): boolean {
   if (IS_COMPILED_HELPER) {
     return true;
   }
-  console.error(
-    "voice runs from Life.app's helper only: its programs are in the app"
+  process.stderr.write(
+    "voice runs from Life.app's helper only: its programs are in the app\n"
   );
   return false;
 }
@@ -116,7 +116,7 @@ function isCompiledHelper(): boolean {
 const VOICE_ACTIONS: readonly [
   string,
   string,
-  (...args: never[]) => number | Promise<number>,
+  () => number | Promise<number>,
 ][] = [
   [
     "stop",
@@ -135,7 +135,7 @@ const VOICE_ACTIONS: readonly [
         // Secrets others can read stop it, as they stop voice: the status line says so.
         readVoiceRecognition().catch(() => null),
       ]);
-      console.log(JSON.stringify({ ...status, recognition }));
+      process.stdout.write(`${JSON.stringify({ ...status, recognition })}\n`);
       return 0;
     },
   ],
@@ -145,10 +145,10 @@ const VOICE_ACTIONS: readonly [
     async (): Promise<0 | 1> => {
       const target = await readBackupTarget();
       if (!target) {
-        console.error("no backup set: bun life backup start <folder>");
+        process.stderr.write("no backup set: bun life backup start <folder>\n");
         return 1;
       }
-      console.log(target.password);
+      process.stdout.write(`${target.password}\n`);
       return 0;
     },
   ],
@@ -196,12 +196,13 @@ export function buildVoiceCommand(slot: ExitSlot): Command {
   const cmd = new Command("voice").description(
     "Voice processes, keys and recordings for Life.app"
   );
-  const run = (fn: (...args: never[]) => number | Promise<number>) =>
-    setExit(slot, (...args: never[]) => (isCompiledHelper() ? fn(...args) : 2));
-  const add = (
+  const run = <A extends readonly unknown[]>(
+    fn: (...args: A) => number | Promise<number>
+  ) => setExit(slot, (...args: A) => (isCompiledHelper() ? fn(...args) : 2));
+  const add = <A extends readonly unknown[]>(
     spec: string,
     desc: string,
-    fn: (...args: never[]) => number | Promise<number>
+    fn: (...args: A) => number | Promise<number>
   ) => cmd.command(spec).description(desc).action(run(fn));
 
   cmd
@@ -234,7 +235,7 @@ export function buildVoiceCommand(slot: ExitSlot): Command {
       `${verb} voice recordings archive`,
       async (path: string): Promise<number> => {
         const r = await exportRecordings(verb, path);
-        console.log(r.line);
+        process.stdout.write(`${r.line}\n`);
         if (r.occupied === true) {
           return RECORDINGS_OCCUPIED;
         }
@@ -248,12 +249,12 @@ export function buildVoiceCommand(slot: ExitSlot): Command {
     async (child: string): Promise<number> => {
       const name = VOICE_CHILDREN.find((candidate) => candidate === child);
       if (!name) {
-        console.error(USAGE);
+        process.stderr.write(`${USAGE}\n`);
         return 2;
       }
       const result = await voiceRun(name);
       if (result.state === "refused") {
-        console.error(`voice ${child}: ${result.reason}`);
+        process.stderr.write(`voice ${child}: ${result.reason}\n`);
         return 1;
       }
       return result.code;

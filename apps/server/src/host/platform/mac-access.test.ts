@@ -335,7 +335,7 @@ test("his off on the Mac's tile: no act on and no check asked again after a macO
     provenFor: "0.26.6 25B200",
     testRows: ["imessage:row-1"],
   });
-  const printed = spyOn(console, "log").mockImplementation(() => undefined);
+  const printed = spyOn(process.stdout, "write").mockReturnValue(true);
   expect(await runCommander(buildImessageAutomationCommand, ["off"])).toBe(0);
   const [said] = printed.mock.calls.map((c) => String(c[0]));
   printed.mockRestore();

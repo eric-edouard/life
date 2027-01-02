@@ -4,7 +4,6 @@ import { rm } from "node:fs/promises";
 
 import { clock, DAY, iso } from "../../core/clock";
 import { setSettings } from "../../core/settings";
-import type { EventChannel } from "../../events/event-channels";
 import { EVENT_CHANNELS } from "../../events/event-channels";
 import { matcherOf } from "../../events/event-match";
 import {
@@ -125,8 +124,8 @@ const payment = (over: Partial<Payment> = {}): Payment => ({
   ...over,
 });
 let booked: Payment[] = [];
-let reads: ReturnType<typeof spyOn>;
-let listed: ReturnType<typeof spyOn>;
+let reads: ReturnType<typeof spyOn<PaymentsBackend, "between">>;
+let listed: { mockRestore: () => void };
 
 const testMoneyBackend: PaymentsBackend = {
   between: () => Promise.resolve(booked),
@@ -151,21 +150,42 @@ beforeEach(async () => {
   listed = spyOn(
     await import("../../memory/needs-owner/owner-request-model"),
     "readRequestsForOwner"
-  ).mockImplementation(async () =>
-    agentQuestionsNow()
-      .filter((d) => d.state === "open")
-      .map(
-        (d) =>
-          ({
-            about: [],
-            cardVersion: storedCardVersionNow(d.id),
-            deadline: d.deadline,
-            group: "agent question",
-            matter: null,
-            pushId: "",
-            ref: d.id,
-          }) as unknown as OpenRequestForOwner
-      )
+  ).mockImplementation(() =>
+    Promise.resolve(
+      agentQuestionsNow()
+        .filter((d) => d.state === "open")
+        .map((d): OpenRequestForOwner => ({
+          about: [],
+          asker: d.asker,
+          at: d.at,
+          cardVersion: storedCardVersionNow(d.id),
+          clips: [],
+          confirm: [],
+          context: d.context || null,
+          deadline: d.deadline,
+          draft: d.draft ?? null,
+          goal: null,
+          group: "agent question",
+          isWaitingOnOwner: true,
+          kind: "agent question",
+          lifeLinks: [],
+          likelyPeople: [],
+          links: d.links,
+          matter: null,
+          notSent: null,
+          onMatters: [],
+          onSilence: d.onSilence,
+          options: [],
+          pushId: "",
+          question: d.question,
+          ref: d.id,
+          ridesOn: { matterIds: [], matters: 0, observations: 0, pages: 0 },
+          said: null,
+          since: null,
+          subject: d.subject ?? null,
+          title: d.title,
+        }))
+    )
   );
 });
 afterEach(() => {
@@ -186,12 +206,14 @@ const answer = async (ref: string, options: string[], note?: string) => {
     {
       cardVersion: storedCardVersionNow(ref),
       options,
-      ...(note ? { note } : {}),
+      ...(note !== undefined && note !== "" ? { note } : {}),
     },
     {
       answerKey: "tap-1",
       reader: { clientId: "test", kind: "app" as const },
-      report: (s) => steps.push(s),
+      report: (s) => {
+        steps.push(s);
+      },
     }
   );
   return { r, steps };
@@ -640,7 +662,11 @@ test("a card's parts are checked when asked, each refusal pointing at its page; 
   await expect(transfer({ needs: [NEEDS[0]] })).rejects.toThrow(
     "needs one `amount` need"
   );
-  const { holder: _, ...noHolder } = NEEDS[0] as Record<string, unknown>;
+  const [firstNeed] = NEEDS;
+  if (!firstNeed || !("holder" in firstNeed)) {
+    throw new Error("missing account need");
+  }
+  const { holder: _, ...noHolder } = firstNeed;
   await expect(
     transfer({
       needs: [{ ...noHolder, holderLocalScript: "นาย ทดสอบ" }, NEEDS[1]],
@@ -709,9 +735,11 @@ test("one payment settles one card: two open cards of the same amount, one payme
   await lookForPaymentsDone(Date.now() + 20 * 60_000);
   expect(agentQuestionsNow().map((d) => d.state)).toEqual(["seen", "open"]);
   // The seen card's event is claimed: a later read gives it to no other card.
-  expect(await readSeenDone([cards[1] as (typeof cards)[number]])).toEqual(
-    new Map()
-  );
+  const secondCard = cards[1];
+  if (!secondCard) {
+    throw new Error("missing second card");
+  }
+  expect(await readSeenDone([secondCard])).toEqual(new Map());
 });
 
 test("a maybe two cards showed for one payment is taken back from the other once one card settles it", async () => {
@@ -751,9 +779,11 @@ test("his second answer after a look that never finished is the one kept, its re
 
 test("a payment's text for waits is its merchant, category and note, the empty ones left out: an anchored pattern still holds", async () => {
   booked = [payment({ category: "transfer", id: "bare", merchant: "" })];
-  const [event] = await (
-    EVENT_CHANNELS.find((c) => c.name === "payments") as EventChannel
-  ).read(Date.now());
+  const paymentsChannel = EVENT_CHANNELS.find((c) => c.name === "payments");
+  if (!paymentsChannel) {
+    throw new Error("missing payments channel");
+  }
+  const [event] = await paymentsChannel.read(Date.now());
   const isMatch = matcherOf({
     channels: ["payments"],
     from_me: false,
@@ -771,10 +801,13 @@ test("qr-other-amount-not-watched: a PromptPay code asking another amount than t
   });
   const same = await transfer({ needs: [...NEEDS, code(QR_SAME, "M1")] });
   const other = await transfer({ needs: [...NEEDS, code(QR_OTHER, "M2")] });
-  const cardOf = (id: string) =>
-    agentQuestionsNow().find((d) => d.id === id) as NonNullable<
-      ReturnType<typeof agentQuestionsNow>[number]
-    >;
+  const cardOf = (id: string) => {
+    const found = agentQuestionsNow().find((d) => d.id === id);
+    if (!found) {
+      throw new Error(`missing card ${id}`);
+    }
+    return found;
+  };
   expect(doneSeenByOf(cardOf(same.id))).toBe("payment");
   expect(doneSeenByOf(cardOf(other.id))).toBe("tap");
   expect(needsShownOf(cardOf(same.id).needs).at(-1)).toMatchObject({
