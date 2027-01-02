@@ -78,6 +78,15 @@ class FixturesTest {
         }
     }
 
+    @Test fun continuedRuntimeApprovalDoesNotOfferAnotherContinuation() {
+        val item = read("read_life_conversation_continued.json").jsonObject.getValue("items").jsonArray.single()
+        val ask = requireNotNull(RequestThreadItem.of(item.jsonObject))
+        assertEquals(RequestThreadItem.State.OUTDATED, ask.state)
+        assertEquals("req-1", ask.closed?.runtimeApproval?.requestId)
+        assertNotNull(ask.closed?.continuedAt)
+        assertFalse(ask.canContinueRuntimeApproval)
+    }
+
     @Test fun everyAskOfTheThreadDecodes() {
         for (file in files.filter { it.startsWith("read_life_conversation") }) {
             for (o in objects(read(file)).filter { it["kind"]?.toString() == "\"ask\"" && "requestForOwner" in it }) {

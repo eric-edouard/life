@@ -46,4 +46,6 @@ public protocol LifeThreadAPI: Sendable {
     func proposePluginAction(
         pluginId: String, action: String, params: [String: PluginAnnotation.Action.ParamValue]?
     ) async throws -> PluginActionProposalResponse
+    /// Resumes work after an expired or restart-cut runtime approval card (`POST /requests/:id/continue`).
+    func continueRuntimeApproval(id: String) async throws
 }

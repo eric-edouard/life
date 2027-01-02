@@ -169,6 +169,14 @@ private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "draftVe
         outcome?.line == "Shown in Life's menu bar on your computer: allow Life under Accessibility, then tap again.")
 }
 
+@Test func continuedRuntimeApprovalDoesNotOfferAnotherContinuation() throws {
+    let ask = try #require(decoded(ThreadRead.self, "read_life_conversation_continued").cards.first)
+    #expect(ask.state == .outdated)
+    #expect(ask.closed?.runtimeApproval?.requestId == "req-1")
+    #expect(ask.closed?.continuedAt != nil)
+    #expect(!ask.canContinueRuntimeApproval)
+}
+
 /// Regression closed-card-keeps-outcome: a closed card's calendar add was drawn only from the live answer,
 /// so a reopened page lost it; Life's read now keeps it on the closed card.
 @Test func closedCardKeepsOutcome() throws {

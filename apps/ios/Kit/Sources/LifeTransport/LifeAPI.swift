@@ -635,6 +635,10 @@ public struct MCPLifeAPI: LifeAPI {
         try await client.proposePluginAction(pluginId: pluginId, action: action, params: params)
     }
 
+    public func continueRuntimeApproval(id: String) async throws {
+        try await client.continueRuntimeApproval(id: id)
+    }
+
     public func reportToDeveloper(_ report: PhoneReport.Submission) async throws {
         try await client.reportToDeveloper(report)
     }

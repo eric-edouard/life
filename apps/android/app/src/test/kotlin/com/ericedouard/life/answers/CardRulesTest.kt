@@ -450,4 +450,41 @@ class CardRulesTest {
         assertNull(pin.signInPINRef("messenger"))
         assertNull(pin.phoneSignInNetwork)
     }
+
+    @Test fun runtimeApprovalCardCanContinueOnlyWhenOutdatedAndNotContinued() {
+        fun item(state: String, isOpen: Boolean, continuedAt: String? = null): RequestThreadItem {
+            val continued = continuedAt?.let { ""","continuedAt":"$it"""" }.orEmpty()
+            val raw = """
+                {
+                  "ref":"req_rt_1",
+                  "state":"$state",
+                  "isOpen":$isOpen,
+                  "requestForOwner":{
+                    "ref":"req_rt_1",
+                    "cardVersion":"v1",
+                    "group":"agent question",
+                    "title":"Run this command?",
+                    "question":"Run ls",
+                    "asker":"agent",
+                    "options":[{"id":"allow","label":"Allow"}],
+                    "clips":[],
+                    "likelyPeople":[],
+                    "links":[],
+                    "runtimeApproval":{"threadId":"t1","requestId":"r1","source":"ask_life"}$continued
+                  }
+                }
+            """.trimIndent()
+            return RequestThreadItem.of(
+                kotlinx.serialization.json.Json.parseToJsonElement(raw) as kotlinx.serialization.json.JsonObject,
+            )!!
+        }
+
+        val outdated = item("outdated", isOpen = false)
+        assertEquals("r1", outdated.asked?.runtimeApproval?.requestId)
+        assertTrue(outdated.canContinueRuntimeApproval)
+
+        assertFalse(item("outdated", isOpen = false, continuedAt = "2027-01-02T12:00:00Z").canContinueRuntimeApproval)
+        assertFalse(item("needs_you", isOpen = true).canContinueRuntimeApproval)
+        assertFalse(item("settled", isOpen = false).canContinueRuntimeApproval)
+    }
 }

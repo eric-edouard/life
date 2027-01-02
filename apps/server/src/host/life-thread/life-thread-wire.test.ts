@@ -3,9 +3,13 @@ import { appendFileSync, rmSync } from "node:fs";
 
 import { DAY } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
+import { LIFE_ASKER } from "../../core/life-names";
 import { setSettings } from "../../core/settings";
 import type { OpenRequestForOwner } from "../../memory/needs-owner/owner-request-model";
-import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
+import {
+  markRuntimeApprovalContinued,
+  submitOwnerRequest,
+} from "../../memory/needs-owner/submit-owner-request";
 import {
   agentQuestionCheckOf,
   submittedRequestOf,
@@ -258,6 +262,40 @@ test("an open draft card, a sent iMessage draft with no Undo and a card that wen
   const outdated = await thread();
   expect(JSON.stringify(outdated)).toContain('"outdated"');
   expectWire("read_life_conversation_outdated", outdated, true);
+});
+
+test("continuing a withdrawn runtime approval marks the closed card in the thread", async () => {
+  const now = new Date();
+  const { id } = await submitOwnerRequest(
+    LIFE_ASKER,
+    {
+      context: "List project files",
+      deadline: new Date(Date.now() + DAY).toISOString(),
+      onSilence: "deny",
+      options: [
+        { id: "allow", label: "Allow" },
+        { id: "deny", label: "Not now" },
+      ],
+      question: "Allow command?",
+      title: "Allow command?",
+    },
+    now,
+    undefined,
+    {
+      runtimeApproval: {
+        requestId: "req-1",
+        requestKind: "command",
+        source: "worker",
+        threadId: "worker-1",
+        turnId: 42,
+      },
+    }
+  );
+  appendJsonl(OWNER_REQUESTS, Withdrawn, [
+    withdrawnOf(id, now, "The computer restarted"),
+  ]);
+  await markRuntimeApprovalContinued(id, now);
+  expectWire("read_life_conversation_continued", await thread(), true);
 });
 
 test("card-push-level: his phone alone reads how loud an open card may notify it; read unsuccessfully it has no level", async () => {
