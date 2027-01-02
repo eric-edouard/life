@@ -8,10 +8,6 @@ import { deletionsNow } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
 import { MATTER_LOG } from "../store/memory-paths";
 import { rawRowDecoderOf, rawRowsOf } from "../store/projection";
-
-const decodeAcceptedEvents = rawRowDecoderOf<AcceptedMatterEvent[]>();
-const decodeMatterNow = rawRowDecoderOf<MatterNow>();
-const decodeHiddenClosure = rawRowDecoderOf<HiddenClosure>();
 import type { MatterBatchItem } from "./matter-candidates";
 import { POLICY_LOOKBACK_DAYS } from "./matter-due";
 import type { AcceptedMatterEvent } from "./matter-events";
@@ -26,6 +22,10 @@ import {
 } from "./matter-index";
 import { MARKED_WHERE } from "./matter-index-schema";
 import { arrivalMatchKeysOf } from "./matter-match-keys";
+
+const decodeAcceptedEvents = rawRowDecoderOf<AcceptedMatterEvent[]>();
+const decodeMatterNow = rawRowDecoderOf<MatterNow>();
+const decodeHiddenClosure = rawRowDecoderOf<HiddenClosure>();
 
 const byOpenedThenId = (a: MatterNow, b: MatterNow) =>
   (a.openedAt ?? "").localeCompare(b.openedAt ?? "") ||
