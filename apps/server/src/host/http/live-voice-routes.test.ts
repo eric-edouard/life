@@ -54,13 +54,16 @@ type Mode =
   | "crash-on-hear"
   | "normal"
   | "raw-error"
+  | "refused-key"
   | "refuses-to-start"
   | "slow-start";
 
 /** A provider whose voice does what the typed words say, and how he set it. */
 class FakeVoice {
+  apiKey = "test-key";
   isOn = true;
   mode: Mode = "normal";
+  provider: "gemini" | "openai" = "openai";
   speed = 1;
   /** The conversations opened with it, and whether each was closed. */
   readonly opened: { isClosed: boolean }[] = [];
@@ -70,16 +73,16 @@ class FakeVoice {
     readVoice: () =>
       this.isOn
         ? {
-            apiKey: "test-key",
+            apiKey: this.apiKey,
             choices: {
               language: "Automatic",
               softTicks: true,
               speed: "Normal",
               voice: "marin",
             },
-            provider: "openai",
+            provider: this.provider,
           }
-        : undefined,
+        : { setup: "off" },
   };
 
   private open({ greets, io }: LiveVoiceSessionParams) {
@@ -112,6 +115,10 @@ class FakeVoice {
       start: async () => {
         if (mode === "slow-start") await Bun.sleep(400);
         if (mode === "refuses-to-start") throw new Error("socket closed");
+        if (mode === "refused-key") {
+          io.report({ kind: "ended", reason: "failed", setup: "refused_key" });
+          throw new Error("refused_key");
+        }
         if (mode === "raw-error") {
           throw new Error("wrong key test-key: secret internal trace");
         }
@@ -134,6 +141,10 @@ async function answered(io: LiveVoiceIO, text: string): Promise<void> {
     return answer.text ?? answer.error;
   };
   switch (text) {
+    case "REFUSE_KEY": {
+      io.report({ kind: "ended", reason: "failed", setup: "refused_key" });
+      return;
+    }
     case "LOSE_VOICE": {
       io.report({
         kind: "ended",
@@ -382,6 +393,42 @@ describe("live-voice routes and conversation manager", () => {
     }
   });
 
+  test("a missing choice, a missing selected key, unreadable keys and explicit off stay distinct", async () => {
+    const voice = new FakeVoice();
+    const { app } = makeApp({ openSession: voice.deps.openSession });
+    const ended = async () =>
+      readNdjsonEvents(
+        await app.request("/live-voice/conversation"),
+        (e) => e.length > 0
+      );
+    const missing = {
+      kind: "ended",
+      message: "Could not start the voice conversation.",
+      reason: "off",
+      setup: "missing_key",
+    };
+    try {
+      setSettings({ liveVoice: null });
+      rmSync(SECRETS.liveVoiceKeys, { force: true });
+      expect(await ended()).toEqual([missing]);
+      setSettings({ liveVoice: { provider: "gemini" } });
+      writeFileSync(SECRETS.liveVoiceKeys, '{"openai":"other-key"}');
+      expect(await ended()).toEqual([{ ...missing, provider: "gemini" }]);
+      writeFileSync(SECRETS.liveVoiceKeys, "{ unreadable-key");
+      expect(await ended()).toEqual([
+        { kind: "ended", message: missing.message, reason: "failed" },
+      ]);
+      setSettings({ liveVoice: { provider: "off" } });
+      expect(await ended()).toMatchObject([
+        { kind: "ended", reason: "off", setup: "off" },
+      ]);
+      expect(voice.opened).toHaveLength(0);
+    } finally {
+      rmSync(SECRETS.liveVoiceKeys, { force: true });
+      setSettings({ liveVoice: null });
+    }
+  });
+
   test("returns 204/409/ended-off when live voice is off, and a plugin still can't ask Life through it", async () => {
     const voice = new FakeVoice();
     voice.isOn = false;
@@ -402,6 +449,7 @@ describe("live-voice routes and conversation manager", () => {
         kind: "ended",
         message: "Live voice is turned off.",
         reason: "off",
+        setup: "off",
       },
     ]);
 
@@ -645,7 +693,12 @@ describe("live-voice routes and conversation manager", () => {
     const ended = await readNdjsonEvents(res, (e) =>
       e.some((x) => x.kind === "ended")
     );
-    expect(ended.at(-1)).toEqual({ kind: "ended", reason: "off" });
+    expect(ended.at(-1)).toEqual({
+      kind: "ended",
+      message: "Live voice is turned off.",
+      reason: "off",
+      setup: "off",
+    });
     expect(voice.opened.at(-1)).toEqual({ isClosed: true });
   });
 
@@ -758,6 +811,7 @@ describe("live-voice routes and conversation manager", () => {
     lines.mockRestore();
     expect(logged).toContain("live-voice.start-failed");
     expect(logged).not.toContain("test-key");
+    expect(logged).not.toContain("secret internal trace");
 
     // 3. His recent chat can't be read: no voice is opened without it.
     voice.mode = "normal";
@@ -1224,6 +1278,46 @@ describe("live-voice routes and conversation manager", () => {
       kind: "ended",
       reason: "replaced",
     });
+  });
+
+  test("a refused current key ends startup, resume and a working voice, never blaming a replacement", async () => {
+    const refused = {
+      kind: "ended",
+      message: "Could not start the voice conversation.",
+      provider: "openai",
+      reason: "failed",
+      setup: "refused_key",
+    };
+    const working = heldVoice({ provenMs: 0 });
+    working.voice.mode = "refused-key";
+    expect((await working.open()).first).toEqual(refused);
+    expect((await working.open("?resume=lv_123456789abc")).first).toEqual(
+      refused
+    );
+    working.voice.mode = "normal";
+    const live = await working.openReady();
+    working.say(live.id, 1, "REFUSE_KEY");
+    expect(await readNdjsonEvents(live.res, (e) => e.length > 0)).toEqual([
+      { ...refused, message: "The voice stopped unexpectedly." },
+    ]);
+    const resume = () => working.open(`?resume=${live.id}`);
+    expect((await resume()).first).toMatchObject({ setup: "refused_key" });
+    working.voice.apiKey = "another-key";
+    expect((await resume()).first).toEqual({ kind: "ended", reason: "failed" });
+
+    const changed = heldVoice();
+    const before = await changed.openReady();
+    changed.voice.apiKey = "replacement";
+    changed.say(before.id, 1, "REFUSE_KEY");
+    expect(await readNdjsonEvents(before.res, (e) => e.length > 0)).toEqual([
+      { kind: "ended", reason: "failed" },
+    ]);
+    const switched = await changed.openReady();
+    changed.voice.provider = "gemini";
+    changed.say(switched.id, 1, "REFUSE_KEY");
+    expect(await readNdjsonEvents(switched.res, (e) => e.length > 0)).toEqual([
+      { kind: "ended", reason: "off" },
+    ]);
   });
 
   test("a voice that stops by itself after working is started again; one that never worked says why", async () => {
