@@ -200,6 +200,8 @@ jobs:
       queue: max
     runs-on: xcode-27
     timeout-minutes: 55
+    outputs:
+      saved_window_cache_key: ${{ steps.save-window-cache.outcome == 'success' && steps.keys.outputs.key || '' }}
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
       LIFE_VERSION: ${{ needs.prepare.outputs.version }}
@@ -215,6 +217,34 @@ jobs:
           echo "620c9f0dc10849f94728ab5df52d225ebab8187439dd6fee1925e59e80dff892  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 --check
           unzip -oq "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+      - id: keys
+        name: Compute Mac window cache key
+        run: |
+          set -o pipefail
+          xcode_build=$(xcodebuild -version | tr -s '[:space:]' '-' | sed 's/-$//')
+          prefix="release-mac-window-${xcode_build}-${{ hashFiles('apps/ios/Kit/Package.resolved', 'apps/ios/Life.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'apps/ios/project.yml', 'scripts/packaging/catalyst.ts') }}"
+          echo "prefix=$prefix" >> "$GITHUB_OUTPUT"
+          echo "key=${prefix}-${{ github.sha }}" >> "$GITHUB_OUTPUT"
+      # Production's incremental Catalyst cache: only refs/heads/production writes it, and swift-cache-mtimes restores
+      # mtimes only when file SHA-256s match. Cache failures never block a release.
+      - id: window-cache
+        name: Restore Mac window build cache
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/Library/Caches/app.life.build/catalyst/DerivedData
+            ~/Library/Caches/app.life.build/catalyst/SourcePackages
+            ~/Library/Caches/app.life.build/catalyst/xcodegen-cache
+            .build/catalyst-cache-mtimes.json
+            apps/ios/Life.xcodeproj/project.pbxproj
+            apps/ios/Life.xcodeproj/xcshareddata/xcschemes
+          key: ${{ steps.keys.outputs.key }}
+          restore-keys: |
+            ${{ steps.keys.outputs.prefix }}-
+      - name: Restore cached Swift source mtimes
+        continue-on-error: true
+        run: bun scripts/gates/swift-cache-mtimes.ts restore --manifest .build/catalyst-cache-mtimes.json
       - run: git config core.abbrev 10
       - run: bun scripts/packaging/app-window.ts "$RUNNER_TEMP/app-window.tar.gz"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -224,6 +254,68 @@ jobs:
           compression-level: 0
           if-no-files-found: error
           retention-days: 1
+      - id: prepare-window-cache
+        name: Prepare Mac window build cache
+        if: github.ref == 'refs/heads/production' && steps.window-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        run: |
+          rm -rf ~/Library/Caches/app.life.build/catalyst/DerivedData/Logs ~/Library/Caches/app.life.build/catalyst/DerivedData/SourcePackages
+          bun scripts/gates/swift-cache-mtimes.ts save --manifest .build/catalyst-cache-mtimes.json
+      - id: save-window-cache
+        name: Save Mac window build cache
+        if: github.ref == 'refs/heads/production' && steps.window-cache.outputs.cache-hit != 'true' && steps.prepare-window-cache.outcome == 'success'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/Library/Caches/app.life.build/catalyst/DerivedData
+            ~/Library/Caches/app.life.build/catalyst/SourcePackages
+            ~/Library/Caches/app.life.build/catalyst/xcodegen-cache
+            .build/catalyst-cache-mtimes.json
+            apps/ios/Life.xcodeproj/project.pbxproj
+            apps/ios/Life.xcodeproj/xcshareddata/xcschemes
+          key: ${{ steps.keys.outputs.key }}
+
+  # No checkout or repo code. Keeps at most one production release-mac-window-* entry once the new key is stored.
+  prune-window-cache:
+    name: Prune old Mac window build caches
+    needs: window
+    if: always() && github.ref == 'refs/heads/production' && needs.window.outputs.saved_window_cache_key != ''
+    permissions:
+      actions: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Delete old production Mac window caches
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SAVED_KEY: ${{ needs.window.outputs.saved_window_cache_key }}
+        run: |
+          set -o pipefail
+          caches=$(gh cache list --repo "$GITHUB_REPOSITORY" --ref refs/heads/production --key release-mac-window- \
+            --sort created_at --order desc --limit 100 --json id,key,ref,createdAt)
+          if ! jq -e --arg saved_key "$SAVED_KEY" \
+            '[.[] | select(.ref == "refs/heads/production" and ((.key // "") | startswith("release-mac-window-")))] | any(.[]; .key == $saved_key)' \
+            <<< "$caches" >/dev/null; then
+            echo "::notice::Saved Mac window cache $SAVED_KEY not present on refs/heads/production; skipping prune"
+            exit 0
+          fi
+          ids=$(jq -r --arg saved_key "$SAVED_KEY" \
+            '[.[] | select(.ref == "refs/heads/production" and ((.key // "") | startswith("release-mac-window-")))] | sort_by([.key == $saved_key, .createdAt, .id]) | reverse | .[1:] | .[].id' \
+            <<< "$caches")
+          failed=0
+          while IFS= read -r id; do
+            [[ -n "$id" ]] || continue
+            if err=$(gh cache delete "$id" --repo "$GITHUB_REPOSITORY" 2>&1); then
+              echo "Deleted old Mac window cache $id"
+            elif [[ "$err" == *"404"* || "$err" == *"Could not find"* || "$err" == *"Not Found"* ]]; then
+              echo "::warning::Mac window cache $id already gone: $err"
+            else
+              echo "::error::Failed to delete Mac window cache $id: $err"
+              failed=1
+            fi
+          done <<< "$ids"
+          exit "$failed"
 
   release:
     name: Build, sign and notarize macOS
