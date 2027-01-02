@@ -598,10 +598,7 @@ function savedFactsOf(r: SourcesRead, s: MapSource): OverviewNode["facts"] {
 }
 
 /** Where what Life reads goes to be understood, by the AI he chose. */
-export const aiWordsOf = ({
-  id,
-  label,
-}: NonNullable<SourcesRead["engine"]>) =>
+export const aiWordsOf = ({ id, label }: NonNullable<SourcesRead["engine"]>) =>
   id === "openrouter"
     ? `${openRouterMemoryStatus()} (OpenRouter)`
     : `your AI, ${label}`;

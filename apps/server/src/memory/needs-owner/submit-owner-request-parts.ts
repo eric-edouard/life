@@ -38,6 +38,7 @@ import {
 } from "../owner-requests/sign-in-refusals";
 import type {
   Delivered,
+  RuntimeApproval,
   SubmittedRequestDetails,
   SubmittedRequestForOwner,
 } from "../owner-requests/submitted-request-events";
@@ -99,6 +100,8 @@ export interface Held {
   resolveReviewFiles?: (
     files: readonly ReviewFileInput[]
   ) => Promise<StoredReviewFile[]>;
+  /** A runtime approval card's structured metadata, set by the T3 approval bridge alone. */
+  runtimeApproval?: RuntimeApproval;
   /** The cards as its asker first read them, before any await (`cardsSeenNow`): a card it withdraws or replaces that changed since is refused in its write's turn. Taken at the submit's start when not given. */
   seen: CardsSeen;
   /** His typed card's `seenUpTo` (`Cursor`), its chat's newest message his phone showed. */

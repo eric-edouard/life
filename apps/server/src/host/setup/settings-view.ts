@@ -293,7 +293,7 @@ const overlayRowOf = (
   if (d.key === "agentAccess") {
     return {
       caption:
-        "Applies to new work only. Prior work, including on another computer, can still be running; use Stop in Agents or check a disconnected computer. Isolated needs OpenRouter connected and selected for Ask Life and agents. Tasks with another AI or project override will not start until their AI uses a supported OpenRouter model.",
+        "Applies to new work only. Prior work, including on another computer, can still be running; use Stop in Agents or check a disconnected computer. Ask me first works with Claude, ChatGPT and OpenRouter. Isolated needs OpenRouter connected and selected for Ask Life and agents. Tasks with another AI or project override will not start until their AI uses a supported OpenRouter model.",
       choices: d.choices,
     };
   }

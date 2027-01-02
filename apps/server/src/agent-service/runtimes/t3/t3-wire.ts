@@ -186,6 +186,7 @@ const ResetAt = z.iso
 export const T3TurnItem = z
   .object({
     afterTokenCount: z.number().nullable().optional(),
+    appName: z.string().nullable().optional(),
     completedAt: z.string().nullable().optional(),
     /** An `error` item's failure (T3's session open, for one). */
     failure: z
@@ -199,10 +200,24 @@ export const T3TurnItem = z
     id: z.string(),
     input: z.unknown().optional(),
     messageId: z.string().optional(),
+    options: z.array(z.unknown()).optional(),
     parentItemId: z.string().nullable().optional(),
     phase: z.string().optional(),
+    prompt: z.string().nullable().optional(),
     providerThreadId: z.string().nullable().optional(),
     providerTurnId: z.string().nullable().optional(),
+    reason: z.string().nullable().optional(),
+    requestId: z.string().nullable().optional(),
+    requestKind: z
+      .enum([
+        "command",
+        "file-read",
+        "file-change",
+        "mcp-elicitation",
+        "permission",
+      ])
+      .nullable()
+      .optional(),
     runId: z.string().nullable(),
     status: z.string(),
     text: z.string().optional(),
@@ -213,6 +228,29 @@ export const T3TurnItem = z
   })
   .loose();
 export type T3TurnItem = z.infer<typeof T3TurnItem>;
+
+/** A runtime approval or input request (`OrchestrationV2RuntimeRequest`). */
+export const T3RuntimeRequest = z
+  .object({
+    createdAt: z.string().nullable().optional(),
+    decision: z.string().nullable().optional(),
+    feedback: z.string().nullable().optional(),
+    id: z.string(),
+    kind: z.string(),
+    nodeId: z.string().nullable().optional(),
+    providerTurnId: z.string().nullable().optional(),
+    resolvedAt: z.string().nullable().optional(),
+    status: z.string(),
+  })
+  .loose();
+export type T3RuntimeRequest = z.infer<typeof T3RuntimeRequest>;
+
+/** Exact T3 wire decision values for `runtime-request.respond`. */
+export type T3RuntimeRequestDecision =
+  | "accept"
+  | "acceptForSession"
+  | "decline"
+  | "cancel";
 
 export type T3ProviderThread = z.infer<typeof T3ProviderThread>;
 
@@ -240,6 +278,7 @@ export type T3Event =
   | { payload: T3Run; type: "run.updated" }
   | { payload: T3Message; type: "message.updated" }
   | { payload: T3TurnItem; type: "turn-item.updated" }
+  | { payload: T3RuntimeRequest; type: "runtime-request.updated" }
   | { payload: T3ProviderTurn; type: "provider-turn.updated" }
   | {
       payload: z.infer<typeof T3ProviderThread>;
@@ -259,6 +298,10 @@ const T3_EVENT = z.discriminatedUnion("type", [
     type: z.literal("provider-turn.updated"),
   }),
   z.object({ payload: T3Run, type: z.literal("run.updated") }),
+  z.object({
+    payload: T3RuntimeRequest,
+    type: z.literal("runtime-request.updated"),
+  }),
   z.object({ payload: T3Subagent, type: z.literal("subagent.updated") }),
   z.object({ payload: T3TurnItem, type: z.literal("turn-item.updated") }),
 ]);
@@ -298,6 +341,7 @@ export const T3Projection = z.object({
   providerThreads: z.array(z.unknown()).default([]),
   providerTurns: z.array(z.unknown()).default([]),
   runs: z.array(z.unknown()).default([]),
+  runtimeRequests: z.array(z.unknown()).optional(),
   /** The tasks this thread delegated (`OrchestrationV2Subagent`): each names its child thread and the run that made it. */
   subagents: z.array(z.unknown()).optional(),
   /**

@@ -66,6 +66,7 @@ import { phoneReportingRoute } from "./phone-reporting-route";
 import { pluginActionRoutes } from "./plugin-action-route";
 import { pluginChatRoutes } from "./plugin-chat-route";
 import { notificationsTestRoute } from "./prove-notifications-route";
+import { runtimeApprovalRoutes } from "./runtime-approval-routes";
 import { satelliteRoutes } from "./satellite-routes";
 import { secondMacRoutes } from "./second-mac-routes";
 import { signInRoutes } from "./sign-in-routes";
@@ -528,6 +529,7 @@ export function publicPortRoutes(
     .route("/", liveActivityRoutes())
     .route("/", macOverviewRoutes({ readOverview }))
     .route("/", hostUpdateRoutes())
+    .route("/", runtimeApprovalRoutes())
     .route("/", notificationsTestRoute())
     .route("/", notificationSoundRoutes())
     .route("/", codeSaveRoutes())

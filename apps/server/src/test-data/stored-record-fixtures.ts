@@ -601,6 +601,11 @@ export const HISTORICAL_DISCRIMINATED_LINES = [
     line: '{"at":"2026-10-09T10:00:00.000Z","bubblesByOwner":[0],"draft":{"channel":"whatsapp","text":"Made-up words of his own.","to":"Made-up Friend"},"id":"dec_0123456789ab","kind":"draft-edited","schemaVersion":3}',
     schema: "OwnerRequestLine",
   },
+  {
+    kind: "runtime-approval-continued",
+    line: '{"at":"2026-10-09T10:02:00.000Z","id":"dec_0123456789ab","kind":"runtime-approval-continued","schemaVersion":3}',
+    schema: "OwnerRequestLine",
+  },
 ] as const;
 
 export const HISTORICAL_TOLD_LIFE =

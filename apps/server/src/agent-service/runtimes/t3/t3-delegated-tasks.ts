@@ -66,6 +66,11 @@ export function delegatedTasksOf(o: {
   heard: () => void;
   /** Thread `child` is followed as one of the turn's tasks (`isLinked`), or no longer. */
   linked: (child: string, isLinked: boolean) => void;
+  /** Optional listener receiving every stream item emitted on a delegated child thread. */
+  onChildStream?: (
+    childThreadId: string,
+    item: T3StreamItem | { kind: "ended" }
+  ) => void;
   toolStarted: () => void;
   usdOf: (task: T3Subagent, usage: Usage) => number;
 }) {
@@ -162,6 +167,7 @@ export function delegatedTasksOf(o: {
         };
         const deeper = follow(child, (id) => id !== null && runs.has(id));
         entry.unfollow = o.client.follow(child, (i) => {
+          o.onChildStream?.(child, i);
           for (const id of runIdsIn(i)) {
             if (!runs.has(id)) {
               followRun(id);

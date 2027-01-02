@@ -665,7 +665,8 @@ test("overview-press-then-read: a window already open shows what was just saved,
         backup: healthOf(overview, "backup"),
         fix: overview.computer.controls.find((c) => c.id === "screen-on-phone")
           ?.fix?.words,
-        gmailPrivacy: overview.sources.find((source) => source.id === "gmail")?.privacy,
+        gmailPrivacy: overview.sources.find((source) => source.id === "gmail")
+          ?.privacy,
         now: Object.fromEntries(
           nodes.flatMap((n) => n.controls.map((c) => [c.id, c.now]))
         ),
@@ -689,7 +690,9 @@ test("overview-press-then-read: a window already open shows what was just saved,
     apps = [];
     canSee = false;
     const after = await nowOf();
-    expect(after.gmailPrivacy).toContain("To understand it, Life sends what it reads to");
+    expect(after.gmailPrivacy).toContain(
+      "To understand it, Life sends what it reads to"
+    );
     expect(after).toMatchObject({
       backup: "off",
       fix: "Allow",
