@@ -12,7 +12,7 @@ enum class PressMode {
 /** Narrow silence-proof status snapshot supplied by the pendant layer when probing whether recording stopped. */
 data class PressSilenceStatus(
     val isNotRecording: Boolean,
-    val newestPage: Int?,
+    val newestPage: Long?,
 )
 
 /** A button report has no identity until it passes the shared clock, on either pendant. */

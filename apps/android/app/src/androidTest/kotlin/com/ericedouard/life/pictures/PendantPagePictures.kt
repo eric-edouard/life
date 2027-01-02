@@ -17,7 +17,7 @@ import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
 import com.ericedouard.life.App
 import com.ericedouard.life.MainActivity
-import com.ericedouard.life.Pairing
+import com.ericedouard.life.maclink.Pairing
 import com.ericedouard.life.Store
 import com.ericedouard.life.pendant.CatchUp
 import com.ericedouard.life.pendant.CopyFailure
@@ -36,13 +36,13 @@ import com.ericedouard.life.pendant.PendantWidget
 import com.ericedouard.life.pendant.RecordingState
 import com.ericedouard.life.pendant.ReplacePendantPage
 import com.ericedouard.life.settings.SettingsPath
-import com.ericedouard.life.settings.SettingsPathPage
+import com.ericedouard.life.settings.hub.SettingsPathPage
 import com.ericedouard.life.pendant.SyncService
 import com.ericedouard.life.pictures.Look.Dark
 import com.ericedouard.life.pictures.Look.LargeText
 import com.ericedouard.life.pictures.Look.Light
 import com.ericedouard.life.pictures.Look.Wide
-import com.ericedouard.life.settings.phone.PhoneSettings
+import com.ericedouard.life.settings.PhoneSettings
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScreenLink

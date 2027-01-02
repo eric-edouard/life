@@ -2,6 +2,7 @@ package com.ericedouard.life.settings.phone
 
 import com.ericedouard.life.settings.ComputerSleep
 
+import com.ericedouard.life.settings.ComputerStepSheet
 import com.ericedouard.life.settings.SettingsReminders
 
 import com.ericedouard.life.connector.OutOfReachReason

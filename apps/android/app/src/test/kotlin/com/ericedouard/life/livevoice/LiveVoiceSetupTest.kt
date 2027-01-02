@@ -14,7 +14,7 @@ import androidx.compose.ui.test.performClick
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.settings.LiveVoiceProvider
 import com.ericedouard.life.settings.SettingsPath
-import com.ericedouard.life.thread.AskedFrom
+import com.ericedouard.life.connector.AskedFrom
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel

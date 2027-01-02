@@ -435,7 +435,7 @@ data class PeopleWalkPage(val initialRefs: List<String>) : Page {
                         onOpenMedia = { items, idx -> app.pages.open(RequestMediaPagerPage(items, idx)) },
                         adminRuns = app.store.adminRuns,
                         onOpenComputerScreen = { app.pages.open(ComputerScreenPage(it)) },
-                        onOpenEncryption = { app.pages.open(com.ericedouard.life.settings.EncryptionPage) },
+                        onOpenEncryption = { app.pages.open(com.ericedouard.life.settings.hub.EncryptionPage) },
                         onSignInNetwork = { net ->
                             app.openSettings(SettingsOpening(listOf(SettingsPath.ReconnectNetwork(net, NetworkName.of(net)))))
                         },

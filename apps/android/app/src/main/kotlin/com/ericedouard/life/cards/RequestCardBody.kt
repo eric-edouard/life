@@ -70,7 +70,7 @@ internal fun RequestCardMultiSelectOptions(
     offered: List<Option>,
     isOutOfReach: Boolean,
     failedReviewFileIDs: Set<String>,
-    activeLoadedReviewIDs: Set<String>,
+    activeLoadedReviewIDs: Set<String>?,
     isAnyBusy: Boolean,
     isAnyConfirmed: Boolean,
     activeTappedId: String?,
@@ -174,7 +174,7 @@ internal fun RequestCardSingleSelectOptions(
     given: AnswerRequest?,
     mainOptions: List<Option>,
     failedReviewFileIDs: Set<String>,
-    activeLoadedReviewIDs: Set<String>,
+    activeLoadedReviewIDs: Set<String>?,
     activeComposerOption: String?,
     isAnyBusy: Boolean,
     isAnyConfirmed: Boolean,
@@ -339,7 +339,7 @@ internal fun RequestCardQuickEdits(
     draftEdits: com.ericedouard.life.answers.DraftEditStore?,
     cardNow: () -> RequestForOwner?,
     failedReviewFileIDs: Set<String>,
-    activeLoadedReviewIDs: Set<String>,
+    activeLoadedReviewIDs: Set<String>?,
 ) {
     Column(Modifier.keepsRoomOnly(isAnswering), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Line(CardLine("Ask Life to change it"))
