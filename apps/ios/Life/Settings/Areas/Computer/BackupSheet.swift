@@ -91,8 +91,15 @@ struct BackupSheet: View {
     var body: some View {
         let state = ComputerBackup(
             settings.value, isKeyUnsaved: hostOffer?.isKeyUnsaved == true || pendingConfirm != nil)
+        let reachNotice: String? =
+            if !finishing.isShown, let why = reachability.whyOutOfReach {
+                settings.value != nil ? "Last known, from before the connection was lost. \(why)" : why
+            } else {
+                nil
+            }
         BackupContent(
             phone: phone, isBackingUp: isBackingUp, failure: failure, keyRowsRefresh: keyRowsRefresh,
+            reachNotice: reachNotice,
             backUpPhone: sync.isPaired ? { backUp() } : nil,
             openFull: {
                 close()
@@ -103,10 +110,7 @@ struct BackupSheet: View {
                 FinishAtComputer(step: .backup, opensAtOnce: finishing.asks) { finishedAtComputer() }
             } else {
                 BackupHead(state: state, reason: settings.value?.setupStep(at: "backup")?.reason) {
-                    LastKnownLine()
                     computer(state)
-                    // Its buttons wait for the computer: why, beside them.
-                    if let why = reachability.whyOutOfReach { SettingsNoteLine(text: why) }
                     RemindAgain(ids: ["backup"], about: "When backup stops")
                 }
             }
@@ -117,10 +121,20 @@ struct BackupSheet: View {
                 finishing = (true, false)
             }
         }
+        .onChange(of: reachability.pairedLife) { _, _ in
+            finishing = (false, false)
+            hostOffer = nil
+            selectedFolderPath = nil
+            isKeepingHostKey = false
+            hostKeyKept = false
+            pendingConfirm = nil
+            hostFailure = nil
+        }
         .motion(Motion.standard, value: reachability.isOutOfReach)
         .sheetScroll { SheetHeader(close: close) }
-        .fittedSheet()
-        .task { await refreshBackup() }
+        // Fixed `.large` detent keeps BackupKeyRows and CTAs steady when out-of-reach notices or long text change height.
+        .fittedSheet(expands: true)
+        .task(id: reachability.pairedLife) { await refreshBackup() }
         .onChange(of: reachability.isOutOfReach) { _, isAway in
             if !isAway { refreshBackInReach() }
         }
@@ -232,7 +246,9 @@ struct BackupSheet: View {
 
     private func refreshHostBackup() async {
         guard PhoneServices.canKeepBackupKey else { return }
+        let started = reachability.pairedLife
         let offer = await life.readHostBackup()
+        guard reachability.pairedLife == started else { return }
         // Out of reach says nothing of the offer: what he was doing with it stays.
         if offer != nil || !reachability.isOutOfReach { hostOffer = offer }
     }
@@ -255,24 +271,52 @@ struct BackupSheet: View {
     }
 
     private func applyHostBackupResult(_ result: HostBackupCustodyResult, generation: Int?) async {
+        let isCurrentPairing = generation == life.pairedLife?.generation
         switch result {
         case .confirmed:
+            guard isCurrentPairing else {
+                isKeepingHostKey = false
+                keyRowsRefresh += 1
+                return
+            }
             await settingsActions.refreshSettings()
-            hostOffer = await life.readHostBackup()
+            let refreshed = await life.readHostBackup()
+            guard generation == life.pairedLife?.generation else {
+                isKeepingHostKey = false
+                keyRowsRefresh += 1
+                return
+            }
+            hostOffer = refreshed
             Motion.animate(Motion.standard) {
                 (hostKeyKept, pendingConfirm, hostFailure, isKeepingHostKey) = (true, nil, nil, false)
                 keyRowsRefresh += 1
             }
         case .savedLocallyNeedsConfirmation(let keyId, let reason):
-            hostOffer = await life.readHostBackup() ?? hostOffer
+            if isCurrentPairing {
+                let refreshed = await life.readHostBackup()
+                if generation == life.pairedLife?.generation { hostOffer = refreshed ?? hostOffer }
+            }
             Motion.animate(Motion.standard) {
-                (hostKeyKept, pendingConfirm, hostFailure, isKeepingHostKey) = (
-                    false, (keyId, generation), reason, false
-                )
+                if generation == life.pairedLife?.generation {
+                    (hostKeyKept, pendingConfirm, hostFailure, isKeepingHostKey) = (
+                        false, (keyId, generation), reason, false
+                    )
+                } else {
+                    isKeepingHostKey = false
+                }
                 keyRowsRefresh += 1
             }
         case .failed(let reason):
-            hostOffer = await life.readHostBackup() ?? hostOffer
+            guard isCurrentPairing else {
+                isKeepingHostKey = false
+                return
+            }
+            let refreshed = await life.readHostBackup()
+            guard generation == life.pairedLife?.generation else {
+                isKeepingHostKey = false
+                return
+            }
+            hostOffer = refreshed ?? hostOffer
             Motion.animate(Motion.standard) {
                 (hostKeyKept, pendingConfirm, hostFailure, isKeepingHostKey) = (false, nil, reason, false)
             }
@@ -320,12 +364,13 @@ private struct BackupHead<Computer: View>: View {
     }
 }
 
-/// The computer's part, then the phone’s own copy on iPhone.
+/// Saved backup keys first, then the computer's part, then the phone’s own copy on iPhone, then any reach notice.
 private struct BackupContent<Computer: View>: View {
     let phone: String
     var isBackingUp = false
     var failure: String?
     var keyRowsRefresh = 0
+    var reachNotice: String?
     /// Nil: this phone has nowhere to send its copy.
     var backUpPhone: (() -> Void)?
     let openFull: () -> Void
@@ -333,8 +378,9 @@ private struct BackupContent<Computer: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+            // First: what the computer says under them comes, goes and changes height, and they must not move with it.
+            BackupKeyRows(refresh: keyRowsRefresh)
             computer
-            BackupKeyRows().id(keyRowsRefresh)
             // Only the iPhone holds recordings.
             if PhoneServices.permissions.contains(.bluetooth) {
                 SettingsFactRow(title: "This phone", detail: phone) {
@@ -347,6 +393,9 @@ private struct BackupContent<Computer: View>: View {
                 SettingsFailure(text: failure)
                 SettingsRowButton(
                     title: "Export and restore", detail: "A full copy of this phone’s recordings", open: openFull)
+            }
+            if let reachNotice {
+                SettingsNoteLine(text: reachNotice)
             }
         }
     }

@@ -707,7 +707,7 @@ struct ModalLevel: ViewModifier {
             .sheetStack()
         case .pairOtherOptions:
             PairOtherOptionsSheet { door.closeModal(from: level) }
-                .presentationDetents([.medium])
+                .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
                 .presentationBackground(Palette.sheet)
         case .camera(let picked):
