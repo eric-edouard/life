@@ -122,6 +122,224 @@ class Contention(Fixture):
                     turn.fetch(branch)
             self.assertEqual(run.call_count, tries)
 
+    def test_concurrent_disjoint_main_prs_re_admit_when_base_moves_and_refuse_conflicts_or_head_move(self):
+        common = turn.common_dir()
+        # 1. Two concurrent disjoint PRs both fetch the same pre-lock base, wait at a prepare barrier,
+        # and both merge cleanly as the second PR re-admits against the first PR's new origin/main tip.
+        wt_a = common / "wt-a"
+        wt_b = common / "wt-b"
+        turn.git("worktree", "add", "-q", "-b", "feat-a", str(wt_a), self.base)
+        (wt_a / "a.txt").write_text("alpha\n")
+        turn.git("-C", str(wt_a), "add", "a.txt")
+        turn.git("-C", str(wt_a), "commit", "-qm", "add a")
+        head_a = turn.git("-C", str(wt_a), "rev-parse", "HEAD")
+        turn.git("-C", str(wt_a), "push", "-q", "origin", "HEAD:refs/heads/feat-a")
+
+        turn.git("worktree", "add", "-q", "-b", "feat-b", str(wt_b), self.base)
+        (wt_b / "b.txt").write_text("beta\n")
+        turn.git("-C", str(wt_b), "add", "b.txt")
+        turn.git("-C", str(wt_b), "commit", "-qm", "add b")
+        head_b = turn.git("-C", str(wt_b), "rev-parse", "HEAD")
+        turn.git("-C", str(wt_b), "push", "-q", "origin", "HEAD:refs/heads/feat-b")
+
+        prs_file = common / "prs.json"
+        prs_file.write_text(json.dumps({
+            "10": dict(state="OPEN", isCrossRepository=False, baseRefName="main",
+                       headRefName="feat-a", headRefOid=head_a, mergeable="MERGEABLE"),
+            "11": dict(state="OPEN", isCrossRepository=False, baseRefName="main",
+                       headRefName="feat-b", headRefOid=head_b, mergeable="MERGEABLE"),
+        }))
+        fake_bin = common / "fake-bin"
+        fake_bin.mkdir(exist_ok=True)
+        gh_shim = fake_bin / "gh"
+        gh_shim.write_text(
+            f"#!{sys.executable}\n"
+            "import json, pathlib, sys\n"
+            f"prs = json.loads(pathlib.Path({str(prs_file)!r}).read_text())\n"
+            "print(json.dumps(prs[sys.argv[3]]))\n"
+        )
+        gh_shim.chmod(0o755)
+
+        barrier = common / "prepare-barrier"
+        barrier.mkdir(exist_ok=True)
+        landed_log = common / "landed.jsonl"
+        door_script = common / "concurrent-door.py"
+        door_script.write_text(
+            "import json, os, pathlib, subprocess, sys, time\n"
+            f"barrier = pathlib.Path({str(barrier)!r})\n"
+            f"landed_log = pathlib.Path({str(landed_log)!r})\n"
+            f"pub_py = {str(turn.__file__)!r}\n"
+            "pr = sys.argv[1]\n"
+            "if '--prepare' in sys.argv:\n"
+            "    (barrier / pr).touch()\n"
+            "    deadline = time.monotonic() + 15\n"
+            "    while not ((barrier / '10').exists() and (barrier / '11').exists()):\n"
+            "        if time.monotonic() > deadline:\n"
+            "            raise SystemExit('barrier timeout')\n"
+            "        time.sleep(0.02)\n"
+            "    sys.exit(0)\n"
+            "rec = json.loads(pathlib.Path(os.environ['LIFE_PUBLICATION_RECORD']).read_text())\n"
+            "remote_main = subprocess.check_output(['git', 'rev-parse', 'refs/remotes/origin/main'], text=True).strip()\n"
+            "assert rec['base'] == remote_main, f\"{rec['base']} != {remote_main}\"\n"
+            "subprocess.run([sys.executable, pub_py, 'mark', pr, 'main', rec['base'], rec['head'], rec['candidateTree']], check=True)\n"
+            "squash = subprocess.check_output(['git', 'commit-tree', rec['candidateTree'], '-p', rec['base'], '-m', f'PR #{pr}'], text=True).strip()\n"
+            "subprocess.run(['git', 'push', '-q', 'origin', f'{squash}:refs/heads/main'], check=True)\n"
+            "with landed_log.open('a') as f:\n"
+            "    f.write(json.dumps({'pr': pr, 'base': rec['base'], 'squash': squash}) + '\\n')\n"
+            "print(f'Verified remote squash {squash} on origin/main for #{pr}')\n"
+        )
+
+        runner = (
+            "import sys, publication as p\n"
+            f"p.DOOR = ({sys.executable!r}, {str(door_script)!r})\n"
+            "p.main('merge', sys.argv[1])\n"
+        )
+        env = {
+            **os.environ,
+            "PATH": str(fake_bin) + os.pathsep + os.environ["PATH"],
+            "PYTHONPATH": str(Path(turn.__file__).parent),
+        }
+        with (
+            subprocess.Popen([sys.executable, "-c", runner, "10"], cwd=wt_a, env=env,
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as pa,
+            subprocess.Popen([sys.executable, "-c", runner, "11"], cwd=wt_b, env=env,
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as pb,
+        ):
+            out_a, err_a = pa.communicate(timeout=30)
+            out_b, err_b = pb.communicate(timeout=30)
+            self.assertEqual(pa.returncode, 0, f"PR 10 failed:\n{out_a}\n{err_a}")
+            self.assertEqual(pb.returncode, 0, f"PR 11 failed:\n{out_b}\n{err_b}")
+
+        landed = [json.loads(line) for line in landed_log.read_text().splitlines()]
+        self.assertEqual(len(landed), 2)
+        self.assertEqual(landed[0]["base"], self.base)
+        self.assertEqual(landed[1]["base"], landed[0]["squash"])
+        final_main = turn.fetch_main()
+        self.assertEqual(final_main, landed[1]["squash"])
+        self.assertEqual(turn.git("show", f"{final_main}:a.txt"), "alpha")
+        self.assertEqual(turn.git("show", f"{final_main}:b.txt"), "beta")
+
+        # 2. A PR that conflicts with the new origin/main tip still aborts cleanly under flock.
+        wt_conflict = common / "wt-conflict"
+        turn.git("worktree", "add", "-q", "-b", "feat-conflict", str(wt_conflict), final_main)
+        (wt_conflict / "README.md").write_text("pr conflicting edit\n")
+        turn.git("-C", str(wt_conflict), "add", "README.md")
+        turn.git("-C", str(wt_conflict), "commit", "-qm", "conflict pr")
+        conflict_head = turn.git("-C", str(wt_conflict), "rev-parse", "HEAD")
+        turn.git("-C", str(wt_conflict), "push", "-q", "origin", "HEAD:refs/heads/feat-conflict")
+
+        wt_main = common / "wt-main-advance"
+        turn.git("worktree", "add", "-q", "--detach", str(wt_main), final_main)
+
+        def push_main_edit(filename, content):
+            (wt_main / filename).write_text(content)
+            turn.git("-C", str(wt_main), "add", filename)
+            turn.git("-C", str(wt_main), "commit", "-qm", f"advance {filename}")
+            tip = turn.git("-C", str(wt_main), "rev-parse", "HEAD")
+            turn.git("-C", str(wt_main), "push", "-q", "origin", f"{tip}:refs/heads/main")
+            return tip
+
+        conflict_data = dict(state="OPEN", isCrossRepository=False, baseRefName="main",
+                             headRefName="feat-conflict", headRefOid=conflict_head, mergeable="MERGEABLE")
+        original_read = turn.read
+        original_prepare = turn.prepare
+
+        def fake_conflict_read(*args):
+            return json.dumps(conflict_data) if args[0] == "gh" else original_read(*args)
+
+        def advance_conflicting_main(pr, attempt, target="main", data=None):
+            original_prepare(pr, attempt, target, data)
+            push_main_edit("README.md", "main conflicting edit\n")
+
+        old_cwd = Path.cwd()
+        try:
+            os.chdir(wt_conflict)
+            with (
+                patch.object(turn, "read", fake_conflict_read),
+                patch.object(turn, "DOOR", ("true",)),
+                patch.object(turn, "prepare", advance_conflicting_main),
+                self.assertRaisesRegex(SystemExit, "behind origin/main"),
+            ):
+                turn.main("merge", "12")
+            self.assertFalse(self.path.exists())
+
+            # 3. A PR whose own head changed during prepare still aborts cleanly even if origin/main also moved disjointly.
+            cur_main = turn.fetch_main()
+            wt_moving = common / "wt-moving"
+            turn.git("worktree", "add", "-q", "-b", "feat-moving", str(wt_moving), cur_main)
+            (wt_moving / "c.txt").write_text("gamma\n")
+            turn.git("-C", str(wt_moving), "add", "c.txt")
+            turn.git("-C", str(wt_moving), "commit", "-qm", "add c")
+            moving_head = turn.git("-C", str(wt_moving), "rev-parse", "HEAD")
+            turn.git("-C", str(wt_moving), "push", "-q", "origin", "HEAD:refs/heads/feat-moving")
+
+            moving_data = dict(state="OPEN", isCrossRepository=False, baseRefName="main",
+                               headRefName="feat-moving", headRefOid=moving_head, mergeable="MERGEABLE")
+
+            def fake_moving_read(*args):
+                return json.dumps(moving_data) if args[0] == "gh" else original_read(*args)
+
+            def advance_both(pr, attempt, target="main", data=None):
+                original_prepare(pr, attempt, target, data)
+                push_main_edit("d.txt", "delta\n")
+                # Push a new commit to the PR branch from a separate worktree so wt_moving stays clean at moving_head.
+                wt_push = common / "wt-moving-push"
+                turn.git("worktree", "add", "-q", "--detach", str(wt_push), moving_head)
+                (wt_push / "c2.txt").write_text("gamma2\n")
+                turn.git("-C", str(wt_push), "add", "c2.txt")
+                turn.git("-C", str(wt_push), "commit", "-qm", "move pr head")
+                new_head = turn.git("-C", str(wt_push), "rev-parse", "HEAD")
+                turn.git("-C", str(wt_push), "push", "-q", "origin", f"{new_head}:refs/heads/feat-moving")
+                moving_data["headRefOid"] = new_head
+
+            os.chdir(wt_moving)
+            with (
+                patch.object(turn, "read", fake_moving_read),
+                patch.object(turn, "DOOR", ("true",)),
+                patch.object(turn, "prepare", advance_both),
+                self.assertRaisesRegex(SystemExit, "moved during checks"),
+            ):
+                turn.main("merge", "13")
+            self.assertFalse(self.path.exists())
+
+            # 4. Production PR still refuses when origin/production moves during prepare.
+            prod_base = turn.fetch_main()
+            turn.git("push", "-q", "origin", f"{prod_base}:refs/heads/production")
+            wt_prod = common / "wt-prod"
+            turn.git("worktree", "add", "-q", "-b", "feat-prod", str(wt_prod), prod_base)
+            (wt_prod / "e.txt").write_text("echo\n")
+            turn.git("-C", str(wt_prod), "add", "e.txt")
+            turn.git("-C", str(wt_prod), "commit", "-qm", "add e")
+            prod_head = turn.git("-C", str(wt_prod), "rev-parse", "HEAD")
+            turn.git("-C", str(wt_prod), "push", "-q", "origin", "HEAD:refs/heads/feat-prod")
+
+            prod_data = dict(state="OPEN", isCrossRepository=False, baseRefName="production",
+                             headRefName="feat-prod", headRefOid=prod_head, mergeable="MERGEABLE")
+
+            def fake_prod_read(*args):
+                return json.dumps(prod_data) if args[0] == "gh" else original_read(*args)
+
+            def advance_production(pr, attempt, target="main", data=None):
+                original_prepare(pr, attempt, target, data)
+                (wt_main / "f.txt").write_text("foxtrot\n")
+                turn.git("-C", str(wt_main), "add", "f.txt")
+                turn.git("-C", str(wt_main), "commit", "-qm", "advance production")
+                new_prod = turn.git("-C", str(wt_main), "rev-parse", "HEAD")
+                turn.git("-C", str(wt_main), "push", "-q", "origin", f"{new_prod}:refs/heads/production")
+
+            os.chdir(wt_prod)
+            with (
+                patch.object(turn, "read", fake_prod_read),
+                patch.object(turn, "DOOR", ("true",)),
+                patch.object(turn, "LAND_CHECK", ("true",)),
+                patch.object(turn, "prepare", advance_production),
+                self.assertRaisesRegex(SystemExit, "moved during checks"),
+            ):
+                turn.main("merge", "14")
+            self.assertFalse(turn.files_of("production")[1].exists())
+        finally:
+            os.chdir(old_cwd)
+
 
 class Interruption(Fixture):
     def test_interrupted_confirmation(self):
