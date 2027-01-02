@@ -60,6 +60,19 @@ import kotlinx.serialization.Serializable
         val words: String get() = effective.replace(" · ", ", ")
     }
 
+    /** Why Ask Life and his agents run on nothing, as the computer declares it; null while they are on (the iPhone's `offWords`). */
+    val offWords: String?
+        get() = when (askLife.setup) {
+            null -> null
+            "needed" -> "Not set up yet"
+            "paused" -> "Automatic work is off"
+            else -> "Off"
+        }
+
+    /** Who carries on when his usual AI runs out. */
+    val backupWords: String
+        get() = if (backup == null) "Nobody takes over" else if (askLife.setup != null) "Nobody takes over now" else "$backup takes over"
+
     fun account(id: String): AiAccount? = accounts?.firstOrNull { it.instanceId == id }
 
     internal val users: List<Pair<AccountShare.Job, User>> get() = listOf(AccountShare.Job.AskLife to askLife, AccountShare.Job.Agents to agents)

@@ -450,10 +450,13 @@ class ThreadPictures : Pictures() {
         see("Resume recording")
     }
 
-    private fun suggesting() = life(MadeUpDay.thread(listOf(BOILER)).with("promptSuggestion" to buildJsonObject {
-        put("entry", 2)
-        put("text", SUGGESTION)
-    }))
+    private fun suggesting() = MadeUpLife(mapOf(
+        "read_life_conversation" to MadeUpDay.thread(listOf(BOILER)).with("promptSuggestion" to buildJsonObject {
+            put("entry", 2)
+            put("text", SUGGESTION)
+        }),
+        "read_settings" to MadeUpLife.settings(MadeUpLife.READY_AI),
+    ))
 
     private fun life(thread: String, older: String? = null) = MadeUpLife(mapOf("read_life_conversation" to thread), older = older)
 
