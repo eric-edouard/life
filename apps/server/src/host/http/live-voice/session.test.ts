@@ -753,14 +753,33 @@ describe.each(PROVIDERS)("a %s conversation", (provider) => {
     const live = opened(provider);
     await live.session.start();
     const lines = spyOn(logs, "log");
-    live.sockets.at(-1)?.close(4001, "private words");
-    await Bun.sleep(30);
-    live.session.end();
-    expect(live.ended()).toEqual([{ kind: "ended", reason: "provider" }]);
-    expect(
-      lines.mock.calls.filter(([kind]) => kind === "live-voice.provider-lost")
-    ).toEqual([["live-voice.provider-lost", { code: 4001, how: "closed" }]]);
-    lines.mockRestore();
+    const lost = () =>
+      lines.mock.calls.filter(([kind]) => kind === "live-voice.provider-lost");
+    try {
+      live.sockets.at(-1)?.close(4001, "private words");
+      await Bun.sleep(30);
+      live.session.end();
+      expect(live.ended()).toEqual([{ kind: "ended", reason: "provider" }]);
+      expect(lost()).toEqual([
+        ["live-voice.provider-lost", { code: 4001, how: "closed" }],
+      ]);
+      if (provider === "openai") {
+        const refused = opened(provider);
+        await refused.session.start();
+        await refused.says({
+          error: { code: "session_expired", message: "private words" },
+          type: "error",
+        });
+        expect(lost().slice(1)).toEqual([
+          [
+            "live-voice.provider-lost",
+            { code: "session_expired", how: "error" },
+          ],
+        ]);
+      }
+    } finally {
+      lines.mockRestore();
+    }
 
     const slow = opened(provider, { answers: false });
     const starting = slow.session.start().then(

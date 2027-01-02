@@ -264,10 +264,15 @@ export abstract class LiveVoiceSession {
         }
         this.guarded(() => {
           if (this.closed || this.socket !== socket) return;
-          // Its number only: a close reason is the provider's words.
-          log("live-voice.provider-lost", { code: event.code, how: "closed" });
           if (this.pendingGoodbye) this.finish("goodbye");
-          else if (!this.renews()) this.finish("provider");
+          else if (!this.renews()) {
+            // Its number only: a close reason is the provider's words.
+            log("live-voice.provider-lost", {
+              code: event.code,
+              how: "closed",
+            });
+            this.finish("provider");
+          }
         });
       });
     });
