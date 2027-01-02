@@ -189,6 +189,21 @@ private func transfer(_ items: [(urls: [String], credentials: [ASImportableCrede
     let cancelled = await cancelLogins.importBatch(
         replaceBatch + [ImportCandidate(origin: cOrigin, account: "sam@example.test", password: "p3")],
         reason: "Replace logins")
-    #expect(cancelled == ImportBatchResult(saved: 0, updated: 0, skipped: 0, failed: 3))
+    #expect(cancelled == ImportBatchResult(saved: 0, updated: 0, skipped: 0, failed: 3, refusal: .cancelled))
     #expect(cancelling.updated.count == 1)
+
+    // Only the system's own words name a cause.
+    cancelling.updateStatus = errSecAuthFailed
+    #expect(
+        await cancelLogins.importBatch(replaceBatch, reason: "Replace logins")
+            == ImportBatchResult(saved: 0, updated: 0, skipped: 0, failed: 2))
+    #expect(
+        await SavedLogins(items: items, hasPasscode: { false }).importBatch(replaceBatch, reason: "Replace logins")
+            .refusal == .noPasscode)
+    // What can't be read is not empty: nothing is added over it.
+    cancelling.unavailable.withLock { $0 = true }
+    #expect(
+        await cancelLogins.importBatch(replaceBatch, reason: "Replace logins")
+            == ImportBatchResult(saved: 0, updated: 0, skipped: 0, failed: 2))
+    #expect(cancelling.added.isEmpty)
 }

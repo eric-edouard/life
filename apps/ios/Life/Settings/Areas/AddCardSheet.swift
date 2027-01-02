@@ -16,6 +16,7 @@ struct AddCardSheet: View {
     @State private var expiry = ""
     @State private var code = ""
     @State private var problem: String?
+    @State private var isPasscodeMissing = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
@@ -29,7 +30,7 @@ struct AddCardSheet: View {
                 SignInField(prompt: "Expires MM/YY", text: $expiry, content: .creditCardExpiration)
                 SignInField(prompt: "Security code", text: $code, content: .creditCardSecurityCode, isSecret: true)
             }
-            if let problem {
+            if let problem = problem ?? (isPasscodeMissing ? DestinationCopy.setPasscode : nil) {
                 Text(problem).font(.line).foregroundStyle(Palette.flag)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("vault.card.problem")
@@ -49,6 +50,10 @@ struct AddCardSheet: View {
         }
         // Out of the app switcher, and of the picture iOS keeps for it.
         .opacity(scenePhase == .active ? 1 : 0)
+        // Back with a passcode set, the line goes; only his next tap saves.
+        .onChange(of: scenePhase) {
+            if scenePhase == .active, isPasscodeMissing { isPasscodeMissing = !SavedLogins.deviceHasPasscode() }
+        }
         .onChange(of: expiry) { expiry = PaymentCard.Expiry.whileTyping(expiry) }
         .onChange(of: [number, holder, expiry, code]) { problem = nil }
         .onDisappear { (number, holder, expiry, code) = ("", "", "", "") }
@@ -76,7 +81,9 @@ struct AddCardSheet: View {
         } else if outcome.skipped == 1 {
             problem = "This card is already in your Vault."
         } else {
-            problem = "It couldn’t be saved. Check that a passcode is set on this \(DestinationCopy.device)."
+            isPasscodeMissing = outcome.refusal == .noPasscode
+            // His own Cancel says nothing.
+            problem = outcome.refusal == nil ? "The card wasn’t saved. Try again." : nil
         }
     }
 }

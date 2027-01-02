@@ -35,6 +35,9 @@ data class ImportParseResult(
     val cards: List<PaymentCard> = emptyList(),
 )
 
+/** Why this phone's Vault opened or kept nothing, when Android itself says. Any other failure proves no cause. */
+enum class VaultRefusal { Cancelled, NoScreenLock, TooManyTries }
+
 /** Exact per-item counts returned by [SavedLogins.importBatch]. */
 data class ImportBatchResult(
     val saved: Int,
@@ -43,6 +46,8 @@ data class ImportBatchResult(
     val failed: Int,
     /** The same counts for the payment cards brought with them; null when none were. */
     val cards: ImportBatchResult? = null,
+    /** What stopped it, if known. */
+    val refusal: VaultRefusal? = null,
 )
 
 /** Reads website logins out of a password app's transfer (Android's Credential Transfer, FIDO's Credential Exchange

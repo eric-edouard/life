@@ -11,6 +11,8 @@ struct LoginImportSheet: View {
     let savedCards: SavedCards
     let onSaved: () -> Void
     let close: () -> Void
+    @Environment(OutsideThreadDoor.self) private var door
+    @Environment(\.scenePhase) private var scenePhase
     @State private var query = ""
     /// Fewer than this fit on one screen.
     private static let searchFrom = 8
@@ -23,19 +25,26 @@ struct LoginImportSheet: View {
                     .sheetScroll { SheetHeader(close: close) }
                     .fittedSheet()
             case .failed(let why):
-                end(mark: .alert, color: Palette.flag, title: why, detail: "", button: "Close")
+                end(mark: .alert, color: Palette.flag, title: why, detail: "") {
+                    if run.isFile {
+                        Button("Choose another file", action: door.chooseLoginFile)
+                            .accessibilityIdentifier("logins.chooseFile")
+                    } else {
+                        Button("Close", action: close).accessibilityIdentifier("logins.done")
+                    }
+                }
             case .review(let parsed): review(parsed)
             case .done(let logins, let cards):
                 let words = loginImportSummary(logins, cards, isFile: run.isFile, device: DestinationCopy.device)
-                let isKept = logins.failed + cards.failed == 0 || logins.saved + logins.updated + cards.saved > 0
-                end(
-                    mark: isKept ? .tick : .alert, color: isKept ? Palette.ok : Palette.flag, title: words.title,
-                    detail: words.detail, button: "Done")
+                end(mark: .tick, color: Palette.ok, title: words.title, detail: words.detail) {
+                    Button("Done", action: close).accessibilityIdentifier("logins.done")
+                }
             }
         }
         .presentationBackground(Palette.sheet)
         .interactiveDismissDisabled(run.isSaving)
         .task { await run.read() }
+        .onChange(of: scenePhase) { if scenePhase == .active { run.recheckPasscode() } }
     }
 
     private func review(_ parsed: ImportParseResult) -> some View {
@@ -78,10 +87,20 @@ struct LoginImportSheet: View {
             SheetHeader(
                 title: "\(loginsAndCards(parsed.candidates.count, parsed.cards.count)) arrived", close: close)
         } buttons: {
-            Button("Save \(loginsAndCards(run.selected.count, run.selectedCards.count))", action: save)
-                .buttonStyle(.pill(.filled, isBusy: run.isSaving))
-                .disabled(run.selected.isEmpty && run.selectedCards.isEmpty || run.isSaving)
-                .accessibilityIdentifier("logins.save")
+            // Above Save, which keeps its place.
+            VStack(spacing: Metrics.Spacing.s) {
+                if let problem = run.problem {
+                    Text(problem).font(.line).foregroundStyle(Palette.flag).multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("logins.problem")
+                        .appears(Motion.fade)
+                }
+                Button("Save \(loginsAndCards(run.selected.count, run.selectedCards.count))", action: save)
+                    .buttonStyle(.pill(.filled, isBusy: run.isSaving))
+                    .disabled(run.selected.isEmpty && run.selectedCards.isEmpty || run.isSaving)
+                    .accessibilityIdentifier("logins.save")
+            }
+            .frame(maxWidth: .infinity)
         }
         .fittedSheet(expands: true)
     }
@@ -131,12 +150,14 @@ struct LoginImportSheet: View {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
-    private func end(mark: Glyph.Mark, color: Color, title: String, detail: String, button: String) -> some View {
+    private func end(
+        mark: Glyph.Mark, color: Color, title: String, detail: String, @ViewBuilder button: () -> some View
+    ) -> some View {
         VStack(spacing: Metrics.Spacing.l) {
             Glyph(mark, size: 44).foregroundStyle(color).accessibilityHidden(true)
             Text(title).font(.onboardingTitle).foregroundStyle(Palette.fg).accessibilityAddTraits(.isHeader)
             if !detail.isEmpty { Text(detail).font(.onboardingLead).foregroundStyle(Palette.muted) }
-            Button(button, action: close).buttonStyle(.pill(.filled)).accessibilityIdentifier("logins.done")
+            button().buttonStyle(.pill(.filled))
         }
         .multilineTextAlignment(.center)
         .fixedSize(horizontal: false, vertical: true)
@@ -160,10 +181,7 @@ struct LoginImportSheet: View {
 
     private func save() {
         Task {
-            await run.save(into: savedLogins, savedCards)
-            if case .done(let logins, let cards) = run.stage, logins.saved + logins.updated + cards.saved > 0 {
-                onSaved()
-            }
+            if await run.save(into: savedLogins, savedCards) { onSaved() }
         }
     }
 }

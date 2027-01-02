@@ -51,6 +51,9 @@ func loginsAndCards(_ logins: Int, _ cards: Int) -> String {
     let origin: Origin
     private(set) var stage = Stage.reading
     private(set) var isSaving = false
+    /// Why what he picked isn't all saved: his picks stay. Nil after his own Cancel, unless part of them was saved.
+    private(set) var problem: String?
+    private var isPasscodeMissing = false
     var selected: Set<String> = []
     var selectedCards: Set<Int> = []
     private var hasBegun = false
@@ -89,9 +92,16 @@ func loginsAndCards(_ logins: Int, _ cards: Int) -> String {
         }
     }
 
-    func save(into logins: SavedLogins, _ cards: SavedCards) async {
-        guard case .review(let parsed) = stage, !isSaving else { return }
-        isSaving = true
+    /// Back in the app with a passcode set: the line goes, and only his next tap saves.
+    func recheckPasscode() {
+        guard isPasscodeMissing, SavedLogins.deviceHasPasscode() else { return }
+        (isPasscodeMissing, problem) = (false, nil)
+    }
+
+    /// Whether anything was saved.
+    func save(into logins: SavedLogins, _ cards: SavedCards) async -> Bool {
+        guard case .review(let parsed) = stage, !isSaving else { return false }
+        (isSaving, isPasscodeMissing, problem) = (true, false, nil)
         let savedLogins = await logins.importBatch(
             parsed.candidates.filter { selected.contains($0.id) },
             reason: "Save imported logins on this \(DestinationCopy.device)")
@@ -101,7 +111,20 @@ func loginsAndCards(_ logins: Int, _ cards: Int) -> String {
             savedLogins.failed == 0
             ? await cards.add(picked) : ImportBatchResult(saved: 0, updated: 0, skipped: 0, failed: picked.count)
         isSaving = false
-        stage = .done(logins: savedLogins, cards: savedCards)
+        let written = (logins: savedLogins.saved + savedLogins.updated, cards: savedCards.saved)
+        let isAnySaved = written.logins + written.cards > 0
+        switch savedLogins.refusal ?? savedCards.refusal {
+        case .cancelled:
+            let kept = loginsAndCards(written.logins, written.cards)
+            problem = isAnySaved ? "\(kept) saved. You cancelled the rest." : nil
+        case .noPasscode:
+            (isPasscodeMissing, problem) = (true, DestinationCopy.setPasscode)
+        case nil where !isAnySaved && savedLogins.failed + savedCards.failed > 0:
+            problem = "Nothing was saved. Try again."
+        case nil:
+            stage = .done(logins: savedLogins, cards: savedCards)
+        }
+        return isAnySaved
     }
 
     @concurrent nonisolated private static func parse(_ url: URL) async throws -> ImportParseResult {
@@ -116,11 +139,10 @@ func loginImportSummary(_ logins: ImportBatchResult, _ cards: ImportBatchResult,
     let written = logins.saved + logins.updated + cards.saved
     let (skipped, failed) = (logins.skipped + cards.skipped, logins.failed + cards.failed)
     let title =
-        switch (written, failed) {
-        case (0, 0):
+        if written > 0 {
+            "\(loginsAndCards(logins.saved + logins.updated, cards.saved)) saved on this \(device)"
+        } else {
             skipped == 1 ? "Life already has this \(cards.skipped == 1 ? "card" : "login")" : "Life already has them"
-        case (0, _): "Nothing was saved"
-        default: "\(loginsAndCards(logins.saved + logins.updated, cards.saved)) saved on this \(device)"
         }
     var parts: [String] = []
     if written > 0 {
@@ -135,11 +157,7 @@ func loginImportSummary(_ logins: ImportBatchResult, _ cards: ImportBatchResult,
     if skipped > 0, written > 0 {
         parts.append(skipped == 1 ? "1 was already here." : "\(skipped) were already here.")
     }
-    if failed > 0 {
-        parts.append(
-            "\(failed) couldn’t be saved."
-                + (written == 0 ? " Check that a passcode is set on this \(device)." : ""))
-    }
+    if failed > 0 { parts.append("\(failed) couldn’t be saved.") }
     if isFile { parts.append("Delete the file now: anyone who opens it can read your passwords.") }
     return (title, parts.joined(separator: " "))
 }
@@ -149,5 +167,14 @@ extension OutsideThreadDoor {
     func openLoginImport(_ origin: LoginImportRun.Origin) {
         closeLoginPages()
         self.open(.loginImport(LoginImportRun(origin)), zoom: .system)
+    }
+
+    func chooseLoginFile() {
+        self.open(
+            .filesPicker(types: [.commaSeparatedText]) { result in
+                guard case .success(let urls) = result, let url = urls.first else { return }
+                // After the picker has closed itself.
+                Task { self.openLoginImport(.file(url)) }
+            }, zoom: .system)
     }
 }

@@ -104,6 +104,15 @@ struct SecurityPage: View {
         }
     }
 
+    /// Nil: this device couldn't read them, which is not "None yet".
+    private func vaultDetail(_ logins: Int?, _ cards: Int?) -> String {
+        guard let logins, let cards else { return "Couldn’t read what’s saved" }
+        if logins + cards == 0 {
+            return PhoneServices.keepsPaymentCards ? "Logins and cards. None yet" : "Logins. None yet"
+        }
+        return "\(loginsAndCards(logins, cards)) on this \(DestinationCopy.device)"
+    }
+
     @ViewBuilder private func rows(_ view: SettingsView) -> some View {
         let unlockState = life.unlock.state(view)
         let unlockDetail = unlockState.isReady ? "On, with \(PhoneBiometry.current.name)" : unlockState.summary
@@ -118,13 +127,11 @@ struct SecurityPage: View {
             mark: .key, id: AID.settingsRow("codes"),
             zooming: { door.openSettings(.codes, zoom: .from($0)) }
         )
-        let logins = life.savedLogins.list().count + (life.isMacPasswordKept ? 1 : 0)
-        let cards = life.savedCards.list().count
+        let logins = life.savedLogins.available().map { $0.count + (life.isMacPasswordKept ? 1 : 0) }
+        let cards = life.savedCards.available()?.count
         SettingsRowButton(
             title: "Your Vault",
-            detail: logins + cards == 0
-                ? (PhoneServices.keepsPaymentCards ? "Logins and cards. None yet" : "Logins. None yet")
-                : "\(loginsAndCards(logins, cards)) on this \(DestinationCopy.device)",
+            detail: vaultDetail(logins, cards),
             mark: .key, id: AID.vault,
             zooming: { door.openSettings(.vault, zoom: .from($0)) }
         )

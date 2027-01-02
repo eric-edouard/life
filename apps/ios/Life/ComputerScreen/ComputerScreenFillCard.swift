@@ -37,7 +37,7 @@ struct ComputerScreenFillCard: View {
                 .accessibilityLabel(label)
             } else {
                 ComputerScreenKey(label: label, isNext: isNext) {
-                    if let card = cards.first { use(card) } else { door.open(.addCard, zoom: .system) }
+                    if let card = cards.first { use(card) } else { addFirst() }
                 } mark: {
                     mark
                 }
@@ -46,7 +46,17 @@ struct ComputerScreenFillCard: View {
         .disabled(fill.step == .filling)
         .accessibilityIdentifier(AID.computerScreenFillCard)
         .motion(Motion.standard, value: fill.step)
-        .onChange(of: savedCards.additions(), initial: true) { cards = savedCards.saved.list() }
+        .onChange(of: savedCards.additions(), initial: true) { cards = savedCards.saved.available() ?? cards }
+    }
+
+    /// None known: read again, since cards that couldn't be read are not none.
+    private func addFirst() {
+        guard let read = savedCards.saved.available() else {
+            toasts.sayOfCard("Couldn’t read your saved cards. Try again.")
+            return
+        }
+        cards = read
+        if read.isEmpty { door.open(.addCard, zoom: .system) } else if read.count == 1 { use(read[0]) }
     }
 
     private var isNext: Bool { fill.step == .ready || fill.step == .filling }
@@ -70,13 +80,18 @@ struct ComputerScreenFillCard: View {
 
     private func use(_ saved: SavedCard) {
         Task {
+            var isCancelled = false
             let words = await fill.fill {
                 await savedCards.saved.card(
-                    saved, reason: "Fill \(saved.displayName) on this page", now: savedCards.now())
+                    saved, reason: "Fill \(saved.displayName) on this page", now: savedCards.now(),
+                    refused: { isCancelled = $0 == .cancelled })
             } with: {
                 await view.fillCard($0, isTapped: $1)
             }
-            if let words { toasts.sayOfCard(words) }
+            // His own Cancel says nothing. Any other failure reads the cards again: this one may be gone.
+            guard let words, !isCancelled else { return }
+            toasts.sayOfCard(words)
+            cards = savedCards.saved.available() ?? cards
         }
     }
 }

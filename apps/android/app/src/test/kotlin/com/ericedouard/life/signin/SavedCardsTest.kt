@@ -1,8 +1,10 @@
 package com.ericedouard.life.signin
 
+import android.hardware.biometrics.BiometricPrompt
 import com.ericedouard.life.FakePreferences
 import com.ericedouard.life.answers.OwnerCheck.Outcome
 import com.ericedouard.life.answers.passed
+import com.ericedouard.life.cards.OwnerPrompt
 import java.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -72,6 +74,31 @@ class SavedCardsTest {
         val other = PaymentCard.of("5555555555554444", "Sam", "2031-04", null, now)!!
         assertEquals(1, vault.importBatch(emptyList(), listOf(other)).cards?.failed)
         assertEquals(1, vault.cards().size)
+    }
+
+    @Test fun onlyAKnownCauseIsNamed() = runBlocking {
+        vault.importBatch(emptyList(), listOf(visa))
+        val other = PaymentCard.of("5555555555554444", "Sam", "2031-04", null, now)!!
+        for ((ended, refusal) in listOf(
+            OwnerPrompt.cancelled to VaultRefusal.Cancelled,
+            OwnerPrompt.noScreenLock to VaultRefusal.NoScreenLock,
+            OwnerPrompt.failed(BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT) to VaultRefusal.TooManyTries,
+            OwnerPrompt.stopped to null,
+            OwnerPrompt.failed(BiometricPrompt.BIOMETRIC_ERROR_HW_UNAVAILABLE) to null,
+        )) {
+            outcome = ended
+            var heard: VaultRefusal? = null
+            assertEquals(null, vault.card(vault.cards().single(), "Pay", now) { heard = it })
+            assertEquals(refusal, heard)
+            assertEquals(refusal, vault.importBatch(listOf(login), listOf(other)).refusal)
+            // Comparing it with the card already here asks first.
+            assertEquals(refusal, vault.importBatch(emptyList(), listOf(visa)).refusal)
+        }
+        assertEquals(1, vault.cards().size)
+        assertTrue(vault.list().isEmpty())
+        assertEquals(null, saveProblem(VaultRefusal.Cancelled))
+        hasLock = false
+        assertEquals(VaultRefusal.NoScreenLock, vault.importBatch(listOf(login)).refusal)
     }
 
     @Test fun aCardSavedWhileAnotherImportAsksIsKeptOnce() = runBlocking {

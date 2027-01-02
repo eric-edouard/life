@@ -42,15 +42,21 @@ public struct ImportParseResult: Sendable {
     }
 }
 
+/// Why this device's Vault opened or kept nothing, when the system itself says. Any other failure proves no cause.
+public enum VaultRefusal: Sendable { case cancelled, noPasscode }
+
 /// Exact per-item counts returned by `SavedLogins.importBatch`.
 public struct ImportBatchResult: Equatable, Sendable {
     public let saved: Int
     public let updated: Int
     public let skipped: Int
     public let failed: Int
+    /// What stopped it, if known.
+    public let refusal: VaultRefusal?
 
-    public init(saved: Int, updated: Int, skipped: Int, failed: Int) {
+    public init(saved: Int, updated: Int, skipped: Int, failed: Int, refusal: VaultRefusal? = nil) {
         (self.saved, self.updated, self.skipped, self.failed) = (saved, updated, skipped, failed)
+        self.refusal = refusal
     }
 }
 
