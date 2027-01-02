@@ -1635,7 +1635,7 @@ describe("hey-life-verified: wake mode (his Hey Life is enough)", () => {
     const shortWake = heardOf(
       [turn("0", 0, 1.25)],
       [
-        spokenWord(0.0, "Hey"),
+        spokenWord(0, "Hey"),
         spokenWord(0.25, "Life,"),
         spokenWord(0.55, "start"),
         spokenWord(0.85, "a"),
@@ -1658,17 +1658,16 @@ describe("hey-life-verified: wake mode (his Hey Life is enough)", () => {
     ).toEqual({ why: "no_clean_sample" });
     // Non-greeting turns (e.g. a bystander's 1.25 s turn after his greeting) still require 1.5 s clean speech.
     const withShortOther = heardOf(
-      [turn("0", 0, 2.0), turn("1", 2.2, 3.45)],
+      [turn("0", 0, 2), turn("1", 2.2, 3.45)],
       [
         ...said(0, "Hey Life, check my schedule"),
         ...said(2.25, "wait a second"),
       ]
     );
     const sampled = heyLifeCandidatesOf(withShortOther, { check: "wake" });
-    expect("why" in sampled).toBe(false);
-    if (!("why" in sampled)) {
-      expect(sampled.candidates.map((c) => c.turnIndex)).toEqual([0]);
-    }
+    expect(
+      "candidates" in sampled ? sampled.candidates.map((c) => c.turnIndex) : []
+    ).toEqual([0]);
   });
 
   it("lets a friend's laugh over part of his greeting go via cleanClipRange (1.5 s min)", () => {

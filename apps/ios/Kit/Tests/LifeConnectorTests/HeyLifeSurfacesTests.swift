@@ -328,6 +328,46 @@ private func opens(_ url: URL) -> ScreenLink? {
     #expect(!ask(.answering(entry: 1, step: nil)).isToasted(endToasted: nil))
 }
 
+@Test func wordsWaitingForHisTapSayWhyOnEverySurface() throws {
+    var waiting = ask(.transcribing)
+    (waiting.words, waiting.waitingOn) = ("Hey Life, water the ferns", .recording)
+    var needsSend = waiting
+    (needsSend.waitingOn, needsSend.waitLine) = (.needsSend, "Couldn’t confirm your voice.")
+    let shown = HeyLifePresentation(needsSend)
+    #expect(shown.title == "Couldn’t confirm your voice.")
+    #expect(shown.word == "Tap Send")
+    #expect(shown.glyph == .ended, "no spinner")
+    #expect(shown.words == "Hey Life, water the ferns")
+    #expect(needsSend.canSend && needsSend.canCancel && needsSend.isBeforeEntry && !needsSend.isFinal)
+    // True however late it is read, and a new reason reaches the Live Activity at once.
+    #expect(needsSend.shown(isStale: true) == needsSend)
+    #expect(needsSend.activityStep(after: waiting, at: t0, now: t0.addingTimeInterval(0.1)) == .update)
+    var refused = needsSend
+    refused.waitLine = "Life didn’t recognize your voice."
+    #expect(refused.activityStep(after: needsSend, at: t0, now: t0.addingTimeInterval(0.1)) == .update)
+    // The toast says it once.
+    #expect(needsSend.isToasted(endToasted: nil))
+    #expect(!needsSend.isToasted(endToasted: needsSend.id))
+    let decoded = try JSONDecoder().decode(SpokenAskState.self, from: JSONEncoder().encode(needsSend))
+    #expect(decoded == needsSend)
+    // A state with no reason, as his computer pushes it, still reads.
+    let pushed = try JSONEncoder().encode(ask(.transcribing))
+    #expect(!String(decoding: pushed, as: UTF8.self).contains("waitLine"))
+}
+
+@Test(arguments: [
+    ("not_his", "Couldn’t confirm your voice."), ("short_greeting", "Request was too short to confirm."),
+    ("timeout", "Your computer didn’t answer in time."), ("request_failed", "Your computer didn’t answer in time."),
+    ("language", "Waiting for full transcription took too long."), ("packet_gap_120", "Some audio was dropped."),
+    ("no_speech", "Couldn’t hear that clearly enough."), ("no_clean_sample", "Couldn’t hear that clearly enough."),
+    ("words_outside_turns", "Couldn’t hear that clearly enough."),
+    ("something_new", "Your recording hasn’t arrived yet."),
+])
+func eachReasonForWaitingHasItsPlainLine(why: String, line: String) {
+    #expect(HeyLifePresentation.recordingWaitLine(why) == line)
+    #expect(HeyLifePresentation.recordingWaitLine(nil) == "Your recording hasn’t arrived yet.")
+}
+
 @MainActor @Test func leavingTheThreadAgainNeverRepeatsAnEndsToast() throws {
     let thread = LifeThread(api: FakeLife(), cache: nil, now: { t0 })
     thread.noteSpokenWake(start: t0, end: t0.addingTimeInterval(1))

@@ -83,6 +83,109 @@ private func entry(
     #expect(asks.shown?.phase == .answered(entry: 7, firstLine: "Made-up answer"))
 }
 
+// MARK: The recording that never comes
+
+/// His speech said up to 3 s, the voice check leaving it to the recording for `why`, at most with `words` on screen.
+private func waitingForTheRecording(words: String?, why: String = "not_his") throws -> (asks: SpokenAsks, ask: UUID) {
+    var asks = SpokenAsks()
+    asks.heard(wake(0), joinGap: 15)
+    asks.heard(level: 0.8, at: t0.addingTimeInterval(3), joinGap: 15)
+    let ask = try #require(asks.shown?.id)
+    let end = t0.addingTimeInterval(3)
+    if let words { asks.heard(words: words, start: t0, end: end, ask: ask) }
+    asks.checking(ask: ask, .confirming, end)
+    asks.speechEnded(wakeStart: t0, at: end)
+    asks.checking(ask: ask, .recording, end, why)
+    #expect(asks.shown?.waitingOn == .recording)
+    return (asks, ask)
+}
+
+/// Life's entry covering no audio, or less than he said: it held the phone on "Waiting for the recording…" for 180 s.
+@Test(arguments: [nil, 1.5] as [TimeInterval?])
+func aRefusedRecordingEndsAWordlessWaitAtOnce(covered: TimeInterval?) throws {
+    var (asks, _) = try waitingForTheRecording(words: nil)
+    asks.received([
+        try entry(
+            5, at: 12, wakeStart: 0, speechStart: covered.map { _ in 0 }, speechEnd: covered,
+            error: "That wasn’t your voice, so Life did nothing.")
+    ])
+    #expect(
+        asks.shown?.phase
+            == .entryEnded(entry: 5, line: "That wasn’t your voice, so Life did nothing.", canContinue: false))
+    #expect(asks.nextChange == nil)
+}
+
+@Test(arguments: [nil, 1.5] as [TimeInterval?])
+func aRefusedRecordingLeavesHisWordsReadyToSendAtOnce(covered: TimeInterval?) throws {
+    var (asks, ask) = try waitingForTheRecording(words: "Hey Life, water the ferns")
+    let refused = try entry(
+        5, at: 12, wakeStart: 0, speechStart: covered.map { _ in 0 }, speechEnd: covered,
+        error: "That wasn’t your voice, so Life did nothing.")
+    asks.received([refused])
+    let kept = try #require(asks.shown)
+    #expect(kept.phase == .transcribing)
+    #expect(kept.waitingOn == .needsSend)
+    #expect(kept.waitLine == "That wasn’t your voice, so Life did nothing.")
+    #expect(kept.words == "Hey Life, water the ferns")
+    #expect(kept.canSend)
+    // His tap sends them, and the refusal read again never ends what he sent.
+    #expect(asks.sent(ask: ask, words: "Hey Life, water the ferns", localKey: "tap")?.wakeStart == t0)
+    asks.received([refused])
+    #expect(asks.shown?.sent == "Hey Life, water the ferns")
+    asks.received([
+        refused,
+        try entry(6, at: 20, wakeStart: 0, speechStart: 0, speechEnd: 3, askKey: "tap", answer: "Made-up answer"),
+    ])
+    #expect(asks.shown?.phase == .answered(entry: 6, firstLine: "Made-up answer"))
+}
+
+@Test func wordsWaitThirtySecondsForTheRecordingThenForHisTap() throws {
+    var (asks, ask) = try waitingForTheRecording(words: "Hey Life, water the ferns")
+    let limit = t0.addingTimeInterval(3 + 30)
+    // His speech at 3 s keeps the join window open until 18 s.
+    asks.advance(to: t0.addingTimeInterval(18))
+    #expect(asks.nextChange == limit)
+    asks.advance(to: limit.addingTimeInterval(-0.1))
+    #expect(asks.shown?.waitingOn == .recording)
+    asks.advance(to: limit)
+    let kept = try #require(asks.shown)
+    #expect(kept.waitingOn == .needsSend)
+    #expect(kept.waitLine == "Couldn’t confirm your voice.")
+    #expect(kept.canSend)
+    // No clock, delay or late check takes them back.
+    #expect(asks.nextChange == nil)
+    asks.advance(to: t0.addingTimeInterval(3600))
+    asks.ended(.offline, wakeStart: t0)
+    asks.uploadsFailing(sentThrough: nil, since: t0, now: t0.addingTimeInterval(3600))
+    asks.checking(ask: ask, .recording, t0.addingTimeInterval(3), "timeout")
+    #expect(asks.shown == kept)
+    // The recording, however late, still starts it.
+    for answer in [nil, "Made-up answer"] {
+        var late = asks
+        late.received([try entry(7, at: 90, wakeStart: 0, answer: answer)])
+        #expect(
+            late.shown?.phase
+                == (answer == nil ? .answering(entry: 7, step: nil) : .answered(entry: 7, firstLine: answer)))
+        #expect(late.shown?.waitingOn == nil)
+    }
+    // So does his tap, once.
+    #expect(asks.sent(ask: ask, words: "Hey Life, water the ferns")?.end == t0.addingTimeInterval(3))
+    #expect(asks.sent(ask: ask, words: "Hey Life, water the ferns") == nil)
+    #expect(asks.shown?.sent == "Hey Life, water the ferns")
+}
+
+@Test func wordsWaitingForHisTapSurviveARelaunch() throws {
+    var (asks, ask) = try waitingForTheRecording(words: "Hey Life, water the ferns", why: "short_greeting")
+    asks.advance(to: t0.addingTimeInterval(33))
+    let kept = try #require(asks.shown)
+    var restored = SpokenAsks(asks: [kept])
+    #expect(restored.shown?.waitingOn == .needsSend)
+    #expect(restored.shown?.waitLine == "Request was too short to confirm.")
+    restored.advance(to: t0.addingTimeInterval(3600))
+    #expect(restored.shown?.words == "Hey Life, water the ferns")
+    #expect(restored.sent(ask: ask, words: "Hey Life, water the ferns")?.wakeStart == t0)
+}
+
 @Test func hisSpeechEndingSaysTranscribingAtOnceAndOnlyForItsOwnListeningWake() throws {
     var asks = SpokenAsks()
     asks.heard(wake(0), joinGap: 15)

@@ -40,6 +40,9 @@ public struct SpokenAskState: Codable, Hashable, Sendable, Identifiable {
     /// How long an ask waits with no entry for it, once its join window closed, before the phone says it heard nothing
     /// back (`noNews`).
     public static let noNewsAfter: TimeInterval = 180
+    /// How long words on screen wait for the recording past his speech's end before they wait for his tap instead. Life
+    /// heard 38 of 43 wakes' recordings within 31.5 s (2 Jan 2027); a later one still starts his request.
+    public static let recordingWaitLimit: TimeInterval = 30
     /// How long "Life is answering" holds with no newer step before a surface with no clock of its own (a suspended
     /// app's Live Activity) stops claiming it: a step pushes it on again.
     public static let answeringStaleAfter: TimeInterval = 10 * 60
@@ -72,6 +75,8 @@ public struct SpokenAskState: Codable, Hashable, Sendable, Identifiable {
     /// What `transcribing` really waits on, as only this phone knows it; nil: his computer has his words and writes them
     /// down, which is also all a state it pushes can mean. Phone-local, like `words`.
     public var waitingOn: HeyLifeWait?
+    /// Why his words wait for his tap, in his words, while `waitingOn` is `needsSend`. Phone-local, like `words`.
+    public var waitLine: String?
     /// True when this state presents an active continuation speech interval after an earlier interval of the same wake
     /// was already submitted or entered. Phone-local (omitted from push payloads).
     public var isContinuation: Bool?
@@ -181,6 +186,7 @@ public struct SpokenAskState: Codable, Hashable, Sendable, Identifiable {
     /// once (`endToasted`, the ask whose end was), so leaving the thread again never repeats it.
     public func isToasted(endToasted: UUID?) -> Bool {
         if case .ended = phase { return id != endToasted }
+        if waitingOn == .needsSend, id == endToasted { return false }
         return isBeforeEntry && sent == nil
     }
 
@@ -209,7 +215,8 @@ public struct SpokenAskState: Codable, Hashable, Sendable, Identifiable {
     /// no entry ended in `noNews`; one answering says the phone heard nothing more, still opening its entry. Anything
     /// else shows as it is.
     public func shown(isStale: Bool) -> SpokenAskState {
-        guard isStale else { return self }
+        // His words waiting for his tap are as true late as they were on time.
+        guard isStale, waitingOn != .needsSend || phase != .transcribing else { return self }
         var shown = self
         switch phase {
         case .listening, .transcribing: shown.phase = .ended(.noNews)
@@ -228,6 +235,8 @@ public enum HeyLifeWait: String, Codable, Hashable, Sendable {
     case recording
     /// No check is in flight, and the pendant's audio has not reached the computer yet.
     case sending
+    /// Nothing is waited for any more: his words stay, ready for his tap on Send (`SpokenAskState.waitLine` says why).
+    case needsSend
 }
 
 /// Why a wake ended with no answer, as only the phone can know it. An ended entry shows its own line instead
@@ -310,7 +319,8 @@ extension SpokenAskState {
             }
         if let last, !isFinalClosing {
             if last == self { return .skip }
-            if last.phase == phase, last.waitingOn == waitingOn, last.words == words, last.sent == sent,
+            if last.phase == phase, last.waitingOn == waitingOn, last.waitLine == waitLine,
+                last.words == words, last.sent == sent,
                 last.sendHeld == sendHeld,
                 last.isContinuation == isContinuation, last.acceptsContinuation == acceptsContinuation,
                 let lastAt,
@@ -386,13 +396,18 @@ public struct HeyLifePresentation: Hashable, Sendable {
                 "Listening…", nil, .listening, nil, "Listening"
             )
             entry = nil
+        case .transcribing where state.waitingOn == .needsSend:
+            (title, subline, glyph, action, word) = (
+                state.waitLine ?? "Couldn’t confirm this automatically.", nil, .ended, nil, "Tap Send"
+            )
+            entry = nil
         case .transcribing:
             let (label, compact) =
                 switch state.waitingOn {
                 case .recording: ("Waiting for the recording…", "Waiting")
                 case .confirming: ("Confirming it’s you…", "Confirming")
                 case .sending: ("Sending it to your computer…", "Sending")
-                case nil: ("Transcribing…", "Transcribing")
+                case nil, .needsSend: ("Transcribing…", "Transcribing")
                 }
             (title, subline, glyph, action, word) = (label, nil, .transcribing, nil, compact)
             entry = nil
@@ -461,6 +476,20 @@ public struct HeyLifePresentation: Hashable, Sendable {
         case .wakeRefused: "Hey Life is off on your computer."
         case .noNews: "Life hasn’t heard back from your computer about this."
         case .spokenCancelled: spokenCancelledLine
+        }
+    }
+
+    /// Why words still wait once `SpokenAskState.recordingWaitLimit` passed, from the code the voice check gave for not
+    /// sending them (`hey_life.auto_send_skipped`).
+    public static func recordingWaitLine(_ why: String?) -> String {
+        switch why {
+        case "not_his", "unsure_voice": "Couldn’t confirm your voice."
+        case "short_greeting": "Request was too short to confirm."
+        case "timeout", "request_failed": "Your computer didn’t answer in time."
+        case "language": "Waiting for full transcription took too long."
+        case "no_speech", "no_clean_sample", "words_outside_turns": "Couldn’t hear that clearly enough."
+        case let why? where why.hasPrefix("packet_gap_"): "Some audio was dropped."
+        default: "Your recording hasn’t arrived yet."
         }
     }
 

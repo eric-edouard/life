@@ -67,8 +67,9 @@ public final class HeyLifeRun {
         /// Two consecutive live readings confirmed the speaker cancelled the ask in speech.
         public var spokenCancelled: @MainActor @Sendable (_ ask: UUID) -> Void
         public var dismiss: @MainActor @Sendable (_ ask: UUID, _ why: String) -> Void
-        /// The voice check of this ask began or ended.
-        public var checking: @MainActor @Sendable (_ ask: UUID, _ wait: HeyLifeWait?, _ speechEnd: Date) -> Void
+        /// The voice check of this ask began or ended; `reason`: why only the recording can still start it, as logged.
+        public var checking:
+            @MainActor @Sendable (_ ask: UUID, _ wait: HeyLifeWait?, _ speechEnd: Date, _ reason: String?) -> Void
         /// Sends his checked words; false when the ask no longer waits for them.
         public var send:
             @MainActor @Sendable (_ words: HeyLifeLiveWords.VerifiedWords, _ ask: UUID, _ speechEnd: Date) -> Bool
@@ -98,7 +99,10 @@ public final class HeyLifeRun {
             speechEnded: @escaping @MainActor @Sendable (_ wakeStart: Date, _ at: Date, _ request: String?) -> Void,
             spokenCancelled: @escaping @MainActor @Sendable (_ ask: UUID) -> Void = { _ in },
             dismiss: @escaping @MainActor @Sendable (_ ask: UUID, _ why: String) -> Void,
-            checking: @escaping @MainActor @Sendable (_ ask: UUID, _ wait: HeyLifeWait?, _ speechEnd: Date) -> Void,
+            checking:
+                @escaping @MainActor @Sendable (
+                    _ ask: UUID, _ wait: HeyLifeWait?, _ speechEnd: Date, _ reason: String?
+                ) -> Void,
             send:
                 @escaping @MainActor @Sendable (_ words: HeyLifeLiveWords.VerifiedWords, _ ask: UUID, _ speechEnd: Date)
                 -> Bool
@@ -555,12 +559,13 @@ public final class HeyLifeRun {
             candidate?.task.cancel()
             adopted = nil
         }
-        needs.checking(ask, .confirming, end)
+        needs.checking(ask, .confirming, end, nil)
         needs.speechEnded(wake.start, end, request)
         verifyingTask = Task {
-            let wait: HeyLifeWait?
+            /// Why only the recording can still start his request; nil when it isn't waited for.
+            let reason: String?
             if isHeld {
-                wait = nil
+                reason = nil
             } else if let adopted {
                 let result = await withTaskCancellationHandler {
                     await adopted.task.value
@@ -568,26 +573,26 @@ public final class HeyLifeRun {
                     adopted.task.cancel()
                 }
                 if Task.isCancelled {
-                    wait = nil
+                    reason = nil
                 } else if needs.isDictating()
                     || (fullThrough > wake.start && needs.isQuiet(wake.start..<fullThrough))
                 {
-                    wait = nil
+                    reason = nil
                 } else if result.verified != nil || result.why != nil {
-                    wait = finishVerifiedWords(
+                    reason = finishVerifiedWords(
                         ask: ask, speechEnd: end, verified: result.verified, why: result.why,
                         localSkip: result.localSkip, isPartlyUnconfirmed: result.isPartlyUnconfirmed,
                         timingFields: result.timingFields)
                 } else {
-                    wait = await sendVerifiedWords(
+                    reason = await sendVerifiedWords(
                         ask: ask, speechEnd: end, through: fullThrough, isContinuation: isContinuation)
                 }
             } else {
-                wait = await sendVerifiedWords(
+                reason = await sendVerifiedWords(
                     ask: ask, speechEnd: end, through: fullThrough, isContinuation: isContinuation)
             }
             // Cancelled, whatever cancelled it moved the ask on: a newer check keeps its own word.
-            if !Task.isCancelled { needs.checking(ask, wait, end) }
+            if !Task.isCancelled { needs.checking(ask, reason == nil ? nil : .recording, end, reason) }
         }
     }
 
@@ -675,7 +680,7 @@ public final class HeyLifeRun {
     /// is his voice (`POST /dictation/hey-life/verified`). Those words go as his ask with their exact submitted audio
     /// bounds (`LifeThread.sendHeyLifeWords(_:ask:speechEnd:audioStart:audioEnd:)`).
     private func sendVerifiedWords(ask: UUID, speechEnd: Date, through: Date, isContinuation: Bool) async
-        -> HeyLifeWait?
+        -> String?
     {
         let why = VerdictWhy()
         let isPartlyUnconfirmed = Mutex(false)
@@ -700,10 +705,11 @@ public final class HeyLifeRun {
             isPartlyUnconfirmed: isPartlyUnconfirmed.withLock { $0 }, timingFields: timing.fields)
     }
 
+    /// Sends the checked words, or gives the reason only the recording can still start his request.
     private func finishVerifiedWords(
         ask: UUID, speechEnd: Date, verified: HeyLifeLiveWords.VerifiedWords?, why: String?, localSkip: String?,
         isPartlyUnconfirmed: Bool, timingFields: [String: String]
-    ) -> HeyLifeWait? {
+    ) -> String? {
         // Seconds and a reason only, never the words: live tuning of the verified send.
         let since = String(format: "%.1f", needs.now().timeIntervalSince(speechEnd))
         guard let verified else {
@@ -721,7 +727,7 @@ public final class HeyLifeRun {
                 if !Task.isCancelled { needs.dismiss(ask, reason) }
                 return nil
             }
-            return .recording
+            return reason
         }
         guard !Task.isCancelled,
             let current = needs.shown(),

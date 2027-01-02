@@ -312,7 +312,8 @@ struct AskComposer<Plus: View>: View {
                                 .animation(Motion.standard, value: pendantStatusText(shown))
                                 .font(.line)
                                 .foregroundStyle(Palette.muted)
-                                .accessibleLineLimit()
+                                // Why his words wait for his tap is read whole.
+                                .accessibleLineLimit(shown.glyph == .ended ? 3 : 1)
                                 .truncationMode(.tail)
                         }
                         .padding(.leading, wordsLeadingInset)

@@ -247,7 +247,8 @@ that only delays the ask (the pendant dropped, offline, the computer not answeri
 keeps it, and Life's entry moves it on once his words get through; an answer stays nonterminal while follow-up speech
 can still join (bounded by the join window and any in-flight transcription), then ends and stays 5 minutes, a final
 reason 15, or until he swipes it away (a deliberate dismissal is never revived for that ask). With no news it says so
-(before an entry after 3 minutes, while answering after 11).
+(before an entry after 3 minutes, while answering after 11). Words still waiting for the recording 30 seconds past his
+last word, or refused by it, stay with the plain reason in place of the spinner, and his tap on Send asks.
 In the background (iOS refuses the phone a start there) one notification says the same at once, replaced in place,
 gone by itself 15 minutes after its last change, or as soon as the Mac's activity shows and the app is awake to see
 it; asleep, both stay until the app next runs. Offline, the Mac hears nothing: the notification stays and says why. In

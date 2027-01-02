@@ -695,6 +695,7 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
                     state = active,
                     isStopping = isHeyLifeStopping,
                     onCancel = { app.store.heyLife.cancelAsk() },
+                    onSend = { app.store.heyLife.sendPreview() },
                     onStop = { askId -> app.store.heyLife.stopAsk(askId) },
                     modifier = Modifier.widthIn(max = READING_WIDTH).padding(horizontal = gutter),
                 )

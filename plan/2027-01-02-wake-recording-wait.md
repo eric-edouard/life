@@ -88,5 +88,5 @@ Keep all deterministic security boundaries in code (on-device wake mark, biometr
 - [x] Independent plan review passes · M0
 - [x] Voice server scoped 1.0 s wake-turn floor + tests · M1
 - [x] Life server phonetic wake-marked onset + safe shortened marked-wake settlement + tests · M2
-- [ ] iOS/Mac/Android reconciliation, 30 s bounded recording wait, and kept-request UI (UI/copy via Claude Opus 5.6) + tests · M3
+- [x] iOS/Mac/Android reconciliation, 30 s bounded recording wait, and kept-request UI (UI/copy via Claude Opus 5.6) + tests · M3
 - [ ] Repeatable before/after timing proof, independent code review, static gate, and merge to main · M4
