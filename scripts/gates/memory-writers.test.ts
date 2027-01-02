@@ -5,7 +5,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 
 import { repoFiles } from "@life/server/src/core/git";
-import { isObject } from "@life/server/src/core/settings";
+import { isObject } from "@life/server/src/core/json";
 import { z } from "zod";
 
 import type { SyntaxNode } from "./gate-source.test";

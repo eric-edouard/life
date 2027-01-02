@@ -225,7 +225,6 @@ test("signInCodex drives real marker-emitting codex shim through cancel, retry, 
           stagedPath: codexShim,
         },
         ok: true as const,
-        rejections: [],
       });
     const controller = new AbortController();
     const cancelRun = signInCodex({

@@ -9,9 +9,9 @@ import { mkdirSync, realpathSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { clock } from "@life/server/src/core/clock";
+import { isObject } from "@life/server/src/core/json";
 import { pathInside } from "@life/server/src/core/path-inside";
 import { OWNER_DATA_DIR, real } from "@life/server/src/core/paths";
-import { isObject } from "@life/server/src/core/settings";
 import { spendGuard } from "@life/server/src/host/health/spending";
 import { shownClipsOf } from "@life/server/src/memory/needs-owner/voice-owner-requests";
 import { readConversationSummaryWork } from "@life/server/src/memory/people/conversation-summaries";

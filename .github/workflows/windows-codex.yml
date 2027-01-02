@@ -446,31 +446,23 @@ jobs:
           Invoke-LifeProof @('sign-in','codex','remove')
           if ((Test-Path $binary) -or (Test-Path $manifest)) { throw 'Removal incomplete' }
           Invoke-LifeProof @('--help')
-      - name: Install a separate Codex outside the checkout
-        id: local
+      - name: Stage the pinned CLI and check both models
         if: "!cancelled() && steps.dependencies.outcome == 'success'"
-        run: |
-          $prefix = Join-Path $env:RUNNER_TEMP 'npm'
-          npm install --global --prefix $prefix --ignore-scripts --no-audit --no-fund @openai/codex@0.177.3
-          if ($LASTEXITCODE -ne 0) { throw 'Separate Codex installation failed' }
-          $prefix >> $env:GITHUB_PATH
-      - name: Discover the separate CLI and check both models
-        if: "!cancelled() && steps.local.outcome == 'success'"
         shell: bash
         run: |
           LIFE_OWNER_DATA_DIR="$RUNNER_TEMP/codex-probe-data" bun -e '
             import { mkdir, realpath } from "node:fs/promises";
-            import { join, sep } from "node:path";
-            import { resolveTrustedCodexBinary } from "./apps/server/src/models/providers/codex/codex-trust";
+            import { join, resolve, sep } from "node:path";
+            import { stageAndVerifyCodexBinary } from "./apps/server/src/models/providers/codex/codex-trust";
             import { readCodexReadiness } from "./apps/server/src/models/providers/codex/codex";
             const root = await realpath(process.env.RUNNER_TEMP);
             const stagingRoot = join(await realpath(process.env.LOCALAPPDATA), "separate-stage");
-            const resolved = await resolveTrustedCodexBinary({ stagingRoot });
-            if (!resolved.ok) throw new Error(resolved.message);
-            const { sourcePath, stagedPath } = resolved.binary;
-            if (!sourcePath.startsWith(join(root, "npm") + sep) || !stagedPath.startsWith(stagingRoot + sep)) {
-              throw new Error("Life did not stage the separate npm installation");
+            const staged = await stageAndVerifyCodexBinary(resolve(process.env.PINNED_CLI), { stagingRoot });
+            if (!staged.ok) throw new Error(staged.rejection.detail);
+            if (!staged.binary.stagedPath.startsWith(stagingRoot + sep)) {
+              throw new Error("Life did not stage the pinned Codex binary into stagingRoot");
             }
+            const resolved = { ok: true, binary: staged.binary };
             const home = join(root, "empty-codex-home");
             await mkdir(home);
             for (const model of ["gpt-6.1-sol", "gpt-6.3-astra"]) {
@@ -484,22 +476,22 @@ jobs:
             }
           '
       - name: Check that a cold reuse keeps the staged identity
-        if: "!cancelled() && steps.local.outcome == 'success'"
+        if: "!cancelled() && steps.dependencies.outcome == 'success'"
         timeout-minutes: 5
         shell: bash
         run: |
           LIFE_OWNER_DATA_DIR="$RUNNER_TEMP/codex-probe-data" bun -e '
             import { mkdir, realpath, stat } from "node:fs/promises";
-            import { join } from "node:path";
+            import { join, resolve } from "node:path";
             import { verifyOsPublisherSignature } from "./apps/server/src/models/providers/codex/codex-signature";
-            import { stageAndVerifyCodexBinary, resolveTrustedCodexBinary } from "./apps/server/src/models/providers/codex/codex-trust";
+            import { stageAndVerifyCodexBinary } from "./apps/server/src/models/providers/codex/codex-trust";
             const root = join(await realpath(process.env.LOCALAPPDATA), "LifeCodexFixture");
             const stagingRoot = join(root, "codex-verified");
             await mkdir(root);
-            console.time("Windows discovery and staging");
-            const first = await resolveTrustedCodexBinary({ stagingRoot });
-            console.timeEnd("Windows discovery and staging");
-            if (!first.ok) throw new Error(JSON.stringify(first.rejections));
+            console.time("Windows staging");
+            const first = await stageAndVerifyCodexBinary(resolve(process.env.PINNED_CLI), { stagingRoot });
+            console.timeEnd("Windows staging");
+            if (!first.ok) throw new Error(first.rejection.detail);
             const {sourcePath, stagedPath, identity} = first.binary;
             const before = await stat(stagedPath, {bigint:true});
             let verified = false;
@@ -516,19 +508,19 @@ jobs:
             console.log("Verified cold reuse keeps the staged identity");
           '
       - name: Reject permissive access, junctions and occupied paths
-        if: "!cancelled() && steps.local.outcome == 'success'"
+        if: "!cancelled() && steps.dependencies.outcome == 'success'"
         timeout-minutes: 8
         shell: bash
         run: |
           LIFE_OWNER_DATA_DIR="$RUNNER_TEMP/codex-probe-data" bun -e '
             import { mkdir, realpath, symlink, writeFile } from "node:fs/promises";
-            import { join } from "node:path";
-            import { resolveTrustedCodexBinary, stageAndVerifyCodexBinary } from "./apps/server/src/models/providers/codex/codex-trust";
+            import { join, resolve } from "node:path";
+            import { stageAndVerifyCodexBinary } from "./apps/server/src/models/providers/codex/codex-trust";
             const root = join(await realpath(process.env.LOCALAPPDATA),"LifeStageFixture");
             await mkdir(root);
             const stagingRoot = join(root,"stage");
-            const first = await resolveTrustedCodexBinary({stagingRoot});
-            if(!first.ok) throw new Error(first.message);
+            const first = await stageAndVerifyCodexBinary(resolve(process.env.PINNED_CLI), {stagingRoot});
+            if(!first.ok) throw new Error(first.rejection.detail);
             const {sourcePath,stagedPath} = first.binary;
             const reject = async (dir, reason, cache) => {
               const result = await stageAndVerifyCodexBinary(sourcePath,{stagingRoot:dir,publisherCache:cache});

@@ -148,7 +148,6 @@ test("a missing program or sign-in, or a Codex update, can be tried later; an un
       kind: "missing_cli" as const,
       message: "Install Codex in Life settings.",
       ok: false as const,
-      rejections: [],
     });
   const run = () => runVoiceModelCall(codex, { codexHome, resolve, root });
   // Not signed in.
@@ -203,8 +202,7 @@ while [ $# -gt 0 ]; do [ "$1" = -o ] && printf final > "$2"; shift; done; printf
       call({ effort: "medium", engine: "codex", model: "gpt-made-up" }),
       {
         codexHome,
-        resolve: () =>
-          Promise.resolve({ binary, ok: true as const, rejections: [] }),
+        resolve: () => Promise.resolve({ binary, ok: true as const }),
         root: join(home, "component"),
         verify: (_, ctx) => {
           verified.push(ctx);

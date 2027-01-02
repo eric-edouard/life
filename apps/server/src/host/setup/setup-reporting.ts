@@ -6,10 +6,11 @@ import {
   Consent as SetupConsent,
   sendToDeveloper,
 } from "../../core/developer-reporting";
+import { isObject } from "../../core/json";
 import { SyncLockTimeout } from "../../core/lock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { isObject, setSettings, settings } from "../../core/settings";
+import { setSettings, settings } from "../../core/settings";
 import { ALL_SETUP_PAGES } from "../../wire/settings/mac-step-catalog";
 import { hasPairedPhone } from "../connector/oauth-store";
 import { hostPlatform } from "../platform/host-platform";

@@ -71,7 +71,6 @@ const resolveManagedCodex = async (
       ok: false,
       kind: "missing_cli",
       message: "Install Codex in Life settings.",
-      rejections: [],
     };
   }
   if (state) {
@@ -87,7 +86,7 @@ const resolveManagedCodex = async (
         selected?.sha256 === state.active.sha256 &&
         selected.hostSha256 === state.active.hostSha256
       ) {
-        return { ok: true, binary, rejections: [] };
+        return { ok: true, binary };
       }
     } catch {
       // A changed executable or folder must never fall through to PATH.
@@ -97,7 +96,6 @@ const resolveManagedCodex = async (
     ok: false,
     kind: "untrusted_cli",
     message: "Life could not verify Codex. Reinstall it in settings.",
-    rejections: [],
   };
 };
 

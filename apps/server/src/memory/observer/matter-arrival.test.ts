@@ -6,9 +6,10 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
+import { isObject } from "../../core/json";
 import { appendJsonl } from "../../core/jsonl";
 import * as logs from "../../core/log";
-import { isObject, setSettings, settings } from "../../core/settings";
+import { setSettings, settings } from "../../core/settings";
 import { stamp } from "../../models/llm";
 import { Correction } from "../../records/correction";
 import type { MatterSeed } from "../../test-data/test-matters";

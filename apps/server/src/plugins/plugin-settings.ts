@@ -2,11 +2,11 @@ import { join } from "node:path";
 
 import { sliceWellFormedOf } from "../core/clip-words";
 import { readJsonIfThere, writeJson } from "../core/files";
+import { isObject } from "../core/json";
 import { pathInside } from "../core/path-inside";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { PluginId } from "../core/plugin-id";
 import { notDone } from "../core/refused";
-import { isObject } from "../core/settings-schema";
 import type { SettingsPlugin } from "../wire/live-voice";
 import type { PluginSettingField } from "./contract";
 import { MISSING_CAPABILITIES_MESSAGE } from "./contract";

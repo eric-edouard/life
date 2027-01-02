@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { isObject } from "@life/server/src/core/settings";
+import { isObject } from "@life/server/src/core/json";
 
 import type { DesignCheckContext } from "./design-decisions-checks";
 import { extraDesignDecisionChecksOf } from "./design-decisions-checks";

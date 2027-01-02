@@ -28,9 +28,9 @@ import { dirname, join, relative } from "node:path";
 
 import { clock, daysBefore } from "@life/server/src/core/clock";
 import { gitOut } from "@life/server/src/core/git";
+import { isObject } from "@life/server/src/core/json";
 import { LIFE_STATE_DIR, OWNER_DATA_DIR } from "@life/server/src/core/paths";
 import { exec, execOk } from "@life/server/src/core/proc";
-import { isObject } from "@life/server/src/core/settings";
 import { copyDb } from "@life/server/src/core/sqlite";
 import { ARRIVAL_QUIET } from "@life/server/src/memory/intake/arrival-gate";
 import {

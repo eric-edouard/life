@@ -1,9 +1,9 @@
 import { z } from "zod";
 
 import { clock } from "../../core/clock";
+import { isObject } from "../../core/json";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import {
-  isObject,
   isServiceOn,
   RecordingChoice,
   SERVICE_DEFAULTS,

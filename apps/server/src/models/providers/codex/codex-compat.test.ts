@@ -278,7 +278,7 @@ const readAllReadinessStates = (): Promise<
 > => {
   const staged = fakeStaged("c".repeat(SHA_HEX_LEN), "/staged/codex");
   const resolveOk = (): Promise<CodexResolveResult> =>
-    Promise.resolve({ binary: staged, ok: true, rejections: [] });
+    Promise.resolve({ binary: staged, ok: true });
   return Promise.all([
     readCodexReadiness({
       resolveBinary: (): Promise<CodexResolveResult> =>
@@ -286,7 +286,6 @@ const readAllReadinessStates = (): Promise<
           kind: "missing_cli",
           message: "Install Codex",
           ok: false,
-          rejections: [],
         }),
     }),
     readCodexReadiness({
@@ -295,7 +294,6 @@ const readAllReadinessStates = (): Promise<
           kind: "untrusted_cli",
           message: "Bad signature",
           ok: false,
-          rejections: [],
         }),
     }),
     readCodexReadiness({
@@ -351,7 +349,7 @@ const runAskFailurePaths = (
 ): Promise<[string, string, string, string, string]> => {
   const staged = fakeStaged("e".repeat(SHA_HEX_LEN), "/staged/codex");
   const okResolve = (): Promise<CodexResolveResult> =>
-    Promise.resolve({ binary: staged, ok: true, rejections: [] });
+    Promise.resolve({ binary: staged, ok: true });
   const call = sampleCall(dir);
   return Promise.all([
     catchAskErrorName((): Promise<unknown> =>
@@ -361,7 +359,6 @@ const runAskFailurePaths = (
             kind: "missing_cli",
             message: "missing",
             ok: false,
-            rejections: [],
           }),
       })
     ),
@@ -372,7 +369,6 @@ const runAskFailurePaths = (
             kind: "untrusted_cli",
             message: "untrusted",
             ok: false,
-            rejections: [],
           }),
       })
     ),
@@ -585,7 +581,7 @@ describe("local-codex-compatibility: verified execution and quota", (): void => 
           {
             codexHome,
             resolveBinary: (): Promise<CodexResolveResult> =>
-              Promise.resolve({ binary: staged, ok: true, rejections: [] }),
+              Promise.resolve({ binary: staged, ok: true }),
             verifyBinary: (): Promise<CodexVerificationReport> =>
               Promise.resolve(okCompatReport("memory", "gpt-6.3-astra")),
           }
@@ -665,7 +661,6 @@ describe("local-codex-compatibility: typed execution failures", (): void => {
               Promise.resolve({
                 binary: fakeStaged("8".repeat(SHA_HEX_LEN), "/staged/codex"),
                 ok: true,
-                rejections: [],
               }),
             verifyBinary: (): Promise<CodexVerificationReport> =>
               Promise.resolve(timedOutCompatReport("memory", "gpt-6.3-astra")),

@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
-import { isObject } from "@life/server/src/core/settings";
+import { isObject } from "@life/server/src/core/json";
 import { spendGuard } from "@life/server/src/host/health/spending";
 import type { MatterBatchItem } from "@life/server/src/memory/matters/matter-candidates";
 import {

@@ -1,7 +1,7 @@
 import { z } from "zod";
 
+import { isObject } from "../core/json";
 import { PluginId } from "../core/plugin-id";
-import { isObject } from "../core/settings-schema";
 import type { PaymentsBackend } from "../payments/contract";
 import { isoDateTime } from "../records/fields";
 import type { PluginSourceKindSchema } from "../records/plugin-source";

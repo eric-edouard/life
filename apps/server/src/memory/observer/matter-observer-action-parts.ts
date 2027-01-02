@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { DAY, MIN } from "../../core/clock";
-import { isObject } from "../../core/settings";
+import { isObject } from "../../core/json";
 import { isoDate, isoDateTime, PersonRef, slug } from "../../records/fields";
 import { NextStep } from "../../records/matter";
 import type { MatterNow } from "../../records/matter-event";

@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { Push } from "@life/push-relay/push";
-import { isObject } from "@life/server/src/core/settings";
+import { isObject } from "@life/server/src/core/json";
 import { ITEM_STATES } from "@life/server/src/host/life-thread/life-thread";
 import { MessageDraft } from "@life/server/src/memory/asks/draft";
 import { NEED_KINDS, RequestNeed } from "@life/server/src/memory/asks/needs";

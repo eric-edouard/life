@@ -5,6 +5,7 @@ import { z } from "zod";
 import { AGENT_DRIVER_IDS } from "./agent-providers";
 import { AgentRole } from "./agent-role";
 import { Engine } from "./engine";
+import { isObject } from "./json";
 import {
   InstanceId,
   SelectedModel,
@@ -594,10 +595,6 @@ export const Settings = z
   })
   .strict();
 export type Settings = z.infer<typeof Settings>;
-
-/** A JSON object: not null, not an array. */
-export const isObject = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** The effective state of a service object; absent connector means on, other absent services mean off. */
 export const isServiceOn = (value: unknown, defaultOn: boolean) =>
