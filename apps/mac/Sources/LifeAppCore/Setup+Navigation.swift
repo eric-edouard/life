@@ -49,6 +49,7 @@ extension Setup {
         codex.stop()
         address.stop()
         voice.stop()
+        pairing.hideCode()
         supervisor.clearSetupFailures()
     }
 

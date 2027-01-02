@@ -59,7 +59,8 @@ public final class SetupPairing {
         codeExpired = false
         isLate = false
         why = nil
-        codeShown = Task {
+        codeShown = Task { [weak self] in
+            guard let self else { return }
             let result: SetupHost.Ran = await host.run(["pair", "--link"])
             guard !Task.isCancelled else { return }
             isLoadingCode = false
@@ -84,6 +85,7 @@ public final class SetupPairing {
     /// The code off the screen: its 5 minutes are up, or he left the step.
     public func hideCode(expired: Bool = false) {
         codeShown?.cancel()
+        codeShown = nil
         isLoadingCode = false
         isLate = false
         qr = nil
@@ -93,11 +95,6 @@ public final class SetupPairing {
 }
 
 extension Setup {
-    public typealias PairMode = SetupPairing.Mode
-
-    internal static let pairingCodeLifetime: Duration = SetupPairing.codeLifetime
-    internal static let pairLateAfter: Duration = SetupPairing.lateAfter
-
     /// The phone paired while this step shows (never when he opened it with a phone already paired): confirms pairing
     /// at once, then first run asks for Unlock, which needs the phone, and setup ends.
     public func watchPhone() {

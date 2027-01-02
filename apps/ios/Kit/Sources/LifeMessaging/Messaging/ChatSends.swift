@@ -66,14 +66,6 @@ public final class ChatSends {
         public let isRevising: Bool
     }
 
-    public typealias RefusalCopy = ChatSendRules.RefusalCopy
-    /// A typed card lapses 1 h after its ask (`onSilence: drop`).
-    public static let lapse: TimeInterval = ChatSendRules.lapse
-
-    public static func humanizeRefusal(_ raw: String, recipient: String?) -> RefusalCopy {
-        ChatSendRules.humanizeRefusal(raw, recipient: recipient)
-    }
-
     /// Confirmed sends are reloadable from Life; unfinished or uncertain work pins its composer.
     public var hasUnfinishedWork: Bool {
         outgoing.contains { $0.phase != .sent } || edits.values.contains { !$0.isSent } || !answeringDrafts.isEmpty

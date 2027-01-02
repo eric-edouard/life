@@ -66,8 +66,6 @@ public final class SetupUnlock {
 }
 
 extension Setup {
-    public typealias UnlockAction = SetupUnlock.Action
-
     var isUnlockAlone: Bool { explicit == .unlock && supervisor.info?.started == true }
     public var unlockAnswer: String { unlock.answer(saveWhy: saveWhy, isAlone: isUnlockAlone) }
 

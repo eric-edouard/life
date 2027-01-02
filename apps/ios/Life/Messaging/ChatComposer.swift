@@ -265,7 +265,7 @@ struct ChatComposer: View {
             )
         }
         if let refusal = sends.refusal {
-            let copy = ChatSends.humanizeRefusal(
+            let copy = ChatSendRules.humanizeRefusal(
                 refusal,
                 recipient: recipientFirstName.isEmpty ? nil : recipientFirstName)
             return PendantNotice(
@@ -277,7 +277,7 @@ struct ChatComposer: View {
             )
         }
         if let failure = reply.failure {
-            let copy = ChatSends.humanizeRefusal(failure, recipient: nil)
+            let copy = ChatSendRules.humanizeRefusal(failure, recipient: nil)
             return PendantNotice(
                 id: Self.draftAskNoticeID,
                 tone: .warning,

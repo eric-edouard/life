@@ -248,8 +248,6 @@ extension Setup {
         if agentAccounts.accounts == nil, !isCatalogRead { return .checking("Checking agent account…") }
         return .notReady("No ready agent account found yet. Open AI accounts to check status.")
     }
-    /// Whether a managed Codex update, removal or model operation is running.
-    public var isCodexBusy: Bool { codex.isBusy }
     /// Existing `settings.updateChecks` switch, surfaced from `life app`.
     public var codexUpdateChecksEnabled: Bool { supervisor.info?.updateChecks ?? true }
     /// The Mac's own language, named in English: Life writes his memory in it.

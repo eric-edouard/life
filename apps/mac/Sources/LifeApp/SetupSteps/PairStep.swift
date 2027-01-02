@@ -196,7 +196,7 @@ struct PairStep: View {
     }
 }
 
-private extension Setup.PairMode {
+private extension SetupPairing.Mode {
     var title: String {
         switch self {
         case .firstPhone: "Now your phone"
