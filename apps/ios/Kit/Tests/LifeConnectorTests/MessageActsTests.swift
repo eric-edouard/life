@@ -264,6 +264,106 @@ private final class Box<T>: @unchecked Sendable {
     #expect(store.whyNotSendDraft(through: "whatsapp", in: .chat(ben)) == "Sending needs your computer.")
 }
 
+/// The list as Life sends it, with this phone paired to send or not and WhatsApp in `state`.
+private func listWhere(sendsFromHere: Bool = true, whatsapp state: String) throws -> String {
+    try wireText("life/read_chat_list.json")
+        .replacingOccurrences(of: #""state": "unknown""#, with: #""state": "\#(state)""#)
+        .replacingOccurrences(of: #""sendsFromHere": false"#, with: #""sendsFromHere": \#(sendsFromHere)"#)
+}
+
+private func whatsappIntegration(_ more: String = #""requirements":[],"canReconnectFromPhone":true"#) throws
+    -> IntegrationList
+{
+    try JSONDecoder.wire.decode(
+        IntegrationList.self,
+        from: Data(
+            """
+            [{"id":"network:whatsapp","name":"WhatsApp","group":"messaging","icon":"whatsapp","privacy":"",
+              "state":"waiting_on_user",\(more)}]
+            """.utf8))
+}
+
+/// A draft's or a forward's Send held by the pairing or a sign-in names its one way out, from typed facts alone;
+/// anything else that holds it (out of reach, down, connecting, unknown, a permission of the computer) offers none.
+@Test @MainActor func aHeldSendOffersPairReconnectOrThePIN() async throws {
+    let life = FakeLife()
+    let outOfReach = Box(false)
+    let store = await messaging(life, outOfReach: outOfReach)
+    let integrations = try whatsappIntegration()
+    func way(_ integrations: IntegrationList?, card: RequestForOwner? = nil) -> SendRecovery? {
+        store.sendRecovery(through: "whatsapp", in: .chat(ben), integrations: integrations, card: card)
+    }
+
+    life.listed = { _ in try listWhere(whatsapp: "signed_out") }
+    await store.list.refresh(isWhole: true)
+    #expect(store.sendBlocker(through: "whatsapp", in: .chat(ben)) == .signedOut)
+    #expect(way(integrations) == .reconnect(.reconnectNetwork("whatsapp")))
+    // Not read yet: held, its way out still unknown.
+    #expect(way(nil) == nil)
+    #expect(way(try whatsappIntegration(#""requirements":[]"#)) == nil)
+    let noAccess = #"{"kind":"permission","check":"full_disk_access","done":false}"#
+    #expect(way(try whatsappIntegration(#""canReconnectFromPhone":true,"requirements":[\#(noAccess)]"#)) == nil)
+    let pin = try JSONDecoder.wire.decode(
+        RequestForOwner.self,
+        from: Data(
+            """
+            {"ref":"fix:signed-out/whatsapp","cardVersion":"0123456789abcdef","group":"fix","title":"WhatsApp","asker":"life",
+             "question":"Sign in","clips":[],"likelyPeople":[],"links":[],"options":[],
+             "needs":[{"kind":"text","line":"PIN: 1234","label":"PIN","text":"1234"}]}
+            """.utf8))
+    #expect(way(integrations, card: pin) == .showPIN("fix:signed-out/whatsapp"))
+    // Mail has no network of Life's to sign in to.
+    #expect(store.sendBlocker(through: nil) == nil)
+    outOfReach.value = true
+    #expect(store.sendBlocker(through: "whatsapp", in: .chat(ben)) == nil && way(integrations) == nil)
+    outOfReach.value = false
+
+    for state in ["ready", "connecting", "down", "unknown"] {
+        life.listed = { _ in try listWhere(whatsapp: state) }
+        await store.list.refresh(isWhole: true)
+        #expect(store.sendBlocker(through: "whatsapp", in: .chat(ben)) == nil && way(integrations) == nil)
+    }
+
+    life.listed = { _ in try listWhere(sendsFromHere: false, whatsapp: "signed_out") }
+    await store.list.refresh(isWhole: true)
+    #expect(store.sendBlocker(through: "whatsapp", in: .chat(ben)) == .unpaired)
+    #expect(way(integrations, card: pin) == .pair)
+}
+
+/// Signing in again sends nothing by itself: the forward held meanwhile goes on his next Send alone.
+@Test @MainActor func aForwardHeldBySignInWaitsForHisNextSend() async throws {
+    let life = FakeLife()
+    let store = await messaging(life)
+    store.answer = { _, _ in .idle }
+    life.listed = { _ in try listWhere(whatsapp: "signed_out") }
+    await store.list.refresh(isWhole: true)
+    let mine = try message(1)
+    #expect(await store.forward(mine, into: ben, seen: []) == .outOfReach)
+    life.listed = { _ in try listWhere(whatsapp: "ready") }
+    await store.list.refresh(isWhole: true)
+    #expect(store.canSend(in: .chat(ben), through: "whatsapp"))
+    #expect(life.typedAsks.withLock { $0 }.isEmpty)
+    _ = await store.forward(mine, into: ben, seen: [])
+    #expect(life.typedAsks.withLock { $0 }.count == 1)
+}
+
+/// A forward that may have gone is never sent twice, whatever he reopens; another chat's is its own, and another
+/// pairing starts with none.
+@Test @MainActor func aForwardThatMayHaveGoneIsNeverSentAgain() async throws {
+    let life = FakeLife()
+    let store = await messaging(life)
+    store.answer = { _, _ in .failed(ActionFailure(reason: "Dropped", retry: .no, mayHaveHappened: true), steps: []) }
+    let mine = try message(1)
+    let end = await store.forward(mine, into: ben, seen: [])
+    #expect(store.unsureForward(mine, into: ben) == end)
+    #expect(await store.forward(mine, into: ben, seen: []) == end)
+    #expect(life.typedAsks.withLock { $0 }.count == 1)
+    #expect(store.unsureForward(mine, into: cleo) == nil)
+    #expect(store.unsureForward(try message(2), into: ben) == nil)
+    store.startOver()
+    #expect(store.unsureForward(mine, into: ben) == nil)
+}
+
 @Test @MainActor func nothingGoesToAChatWhoseNetworkIsDown() async throws {
     let life = FakeLife()
     life.paged = { _ in

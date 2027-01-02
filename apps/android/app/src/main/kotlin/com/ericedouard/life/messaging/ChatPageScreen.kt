@@ -136,7 +136,10 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
     var confirmUnsend by remember { mutableStateOf<Pair<ChatMessage, Int?>?>(null) }
     var reactionDetail by remember { mutableStateOf<ChatMessage.Reaction?>(null) }
     var emojiPickerFor by remember { mutableStateOf<ChatMessage?>(null) }
-    var forwarding by remember { mutableStateOf<ChatMessage?>(null) }
+    /** What he forwards and the chat he picked, by their ids: both stand while he signs in again on a page over this one. */
+    var forwardingId by rememberSaveable { mutableStateOf<String?>(null) }
+    var forwardingInto by rememberSaveable { mutableStateOf<String?>(null) }
+    var forwarding by remember { mutableStateOf(forwardable(model.messages, forwardingId)) }
     val context = LocalContext.current
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -540,7 +543,11 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
                     }
                     is MessageAct.Hide -> hide(message, act.toHidden)
                     MessageAct.Edit -> app.chats.edit(activeTarget, message)
-                    MessageAct.Forward -> forwarding = message
+                    MessageAct.Forward -> {
+                        forwarding = message
+                        forwardingId = message.id
+                        forwardingInto = null
+                    }
                 }
             },
             onDismiss = { focusedMessage = null },
@@ -573,7 +580,11 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
         )
     }
     forwarding?.let { message ->
-        ForwardSheet(app.chats, isOutOfReach = app.thread.outOfReachSince != null, message = message) { forwarding = null }
+        ForwardSheet(app, message, into = forwardingInto?.let { ChatRef.parse(it) }, onPick = { forwardingInto = it?.description }) {
+            forwarding = null
+            forwardingId = null
+            forwardingInto = null
+        }
     }
     selectedAnnotation?.let { annotation ->
         PluginAnnotationSheet(

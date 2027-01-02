@@ -23,6 +23,17 @@ extension NetworkReach {
     }
 }
 
+/// What holds a Send that only he can lift (`MessagingStore.sendBlocker`).
+public enum SendBlocker: Sendable, Equatable { case unpaired, signedOut }
+
+/// Where he lifts it (`MessagingStore.sendRecovery`).
+public enum SendRecovery: Sendable, Equatable {
+    case pair
+    case reconnect(SettingsPlace)
+    /// The sign-in card that holds the PIN.
+    case showPIN(String)
+}
+
 /// Shared chat reads and sends. A slow file download never marks the Mac unreachable.
 @preconcurrency
 @MainActor @Observable
@@ -41,6 +52,8 @@ public final class MessagingStore {
     public let archived: ChatListStore
     public let versionReads: ReadStore<MessageVersions>
     public let forwardReads: ReadStore<[ChatMessage]>
+    /// shortcut: kept until the app closes or pairs again; keep it on disk, as Android does, to outlive a restart.
+    private var unsureForwards: [String: ChatAnswerEnd] = [:]
     /// Report read results to the shared reachability check.
     @ObservationIgnored public var noteRead: (Result<Void, MCPError>, Date) -> Void {
         get { reads.noteRead }
@@ -288,6 +301,28 @@ public final class MessagingStore {
         return reach(through: channel, in: target)?.notice(name).map { "\($0)." } ?? "\(name) isn’t connected."
     }
 
+    /// What holds a Send until he acts: this phone's pairing, then its network's sign-in. Nil for anything that isn't
+    /// known to be one of the two (Life out of reach, a network down or still connecting, a state not read).
+    public func sendBlocker(through channel: String?, in target: ChatPageTarget? = nil) -> SendBlocker? {
+        guard let channel, !isOutOfReach() else { return nil }
+        if isUnpairedToSend { return .unpaired }
+        return reach(through: channel, in: target)?.state == .signedOut ? .signedOut : nil
+    }
+
+    /// The page that lifts `sendBlocker`; nil where this phone has none (a permission only the computer can give).
+    /// `card`: the network's open sign-in card, whose PIN comes first.
+    public func sendRecovery(
+        through channel: String?, in target: ChatPageTarget? = nil, integrations: IntegrationList?,
+        card: RequestForOwner?
+    ) -> SendRecovery? {
+        guard let channel, let blocker = sendBlocker(through: channel, in: target) else { return nil }
+        guard blocker == .signedOut else { return .pair }
+        guard integrations?.integration("network:\(channel)")?.needsFullDiskAccess != true else { return nil }
+        if let ref = card?.signInPINRef(for: channel) { return .showPIN(ref) }
+        return reach(through: channel, in: target)?
+            .reconnectPage(for: channel, integrations: integrations, card: card).map(SendRecovery.reconnect)
+    }
+
     private func reach(through source: String?, in target: ChatPageTarget?) -> NetworkReach? {
         guard let source else { return nil }
         if let target, let page = pages[target], page.networkReachSource == source {
@@ -419,8 +454,14 @@ public final class MessagingStore {
         return .failure(.unreadable)
     }
 
+    /// How a forward of `message` into `chat` ended when it may have gone: it is never sent again, only checked.
+    public func unsureForward(_ message: ChatMessage, into chat: ChatRef) -> ChatAnswerEnd? {
+        unsureForwards["\(message.id) \(chat)"]
+    }
+
     /// Forward the exact preview, including file digests, against its last visible second.
     public func forward(_ message: ChatMessage, into chat: ChatRef, seen: [ChatMessage]) async -> ChatAnswerEnd {
+        if let unsure = unsureForward(message, into: chat) { return unsure }
         guard canSend(in: .chat(chat), through: chat.source) else { return .outOfReach }
         var bytes: [Data] = []
         for file in message.files {
@@ -431,7 +472,12 @@ public final class MessagingStore {
         let digest = ForwardDigest.of(text: message.text, files: bytes)
         var card = OwnerComposedMessage.forward(message.id, digest: digest, into: chat, seenUpTo: seen.first?.id)
         card.sameSecond = seen.count > 1 ? seen.dropFirst().map(\.id.description) : nil
-        return await answerSend(.typed(card), in: .chat(chat))
+        let pairing = reads.generation.current
+        let end = await answerSend(.typed(card), in: .chat(chat))
+        if case .answered(_, let state) = end, DraftDelivery(state).isMayHaveGone, reads.generation.current == pairing {
+            unsureForwards["\(message.id) \(chat)"] = end
+        }
+        return end
     }
 
     /// A voice note's word timings (`read_voice_note_transcript`), nil when it has none or can't be heard now.
@@ -572,6 +618,7 @@ public final class MessagingStore {
     public func startOver(cache: ReadCache? = nil) {
         versionReads.startOver()
         forwardReads.startOver()
+        unsureForwards = [:]
         list.dropHeld()
         list.cache = cache
         api.clearChatFileCache()

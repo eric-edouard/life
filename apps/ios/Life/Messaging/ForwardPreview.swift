@@ -1,3 +1,4 @@
+import LifeMessaging
 import LifeUI
 import SwiftUI
 
@@ -21,6 +22,9 @@ struct ForwardPreview: View {
     var isSending = false
     /// Off while Life or the chat's network is out of reach.
     var canSend = true
+    /// What holds Send that he can lift, and the way to it where the sheet can keep this chat picked meanwhile.
+    var blocked: String?
+    var recovery: SendRecovery?
     let send: () -> Void
 
     var body: some View {
@@ -61,11 +65,20 @@ struct ForwardPreview: View {
                     Text(refusal).font(.meta).foregroundStyle(Palette.flag)
                         .frame(maxWidth: .infinity, alignment: .leading).appears()
                 }
+                if let blocked {
+                    HStack(spacing: Metrics.Spacing.s) {
+                        Text(blocked).font(.meta).foregroundStyle(Palette.muted)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        if let recovery { SendRecoveryButton(recovery: recovery).appears(Motion.fade) }
+                    }
+                    .frame(minHeight: Metrics.tapTarget).appears()
+                }
                 Button(GlanceCopy.send, action: send)
                     .buttonStyle(PillStyle(kind: .filled, isBusy: isSending))
                     .disabled(!canSend || isSending || lastLine == nil)
             }
         }
         .motion(Motion.standard, value: refusal)
+        .motion(Motion.standard, value: blocked)
     }
 }

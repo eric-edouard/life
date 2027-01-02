@@ -81,6 +81,7 @@ private struct ForwardStep: View {
     let into: ChatRef
     let name: String
     let close: () -> Void
+    @Environment(LifeStore.self) private var life
     @Environment(LifeReachability.self) private var reachability
     @Environment(MessagingStore.self) private var messaging
     /// The chat's newest second, newest first, read as the preview opens: nil while it is read, empty for a chat with
@@ -97,13 +98,35 @@ private struct ForwardStep: View {
                     chatName: name, network: into.source, lastLine: lastLine,
                     words: message.text.isEmpty ? nil : message.text,
                     files: message.files.map { $0.name ?? ChatPage.word(of: $0.kind) }, look: .of(into.source),
-                    refusal: refusal, isSending: isSending,
-                    canSend: messaging.canSend(in: .chat(into), through: into.source), send: send)
+                    refusal: isUnsure ? PhoneCopy.mayHaveGoneLine(NetworkName.name(into.source)) : refusal,
+                    isSending: isSending, canSend: canSend && !isUnsure, blocked: blocked, recovery: recovery,
+                    send: send)
             }
             .padding(.horizontal, Metrics.gutter).padding(.vertical, Metrics.Spacing.m)
         }
         .navigationBarTitleDisplayMode(.inline)
         .task(id: reachability.isOutOfReach) { if newest == nil { await readNewest() } }
+        .task(id: blocker) { if blocker == .signedOut { await life.refreshIntegrations() } }
+        // Signed in again: what was written meanwhile shows before he taps Send.
+        .onChange(of: canSend) { _, now in if now { Task { await readNewest() } } }
+    }
+
+    private var canSend: Bool { messaging.canSend(in: .chat(into), through: into.source) }
+    /// A forward that may have gone is only checked, never sent again.
+    private var isUnsure: Bool { messaging.unsureForward(message, into: into) != nil }
+    private var blocker: SendBlocker? {
+        isUnsure ? nil : messaging.sendBlocker(through: into.source, in: .chat(into))
+    }
+    private var blocked: String? {
+        blocker.flatMap { _ in messaging.whyNotSendDraft(through: into.source, in: .chat(into)) }
+    }
+    /// Only the sign-in opens over this sheet and comes back to it: Pair again and the PIN's card are pages under it.
+    private var recovery: SendRecovery? {
+        let found = messaging.sendRecovery(
+            through: into.source, in: .chat(into), integrations: life.integrations.value,
+            card: life.signInCard(for: into.source))
+        if blocker != nil, case .reconnect = found { return found }
+        return nil
     }
 
     /// "Ben: see you then"; "Nothing here yet" for a chat with none, nil while read.
@@ -132,7 +155,7 @@ private struct ForwardStep: View {
             let end = await messaging.forward(message, into: into, seen: newest)
             if let why = end.whyNotSent {
                 refusal = why
-                await readNewest()
+                if !isUnsure { await readNewest() }
             } else {
                 close()
             }

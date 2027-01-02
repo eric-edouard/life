@@ -107,6 +107,7 @@ struct DraftCard: View {
         }
         .motion(Motion.turn, value: isDiscarded)
         .task(id: isRedrafting) { await followSteps() }
+        .task(id: sendBlocker) { if sendBlocker == .signedOut { await life.refreshIntegrations() } }
         .task(id: life.runs.heardAt(.answer(ref: card.ref))) { await watchStillWorking() }
         .task(id: card.scheduledFor) { await followSchedule() }
         .onChange(of: confirmedCount) { old, new in
@@ -385,7 +386,8 @@ struct DraftCard: View {
             isMessageEdit: draft.replacesMessage != nil, namesRecipient: card.isGuessed || context == .matter,
             sendAt: card.sendAt,
             notice: taps.refusal(of: card.ref, cardVersion: card.cardVersion) ?? (isNotChanged ? "Not changed" : nil),
-            whyNotSend: whyNotSend(draft), blockedBy: blockedBy,
+            whyNotSend: whyNotSend(draft), keepsRecoveryRoom: sendBlocker != nil, recovery: sendRecovery,
+            blockedBy: blockedBy,
             whyNotOption: { option in
                 card.request?.unavailableProofReason(forOption: option.id, failedFileIDs: failedReviewFileIDs)
             },
@@ -436,6 +438,21 @@ struct DraftCard: View {
         }
         if life.isOutOfReach { return "Your computer is offline" }
         return messaging.whyNotSendDraft(through: draft.isMail ? nil : draft.channel, in: card.chatTarget)
+    }
+
+    /// What holds Send that he can lift from here. In its chat, and on a page with that chat's composer, the notices
+    /// already offer it (`ChatNetworkNotice`, `ChatComposer`): never a second time.
+    private var sendBlocker: SendBlocker? {
+        guard context != .chat, let draft = card.draft, !draft.isMail else { return nil }
+        let blocker = messaging.sendBlocker(through: draft.channel, in: card.chatTarget)
+        return blocker == .unpaired && context == .card && card.request?.chatPage != nil ? nil : blocker
+    }
+
+    private var sendRecovery: SendRecovery? {
+        guard sendBlocker != nil, let channel = card.draft?.channel else { return nil }
+        return messaging.sendRecovery(
+            through: channel, in: card.chatTarget, integrations: life.integrations.value,
+            card: life.signInCard(for: channel))
     }
 
     // MARK: His taps

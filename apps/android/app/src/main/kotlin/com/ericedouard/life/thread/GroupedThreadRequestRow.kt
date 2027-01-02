@@ -65,6 +65,8 @@ import com.ericedouard.life.cards.holdsStill
 import com.ericedouard.life.cards.notSentLine
 import com.ericedouard.life.messaging.AsideLine
 import com.ericedouard.life.messaging.ClippedWords
+import com.ericedouard.life.messaging.heldSendOf
+import com.ericedouard.life.messaging.openRecovery
 import com.ericedouard.life.messaging.ownInPlaceOf
 import com.ericedouard.life.messaging.replacing
 import com.ericedouard.life.screen.ComputerScreenPage
@@ -369,6 +371,8 @@ internal fun GroupedThreadRequestRow(
                     isFaded = replacing != null,
                     replacing = replacing,
                     own = app.ownInPlaceOf(ask.ref),
+                    held = app.heldSendOf(card),
+                    onRecover = app::openRecovery,
                     openRequest = shortCall?.let { { app.pages.open(app.cardPage(ask.ref)) } },
                 )
                 if (onDismiss != null && !showsCompactHeader && !isBusy && replacing == null) {
