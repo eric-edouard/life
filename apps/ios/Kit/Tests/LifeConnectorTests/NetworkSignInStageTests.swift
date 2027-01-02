@@ -1,3 +1,4 @@
+import Foundation
 import LifeMessaging
 import LifeNavigation
 import LifeWire
