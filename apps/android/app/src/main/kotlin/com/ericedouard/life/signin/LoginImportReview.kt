@@ -242,7 +242,7 @@ internal fun LoginImportReviewDialog(
         },
         confirmButton = {
             val label = if (isSaving) "Saving…" else "Save ${loginsAndCards(selectedCandidates.size, selectedCards.size)}"
-            SaveButton(label, !isSaving && (selectedCandidates.isNotEmpty() || selectedCards.isNotEmpty()), needsScreenLock) {
+            SaveButton(label, !isSaving && (selectedCandidates.isNotEmpty() || selectedCards.isNotEmpty()), needsScreenLock, save = {
                 isSaving = true
                 problem = null
                 scope.launch {
@@ -256,7 +256,7 @@ internal fun LoginImportReviewDialog(
                         onComplete(outcome)
                     }
                 }
-            }
+            })
         },
         dismissButton = {
             TextButton(enabled = !isSaving, onClick = onDismiss) {

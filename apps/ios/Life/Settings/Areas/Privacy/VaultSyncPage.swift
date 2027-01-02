@@ -98,6 +98,7 @@ struct VaultSyncFlow: View {
     @State private var displayedRows: [VaultSync.Row] = []
     @State private var rowReceipts: [UUID: String] = [:]
     @State private var bulkCopyTick = false
+    @State private var isFinishingBulk = false
     @AccessibilityFocusState private var isStepTitleFocused: Bool
 
     private var step: Step {
@@ -124,12 +125,8 @@ struct VaultSyncFlow: View {
     }
 
     private var isAllSame: Bool {
-        guard step == .review else { return false }
-        let unresolvedDecisions = displayedRows.contains {
-            ($0.state == .conflict || $0.state == .duplicate) && rowReceipts[$0.id] == nil
-        }
-        let unresolvedCopies = displayedRows.contains { $0.isNew && rowReceipts[$0.id] == nil }
-        return !unresolvedDecisions && !unresolvedCopies
+        guard step == .review, let latest = sync.rows else { return false }
+        return latest.allSatisfy { $0.state == .synced || $0.state == .expired }
     }
 
     private var lineProgress: CGFloat {
@@ -209,7 +206,8 @@ struct VaultSyncFlow: View {
                 receipts: rowReceipts,
                 keyVersion: sync.keyVersion,
                 hasRememberedKey: sync.hasRememberedKey,
-                isBusy: sync.busy,
+                isBusy: sync.busy || isFinishingBulk,
+                isAllSame: isAllSame,
                 isMac: isMac,
                 bulkCopyTick: bulkCopyTick,
                 statusText: sync.failure ?? noticeLine,
@@ -220,7 +218,7 @@ struct VaultSyncFlow: View {
                     isGoingBack = false
                     showRecoveryKeyStep = true
                 },
-                onCompareAgain: { compareAgain() }
+                onCompareAgain: { compare() }
             )
         case .recoveryKey:
             VaultSyncRecoveryKeyView(
@@ -537,14 +535,6 @@ struct VaultSyncFlow: View {
         runSync()
     }
 
-    private func compareAgain() {
-        isGoingBack = false
-        noticeLine = nil
-        rowReceipts = [:]
-        bulkCopyTick = false
-        runSync(resetSnapshot: true)
-    }
-
     private func submitTypedKey() {
         let typed = entry
         entry = ""
@@ -552,32 +542,33 @@ struct VaultSyncFlow: View {
         runSync(keySource: .manual(typed))
     }
 
-    private func runSync(
-        action: VaultSync.Action? = nil,
-        keySource: VaultSync.KeySource? = nil,
-        resetSnapshot: Bool = false
-    ) {
+    private func runSync(keySource: VaultSync.KeySource? = nil) {
         guard let api = settingsActions.vaultAPI, let logins = settingsActions.savedLogins else { return }
         let cards = PhoneServices.keepsPaymentCards ? settingsActions.savedCards : nil
         let paired = settingsActions.pairedLife
         Task {
-            guard scenePhase == .active, paired == settingsActions.pairedLife else { return }
+            guard !sync.busy, !isFinishingBulk, scenePhase == .active, paired == settingsActions.pairedLife else {
+                return
+            }
             await sync.run(
                 api: api, logins: logins, cards: cards, current: { settingsActions.pairedLife },
-                keySource: keySource, action: action)
+                keySource: keySource)
             if let rows = sync.rows {
                 summary.recordCompared(rows: rows)
-                if resetSnapshot || displayedRows.isEmpty || action == nil {
-                    displayedRows = rows
-                    rowReceipts = [:]
-                    bulkCopyTick = false
-                }
-            }
-            if action != nil, sync.failure == nil {
-                settingsActions.noteVaultChanged()
-                await summary.refreshLocal()
+                displayedRows = rows
+                rowReceipts = [:]
+                bulkCopyTick = false
             }
         }
+    }
+
+    /// Keep the reviewed order and completed receipts. A changed sibling must be reviewed again.
+    private func reconcileReceipts(with latest: [VaultSync.Row]) {
+        let current = Set(latest.map(\.id))
+        for row in displayedRows where rowReceipts[row.id] == nil && !current.contains(row.id) {
+            rowReceipts[row.id] = "Changed. Compare again."
+        }
+        summary.recordCompared(rows: latest)
     }
 
     private func performBulkCopy() {
@@ -588,16 +579,21 @@ struct VaultSyncFlow: View {
         let cards = PhoneServices.keepsPaymentCards ? settingsActions.savedCards : nil
         let paired = settingsActions.pairedLife
         Task {
-            guard scenePhase == .active, paired == settingsActions.pairedLife else { return }
+            guard !sync.busy, !isFinishingBulk, scenePhase == .active, paired == settingsActions.pairedLife else {
+                return
+            }
             await sync.run(
                 api: api, logins: logins, cards: cards, current: { settingsActions.pairedLife },
-                action: .newItems)
-            if sync.failure == nil, sync.pendingResolution == nil {
+                action: .newItems(newRows.map(\.id)))
+            if let latest = sync.rows, sync.failure == nil, sync.pendingResolution == nil {
                 Haptics.play(.success)
-                if let latest = sync.rows { summary.recordCompared(rows: latest) }
+                isFinishingBulk = true
+                defer { isFinishingBulk = false }
+                await staggerCopiedReceipts(for: newRows)
+                guard sync.rows == latest, paired == settingsActions.pairedLife else { return }
+                reconcileReceipts(with: latest)
                 settingsActions.noteVaultChanged()
                 await summary.refreshLocal()
-                await staggerCopiedReceipts(for: newRows)
             }
         }
     }
@@ -610,7 +606,10 @@ struct VaultSyncFlow: View {
         }
         let stepNs: UInt64 = rows.count > 5 ? UInt64(200_000_000 / max(rows.count, 1)) : 40_000_000
         for (index, row) in rows.enumerated() {
-            if index > 0 { try? await Task.sleep(nanoseconds: stepNs) }
+            if index > 0 {
+                do { try await Task.sleep(nanoseconds: stepNs) } catch { return }
+            }
+            guard isFinishingBulk else { return }
             withAnimation(Motion.standard) { rowReceipts[row.id] = "Copied" }
         }
         withAnimation(Motion.rise) { bulkCopyTick = true }
@@ -628,16 +627,18 @@ struct VaultSyncFlow: View {
             case .newItems: "Copied"
             }
         Task {
-            guard scenePhase == .active, paired == settingsActions.pairedLife else { return }
+            guard !sync.busy, !isFinishingBulk, scenePhase == .active, paired == settingsActions.pairedLife else {
+                return
+            }
             await sync.run(
                 api: api, logins: logins, cards: cards, current: { settingsActions.pairedLife },
                 action: action)
-            if sync.failure == nil, sync.pendingResolution == nil {
+            if let latest = sync.rows, sync.failure == nil, sync.pendingResolution == nil {
                 Haptics.play(.success)
                 withAnimation(reduceMotion ? nil : Motion.standard) {
                     rowReceipts[row.id] = receipt
                 }
-                if let latest = sync.rows { summary.recordCompared(rows: latest) }
+                reconcileReceipts(with: latest)
                 settingsActions.noteVaultChanged()
                 await summary.refreshLocal()
             }
@@ -674,7 +675,7 @@ struct VaultSyncFlow: View {
         let cards = PhoneServices.keepsPaymentCards ? settingsActions.savedCards : nil
         let paired = settingsActions.pairedLife
         Task {
-            guard scenePhase == .active, paired == settingsActions.pairedLife else { return }
+            guard !sync.busy, scenePhase == .active, paired == settingsActions.pairedLife else { return }
             await sync.confirmRotation(
                 api: api, logins: logins, cards: cards, current: { settingsActions.pairedLife }, entry: typed)
             if !sync.isRotating && sync.pendingResolution == nil && sync.failure == nil {
@@ -697,7 +698,7 @@ struct VaultSyncFlow: View {
         let cards = PhoneServices.keepsPaymentCards ? settingsActions.savedCards : nil
         let paired = settingsActions.pairedLife
         Task {
-            guard scenePhase == .active, paired == settingsActions.pairedLife else { return }
+            guard !sync.busy, scenePhase == .active, paired == settingsActions.pairedLife else { return }
             await sync.confirmReset(
                 api: api, logins: logins, cards: cards, current: { settingsActions.pairedLife }, entry: typed)
             if !sync.isResetting && sync.pendingResolution == nil && sync.failure == nil {
@@ -719,7 +720,7 @@ struct VaultSyncFlow: View {
         let cards = PhoneServices.keepsPaymentCards ? settingsActions.savedCards : nil
         let paired = settingsActions.pairedLife
         Task {
-            guard scenePhase == .active, paired == settingsActions.pairedLife else { return }
+            guard !sync.busy, scenePhase == .active, paired == settingsActions.pairedLife else { return }
             await sync.resolvePending(
                 api: api, logins: logins, cards: cards, current: { settingsActions.pairedLife },
                 retryIfUnchanged: retry)
@@ -760,6 +761,7 @@ struct VaultSyncFlow: View {
         displayedRows = []
         rowReceipts = [:]
         bulkCopyTick = false
+        isFinishingBulk = false
         if clearStopped { stoppedReason = nil }
         sync.close()
         isPendingUnconfirmed = false

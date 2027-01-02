@@ -94,7 +94,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private enum class SyncStep(val order: Int, val showsPicture: Boolean) {
+internal enum class SyncStep(val order: Int, val showsPicture: Boolean) {
     Start(0, true),
     Stopped(0, true),
     SaveKey(1, false),
@@ -108,6 +108,10 @@ private enum class SyncStep(val order: Int, val showsPicture: Boolean) {
     EraseKey(6, false),
     Pending(7, false),
 }
+
+/** Once a write is no longer pending, its page no longer has keys to render. */
+internal fun afterPendingFailure(hasReview: Boolean, isFull: Boolean): SyncStep =
+    if (hasReview && isFull) SyncStep.Review else SyncStep.Start
 
 private enum class SyncStoppedReason { FirstSetup, ChangeOrErase }
 
@@ -244,10 +248,12 @@ internal fun VaultSyncPage(app: App) {
                 if (activePending != null) {
                     pendingMode = PendingMode.Checking
                     step = SyncStep.Pending
+                } else if (step == SyncStep.Pending) {
+                    step = afterPendingFailure(comparison != null && sync != null, isFull)
                 } else if (!isFull && !preserveComparisonOnFull && step == SyncStep.Review) {
                     // Keep comparison when error is non-fatal on Review; only clear on hard auth/session loss.
                     if (e is LifeError && (e == LifeError.UnknownPhone || e == LifeError.NotPaired || (e as? LifeError.Failed)?.status in setOf(401, 403))) {
-                        comparison = null
+                        lock()
                     }
                 }
                 problem = syncErrorMessage(e)
@@ -1017,9 +1023,7 @@ internal fun VaultSyncPage(app: App) {
                                             isBusy = isBusy,
                                         ) {
                                             // User explicitly chose Compare again: now clear pending and restart comparison.
-                                            session.clearPending()
-                                            pending = null
-                                            pendingMode = PendingMode.Checking
+                                            lock()
                                             startCompare()
                                         }
                                     }

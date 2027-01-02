@@ -19,6 +19,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -84,13 +85,14 @@ internal fun VaultPartContent(
         val pairingStatus by app.store.pairing.status.collectAsStateWithLifecycle()
         val pairingId = remember(pairingStatus) { app.store.pairing.load()?.pairingId }
         PageFrame(app, "Logins", field = { AskForChange(app, SettingsAsk.of(SettingsArea.Security)) }) { padding ->
-            VaultLoginsBody(
-                saved = app.store.savedLogins,
-                summary = app.store.vaultSummary,
-                checkOwner = { reason -> app.store.ownerPrompt.check(reason) },
-                pairingId = pairingId,
-                padding = padding,
-            )
+            key(pairingId) {
+                VaultLoginsBody(
+                    saved = app.store.savedLogins,
+                    summary = app.store.vaultSummary,
+                    checkOwner = { reason -> app.store.ownerPrompt.check(reason) },
+                    padding = padding,
+                )
+            }
         }
     }
     VaultSection.Cards -> PageFrame(app, "Payment cards", field = { AskForChange(app, SettingsAsk.of(SettingsArea.Security)) }) { padding ->

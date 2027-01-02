@@ -42,7 +42,10 @@ internal fun VaultCardsBody(
 
     var cards by remember { mutableStateOf<List<SavedCard>?>(null) }
     var hasScreenLock by remember { mutableStateOf(summaryState.hasScreenLock) }
-    var readFailed by remember { mutableStateOf(summaryState.cards is VaultSummary.Read.Failed && summaryState.cards.last == null) }
+    var readFailed by remember {
+        val initial = summaryState.cards
+        mutableStateOf(initial is VaultSummary.Read.Failed && initial.last == null)
+    }
     var isAdding by remember { mutableStateOf(false) }
     var toDelete by remember { mutableStateOf<Pair<SavedCard, String>?>(null) }
     var failedDeletes by remember { mutableStateOf<Set<SavedCard>>(emptySet()) }

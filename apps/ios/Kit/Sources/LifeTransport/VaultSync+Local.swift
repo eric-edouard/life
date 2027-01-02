@@ -10,6 +10,17 @@ extension VaultSync {
         let revision: String?
         let state: Row.State
 
+        // Distinct computer copies have their own revisions. Local items have unique identities.
+        enum Locator: Hashable {
+            case computer(String)
+            case device(VaultItem.Identity?)
+        }
+
+        var locator: Locator {
+            if let revision { return .computer(revision) }
+            return .device(itemIdentity)
+        }
+
         var kind: Row.Kind {
             switch local?.item ?? remote {
             case .card: .card
@@ -81,9 +92,10 @@ extension VaultSync {
     static func readLocal(
         _ logins: SavedLogins, _ cards: SavedCards?, _ context: LAContext, _ check: () throws -> Void
     ) async throws -> [Local] {
-        guard let saved = logins.available(requireComplete: true) else { throw VaultSyncError.local }
+        guard let saved = await logins.readAvailableMetadata(requireComplete: true) else { throw VaultSyncError.local }
         var result: [Local] = []
         for login in saved {
+            await Task.yield()
             try check()
             guard let password = await logins.password(for: login, reason: context.localizedReason, context: context)
             else { throw VaultSyncError.local }
@@ -92,8 +104,11 @@ extension VaultSync {
         }
         if let cards {
             try check()
-            guard let held = cards.available(requireComplete: true) else { throw VaultSyncError.local }
+            guard let held = await cards.readAvailableMetadata(requireComplete: true) else {
+                throw VaultSyncError.local
+            }
             for saved in held {
+                await Task.yield()
                 try check()
                 guard
                     let card = await cards.card(
@@ -103,25 +118,31 @@ extension VaultSync {
                 result.append(Local(ref: saved.ref, item: .card(card)))
             }
             try check()
-            guard cards.available(requireComplete: true) == held else { throw VaultSyncError.stale }
+            guard await cards.readAvailableMetadata(requireComplete: true) == held else { throw VaultSyncError.stale }
         }
         try check()
-        guard logins.available(requireComplete: true) == saved else { throw VaultSyncError.stale }
+        guard await logins.readAvailableMetadata(requireComplete: true) == saved else { throw VaultSyncError.stale }
         return result
     }
 
     static func checkUpload(
-        _ local: Local, _ logins: SavedLogins, _ cards: SavedCards?, _ context: LAContext
+        _ local: Local, _ logins: SavedLogins, _ cards: SavedCards?, _ context: LAContext,
+        _ check: () throws -> Void
     ) async throws {
         switch local.item {
         case .login(let login):
-            guard let saved = logins.available(requireComplete: true)?.first(where: { $0.ref == local.ref }),
+            let rows = await logins.readAvailableMetadata(requireComplete: true)
+            try check()
+            guard let saved = rows?.first(where: { $0.ref == local.ref }),
                 saved.origin == login.origin, saved.account == login.account,
                 let password = await logins.password(for: saved, reason: context.localizedReason, context: context),
                 password.utf8.elementsEqual(login.password.utf8)
             else { throw VaultSyncError.stale }
         case .card:
-            guard let cards, let saved = cards.available(requireComplete: true)?.first(where: { $0.ref == local.ref }),
+            guard let cards else { throw VaultSyncError.stale }
+            let rows = await cards.readAvailableMetadata(requireComplete: true)
+            try check()
+            guard let saved = rows?.first(where: { $0.ref == local.ref }),
                 let card = await cards.card(
                     saved, reason: context.localizedReason, now: Date(timeIntervalSince1970: 0), context: context),
                 VaultItem.card(card) == local.item

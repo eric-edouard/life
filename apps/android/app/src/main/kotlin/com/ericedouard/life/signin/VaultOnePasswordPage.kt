@@ -157,11 +157,11 @@ internal fun VaultOnePasswordBody(
         if (token.text.isBlank() || isBusy || isOutOfReach) return
         autofill?.cancel()
         scope.launch {
-            ask(isConnect = true) {
+            ask(step = {
                 val pasted = token.text.trim().toString()
                 token = TextFieldState()
                 connectOnePassword(pasted)
-            }
+            }, isConnect = true)
         }
     }
 

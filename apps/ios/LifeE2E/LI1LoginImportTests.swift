@@ -7,6 +7,7 @@ import XCTest
         launch("PR1", open: "life://open?screen=settings/privacy/saved-logins")
         let loginsRow = element(AID.vaultPart("logins"))
         appears(loginsRow, "Logins")
+        keep("vault-overview")
         loginsRow.tap()
         let start = element("vault.bringLogins")
         appears(start, "Bring logins")

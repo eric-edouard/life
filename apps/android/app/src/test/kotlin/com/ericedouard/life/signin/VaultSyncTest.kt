@@ -287,6 +287,24 @@ class VaultSyncTest {
         }
     }
 
+    @Test fun retryRefusedAfterLostReplyReturnsToAUsableScreen() = runBlocking {
+        saveLocal()
+        var attempts = 0
+        val retry = VaultSync(saved, key, true, { true }, { host }) { _, _ ->
+            if (++attempts == 1) error("Dropped")
+            throw LifeError.Failed("Payload Too Large", status = 413)
+        }
+        val shown = retry.compare()
+        refuses { retry.apply(shown, Action.SyncNew) }
+        assertTrue(retry.resolvePending(shown) is VaultSync.PendingResolution.CanRetry)
+        val refusal = runCatching { retry.retryPending(shown) }.exceptionOrNull()
+        assertTrue(refusal is LifeError.Failed && refusal.status == 413)
+        assertNull(retry.pending)
+        assertEquals(SyncStep.Review, afterPendingFailure(hasReview = true, isFull = true))
+        assertEquals(SyncStep.Start, afterPendingFailure(hasReview = false, isFull = true))
+        assertEquals(SyncStep.Start, afterPendingFailure(hasReview = true, isFull = false))
+    }
+
     @Test fun http413AndFullCapClearPendingSoReviewStaysUsable() = runBlocking {
         saveLocal()
         val shown = sync.compare()

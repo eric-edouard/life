@@ -63,7 +63,7 @@ On a new phone, if your computer already keeps copies, the logins step of setup 
 
 Sync runs only when you start it. In Review, decide any differing items first, copy new items one by one or together with **Copy N new items**, unfold **The same on both**, or open **Recovery key** to change the key or erase computer copies. Your computer stores encrypted copies. Agents can’t browse them. Your computer password, 1Password token and signed-in sites never sync.
 
-You can use saved items offline. Sync needs your computer to be reachable. Deleting the computer copy leaves copies on other devices and in earlier backups. To change your recovery key, open **Recovery key** inside **Sync**, choose **Change recovery key**, and keep both keys until the change is confirmed. Earlier backups still need the old key.
+You can use saved items offline. Sync needs your computer to be reachable. Deleting the computer copy leaves copies on other devices and in earlier backups. If you delete an item on only one side, **Compare again** can list it as new. **Copy N new items** will then copy it back. To change your recovery key, open **Recovery key** inside **Sync**, choose **Change recovery key**, and keep both keys until the change is confirmed. Earlier backups still need the old key.
 
 If you lose the key and no device can open the computer copy, **Erase computer copies** starts an empty Vault on the computer after confirmation. You lose any items stored only there. Check your devices for local copies first.
 

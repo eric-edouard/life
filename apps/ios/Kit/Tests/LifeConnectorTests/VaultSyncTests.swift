@@ -84,6 +84,8 @@ private func sharedVaultV2() throws -> CodeSaves {
 private final class LoginItems: SavedLoginItems {
     let password = Mutex<String?>("local")
     let ref = Data([1])
+    let extraCount = Mutex(0)
+    let listedOnMain = Mutex(false)
     let writes = Mutex(0)
     let readStatus = Mutex<OSStatus?>(nil)
 
@@ -98,7 +100,14 @@ private final class LoginItems: SavedLoginItems {
             kSecAttrServer as String: "example.test", kSecAttrProtocol as String: kSecAttrProtocolHTTPS,
             kSecAttrAccount as String: "demo@example.test", kSecValuePersistentRef as String: ref,
         ]
-        return (errSecSuccess, [row] as NSArray)
+        if Thread.isMainThread { listedOnMain.withLock { $0 = true } }
+        let extras = (0..<extraCount.withLock { $0 }).map { index in
+            var extra = row
+            extra[kSecAttrServer as String] = "site-\(index).test"
+            extra[kSecValuePersistentRef as String] = Data("extra-\(index)".utf8)
+            return extra
+        }
+        return (errSecSuccess, ([row] + extras) as NSArray)
     }
 
     func delete(_ query: [String: Any]) -> OSStatus { Issue.record("Sync cannot delete locally"); return errSecParam }
@@ -219,6 +228,8 @@ private final class FakeKeyItems: SavedLoginItems {
         PairedLife(origin: testURL("https://computer.test"), clientID: "client", generation: generation)
     }
 
+    var newItems: VaultSync.Action { .newItems((sync.rows ?? []).filter(\.isNew).map(\.id)) }
+
     func run(
         _ action: VaultSync.Action? = nil, entry: String? = nil, cards: SavedCards? = nil,
         useRemembered: Bool = false, useCloud: Bool = false
@@ -247,7 +258,7 @@ private final class FakeKeyItems: SavedLoginItems {
     visit.api.itemReplace = { req in
         try replace(req); throw VaultSyncError.offline
     }
-    await visit.run(.newItems)
+    await visit.run(visit.newItems)
     #expect(visit.sync.failure != nil)
     #expect(visit.sync.pendingResolution == .checking)
     visit.api.itemReplace = replace
@@ -268,6 +279,32 @@ private final class FakeKeyItems: SavedLoginItems {
     #expect(visit.sync.rows == nil && visit.sync.recovery == nil)
 }
 
+@MainActor @Test func vaultOnlyCopiesTheReviewedRowsAfterADeletion() async throws {
+    let visit = Visit()
+    let host = try sharedVault()
+    visit.host.withLock { $0 = host }
+    visit.items.password.withLock { $0 = "fictional-secret" }
+    visit.items.extraCount.withLock { $0 = 299 }
+    await visit.run(entry: recoveryV1)
+    let original = try #require(visit.sync.rows)
+    let same = try #require(original.first { $0.state == .synced })
+    let ids = original.filter(\.isNew).map(\.id)
+    try #require(ids.count == 299)
+    await visit.run(.delete(same.id))
+    #expect(visit.sync.rows?.contains { $0.id == same.id } == false)
+    await visit.run(.upload(ids[0]))
+    #expect(visit.sync.failure == nil)
+    await visit.run(.newItems([ids[1], ids[2]]))
+    #expect(visit.sync.failure == nil)
+    let after = try #require(visit.sync.rows)
+    #expect(after.filter { $0.state == .synced }.count == 3)
+    #expect(after.first { $0.name == "example.test" }?.state == .local)
+    #expect(!visit.items.listedOnMain.withLock { $0 })
+    let saved = visit.host.withLock { $0 }
+    await visit.run(.newItems([ids[3], same.id]))
+    #expect(visit.sync.failure != nil && visit.host.withLock { $0 } == saved)
+}
+
 @MainActor @Test func vaultLostReplyRetryAndDivergedReload() async throws {
     let visit = Visit()
     await visit.run()
@@ -276,7 +313,7 @@ private final class FakeKeyItems: SavedLoginItems {
     let replace = visit.api.itemReplace
     // Simulate lost write that did not land (exact old state remains).
     visit.api.itemReplace = { _ in throw VaultSyncError.offline }
-    await visit.run(.newItems)
+    await visit.run(visit.newItems)
     #expect(visit.sync.pendingResolution == .checking)
     await visit.sync.resolvePending(
         api: visit.api, logins: SavedLogins(items: visit.items, hasPasscode: { true }), cards: nil,
@@ -322,7 +359,7 @@ private final class FakeKeyItems: SavedLoginItems {
     await visit.run(entry: recoveryV1)
     #expect(visit.sync.rows?.count == 1)
     #expect(visit.sync.rows?.first?.state == .conflict)
-    await visit.run(.newItems)
+    await visit.run(visit.newItems)
     let row = try #require(visit.sync.rows?.first)
     visit.items.password.withLock { $0 = "edited" }
     await visit.run(.download(row.id))
@@ -450,10 +487,10 @@ private final class FakeKeyItems: SavedLoginItems {
     await visit.run(entry: recoveryV1)
     #expect(visit.sync.rows?.first?.state == .computer)
     visit.generation += 1
-    await visit.run(.newItems)
+    await visit.run(visit.newItems)
     #expect(visit.sync.failure != nil && visit.items.writes.withLock { $0 } == 0)
     await visit.run(entry: recoveryV1)
-    await visit.run(.newItems)
+    await visit.run(visit.newItems)
     #expect(visit.sync.rows?.first?.state == .synced && visit.items.writes.withLock { $0 } == 1)
 }
 
@@ -467,7 +504,7 @@ private final class FakeKeyItems: SavedLoginItems {
     visit.items.password.withLock { $0 = nil }
     await visit.run(entry: recoveryV1)
     #expect(visit.sync.rows?.map(\.state) == [.duplicate, .duplicate])
-    await visit.run(.newItems)
+    await visit.run(visit.newItems)
     #expect(visit.items.writes.withLock { $0 } == 0)
     #expect(visit.host.withLock { $0 == host })
     let row = try #require(visit.sync.rows?.first)
@@ -548,7 +585,7 @@ private final class FakeKeyItems: SavedLoginItems {
     #expect(visit.sync.rows?.first?.state == .local)
     let replace = visit.api.itemReplace
     visit.api.itemReplace = { _ in throw VaultSyncError.offline }
-    await visit.run(.newItems)
+    await visit.run(visit.newItems)
     #expect(visit.sync.pendingResolution == .checking)
     #expect(visit.sync.rows?.first?.state == .local)
 
@@ -741,7 +778,7 @@ private final class FakeKeyItems: SavedLoginItems {
     #expect(initialRows.first?.state == .local)
 
     visit.api.itemReplace = { _ in throw VaultSyncPayloadTooLarge() }
-    await visit.run(.newItems)
+    await visit.run(visit.newItems)
     #expect(visit.sync.pendingResolution == nil)
     #expect(visit.sync.rows == initialRows)
     #expect(visit.sync.failure == "Your computer’s Vault is full. Delete a computer copy before adding more.")

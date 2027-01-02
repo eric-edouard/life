@@ -20,7 +20,7 @@ import Observation
         public var isNew: Bool { state == .local || state == .computer }
     }
 
-    public enum Action { case newItems, upload(UUID), download(UUID), delete(UUID) }
+    public enum Action { case newItems([UUID]), upload(UUID), download(UUID), delete(UUID) }
 
     public enum KeySource: Equatable, Sendable {
         case manual(String)
@@ -348,7 +348,7 @@ import Observation
                         nextRecords.removeAll { $0.id == previous }
                     case .upload:
                         guard let local = item.local else { throw VaultSyncError.stale }
-                        try await Self.checkUpload(local, logins, cards, context)
+                        try await Self.checkUpload(local, logins, cards, context, check)
                         try check()
                         if let previous = item.revision { nextRecords.removeAll { $0.id == previous } }
                         nextRecords.append(try key.seal(local.item))
@@ -383,7 +383,7 @@ import Observation
             try check()
             present(
                 try Entry.reconcile(after, Self.filterSupported(updatedLive, includeCards: cards != nil)),
-                snapshot: updated)
+                snapshot: updated, preservingReview: true)
         } catch {
             guard active === context else { return }
             if current() != paired { close(); return }
@@ -676,7 +676,10 @@ import Observation
         }
     }
 
-    private func present(_ entries: [Entry], snapshot: CodeSaves?) {
+    private func present(_ entries: [Entry], snapshot: CodeSaves?, preservingReview: Bool = false) {
+        // Keep a button valid only while both copies still match the exact entry it described.
+        let previous = preservingReview ? reviewed : [:]
+        let previousIDs = Dictionary(uniqueKeysWithValues: previous.map { ($0.value.locator, $0.key) })
         reviewed = [:]
         reviewedSnapshot = snapshot
         // Assign an opaque per-visit itemID per VaultItem.Identity (never exposing card numbers) and compute
@@ -699,7 +702,7 @@ import Observation
             }
         }
         rows = entries.map { item in
-            let id = UUID()
+            let id = previousIDs[item.locator].flatMap { previous[$0] == item ? $0 : nil } ?? UUID()
             reviewed[id] = item
             let identity = item.itemIdentity
             let itemID = identity.flatMap { itemIDs[$0] } ?? id.uuidString
@@ -711,25 +714,18 @@ import Observation
     }
 
     private func selected(_ action: Action, _ latest: [Entry]) throws -> [(Action, Entry)] {
-        let byRevision = Dictionary(
-            uniqueKeysWithValues: latest.compactMap { item in
-                item.revision.map { ($0, item) }
-            })
-        let byRef = Dictionary(
-            uniqueKeysWithValues: latest.compactMap { item in
-                item.state == .local ? item.local.map { ($0.ref, item) } : nil
-            })
+        let current = Dictionary(uniqueKeysWithValues: latest.map { ($0.locator, $0) })
         func checked(_ id: UUID) throws -> Entry {
-            guard let prior = reviewed[id],
-                let now = prior.revision.flatMap({ byRevision[$0] }) ?? prior.local.flatMap({ byRef[$0.ref] }),
-                prior == now
-            else { throw VaultSyncError.stale }
+            guard let prior = reviewed[id], current[prior.locator] == prior else { throw VaultSyncError.stale }
             return prior
         }
         switch action {
-        case .newItems:
-            return try (rows ?? []).filter(\.isNew).map { row in
-                (row.state == .local ? .upload(row.id) : .download(row.id), try checked(row.id))
+        case .newItems(let ids):
+            guard Set(ids).count == ids.count else { throw VaultSyncError.stale }
+            return try ids.map { id in
+                let entry = try checked(id)
+                guard entry.state == .local || entry.state == .computer else { throw VaultSyncError.stale }
+                return (entry.state == .local ? .upload(id) : .download(id), entry)
             }
         case .upload(let id), .download(let id), .delete(let id):
             let item = try checked(id)

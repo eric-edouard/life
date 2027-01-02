@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -74,6 +73,7 @@ import com.ericedouard.life.settings.fieldColors
 import com.ericedouard.life.settings.inset
 import com.ericedouard.life.shell.READING_WIDTH
 import com.ericedouard.life.ui.Brand
+import com.ericedouard.life.ui.MIN_TOUCH_TARGET_DP
 import com.ericedouard.life.ui.Motion
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body
@@ -81,7 +81,10 @@ import com.ericedouard.life.ui.holdsHeight
 import com.ericedouard.life.ui.isReducedMotion
 import com.ericedouard.life.ui.shouldStackRow
 import com.ericedouard.life.ui.small
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 /** Pre-folded login entry prepared once per read so 300+ logins filter with zero per-keystroke allocations. */
@@ -99,6 +102,33 @@ internal fun indexLogins(logins: List<SavedLogin>): List<IndexedLogin> = logins.
     )
 }
 
+/** A prompt or storage provider may deliver a result even after the page was locked. */
+internal suspend fun readUnlockedLogins(
+    checkOwner: suspend (String) -> Outcome,
+    read: suspend () -> Result<List<SavedLogin>>,
+    denied: (Outcome.NotPassed) -> Unit,
+): Result<List<SavedLogin>>? {
+    val outcome = checkOwner("See your saved logins")
+    currentCoroutineContext().ensureActive()
+    if (outcome is Outcome.NotPassed) {
+        denied(outcome)
+        return null
+    }
+    val result = read()
+    currentCoroutineContext().ensureActive()
+    return result
+}
+
+internal fun removeDeletedLogins(index: List<IndexedLogin>, deleted: Set<String>): List<IndexedLogin> =
+    if (deleted.isEmpty()) index else index.filterNot { it.id in deleted }
+
+internal fun showLoginSearch(count: Int?, text: CharSequence): Boolean =
+    (count ?: 0) > 8 || text.isNotEmpty()
+
+/** Reuse the locked plates' composition slots when the words arrive. */
+internal fun loginRowKey(index: Int, entry: IndexedLogin?): String =
+    if (index < 4) "plate:$index" else requireNotNull(entry).id
+
 /** Logins subpage (§5.2): locked plates in row geometry, smooth unlock choreography, instant lock on `ON_STOP`. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -106,7 +136,6 @@ internal fun VaultLoginsBody(
     saved: SavedLogins,
     summary: VaultSummary,
     checkOwner: suspend (String) -> Outcome,
-    pairingId: String?,
     padding: PaddingValues,
 ) {
     OutOfRecents()
@@ -116,6 +145,7 @@ internal fun VaultLoginsBody(
     val scope = rememberCoroutineScope()
     val reducedMotion = isReducedMotion
 
+    var unlockJob by remember { mutableStateOf<Job?>(null) }
     var isOpen by remember { mutableStateOf(false) }
     var animateUnlock by remember { mutableStateOf(true) }
     var isUnlockingBusy by remember { mutableStateOf(false) }
@@ -123,7 +153,10 @@ internal fun VaultLoginsBody(
     var count by remember { mutableStateOf(summaryState.logins.lastValue) }
     var hasScreenLock by remember { mutableStateOf(summaryState.hasScreenLock) }
     var wereLost by remember { mutableStateOf(summaryState.loginsWereLost) }
-    var readFailed by remember { mutableStateOf(summaryState.logins is VaultSummary.Read.Failed && summaryState.logins.last == null) }
+    var readFailed by remember {
+        val initial = summaryState.logins
+        mutableStateOf(initial is VaultSummary.Read.Failed && initial.last == null)
+    }
     var statusText by remember { mutableStateOf<String?>(null) }
     var statusIsProblem by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf(TextFieldState()) }
@@ -133,6 +166,9 @@ internal fun VaultLoginsBody(
     var isAdding by remember { mutableStateOf(false) }
 
     fun lockNow(animated: Boolean) {
+        unlockJob?.cancel()
+        unlockJob = null
+        isUnlockingBusy = false
         animateUnlock = animated
         isOpen = false
         indexed = emptyList()
@@ -144,7 +180,6 @@ internal fun VaultLoginsBody(
 
     // Security invariant: lock open logins immediately on ON_STOP with NO animation.
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { lockNow(animated = false) }
-    LaunchedEffect(pairingId) { lockNow(animated = false) }
 
     suspend fun refreshMetadata() {
         hasScreenLock = saved.hasScreenLock()
@@ -184,47 +219,37 @@ internal fun VaultLoginsBody(
     }
 
     fun unlock() {
-        if (isUnlockingBusy || !hasScreenLock) return
+        if (unlockJob?.isActive == true || !hasScreenLock) return
         statusText = null
         statusIsProblem = false
-        scope.launch {
+        unlockJob = scope.launch {
             val busyJob = launch {
                 delay(300L)
                 isUnlockingBusy = true
             }
-            val outcome = checkOwner("See your saved logins")
-            when (outcome) {
-                is Outcome.NotPassed -> {
-                    busyJob.cancel()
-                    isUnlockingBusy = false
-                    if (outcome != Outcome.NotPassed.cancelled) {
-                        statusText = "Couldn’t confirm it’s you. Try again."
-                        statusIsProblem = true
-                    }
-                }
-                is Outcome.Passed -> {
-                    val result = saved.readAvailableLogins()
-                    busyJob.cancel()
-                    isUnlockingBusy = false
-                    result.fold(
-                        onSuccess = { list ->
-                            count = list.size
-                            if (list.isNotEmpty()) {
-                                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                                indexed = indexLogins(list)
-                                deletedIds = emptySet()
-                                failedDeleteIds = emptySet()
-                                animateUnlock = true
-                                isOpen = true
-                            }
-                            summary.refreshLocal()
-                        },
-                        onFailure = {
-                            readFailed = true
-                        },
-                    )
+            val result = readUnlockedLogins(checkOwner, saved::readAvailableLogins) { outcome ->
+                if (outcome != Outcome.NotPassed.cancelled) {
+                    statusText = "Couldn’t confirm it’s you. Try again."
+                    statusIsProblem = true
                 }
             }
+            busyJob.cancel()
+            isUnlockingBusy = false
+            result?.fold(
+                onSuccess = { list ->
+                    count = list.size
+                    if (list.isNotEmpty()) {
+                        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                        indexed = indexLogins(list)
+                        deletedIds = emptySet()
+                        failedDeleteIds = emptySet()
+                        animateUnlock = true
+                        isOpen = true
+                    }
+                    summary.refreshLocal()
+                },
+                onFailure = { readFailed = true },
+            )
         }
     }
 
@@ -236,14 +261,15 @@ internal fun VaultLoginsBody(
         else indexed.filter { foldedQuery in it.folded }
     }
     LaunchedEffect(foldedQuery) {
-        if (foldedQuery.isNotEmpty() && deletedIds.isNotEmpty()) {
+        if (deletedIds.isNotEmpty()) {
+            indexed = removeDeletedLogins(indexed, deletedIds)
             deletedIds = emptySet()
-            failedDeleteIds = emptySet()
         }
+        failedDeleteIds = emptySet()
     }
 
     val knownCount = count
-    val isEmpty = hasScreenLock && !readFailed && knownCount == 0
+    val isEmpty = hasScreenLock && !readFailed && knownCount == 0 && !isOpen
     val plateCount = minOf(4, knownCount ?: 0)
 
     Box(Modifier.fillMaxSize().imePadding(), contentAlignment = Alignment.TopCenter) {
@@ -316,7 +342,7 @@ internal fun VaultLoginsBody(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        if ((knownCount ?: 0) > 8) {
+                                        if (showLoginSearch(knownCount, search.text)) {
                                             TextField(
                                                 state = search,
                                                 modifier = Modifier.weight(1f).testTag("vault.logins.search"),
@@ -351,43 +377,32 @@ internal fun VaultLoginsBody(
                             }
                         }
 
-                        if (!isOpen) {
-                            items(plateCount, key = { "plate:$it" }) { idx ->
-                                LoginPlateRow(
-                                    index = idx,
-                                    entry = null,
-                                    isOpen = false,
-                                    animateUnlock = animateUnlock,
-                                    reducedMotion = reducedMotion,
-                                    isDeleted = false,
-                                    deleteFailed = false,
-                                    onDelete = {},
-                                )
-                            }
-                            if (knownCount != null && knownCount > 0) {
-                                item(key = "locked-count") {
-                                    val label = if (knownCount == 1) "1 login, locked" else "$knownCount logins, locked"
-                                    Box(Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.Center) {
-                                        BasicText(label, style = small(Brand.current.muted))
-                                    }
+                        items(
+                            count = if (isOpen) visibleLogins.size else plateCount,
+                            key = { loginRowKey(it, visibleLogins.getOrNull(it)) },
+                        ) { idx ->
+                            val item = visibleLogins.getOrNull(idx)
+                            LoginPlateRow(
+                                index = idx,
+                                entry = item,
+                                isOpen = isOpen,
+                                animateUnlock = animateUnlock,
+                                reducedMotion = reducedMotion,
+                                isDeleted = item != null && item.id in deletedIds,
+                                deleteFailed = item != null && item.id in failedDeleteIds,
+                                onDelete = { toDelete = item },
+                            )
+                        }
+                        if (!isOpen && knownCount != null && knownCount > 0) {
+                            item(key = "locked-count") {
+                                val label = if (knownCount == 1) "1 login, locked" else "$knownCount logins, locked"
+                                Box(Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.Center) {
+                                    BasicText(label, style = small(Brand.current.muted))
                                 }
                             }
-                        } else if (visibleLogins.isEmpty() && query.isNotEmpty()) {
+                        } else if (isOpen && visibleLogins.isEmpty() && query.isNotEmpty()) {
                             item(key = "no-match") {
                                 Said("No login matches “$query”.")
-                            }
-                        } else {
-                            itemsIndexed(visibleLogins, key = { _, item -> item.id }) { idx, item ->
-                                LoginPlateRow(
-                                    index = idx,
-                                    entry = item,
-                                    isOpen = true,
-                                    animateUnlock = animateUnlock,
-                                    reducedMotion = reducedMotion,
-                                    isDeleted = item.id in deletedIds,
-                                    deleteFailed = item.id in failedDeleteIds,
-                                    onDelete = { toDelete = item },
-                                )
                             }
                         }
                     }
@@ -458,7 +473,12 @@ private fun LoginPlateRow(
         animationSpec = tween(durationMillis = durationMs, delayMillis = if (isOpen && !reducedMotion && animateUnlock) 120 else 0),
         label = "loginBedAlpha",
     )
-    val stackTrailing = shouldStackRow(LocalDensity.current.fontScale, hasTrailing = isOpen && !isDeleted)
+    val density = LocalDensity.current
+    val stackTrailing = shouldStackRow(density.fontScale, hasTrailing = true)
+    // Reserve the same two lines and Delete target before names are visible, including stacked large text.
+    val wordsHeight = with(density) { body(brand.ink).lineHeight.toDp() + small(brand.muted).lineHeight.toDp() }
+    val deleteHeight = maxOf(MIN_TOUCH_TARGET_DP.dp, with(density) { small(brand.ink).lineHeight.toDp() } + 20.dp)
+    val contentHeight = if (stackTrailing) wordsHeight + 8.dp + deleteHeight else maxOf(wordsHeight, deleteHeight)
 
     Box(
         Modifier
@@ -466,15 +486,16 @@ private fun LoginPlateRow(
             .inset
             .padding(vertical = 3.dp)
             .holdsHeight(isDeleted)
-            .heightIn(min = 60.dp)
+            .heightIn(min = contentHeight + 16.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(brand.tint.copy(alpha = brand.tint.alpha * bedAlpha))
             .alpha(if (isDeleted) 0.55f else 1f)
             .padding(horizontal = 8.dp, vertical = 8.dp),
     ) {
-        if (!isOpen || entry == null) {
+        if (!isOpen || (animateUnlock && bedAlpha > 0f)) {
             Row(
-                Modifier.fillMaxWidth().clearAndSetSemantics {},
+                Modifier.fillMaxWidth().heightIn(min = if (stackTrailing) wordsHeight else contentHeight)
+                    .graphicsLayer { alpha = bedAlpha }.clearAndSetSemantics {},
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -489,7 +510,8 @@ private fun LoginPlateRow(
                         .background(brand.muted.copy(alpha = 0.4f)),
                 )
             }
-        } else {
+        }
+        if (isOpen && entry != null) {
             val rowWords: @Composable (Modifier) -> Unit = { m ->
                 Row(
                     m.graphicsLayer { alpha = wordsAlpha },
@@ -523,7 +545,7 @@ private fun LoginPlateRow(
 
             if (stackTrailing) {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    rowWords(Modifier.fillMaxWidth())
+                    rowWords(Modifier.fillMaxWidth().heightIn(min = wordsHeight))
                     if (!isDeleted) {
                         Box(Modifier.align(Alignment.End)) {
                             VaultRowPill("Delete", "Delete ${entry.login.site}, ${entry.login.account}", onClick = onDelete)

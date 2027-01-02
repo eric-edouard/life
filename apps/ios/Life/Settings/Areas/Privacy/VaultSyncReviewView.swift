@@ -10,6 +10,7 @@ struct VaultSyncReviewView: View {
     let keyVersion: String?
     let hasRememberedKey: Bool
     let isBusy: Bool
+    let isAllSame: Bool
     let isMac: Bool
     let bulkCopyTick: Bool
     let statusText: String?
@@ -53,6 +54,11 @@ struct VaultSyncReviewView: View {
         toCopyRows.filter { receipts[$0.id] == nil }.count
     }
 
+    private var copyTitle: String {
+        if pendingCopyCount > 0 { return "Copy \(VaultCopy.plural(pendingCopyCount, "new item"))" }
+        return toCopyRows.allSatisfy { receipts[$0.id] == "Copied" } ? "Copied" : "No items to copy"
+    }
+
     private var heading: String {
         if pendingDecisionCount > 0 {
             let verb = pendingDecisionCount == 1 ? "needs" : "need"
@@ -61,7 +67,7 @@ struct VaultSyncReviewView: View {
         if pendingCopyCount > 0 {
             return "\(pendingCopyCount) to copy"
         }
-        return "Everything is the same"
+        return isAllSame ? "Everything is the same" : "Compare again to see changes"
     }
 
     var body: some View {
@@ -109,11 +115,7 @@ struct VaultSyncReviewView: View {
                         Glyph(.tick, size: 16).foregroundStyle(Palette.ok)
                             .appears(Motion.arrives)
                     }
-                    Text(
-                        pendingCopyCount > 0
-                            ? "Copy \(VaultCopy.plural(pendingCopyCount, "new item"))"
-                            : "Copied"
-                    )
+                    Text(copyTitle)
                 }
             }
             .buttonStyle(.pill(.filled, isBusy: isBusy, busyStatus: isBusy ? "Copying" : nil))
