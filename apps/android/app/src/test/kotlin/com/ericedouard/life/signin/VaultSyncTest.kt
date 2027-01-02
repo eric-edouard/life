@@ -117,8 +117,8 @@ class VaultSyncTest {
         refuses { key.open(CodeSaves(key.vault, listOf(one), listOf(one.id))) }
         val marker = VaultItem.Deleted(one.id)
         refuses { key.open(remote(marker)) }
-        refuses { key.open(CodeSaves(key.vault, listOf(key.seal(marker), key.seal(marker)), listOf(one.id))) }
         val sealed = key.seal(marker)
+        refuses { key.open(CodeSaves(key.vault, listOf(sealed, sealed), listOf(one.id))) }
         val damaged = sealed.copy(sealed = (if (sealed.sealed.first() == 'A') "B" else "A") + sealed.sealed.drop(1))
         refuses { key.open(CodeSaves(key.vault, listOf(damaged), listOf(one.id))) }
         assertFalse("remove" in Json.encodeToString(CodeSaves.Change(key.vault, one)))

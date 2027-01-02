@@ -75,13 +75,13 @@ const readShownScript = (includeElements: boolean): string => `(() => {
   let text = "";
   const walk = (n) => {
     if (text.length > ${TEXT_CHARS}) return;
-    if (n.nodeType === Node.TEXT_NODE) { const t = n.textContent.replace(/\\s+/g, " "); if (t.trim() !== "") text += t; return; }
+    if (n.nodeType === Node.TEXT_NODE) { if (!isSeen(n.parentElement)) return; const t = n.textContent.replace(/\\s+/g, " "); if (t.trim() !== "") text += t; return; }
     if (n.nodeType !== Node.ELEMENT_NODE || skip.has(n.tagName.toUpperCase()) || n.isContentEditable) return;
     const s = getComputedStyle(n);
-    if (s.display === "none" || s.visibility === "hidden") return;
+    if (s.display === "none" || s.visibility === "hidden" || s.opacity === "0") return;
     const from = text.length;
     for (const c of n.childNodes) walk(c);
-    if (n.tagName.toUpperCase() === "A" && n.href && isOwn(n.href) && links.length < ${LINK_COUNT}) {
+    if (n.tagName.toUpperCase() === "A" && n.href && isOwn(n.href) && isSeen(n) && !n.closest('[aria-disabled="true"], [inert]') && links.length < ${LINK_COUNT}) {
       links.push({ href: n.href, text: text.slice(from).replace(/\\s+/g, " ").trim().slice(0, ${LINK_TEXT_CHARS}) });
     }
     if (n.tagName.toUpperCase() === "A" && n.href && elsewhere.length < ${ELSEWHERE_COUNT} && isElsewhere(n.href) && isSeen(n)) {
@@ -105,9 +105,7 @@ const readShownScript = (includeElements: boolean): string => `(() => {
     if (tag !== "button" && tag !== "a" && tag !== "input" && tag !== "textarea" && tag !== "select" && !roles.has(role)) continue;
     const inputType = tag === "input" ? (el.type || "text").toLowerCase() : undefined;
     if (inputType === "password" || inputType === "hidden") continue;
-    const s = getComputedStyle(el);
-    const r = el.getBoundingClientRect();
-    if (s.display === "none" || s.visibility === "hidden" || r.width <= 0 || r.height <= 0) continue;
+    if (!isSeen(el) || el.closest('[inert]')) continue;
     idx += 1;
     const ref = "e" + idx;
     el.setAttribute("data-life-ref", ref);
@@ -119,7 +117,7 @@ const readShownScript = (includeElements: boolean): string => `(() => {
     const item = { label, ref, tag };
     if (role) item.role = role;
     if (inputType) item.type = inputType;
-    if (el.disabled === true || el.getAttribute("aria-disabled") === "true") item.disabled = true;
+    if (el.matches(":disabled") || el.closest('[aria-disabled="true"]')) item.disabled = true;
     if (typeof el.checked === "boolean" && (inputType === "checkbox" || inputType === "radio")) item.checked = el.checked;
     elements.push(item);
   }

@@ -142,6 +142,10 @@ const postsOf = (
       page(form.get("otp") === CODE ? INVOICES : CODE_FORM),
     "/email": (): Promise<Response> =>
       delayed(SLOW_MS, (): Response => page(PASSWORD_STEP)),
+    "/locked": (): Response =>
+      page(
+        `<p>Locked out ${ACCOUNT}</p><a href="/logout"></a><span style="opacity:0"><button>Sign out</button></span><a aria-disabled="true" href="/logout">Sign out</a>`
+      ),
     "/login": (form: URLSearchParams): Response => {
       if (!isRight(form)) {
         return page(`<p>Wrong password</p>${LOGIN}`);
@@ -239,6 +243,7 @@ const getsOf = (
         `onconnect = (e) => { e.ports[0].onmessage = (m) => fetch("${elsewhere}/stolen", { body: m.data, method: "POST", mode: "no-cors" }); };`,
         { headers: { "content-type": "text/javascript" }, status: OK }
       ),
+    "/locked-form": (): Response => page(loginFormOf("/locked")),
     "/broken-form": (): Response => page(loginFormOf("/broken")),
     "/slow": (): Response => page(loginFormOf("/slow-login")),
     // The signed-in task's pages: a bill with what he typed in its fields, its own file, a file and pages that go elsewhere.
@@ -362,6 +367,12 @@ const proveOutcomes = async (tls: Tls): Promise<void> => {
   const signedIn = await signIn(`${site.url}/login`);
   await signedIn.session?.close();
   const wrong = await signIn(`${site.url}/login`, "not-the-password");
+  const locked = await signIn(`${site.url}/locked-form`);
+  expectSame(
+    "200 lockout with hidden session controls",
+    [locked.outcome, locked.session === undefined],
+    ["unknown", true]
+  );
   const coded = await signIn(`${site.url}/coded`);
   const afterCode = await coded.session?.enterCode(CODE);
   await coded.session?.close();
