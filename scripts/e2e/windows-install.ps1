@@ -42,7 +42,16 @@ $url = [uri]((Get-Content -LiteralPath $address -Raw).Trim())
 if ($url.Host -ne '127.0.0.1' -or !$url.Fragment) { throw 'Invalid setup address' }
 $base = $url.GetLeftPart([System.UriPartial]::Authority)
 $started = Get-Date
-$app = Invoke-RestMethod "$base/app" -Headers @{ Authorization = 'Bearer ' + $url.Fragment.Substring(1) } -TimeoutSec 30
+# A first start answers 503 while it prepares its data, and asks to be tried again: only that answer is waited on.
+do {
+  $app = $null
+  try {
+    $app = Invoke-RestMethod "$base/app" -Headers @{ Authorization = 'Bearer ' + $url.Fragment.Substring(1) } -TimeoutSec 30
+  } catch {
+    if ([int]$_.Exception.Response.StatusCode -ne 503 -or ((Get-Date) - $started).TotalSeconds -ge 90) { throw }
+    Start-Sleep -Milliseconds 500
+  }
+} while ($null -eq $app)
 Write-Host "The setup page answered /app in $([int]((Get-Date) - $started).TotalMilliseconds) ms (started: $($app.started))"
 if ($app.started) { throw 'A fresh install says Life already started' }
 
