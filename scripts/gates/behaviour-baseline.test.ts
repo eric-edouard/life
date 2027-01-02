@@ -5,7 +5,7 @@
 // added keys pass. An approved line HEAD no longer matches fails too, so each batch deletes its line as its fix lands.
 // Written once: `LIFE_WRITE_BEHAVIOUR_BASELINE=0d69a96ff bun test scripts/gates/behaviour-baseline.test.ts`.
 import { describe, expect, it, test } from "bun:test";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { git, gitOut } from "@life/server/src/core/git";
@@ -18,7 +18,7 @@ import type { SyntaxNode } from "./gate-source.test";
 import { isNode, nameOf, nodesOf, TEST_FILE } from "./gate-source.test";
 
 const BASELINE = join(LIFE_CODE_DIR, "scripts/gates/behaviour-baseline.json");
-const APPROVED = join(LIFE_CODE_DIR, "scripts/gates/approved-drift.json");
+const APPROVED_DIR = join(LIFE_CODE_DIR, "scripts/gates/approved-drift");
 const TS = /\.tsx?$/;
 const SCREAMING = /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$|^[A-Z]{2,}[A-Z0-9]*$/;
 const TOOL_NAME = /^[a-z]+(?:_[a-z0-9]+)+$/;
@@ -367,7 +367,7 @@ export function driftErrorsOf(
     const line = byKey.get(key);
     if (drift && !(line && isSame(line, drift))) {
       errors.push(
-        `${key}: ${JSON.stringify(drift.before)} -> ${drift.after === null ? "removed" : JSON.stringify(drift.after)} (not in scripts/gates/approved-drift.json: an owner ruling or a §4.5 row, else restore it)`
+        `${key}: ${JSON.stringify(drift.before)} -> ${drift.after === null ? "removed" : JSON.stringify(drift.after)} (not in scripts/gates/approved-drift/*.json: an owner ruling or a §4.5 row, else restore it)`
       );
     }
   }
@@ -430,16 +430,64 @@ const renamedBaseline = (before: Baseline, head: Baseline): Baseline => {
   return currentNames;
 };
 
-test("behaviour-baseline-unapproved-drift-fails: HEAD keeps 0d69a96ff's behaviour, or approved-drift.json lists the change", () => {
+/** Merges approved-drift shards, rejecting duplicate keys across shards. Pure. */
+export const mergeApprovedDriftShards = (
+  shards: readonly { entries: readonly ApprovedDrift[]; name: string }[]
+): ApprovedDrift[] => {
+  const merged: ApprovedDrift[] = [];
+  const seen = new Map<string, string>();
+  for (const { entries, name } of shards) {
+    for (const entry of entries) {
+      const existing = seen.get(entry.key);
+      if (existing !== undefined) {
+        throw new Error(
+          `Duplicate approved-drift key "${entry.key}" in ${existing} and ${name}`
+        );
+      }
+      seen.set(entry.key, name);
+      merged.push(entry);
+    }
+  }
+  return merged;
+};
+
+const readApprovedDrift = (dir: string = APPROVED_DIR): ApprovedDrift[] => {
+  const names = readdirSync(dir)
+    .filter((name) => name.endsWith(".json"))
+    .toSorted((a, b) => a.localeCompare(b));
+  return mergeApprovedDriftShards(
+    names.map((name) => ({
+      entries: JSON.parse(
+        readFileSync(join(dir, name), "utf8")
+      ) as ApprovedDrift[],
+      name,
+    }))
+  );
+};
+
+test("behaviour-baseline-unapproved-drift-fails: HEAD keeps 0d69a96ff's behaviour, or approved-drift shards list the change", () => {
   const before = JSON.parse(readFileSync(BASELINE, "utf8")) as Baseline;
-  const approved = JSON.parse(
-    readFileSync(APPROVED, "utf8")
-  ) as ApprovedDrift[];
+  const approved = readApprovedDrift();
   const head = baselineOf(trackedFiles(), (f) =>
     readFileSync(join(LIFE_CODE_DIR, f), "utf8")
   );
   const currentNames = renamedBaseline(before, head);
   expect(driftErrorsOf(currentNames, head, approved)).toEqual([]);
+});
+
+test("behaviour-baseline-approved-drift-shards: duplicate keys across shards are rejected", () => {
+  const row: ApprovedDrift = {
+    after: ["8"],
+    before: ["4"],
+    key: "const:MAX_CHUNKS",
+    ruling: "fixture",
+  };
+  expect(() =>
+    mergeApprovedDriftShards([
+      { entries: [row], name: "const.json" },
+      { entries: [row], name: "other.json" },
+    ])
+  ).toThrow('Duplicate approved-drift key "const:MAX_CHUNKS"');
 });
 
 test("behaviour-baseline-unapproved-drift-fails: a changed or removed key fails, an added key passes, a stale approval fails", () => {

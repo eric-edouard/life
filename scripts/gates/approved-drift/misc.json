@@ -1,0 +1,74 @@
+[
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "route:GET /capabilities",
+    "ruling": "2026-12-11 B-VOICE A-polish owner authorization: retire unused capability discovery route and regenerate OpenAPI; per-route token enforcement stays."
+  },
+  {
+    "after": ["Unsend for everyone"],
+    "before": ["Delete for both"],
+    "key": "copy:UICopy.unsendForEveryone",
+    "ruling": "Owner-approved naming plan 2026-12-12 D08 network unsend"
+  },
+  {
+    "after": ["Unsent for everyone"],
+    "before": ["Deleted for both of you"],
+    "key": "copy:UICopy.deleted",
+    "ruling": "Owner-approved naming plan 2026-12-12 D08 network unsend"
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "route:POST /dictation/transcript",
+    "ruling": "The owner's \"go\" of 23 Dec 2026 to plan/2026-12-23-dictation-without-a-choice.md (dictation without a choice: \"they just want it to work and they want it to be fast\"): the phone hears, the computer helps in doubt over /dictation/composer alone. This route, then unused, is removed (D05)."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "route:POST /live-words/token",
+    "ruling": "Owner 2026-12-13: retire live field transcription and its setting"
+  },
+  {
+    "key": "route:POST /webhooks/elevenlabs",
+    "before": ["1"],
+    "after": null,
+    "ruling": "Owner speech decision 2026-12-14. Switch cloud speech to synchronous MAI through OpenRouter and retire the previous API, webhook and balance checks."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "cli:send-guard",
+    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
+  },
+  {
+    "after": ["Waiting for your computer…"],
+    "before": ["Goes when you’re back"],
+    "key": "copy:UICopy.queued",
+    "ruling": "Owner go 18 Dec 2026 (2026-12-18-vertical-1 SHARED-RULES §5 & §12, BUILD-PLAN Lane U1): queued answers say \"Waiting for your computer…\" with Cancel instead of \"Goes when you’re back\"."
+  },
+  {
+    "after": null,
+    "before": ["Pick a time…"],
+    "key": "copy:UICopy.pickTime",
+    "ruling": "Owner go 18 Dec 2026 (2026-12-18-vertical-1 SHARED-RULES §11, #3557): Later is one tap with no menu or time picker; superseded Pick a time… copy removed."
+  },
+  {
+    "after": null,
+    "before": ["{}"],
+    "key": "setting:desk.runtimes",
+    "ruling": "The owner's direction of 19 Dec 2026 (Life writes no instance; agents run on T3's own provider instances and his picks from T3's catalog; hard one-time migrations, no compatibility aliases): `agentService.runtimes` is replaced by `instanceDefaults` per T3 instance, converted once (`docs/plans/2026-12-10-rebuild-data-changes/t3-choice.md`, #3705)."
+  },
+  {
+    "after": null,
+    "before": ["Total"],
+    "key": "copy:UICopy.total",
+    "ruling": "Owner ruling 23 Dec 2026 (\"yes to both\", then \"yes it's good, go\" to accepting this PR's removals, #4939): the table, document and timeline answer blocks are retired, and with them the check of their numbers."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "cli:connect",
+    "ruling": "The owner's decisions of 30 Nov 2026 (docs/plans/2026-11-30-hostedbyme-relay.md, \"Deletes\": host/http/tailscale.ts and its CLI command), done after the web address's second 7-day watch (23 Dec 2026, #1746 step 4)."
+  }
+]

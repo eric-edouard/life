@@ -66,7 +66,7 @@ const SCANNED = [
 ];
 // JSON and plists that are data, not configuration: test fixtures, designs, generated baselines and their drift ledger.
 const DATA_FOLDERS =
-  /(?:^|\/)(?:fixtures|test-data|Fixtures|matter-fixtures)\/|^docs\/|(?:behaviour-baseline|approved-drift)\.json$/;
+  /(?:^|\/)(?:fixtures|test-data|Fixtures|matter-fixtures)\/|^docs\/|(?:behaviour-baseline|approved-drift)\.json$|^scripts\/gates\/approved-drift\/[^/]+\.json$/;
 const TRAILING_DOT = /\.$/;
 const LOOPBACK = new Set(["localhost", "127.0.0.1"]);
 // The names meant never to resolve, which no run reaches.

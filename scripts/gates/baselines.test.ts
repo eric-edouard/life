@@ -280,6 +280,78 @@ test("baselines: in-code tables, retiring, line caps, fallow, lint and the unaud
   ).toEqual([
     "scripts/gates/approved-drift.json round-1-unaudited lines rose (2 -> 3)",
   ]);
+
+  // Sharded lint-suppressions: rises fail, cross-shard moves preserve allowance, legacy->sharded works, duplicates fail.
+  const shardA = "scripts/gates/lint-suppressions/apps-server-host.json";
+  const shardB = "scripts/gates/lint-suppressions/apps-server-memory.json";
+  expect(
+    rises(
+      {
+        [shardA]: {
+          base: suppressions("apps/server/src/host/a.ts", 1),
+          head: suppressions("apps/server/src/host/a.ts", 2),
+        },
+      },
+      [shardA]
+    )
+  ).toEqual([
+    'scripts/gates/lint-suppressions["apps/server/src/host/a.ts"]["typescript/no-floating-promises"]["count"] rose (1 -> 2)',
+  ]);
+  expect(
+    rises(
+      {
+        [shardA]: {
+          base: suppressions("apps/server/src/host/old.ts", 1),
+          head: "{}",
+        },
+        [shardB]: {
+          base: "{}",
+          head: suppressions("apps/server/src/memory/new.ts", 1),
+        },
+      },
+      [shardA, shardB]
+    )
+  ).toEqual([]);
+  expect(
+    rises(
+      {
+        [SUPPRESSIONS]: {
+          base: suppressions("apps/server/src/host/a.ts", 1),
+        },
+        [shardA]: {
+          head: suppressions("apps/server/src/host/a.ts", 1),
+        },
+      },
+      [shardA]
+    )
+  ).toEqual([]);
+  expect(
+    rises(
+      {
+        [shardA]: { head: suppressions("apps/server/src/host/a.ts", 1) },
+        [shardB]: { head: suppressions("apps/server/src/host/a.ts", 1) },
+      },
+      [shardA, shardB]
+    )
+  ).toEqual([
+    `scripts/gates/lint-suppressions: duplicate key "apps/server/src/host/a.ts" in ${shardA} and ${shardB}`,
+  ]);
+
+  // Sharded approved-drift: unaudited rises fail across shards and legacy->sharded transitions.
+  const driftShardA = "scripts/gates/approved-drift/const.json";
+  const driftShardB = "scripts/gates/approved-drift/tool.json";
+  expect(
+    rises(
+      {
+        "scripts/gates/approved-drift.json": { base: drift(2) },
+        [driftShardA]: { head: drift(2) },
+        [driftShardB]: { head: drift(1) },
+      },
+      [driftShardA, driftShardB]
+    )
+  ).toEqual([
+    "scripts/gates/approved-drift round-1-unaudited lines rose (2 -> 3)",
+  ]);
 });
 
 test("baselines: existing past-due and closed-issue rows are listed; new past-due rows block", () => {
