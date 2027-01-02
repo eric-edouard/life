@@ -89,8 +89,7 @@ const providers: PhoneSignInDeps["providers"] = (body) =>
 
 const deps: Partial<PhoneSignInDeps> = {
   googleAccounts: () =>
-    Promise.resolve([{ address: "ana@example.test", valid: false }]),
-  ownerEmail: () => "sam@example.test",
+    Promise.resolve([{ address: "ana@example.test", needsSignIn: true }]),
   providers,
   wait: () => Promise.resolve(),
 };
@@ -143,6 +142,25 @@ test("computer-sign-in-phone-only: no agent, other app or call outside the Mac l
   expect(asked).toEqual([]);
 });
 
+test("only suggest a Google address known to need a sign-in", async () => {
+  const fine = { address: "fine@example.test", needsSignIn: false };
+  const needs = { address: "short@example.test", needsSignIn: true };
+  for (const accounts of [[fine, needs], [fine], [], undefined]) {
+    const signIn = createPhoneSignIn({
+      ...deps,
+      googleAccounts: () =>
+        accounts
+          ? Promise.resolve(accounts)
+          : Promise.reject(new Error("unread")),
+    });
+    const offer = await signIn.offer();
+    expect(offer.googleAddress).toBe(
+      accounts?.includes(needs) === true ? needs.address : undefined
+    );
+    expect(offer.accounts).toHaveLength(1);
+  }
+});
+
 test("computer-sign-in-finishes: the page's end reaches the program waiting for it, once", async () => {
   const call = app(PHONE);
   const offer: unknown = await (await call("/computer-sign-in")).json();
@@ -186,6 +204,86 @@ test("computer-sign-in-finishes: the page's end reaches the program waiting for 
   });
   expect(reused.status).toBe(409);
   expect(await reused.text()).toContain("no longer open");
+});
+
+test.each([
+  {
+    when: "replaced before the page",
+    ids: ["one", "two"],
+    result: "computer",
+    delivered: false,
+  },
+  {
+    when: "no page identity",
+    ids: [undefined, undefined],
+    result: "computer",
+    delivered: false,
+  },
+  {
+    when: "replaced before delivery",
+    ids: [undefined, "one", "two"],
+    result: 409,
+    delivered: false,
+  },
+  {
+    when: "another flow succeeds",
+    ids: [undefined, "one", "one", "two"],
+    result: 409,
+    delivered: true,
+  },
+  {
+    when: "success lacks an id",
+    ids: [undefined, "one", "one", undefined],
+    result: 409,
+    delivered: true,
+  },
+  {
+    when: "the first poll supplies the id",
+    ids: [undefined, "one", "one", "one"],
+    result: 200,
+    delivered: true,
+  },
+])("phone sign-in when $when", async ({ ids, result, delivered }) => {
+  const cancelled: string[] = [];
+  const checks: (string | undefined)[] = [];
+  let index = 0;
+  const signIn = createPhoneSignIn({
+    ...deps,
+    providers: (body) => {
+      const { op, flowId } = z
+        .object({
+          flowId: z.string().optional(),
+          op: z.string(),
+        })
+        .parse(JSON.parse(body));
+      if (op === "cancel-sign-in" && flowId !== undefined)
+        cancelled.push(flowId);
+      if (op === "sign-in-state") checks.push(flowId);
+      const id = ids[index++];
+      return Promise.resolve({
+        kind: "done",
+        json:
+          op === "sign-in"
+            ? { phase: "starting", flowId: id }
+            : { flowId: id, phase, url: pageUrl() },
+      });
+    },
+  });
+  const call = app(PHONE, signIn);
+  const started = await signIn.start({ account: "codex", what: "agents" });
+  const actual =
+    "atComputer" in started
+      ? "computer"
+      : (
+          await call("/computer-sign-in/finish", {
+            callback: answer(),
+            flow: started.flow,
+          })
+        ).status;
+  expect(actual).toBe(result);
+  expect(seen).toEqual(delivered ? ["/auth/callback", "/success"] : []);
+  expect(checks.slice(1).every((id) => id === "one")).toBe(true);
+  expect(cancelled).not.toContain("two");
 });
 
 test("computer-sign-in-lapses: an old or cancelled sign-in takes nothing", async () => {

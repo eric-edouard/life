@@ -3,12 +3,11 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
 import { clock, MIN } from "../../core/clock";
-import { readGoogleAccounts } from "../../core/gog";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { notDone } from "../../core/refused";
-import { readOwner } from "../../memory/identity/read-truth";
 import { callProviderSetup } from "../connector/provider-setup-call";
+import { readGoogleAccountsShown } from "./google-accounts";
 import type { GoogleSignIn } from "./google-phone-sign-in";
 import { startGoogleSignIn } from "./google-phone-sign-in";
 import type { SignInRedirect } from "./sign-in-redirect";
@@ -38,7 +37,7 @@ const Accounts = z.array(
 );
 const Step = z.object({
   fields: z.array(z.unknown()).optional(),
-  flowId: z.string().optional(),
+  flowId: z.string().min(1).optional(),
   phase: z.string(),
   terminal: z.boolean().optional(),
   url: z.string().optional(),
@@ -51,18 +50,18 @@ const ENDED = new Set(["cancelled", "failed", "idle", "succeeded"]);
 /** What a sign-in needs from outside; a test passes its own made-up sign-in server. */
 export interface PhoneSignInDeps {
   google: (address: string) => Promise<GoogleSignIn>;
-  googleAccounts: () => Promise<readonly { address: string; valid: boolean }[]>;
+  googleAccounts: () => Promise<
+    readonly { address: string; needsSignIn: boolean }[]
+  >;
   now: () => number;
-  ownerEmail: () => string | undefined;
   providers: typeof callProviderSetup;
   wait: (ms: number) => Promise<void>;
 }
 
 const DEPS: PhoneSignInDeps = {
   google: startGoogleSignIn,
-  googleAccounts: readGoogleAccounts,
+  googleAccounts: async () => (await readGoogleAccountsShown()).accounts,
   now: () => clock().getTime(),
-  ownerEmail: () => readOwner()?.email,
   providers: callProviderSetup,
   wait: (ms) => Bun.sleep(ms),
 };
@@ -108,31 +107,38 @@ export function createPhoneSignIn(overrides: Partial<PhoneSignInDeps> = {}) {
     return reply.json;
   };
 
-  /** The account's sign-in, read every second until `isThere`; null when it never is. */
-  const follow = async (
-    account: string,
-    first: Step | undefined,
-    looks: number,
-    isThere: (step: Step) => boolean
-  ): Promise<Step | null> => {
-    let step = first;
-    for (let look = 0; look < looks; look += 1) {
-      if (step && isThere(step)) {
-        return step;
-      }
-      await deps.wait(STEP_MS);
-      step = Step.parse(
-        await askProviders({ instanceId: account, op: "sign-in-state" })
-      );
-    }
-    return null;
-  };
-
   const startAgents = async (account: string): Promise<Started | null> => {
     const first = Step.parse(
       await askProviders({ instanceId: account, op: "sign-in" })
     );
+    // T3 may first answer "starting" with no id. Once known, never follow a replacement.
     let { flowId } = first;
+    const readStep = async (): Promise<Step | null> => {
+      const step = Step.parse(
+        await askProviders({
+          flowId,
+          instanceId: account,
+          op: "sign-in-state",
+        })
+      );
+      flowId ??= step.flowId;
+      return step.flowId === flowId ? step : null;
+    };
+    const follow = async (
+      initial: Step | undefined,
+      looks: number,
+      isThere: (step: Step) => boolean
+    ): Promise<Step | null> => {
+      let step = initial;
+      for (let look = 0; look < looks; look += 1) {
+        if (step && isThere(step)) return step;
+        await deps.wait(STEP_MS);
+        const next = await readStep();
+        if (next === null) return null;
+        step = next;
+      }
+      return null;
+    };
     const cancel = async () => {
       if (flowId !== undefined) {
         await deps.providers(
@@ -146,16 +152,16 @@ export function createPhoneSignIn(overrides: Partial<PhoneSignInDeps> = {}) {
     };
     let step: Step | null;
     try {
-      step = await follow(account, first, PAGE_LOOKS, (s) => {
-        flowId = s.flowId ?? flowId;
-        return (
+      step = await follow(
+        first,
+        PAGE_LOOKS,
+        (s) =>
           ENDED.has(s.phase) ||
           s.url !== undefined ||
           s.userCode !== undefined ||
           s.fields !== undefined ||
           s.terminal === true
-        );
-      });
+      );
     } catch (error) {
       await cancel();
       throw error;
@@ -165,7 +171,12 @@ export function createPhoneSignIn(overrides: Partial<PhoneSignInDeps> = {}) {
       url === undefined || step?.userCode !== undefined
         ? null
         : redirectOf(url);
-    if (url === undefined || redirect === null) {
+    if (
+      url === undefined ||
+      redirect === null ||
+      step?.flowId === undefined ||
+      ENDED.has(step.phase)
+    ) {
       await cancel();
       return null;
     }
@@ -173,12 +184,14 @@ export function createPhoneSignIn(overrides: Partial<PhoneSignInDeps> = {}) {
       cancel,
       finish: async (callback) => {
         try {
+          const current = await readStep();
+          if (!current || ENDED.has(current.phase)) throw notDone(NOT_FINISHED);
           await deliverRedirect(callback);
         } catch {
           await cancel();
           throw notDone(NOT_FINISHED);
         }
-        const end = await follow(account, undefined, END_LOOKS, (s) =>
+        const end = await follow(undefined, END_LOOKS, (s) =>
           ENDED.has(s.phase)
         );
         if (end?.phase !== "succeeded") {
@@ -229,11 +242,11 @@ export function createPhoneSignIn(overrides: Partial<PhoneSignInDeps> = {}) {
   };
 
   return {
-    /** The AI accounts that need a sign-in, and the Google address this computer already knows. */
+    /** The AI accounts that need a sign-in, and a Google address known to need one. */
     async offer() {
-      const google = await deps.googleAccounts();
-      const address =
-        google.find((a) => !a.valid)?.address ?? deps.ownerEmail();
+      // An unread account list leaves the address to him and never blocks the AI choices.
+      const google = await deps.googleAccounts().catch(() => []);
+      const address = google.find((a) => a.needsSignIn)?.address;
       const reply = await deps.providers(JSON.stringify({ op: "list" }));
       // Agents off or their server away: Google's sign-in still stands.
       const rows =
