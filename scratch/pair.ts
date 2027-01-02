@@ -11,7 +11,7 @@ console.log("paired over the phone's own protocol");
 const tell = async (when: string) => {
   const a = await phone.ask("POST", "/recovery-key");
   const key = a.status === 200 ? (JSON.parse(a.body) as { key: string | null }).key : null;
-  console.log(when, "status", a.status, "told a key", key !== null, "the one setup showed", key !== null && sha(key) === shown);
+  console.log(when, "status", a.status, "told a key", key !== null, "the one on this Mac", key !== null && sha(key) === shown);
   return key;
 };
 const key = await tell("recovery key, first ask:");
