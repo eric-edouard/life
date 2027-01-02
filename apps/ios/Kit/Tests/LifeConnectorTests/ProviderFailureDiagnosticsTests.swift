@@ -185,3 +185,27 @@ private func settingsViewWithAI(
     #expect(fallback.settingsSlug == "ai-usage/memory")
     #expect(fallback.deepLink?.absoluteString == "life://open?screen=settings/ai-usage/memory")
 }
+
+/// The ask's own sign-in comes before a quota that did not stop it, Memory AI's included, and after a lost connection.
+@Test func aSignInTheAskNeedsComesBeforeAnUnrelatedQuota() throws {
+    let now = try #require(ISO8601DateFormatter().date(from: "2026-12-26T00:00:00Z"))
+    let accountOnly = try settingsViewWithAI(accountUsedPercent: 100)
+    let withMemory = try settingsViewWithAI(
+        memoryUsedPercent: 100, memoryResetsAt: "2026-12-27T00:00:00Z", accountUsedPercent: 100)
+    func slug(
+        _ action: MainSessionFailureAction?, _ view: SettingsView, outOfReach: Bool = false, offline: Bool = false
+    ) -> String {
+        let context = ProviderFailureContext.from(
+            errorMessage: action == nil ? nil : "Sign in to Codex, then ask again.", failureAction: action,
+            settings: view, integrations: nil, isOutOfReach: outOfReach, isOffline: offline, now: now)
+        #expect(context.usedUpAccounts == ["Claude"])
+        return ProviderFailureDiagnostics.fallback(for: context).settingsSlug
+    }
+    for (view, quota) in [(accountOnly, "ai-usage"), (withMemory, "ai-usage/memory")] {
+        #expect(slug(.signInOnComputer, view) == "computer/setup")
+        #expect(slug(nil, view) == quota)
+        #expect(slug(.openAgentsSettings, view) == quota)
+        #expect(slug(.signInOnComputer, view, outOfReach: true) == "connection")
+        #expect(slug(.signInOnComputer, view, outOfReach: true, offline: true) == "connection")
+    }
+}
