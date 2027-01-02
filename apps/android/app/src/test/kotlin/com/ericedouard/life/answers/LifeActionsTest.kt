@@ -67,6 +67,19 @@ class LifeActionsTest {
         assertEquals("Can you post it instead?", wrote?.text)
     }
 
+    /** Google's refusal carries the account Life named; an unconfirmed send never does, whatever it holds. */
+    @Test fun aNotSentGoogleRefusedCarriesItsAccount() {
+        fun refused(state: String) = failure(run(ScriptedCall({
+            fixture("answer_request_for_owner_not_sent.json")
+                .replace("\"wrote\": null", "\"wrote\": null, \"googleAddress\": \"ana@example.test\"")
+                .replace("\"state\": \"not_sent\"", "\"state\": \"$state\"")
+        })))
+        assertEquals("ana@example.test", refused("not_sent").googleAddress)
+        val unsure = refused("may_have_gone")
+        assertEquals(null, unsure.googleAddress)
+        assertFalse(unsure.canTryAgain)
+    }
+
     private fun sentAs(state: String) = sent.replace("\"state\": \"sent\"", "\"state\": \"$state\"").also { assertNotEquals(sent, it) }
 
     @Test fun aSendThatMayHaveGoneIsNeverRetried() {

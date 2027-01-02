@@ -282,6 +282,16 @@ fun RequestForOwner.notSentLine(state: ActionState?, given: AnswerRequest?, unsu
         state?.isRunning == true || state is ActionState.Succeeded || isSentInPart(state, given) || isUnsure(state, given, unsureSends)
     }
 
+/** The Google account to sign in to before Try again, as Life named it: his send here as it just failed, else Life's record of his
+ * last one. None while an answer runs, once one went or may have gone, or where the same send can't be tried again. */
+fun RequestForOwner.googleAddressToSignIn(state: ActionState?, given: AnswerRequest?, unsureSends: Map<String, UnsureSend>): String? = when {
+    isUnsure(state, given, unsureSends) -> null
+    state == null || state == ActionState.Idle -> notSent?.takeIf { it.canRetry && it.wrote == null }?.googleAddress
+    state is ActionState.Failed && given != null && given.cardVersion == cardVersion && isSend(given) ->
+        state.failure.takeIf { it.canTryAgain && it.wrote == null && it.stopped == null }?.googleAddress
+    else -> null
+}
+
 /** The web address of the chat this draft goes into, for him to look there: never a guessed one, nor an `sms:` one, which on Android
  * is another chat than the computer's Messages. */
 val RequestForOwner.chatAddress: String?

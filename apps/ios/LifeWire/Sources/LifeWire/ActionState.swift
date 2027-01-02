@@ -32,6 +32,8 @@ public struct ActionFailure: Sendable, Equatable {
     public var kind = "failed"
     /// A send Life refused because someone wrote in the chat since the ask: Life's own word for it, never decided here.
     public var wrote: Wrote?
+    /// A send Google refused for this account, the draft's own sender: Life's own word for it, never read from `reason`.
+    public var googleAddress: String?
     /// A draft's messages that stopped partway (`AnswerResult.stopped`): some went; Try again answers its `remainder`.
     public var stopped: AnswerResult.Stopped?
 
