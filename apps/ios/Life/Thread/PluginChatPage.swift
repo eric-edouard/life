@@ -80,10 +80,6 @@ struct PluginChatPage: View {
         return fallback
     }
 
-    private var interceptBack: (() -> Void)? {
-        session.asksBeforeLeaving ? { back() } : nil
-    }
-
     var body: some View {
         scrollBody
             .background(Palette.bg.ignoresSafeArea())
@@ -95,10 +91,21 @@ struct PluginChatPage: View {
                     let travel = right ? drag.translation.width : -drag.translation.width
                     if edge < Metrics.tapTarget && travel > max(60, abs(drag.translation.height)) { back() }
                 },
-                including: (!hasTrailingSideBar || session.asksBeforeLeaving) ? .all : .subviews
+                including: session.asksBeforeLeaving ? .all : .subviews
             )
-            .customHeaderBackNavigation(handlesSwipe: false, interceptingBack: interceptBack)
-            .safeAreaBar(edge: .top) { header }
+            .toolbar(.visible, for: .navigationBar)
+            .navigationBarTitleDisplayMode(.inline)
+            .navigationBarBackButtonHidden(session.asksBeforeLeaving)
+            .interceptEdgeSwipeBack(when: session.asksBeforeLeaving, action: back)
+            .toolbar {
+                if session.asksBeforeLeaving {
+                    ToolbarBackItem(action: back)
+                }
+                ToolbarItem(placement: .principal) {
+                    headerPill
+                }
+                .sharedBackgroundVisibility(.hidden)
+            }
             .safeAreaBar(edge: .bottom) { footer }
             .onGeometryChange(for: CGFloat.self) {
                 $0.size.width
@@ -337,35 +344,23 @@ struct PluginChatPage: View {
         }
     }
 
-    private var header: some View {
-        ZStack {
-            Group {
-                if budget == nil {
-                    Menu {
-                        modelChoices
-                    } label: {
-                        closedPill.glassEffect(.bar.interactive(), in: .capsule)
-                            .frame(minHeight: Metrics.tapTarget)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Change model")
-                    .accessibilityValue(chat.model.voiceOverLabel)
-                    .accessibilityIdentifier("plugin-chat-model-pill")
-                    .disabled(!canChangeModel)
-                } else {
-                    // `budgetPill` lies here; this keeps its room in the bar.
-                    closedPill.hidden()
-                }
+    @ViewBuilder private var headerPill: some View {
+        if budget == nil {
+            Menu {
+                modelChoices
+            } label: {
+                closedPill.glassEffect(.bar.interactive(), in: .capsule)
+                    .frame(minHeight: Metrics.tapTarget)
             }
-            .padding(.horizontal, hasTrailingSideBar ? Metrics.Spacing.zero : Metrics.tapTarget + Metrics.Spacing.s)
-            HStack {
-                InlineBackButton(action: back)
-                    .keyboardShortcut("[", modifiers: .command)
-                Spacer()
-            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Change model")
+            .accessibilityValue(chat.model.voiceOverLabel)
+            .accessibilityIdentifier("plugin-chat-model-pill")
+            .disabled(!canChangeModel)
+        } else {
+            // `budgetPill` lies here; this keeps its room in the bar.
+            closedPill.hidden()
         }
-        .padding(.horizontal, Metrics.Spacing.l)
-        .padding(.vertical, Metrics.Spacing.s)
     }
 
     private var switches: some View {

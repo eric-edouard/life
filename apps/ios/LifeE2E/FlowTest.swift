@@ -174,6 +174,7 @@ class FlowTest: XCTestCase {
 
     /// Back to the thread, by the page's Back.
     func goBack(_ page: String) {
+        appears(back, "\(page)'s Back")
         back.tap()
         vanishes(back, "\(page), closed")
     }
