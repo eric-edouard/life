@@ -16,6 +16,15 @@ export const defaultBasics = Object.fromEntries(
   Object.entries(designBasics).map(([name, basic]) => [name, basic.default])
 );
 
+export function designListOf(basics: Record<string, string>) {
+  return Object.fromEntries(
+    Object.entries(designBasics).map(([key, basic]) => [
+      key,
+      { ...basic, value: basics[key] },
+    ])
+  );
+}
+
 const HEX_PAIR = /^#[0-9a-f]{6}\/#[0-9a-f]{6}$/i;
 const DECIMAL = /^\d+(?:\.\d+)?$/;
 
