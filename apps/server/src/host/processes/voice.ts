@@ -61,12 +61,7 @@ import {
   voiceSpeechModeOf,
 } from "./voice-launch";
 
-export type {
-  VoiceChild,
-  VoiceInputs,
-  VoiceLaunch,
-  VoicePaths,
-} from "./voice-launch";
+export type { VoiceInputs, VoicePaths } from "./voice-launch";
 export {
   canRunVoiceServerOf,
   canTranscribeOf,
@@ -79,7 +74,6 @@ export {
   SPEECH_NEEDS_SETUP_WHY,
   VOICE_CHILDREN,
   VOICE_LAUNCHES,
-  voiceLaunchFingerprintOf,
   voiceServerLaunchOf,
   voiceSpeechModeOf,
 } from "./voice-launch";

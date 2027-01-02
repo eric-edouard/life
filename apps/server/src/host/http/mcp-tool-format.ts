@@ -13,7 +13,7 @@ import type { FetchOptions } from "../../memory/lookups/words";
 import { readOwnerName } from "../../models/prompt-parts";
 import type { Caller, CallerCapabilities } from "../connector/tool-call";
 import { answerVersionOf, unchangedOf } from "../open-requests/open-requests";
-import { appKindOfAuth } from "./auth";
+import type { appKindOfAuth } from "./auth";
 
 const WRITES = {
   destructiveHint: true,
@@ -272,8 +272,6 @@ export const callerOf = (auth?: AuthInfo, reader = readerOf(auth)) => ({
 });
 export const agentIn = (auth?: AuthInfo) =>
   typeof auth?.extra?.agent === "string" ? auth.extra.agent : undefined;
-/** One authenticated audience for discovery and execution. Only the connector accepts owner device claims. */
-export const appKindOf = appKindOfAuth;
 
 /**
  * Who a call's answer is handed to: the agent its grant claims or the agent tool server authenticated (a registered agent call’s `extra.agent`,
@@ -426,7 +424,7 @@ export interface LifeServer {
   /** Serves the main session, whose own conversation his Ask Life thread is. */
   isMainSession?: true;
   /** Authenticated connector audience. Omitted on the offline tool catalog. */
-  appKind?: ReturnType<typeof appKindOf>;
+  appKind?: ReturnType<typeof appKindOfAuth>;
   spokenEvidence?: FetchOptions["spokenEvidence"];
   mcp: McpServer;
   mode: "connector" | "registered-agent-tools" | "reads";

@@ -14,7 +14,7 @@ import {
 } from "../../core/imessage-automation";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { HOME, permissionsHelperPath } from "../../core/platform";
+import { HOME, permissionsHelperPath, WINDOWS } from "../../core/platform";
 import { exec, execOk } from "../../core/proc";
 import type { AccessStatuses } from "../../memory/asks/access";
 import {
@@ -36,7 +36,6 @@ import {
   clearComputerHandoff,
   placeComputerHandoff,
 } from "./computer-handoffs";
-import { isWindowsHost } from "./host-platform-os";
 
 // The Mac's side of an access card: its statuses read silently and a missing step shown to him. Every read and prompt
 // runs in the permissions helper (`life-eventkit access`), a process Life.app started, so the answer is Life's grant, never
@@ -90,7 +89,7 @@ const helper = (): string => {
 
 /** Read-only bootstrap for `life app`: no helper, gateway or protected file contents. */
 export function readFullDiskAccessBootstrap(
-  windows = isWindowsHost,
+  windows = WINDOWS,
   probe?: () => void
 ): boolean | null {
   if (windows) return null;

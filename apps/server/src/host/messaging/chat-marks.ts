@@ -43,7 +43,6 @@ export {
   foldedMarksOf,
   foldedRefOf,
   isPast,
-  LIST_SCOPE,
   MARKED_CHATS_MAX,
   messageNotifyOf,
   readIdOf,

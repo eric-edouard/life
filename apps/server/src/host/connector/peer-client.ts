@@ -10,7 +10,7 @@ import {
 } from "./peer-link";
 
 // Loopback client for cross-process peer dialing (`CLI` and `agent-service` -> `gateway` on `LOCAL_PORT`).
-// `gateway` holds the single bound iroh endpoint (`macLinkEndpoint()`); never bind a second endpoint in another process.
+// `gateway` holds the single bound iroh endpoint (`ensureMacLinkStarted()`); never bind a second endpoint in another process.
 
 const LocalPeerError = z
   .object({

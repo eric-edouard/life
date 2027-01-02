@@ -82,7 +82,6 @@ export {
   liftUploadLimit,
   RUN_BRIDGES,
   runInstallStep,
-  setRegistration,
   withKeys,
   writeBridgeConfig,
 } from "./bridges-config";

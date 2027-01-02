@@ -1054,7 +1054,7 @@ describe("claimPendingTransfer", () => {
     }
   });
 
-  test("older relay malformed request drops pendingTransfer cleanly without setting refused", async () => {
+  test("malformed request from relay records refused and clears pendingTransfer", async () => {
     const saved = readWebAddressState();
     try {
       writePrivate(
@@ -1068,10 +1068,10 @@ describe("claimPendingTransfer", () => {
         await claimPendingTransfer(() =>
           Promise.resolve({ error: "malformed request" })
         )
-      ).toEqual({ fallback: true });
+      ).toEqual({ refused: "malformed request" });
       const after = readWebAddressState();
       expect(after.pendingTransfer).toBeUndefined();
-      expect(after.refused).toBeUndefined();
+      expect(after.refused).toBe("malformed request");
     } finally {
       await restoreAddress(saved);
     }

@@ -62,8 +62,6 @@ import type { ObserverReaders } from "./matter-observer-readers";
 import type { FilterMatchFn, MeaningAsk, MeaningWait } from "./meaning-waits";
 import { appendMeaningHits, observeMeaningOnly } from "./meaning-waits";
 
-export { chatItemOf } from "./matter-arrival-parts";
-
 // Real-time arrival entry point for `host/watcher/watch.ts`, and `host/night/nightly.ts`:
 // collects quiet-window-ready chat/mail & voice arrivals, runs `runAppointmentReads`, and screens
 // Screens pending arrival evidence chunks directly through the tool-free Attention observer (`observeMatter`) onto `MatterNow`.

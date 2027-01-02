@@ -1,10 +1,6 @@
 import { z } from "zod";
 
-import {
-  AGENT_PROVIDERS,
-  agentProviderByDriver,
-  providerNameOfDriver,
-} from "../core/agent-providers";
+import { AGENT_PROVIDERS, providerNameOfDriver } from "../core/agent-providers";
 import { clock, MIN } from "../core/clock";
 import { readJson } from "../core/files";
 import type { SelectionOption } from "../core/model-selection";
@@ -175,11 +171,6 @@ const ACCOUNT_ID_RE = new RegExp(
   `^(${ACCOUNT_PREFIXES})_([23]|[0-9a-f]{12})$`,
   "iu"
 );
-
-/** The program T3's own instance `instanceId` runs, when T3's catalog gives it no name; none for any other instance. */
-export const builtInProgramNameOf = (
-  instanceId: string | undefined
-): string | undefined => agentProviderByDriver(instanceId)?.name;
 
 /** T3's own name for an account, else its id in words: `claude_2` is "Claude, second account", `codex_0b8f3c2e1d4a` is "Codex, another account". */
 export const accountNameOf = ({
