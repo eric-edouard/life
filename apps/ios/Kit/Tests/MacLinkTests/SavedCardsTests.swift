@@ -57,6 +57,7 @@ private func card(_ number: String = visa, _ year: Int = 2031, _ month: Int = 4,
         #expect(!"\(value)".contains(visa) && !"\(value)".contains("Sam"))
     }
     #expect(SavedCards.listQuery[kSecReturnData as String] == nil)
+    #expect((SavedCards.listQuery[kSecUseAuthenticationContext as String] as? LAContext)?.interactionNotAllowed == true)
 
     items.rows = [[kSecAttrAccount as String: account, kSecValuePersistentRef as String: Data("a".utf8)]]
     let saved = try #require(cards.list().first)
