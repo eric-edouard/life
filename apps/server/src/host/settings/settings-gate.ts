@@ -198,7 +198,7 @@ async function writeVoice(
       throw error;
     }
     if (error instanceof VoiceServerConfigError) {
-      throw new Error(`Not done: ${error.message}`, { cause: error });
+      throw notDone(error.message, { cause: error });
     }
     throw new Error(
       `Not done: the voice server didn't take it (${error instanceof Error ? error.message : String(error)}).`,

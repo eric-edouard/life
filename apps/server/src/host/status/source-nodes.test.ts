@@ -4,7 +4,6 @@ import { SOURCES } from "../../memory/units/sources";
 import {
   VOICE_SERVER_NOT_READY,
   VOICE_SERVER_SECRETS_UNREADABLE,
-  VOICE_SERVER_URL_BLANK,
 } from "../../voice-server/voice-server-call";
 import { OverviewNode } from "../../wire/overview";
 import {
@@ -607,20 +606,18 @@ test("brokenRetry targets voice on Mac and Windows, omits Try again when retry c
     part: "voice run server",
   });
 
-  for (const why of [VOICE_SERVER_URL_BLANK, VOICE_SERVER_SECRETS_UNREADABLE]) {
-    const unretryable = integration("apple-health", "broken", {
-      brokenRetry: "none",
-      why,
-    });
-    for (const windows of [false, true]) {
-      const node = nodeFor(unretryable, { host: hostPlatformFor(windows) });
-      expect([node.health, node.line, node.status, node.action]).toEqual([
-        "broken",
-        "Stopped",
-        why,
-        null,
-      ]);
-    }
+  const unreadable = integration("apple-health", "broken", {
+    brokenRetry: "none",
+    why: VOICE_SERVER_SECRETS_UNREADABLE,
+  });
+  for (const windows of [false, true]) {
+    const node = nodeFor(unreadable, { host: hostPlatformFor(windows) });
+    expect([node.health, node.line, node.status, node.action]).toEqual([
+      "broken",
+      "Stopped",
+      VOICE_SERVER_SECRETS_UNREADABLE,
+      null,
+    ]);
   }
 
   // Classification follows structured brokenRetry, never source name or wording.

@@ -44,32 +44,23 @@ export const secretOf = (secrets: Record<string, unknown>, key: string) => {
 };
 
 /** The voice server (REST API): its address from settings, else voice's; its token Life's own scoped token (his own Life only), else `VOICE_TOKEN`. */
-const voiceServerUrl = () => {
-  const configured = settings().voice?.url;
-  return configured === undefined ? VOICE_URL : configured.trim();
-};
+const voiceServerUrl = () => settings().voice?.url ?? VOICE_URL;
 const voiceServerToken = () =>
   (isOwnLife() ? secretOf(readVoiceSecrets(), "lifeToken") : undefined) ??
   envSecret("VOICE_TOKEN");
 
 export const VOICE_SERVER_NOT_READY =
   "Voice isn’t ready. Reopen Life on your computer.";
-export const VOICE_SERVER_URL_BLANK =
-  "Set or clear the voice server address in Settings › Developer › Pendant and voice.";
 export const VOICE_SERVER_SECRETS_UNREADABLE =
   "Life can’t read the protected voice file on this computer.";
 
 /** Keep the operator diagnostic in the cause. The message reaches Settings and agents. */
 export class VoiceServerConfigError extends Error {
-  readonly missing: "secrets" | "token" | "url";
+  readonly missing: "secrets" | "token";
 
   constructor(missing: VoiceServerConfigError["missing"], cause: unknown) {
     super(
-      {
-        secrets: VOICE_SERVER_SECRETS_UNREADABLE,
-        token: VOICE_SERVER_NOT_READY,
-        url: VOICE_SERVER_URL_BLANK,
-      }[missing],
+      missing === "token" ? VOICE_SERVER_NOT_READY : VOICE_SERVER_SECRETS_UNREADABLE,
       { cause }
     );
     this.name = "VoiceServerConfigError";
@@ -79,9 +70,6 @@ export class VoiceServerConfigError extends Error {
 
 export function readVoiceServerConfig() {
   const url = voiceServerUrl();
-  if (url === "") {
-    throw new VoiceServerConfigError("url", new Error("voice.url is blank"));
-  }
   let token: string | undefined;
   try {
     token = voiceServerToken();
@@ -97,7 +85,7 @@ export function readVoiceServerConfig() {
   return { token, url };
 }
 
-/** Only starting voice can mint the missing token. It cannot repair the file or a blank URL. */
+/** Only starting voice can mint the missing token. It cannot repair an unreadable file. */
 export function readVoiceServerProblem():
   | { retry: "none" | "voice"; why: string }
   | undefined {

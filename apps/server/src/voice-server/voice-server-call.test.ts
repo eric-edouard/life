@@ -25,7 +25,6 @@ import {
   readVoiceServerProblem,
   VOICE_SERVER_NOT_READY,
   VOICE_SERVER_SECRETS_UNREADABLE,
-  VOICE_SERVER_URL_BLANK,
   VOICE_SERVER_WRITES,
   VoiceServerConfigError,
   voiceServerMissing,
@@ -141,24 +140,20 @@ test("missing voice-server token gives plain recovery copy with operator cause, 
   }
 });
 
-test("blank voice.url and unreadable secrets file stay distinct from auto-mintable missing token and never leak internals", () => {
-  const prevVoice = settings().voice;
+test("Settings rejects a blank voice address before it reaches the service", () => {
+  const voice = settings().voice;
+  expect(() => setSettings({ voice: { ...voice, url: "   " } })).toThrow(
+    "Invalid URL"
+  );
+  expect(settings().voice).toEqual(voice);
+});
+
+test("protected voice file errors keep the diagnostic private and never offer restart", () => {
   const prevToken = process.env.VOICE_TOKEN;
   const prevSecrets = existsSync(SECRETS.voiceSecrets)
     ? readFileSync(SECRETS.voiceSecrets)
     : undefined;
   try {
-    setSettings({ voice: { ...prevVoice, url: "   " } });
-    expect(voiceServerMissing()).toBe(VOICE_SERVER_URL_BLANK);
-    expect(voiceServerMissing()).not.toBe(VOICE_SERVER_NOT_READY);
-    expect(voiceServerMissing()).not.toContain("voice.url");
-    expect(readVoiceServerProblem()?.retry).toBe("none");
-    const urlErr = configFailure();
-    expect(urlErr.missing).toBe("url");
-    expect(urlErr.message).toBe(VOICE_SERVER_URL_BLANK);
-    expect(thrownErrorOf(urlErr.cause).message).toContain("voice.url");
-
-    setSettings({ voice: prevVoice ?? null });
     delete process.env.VOICE_TOKEN;
     mkdirSync(dirname(SECRETS.voiceSecrets), { recursive: true });
     writeFileSync(SECRETS.voiceSecrets, "{invalid-json", { mode: 0o600 });
@@ -172,28 +167,28 @@ test("blank voice.url and unreadable secrets file stay distinct from auto-mintab
       expect(voiceServerMissing()).not.toContain(SECRETS.voiceSecrets);
       expect(voiceServerMissing()).not.toContain("JSON");
 
-      if (!platform.WINDOWS) {
-        writeFileSync(
-          SECRETS.voiceSecrets,
-          JSON.stringify({ lifeToken: "life" }),
-          { mode: 0o600 }
-        );
-        chmodSync(SECRETS.voiceSecrets, 0o640);
-        const permsErr = configFailure();
-        expect(permsErr.message).not.toContain("chmod");
-        expect(thrownErrorOf(permsErr.cause).message).toContain(
-          "readable by others"
-        );
-        expect(voiceServerMissing()).toBe(VOICE_SERVER_SECRETS_UNREADABLE);
-        expect(readVoiceServerProblem()?.retry).toBe("none");
-        expect(voiceServerMissing()).not.toContain(SECRETS.voiceSecrets);
-        expect(voiceServerMissing()).not.toContain("chmod");
+      if (platform.WINDOWS) {
+        return;
       }
+      writeFileSync(
+        SECRETS.voiceSecrets,
+        JSON.stringify({ lifeToken: "life" }),
+        { mode: 0o600 }
+      );
+      chmodSync(SECRETS.voiceSecrets, 0o640);
+      const permsErr = configFailure();
+      expect(permsErr.message).not.toContain("chmod");
+      expect(thrownErrorOf(permsErr.cause).message).toContain(
+        "readable by others"
+      );
+      expect(voiceServerMissing()).toBe(VOICE_SERVER_SECRETS_UNREADABLE);
+      expect(readVoiceServerProblem()?.retry).toBe("none");
+      expect(voiceServerMissing()).not.toContain(SECRETS.voiceSecrets);
+      expect(voiceServerMissing()).not.toContain("chmod");
     } finally {
       own.mockRestore();
     }
   } finally {
-    setSettings({ voice: prevVoice ?? null });
     if (prevToken === undefined) {
       delete process.env.VOICE_TOKEN;
     } else {

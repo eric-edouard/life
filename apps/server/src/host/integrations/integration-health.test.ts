@@ -4,7 +4,7 @@ import { DAY, HOUR, MIN } from "../../core/clock";
 import { isModelProviderReachable } from "../../models/llm";
 import {
   VOICE_SERVER_NOT_READY,
-  VOICE_SERVER_URL_BLANK,
+  VOICE_SERVER_SECRETS_UNREADABLE,
 } from "../../voice-server/voice-server-call";
 import {
   integrationHealthOf,
@@ -385,7 +385,7 @@ test("an enabled source whose voice server is not ready is broken, not waiting o
   expect(
     integrationHealthOf({
       kind: "source",
-      missing: VOICE_SERVER_URL_BLANK,
+      missing: VOICE_SERVER_SECRETS_UNREADABLE,
       missingRetry: "none",
       now,
       on: true,
@@ -397,7 +397,7 @@ test("an enabled source whose voice server is not ready is broken, not waiting o
     brokenRetry: "none",
     state: "broken",
     tone: "bad",
-    why: VOICE_SERVER_URL_BLANK,
+    why: VOICE_SERVER_SECRETS_UNREADABLE,
     word: "can't read",
   });
   expect(

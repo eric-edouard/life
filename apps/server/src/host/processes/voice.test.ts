@@ -20,6 +20,7 @@ import { EMBEDDER_URL } from "../../core/embedder";
 import { recentEvents } from "../../core/log";
 import { SECRETS } from "../../core/secret";
 import { setSettings, settings } from "../../core/settings";
+import { thrownErrorOf } from "../../core/thrown-error";
 import {
   call,
   readVoiceSecrets,
@@ -712,10 +713,12 @@ it("only his own Life's helper reads voice's secrets: a checkout or a second Lif
       );
       expect(missingErr).toBeInstanceOf(VoiceServerConfigError);
       expect(missingErr).toMatchObject({
-        cause: { message: expect.stringContaining("lifeToken") },
         message: VOICE_SERVER_NOT_READY,
         missing: "token",
       });
+      expect(thrownErrorOf(thrownErrorOf(missingErr).cause).message).toContain(
+        "lifeToken"
+      );
       process.env.VOICE_TOKEN = "env-token";
       chmodSync(VOICE_SECRETS, 0o640);
       const permsErr = await call("/status/live").catch(
@@ -723,10 +726,12 @@ it("only his own Life's helper reads voice's secrets: a checkout or a second Lif
       );
       expect(permsErr).toBeInstanceOf(VoiceServerConfigError);
       expect(permsErr).toMatchObject({
-        cause: { message: expect.stringContaining("readable by others") },
         message: VOICE_SERVER_SECRETS_UNREADABLE,
         missing: "secrets",
       });
+      expect(thrownErrorOf(thrownErrorOf(permsErr).cause).message).toContain(
+        "readable by others"
+      );
     } finally {
       own.mockRestore();
     }
