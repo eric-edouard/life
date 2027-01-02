@@ -61,6 +61,8 @@ export interface TurnState {
   askedDrafts?: Map<string, string>;
   /** Client-provided durable ask key (`MainSessionAsk.key`), if any. */
   askKey?: string;
+  /** Which of Life's blocks the requesting app of the opening ask can draw (`Ask.catalog`). */
+  catalog?: number;
   entry: number;
   /** His asks steered into it, by entry, each settled by an answer of its own (`answerFollowUp`). */
   followUps: Map<number, FollowUp>;

@@ -225,6 +225,7 @@ export async function runMainAsk(
   const state: TurnState = {
     acts: [],
     askKey: ask.key,
+    catalog: ask.catalog,
     entry,
     followUps: new Map(),
     isInApp:
