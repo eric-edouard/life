@@ -74,7 +74,7 @@ export async function writeFallbackLaunchers(dir: string, windows: boolean) {
     const target = `${helpers}/${at}${ext}`;
     const shellLimits =
       windows && name === "magick"
-        ? 'export XDG_CONFIG_HOME="$(cd "${0%/*}/../../tools" && pwd -W)"\n'
+        ? `export XDG_CONFIG_HOME="$(CDPATH= cd "\${0%/*}/../../tools" && pwd -W)"\n`
         : "";
     await writeFile(
       join(bin, name),
@@ -231,8 +231,12 @@ export async function smokeProjectTools(dir: string, helper: string) {
       // As an agent at work in a stranger's folder runs it.
       const o = { cwd: scratch, env, timeout: 60_000 };
       await execOk([...shell, "magick -size 9x9 xc:red made.png"], o);
-      await exec([...shell, "magick text:words.txt stolen.png"], o);
+      const refused = await exec(
+        [...shell, "magick text:words.txt stolen.png"],
+        o
+      );
       if (
+        refused.code === 0 ||
         !existsSync(join(scratch, "made.png")) ||
         existsSync(join(scratch, "stolen.png"))
       ) {

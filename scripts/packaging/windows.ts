@@ -196,6 +196,8 @@ const PRUNED_BUNDLED_GIT_PATHS = [
   "cmd/gitk.exe",
   "dev",
   "etc/mtab",
+  // Git Bash puts this folder first on the PATH, so Git's own PDF reader would hide Life's.
+  "ucrt64/bin/pdftotext.exe",
   "ucrt64/bin/tcl86.dll",
   "ucrt64/bin/tclsh.exe",
   "ucrt64/bin/tk86.dll",

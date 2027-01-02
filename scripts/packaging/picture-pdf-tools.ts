@@ -122,7 +122,14 @@ const IMAGEMAGICK_OPTIONS = [
 
 /** The sources this system's programs are made of. Windows' `magick` comes built. */
 const SOURCES: Source[] = [
-  ...["poppler", "popplerData", "freetype", "jpeg", "openjpeg", "png"] as const,
+  ...([
+    "poppler",
+    "popplerData",
+    "freetype",
+    "jpeg",
+    "openjpeg",
+    "png",
+  ] as const),
   ...(WINDOWS
     ? (["zlib"] as const)
     : (["fontconfig", "imagemagick", "webp"] as const)),
@@ -236,7 +243,7 @@ async function buildMacPictures(
 
   const imagemagick = join(src, "imagemagick");
   const policy = (await readFile(POLICY, "utf8"))
-    .replace(/<!--.*?-->/gsu, "")
+    .replaceAll(/<!--.*?-->/gsu, "")
     .split("\n")
     .filter((line) => line.trim() !== "")
     .map((line) => JSON.stringify(line.trim()));
