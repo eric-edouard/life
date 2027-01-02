@@ -275,7 +275,10 @@ export class GeminiLiveSession extends LiveVoiceSession {
     const args = isRecord(call.args) ? call.args : {};
     switch (call.name) {
       case "ask_life": {
-        if (this.typedDuringReply) return;
+        if (this.typedDuringReply) {
+          this.answerAsk(id, { error: "The request was superseded." });
+          return;
+        }
         this.turnAsked = true;
         this.running(this.askLife(id, stringOrEmpty(args.words).trim()));
         return;
@@ -304,6 +307,10 @@ export class GeminiLiveSession extends LiveVoiceSession {
         (this.input.callId !== undefined || this.sawVoiceSinceHeard)
       )
         this.beginSpeech();
+      if (this.typedDuringReply) {
+        this.typedDuringReply = false;
+        this.sawVoiceSinceHeard = false;
+      }
       this.endTurn();
       this.cutPlayback();
     }
@@ -344,7 +351,8 @@ export class GeminiLiveSession extends LiveVoiceSession {
     const isAnswered = this.sawVoiceSinceHeard || this.turnAsked;
     if (isAnswered && !this.pendingGoodbye && !this.typedDuringReply) {
       this.currentHeard = "";
-      if (!this.turnAsked || this.input.consumed === true) this.beginSpeech();
+      if (this.input.callId === undefined || this.input.consumed === true)
+        this.beginSpeech();
       this.sawVoiceSinceHeard = false;
     }
     this.typedDuringReply = false;

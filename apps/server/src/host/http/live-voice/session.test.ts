@@ -282,6 +282,43 @@ describe.each(PROVIDERS)("a %s conversation", (provider) => {
     live.session.end();
   });
 
+  if (provider === "gemini") {
+    test("a rejected typed request cannot replace later speech", async () => {
+      const live = opened(provider);
+      await live.session.start();
+      live.session.read("Which entrance?");
+      await live.says(
+        ...ask("invalid", " "),
+        { serverContent: { turnComplete: true } },
+        ...SAYS_WAIT[provider],
+        ...ask("next", "Oh wait.")
+      );
+      expect(live.asks).toEqual([{ words: "Oh wait." }]);
+      live.session.end();
+    });
+
+    test("an old tool call gets an error and a correction can be asked as soon as the voice is interrupted", async () => {
+      const live = opened(provider);
+      await live.session.start();
+      await live.says({
+        serverContent: { outputTranscription: { text: "Take the stairs." } },
+      });
+      live.session.read("Find the ramp.");
+      await live.says(
+        ...ask("old"),
+        { serverContent: { interrupted: true } },
+        ...ask("next", "Find the ramp.")
+      );
+      expect(
+        live.sent.some(
+          (line) => line.includes('"id":"old"') && line.includes('"error"')
+        )
+      ).toBe(true);
+      expect(live.asks).toEqual([{ words: "Find the ramp." }]);
+      live.session.end();
+    });
+  }
+
   test("a typed correction stays separate when old audio arrives late", async () => {
     const live = opened(provider);
     await live.session.start();
