@@ -283,17 +283,18 @@ export function integrationHealthOf(f: IntegrationFacts): IntegrationHealth {
         word: "can't read",
       };
     }
+    if (f.kind === "source" && f.missingRetry !== undefined) {
+      return {
+        brokenRetry: f.missingRetry,
+        state: "broken",
+        tone: "bad",
+        why,
+        word: "can't read",
+      };
+    }
     return f.kind === "source" && f.imported === true
       ? { state: "waiting_on_user", tone: "idle", why, word: "not imported" }
-      : {
-          ...(f.kind === "source" && f.missingRetry !== undefined
-            ? { brokenRetry: f.missingRetry }
-            : {}),
-          state: "broken",
-          tone: "bad",
-          why,
-          word: "can't read",
-        };
+      : { state: "waiting_on_user", tone: "bad", why, word: "can't read" };
   }
   return kindHealthOf(f);
 }

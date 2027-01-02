@@ -721,8 +721,11 @@ it("only his own Life's helper reads voice's secrets: a checkout or a second Lif
       const permsErr = await call("/status/live").catch(
         (error: unknown) => error
       );
-      expect(permsErr).not.toBeInstanceOf(VoiceServerConfigError);
-      expect((permsErr as Error).message).toContain("readable by others");
+      expect(permsErr).toBeInstanceOf(VoiceServerConfigError);
+      expect((permsErr as Error).message).not.toContain("chmod");
+      expect(((permsErr as Error).cause as Error).message).toContain(
+        "readable by others"
+      );
     } finally {
       own.mockRestore();
     }

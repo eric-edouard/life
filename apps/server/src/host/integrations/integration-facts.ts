@@ -30,7 +30,6 @@ import {
   quietestAt,
   wokeAt,
 } from "./integration-health";
-import type { BrokenRetry } from "./integration-types";
 import { pendantChoiceOf } from "./integration-types";
 
 /** Whether anything of Life's reads Google: the Gmail source, his appointments calendar, a Google past calendar or a Google to-do list. */
@@ -86,12 +85,11 @@ export async function readNetworkIntegrationReads(
       return {
         bridgeFiles,
         fullDiskAccess,
-        missing: new Map(SOURCES.map((d) => [d.name, missingOf(d)])),
-        missingRetry: new Map(
-          SOURCES.flatMap((d) => {
-            const retry = d.missingRetry?.();
-            return retry === undefined ? [] : ([[d.name, retry]] as const);
-          })
+        missing: new Map(
+          SOURCES.map((d) => [
+            d.name,
+            d.readProblem === undefined ? missingOf(d) : d.readProblem(),
+          ])
         ),
         on,
         storeAbsent: new Map(
@@ -163,10 +161,9 @@ export async function readIntegrationReads(
 
 export type IntegrationReads = Omit<
   Awaited<ReturnType<typeof readIntegrationReads>>,
-  "bridgeFiles" | "missingRetry"
+  "bridgeFiles"
 > & {
   bridgeFiles?: ReadonlySet<Network["name"]>;
-  missingRetry?: Map<string, BrokenRetry>;
 };
 
 /**
@@ -175,10 +172,9 @@ export type IntegrationReads = Omit<
  */
 export type FactReads = Omit<
   Awaited<ReturnType<typeof readNetworkIntegrationReads>>,
-  "bridgeFiles" | "missingRetry" | "storeAbsent"
+  "bridgeFiles" | "storeAbsent"
 > & {
   bridgeFiles?: ReadonlySet<Network["name"]>;
-  missingRetry?: Map<string, BrokenRetry>;
   storeAbsent?: Map<string, boolean>;
 } & Partial<
     Pick<IntegrationReads, "google" | "googleUnread" | "life" | "turn">
@@ -316,10 +312,10 @@ const sourceFactsOf = (
   const failing = r.failingStores.get(d.name);
   const hasOwnArchive = d.bridge?.hasOwnArchive === true;
   const archiveError = archiveWhyOf(d.label);
-  const missingRetry = r.missingRetry?.get(d.name);
+  const problem = r.missing.get(d.name);
   return {
     ...base,
-    ...(missingRetry !== undefined ? { missingRetry } : {}),
+    ...(typeof problem === "object" && { missingRetry: problem.retry }),
     bridgeDown:
       bridge && !bridge.ok && !bridge.needsKeys
         ? bridge.text
@@ -357,8 +353,9 @@ export function integrationFactsOf(
   d: Descriptor,
   r: FactReads
 ): IntegrationFacts {
+  const problem = r.missing.get(d.name);
   const base: BaseFacts = {
-    missing: r.missing.get(d.name),
+    missing: typeof problem === "object" ? problem.why : problem,
     on: r.on.has(d.name),
     requirements: requirementsOf(d).map((x) => requirementOf(x, d.name, r)),
   };

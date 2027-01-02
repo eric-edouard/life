@@ -19,13 +19,13 @@ import {
   call,
   readOwnerOnly,
   readVoiceServerConfig,
+  readVoiceServerProblem,
   VOICE_SERVER_NOT_READY,
   VOICE_SERVER_SECRETS_UNREADABLE,
   VOICE_SERVER_URL_BLANK,
   VOICE_SERVER_WRITES,
   VoiceServerConfigError,
   voiceServerMissing,
-  voiceServerMissingRetry,
   writeVoiceServer,
 } from "./voice-server-call";
 
@@ -96,7 +96,7 @@ test("missing voice-server token gives plain recovery copy with operator cause, 
   delete process.env.VOICE_TOKEN;
   try {
     expect(voiceServerMissing()).toBe(VOICE_SERVER_NOT_READY);
-    expect(voiceServerMissingRetry()).toBe("voice");
+    expect(readVoiceServerProblem()?.retry).toBe("voice");
     expect(voiceServerMissing()).not.toContain("lifeToken");
     expect(voiceServerMissing()).not.toContain("VOICE_TOKEN");
     let caught: unknown;
@@ -139,7 +139,7 @@ test("blank voice.url and unreadable secrets file stay distinct from auto-mintab
     expect(voiceServerMissing()).toBe(VOICE_SERVER_URL_BLANK);
     expect(voiceServerMissing()).not.toBe(VOICE_SERVER_NOT_READY);
     expect(voiceServerMissing()).not.toContain("voice.url");
-    expect(voiceServerMissingRetry()).toBe("none");
+    expect(readVoiceServerProblem()?.retry).toBe("none");
     let urlErr: unknown;
     try {
       readVoiceServerConfig();
@@ -163,9 +163,11 @@ test("blank voice.url and unreadable secrets file stay distinct from auto-mintab
       } catch (error) {
         parseErr = error;
       }
-      expect(parseErr).not.toBeInstanceOf(VoiceServerConfigError);
+      expect(parseErr).toBeInstanceOf(VoiceServerConfigError);
+      expect((parseErr as Error).cause).toBeInstanceOf(SyntaxError);
+      expect((parseErr as Error).message).toBe(VOICE_SERVER_SECRETS_UNREADABLE);
       expect(voiceServerMissing()).toBe(VOICE_SERVER_SECRETS_UNREADABLE);
-      expect(voiceServerMissingRetry()).toBe("none");
+      expect(readVoiceServerProblem()?.retry).toBe("none");
       expect(voiceServerMissing()).not.toContain(SECRETS.voiceSecrets);
       expect(voiceServerMissing()).not.toContain("JSON");
 
@@ -182,10 +184,13 @@ test("blank voice.url and unreadable secrets file stay distinct from auto-mintab
         } catch (error) {
           permsErr = error;
         }
-        expect(permsErr).not.toBeInstanceOf(VoiceServerConfigError);
-        expect((permsErr as Error).message).toContain("readable by others");
+        expect(permsErr).toBeInstanceOf(VoiceServerConfigError);
+        expect((permsErr as Error).message).not.toContain("chmod");
+        expect(((permsErr as Error).cause as Error).message).toContain(
+          "readable by others"
+        );
         expect(voiceServerMissing()).toBe(VOICE_SERVER_SECRETS_UNREADABLE);
-        expect(voiceServerMissingRetry()).toBe("none");
+        expect(readVoiceServerProblem()?.retry).toBe("none");
         expect(voiceServerMissing()).not.toContain(SECRETS.voiceSecrets);
         expect(voiceServerMissing()).not.toContain("chmod");
       }
