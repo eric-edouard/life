@@ -21,6 +21,7 @@ import { readActivityText } from "../status/saved-conversation-text";
 import { isBeforeWriteBoundary } from "../updates/recovery-handshake";
 import type { Admitted } from "./auth";
 import { appKindOfAuth } from "./auth";
+import { readJsonBody } from "./owner-route-helpers";
 import { webAddressStatus } from "./web-address";
 
 const ActivityContentQuery = z
@@ -121,9 +122,7 @@ export function createOverviewStatusRoutes({
       Response.json(await readSettingsView(), { headers: HEADERS })
     )
     .post("/status/settings", async (c) => {
-      const parsed = SettingsChangeBody.safeParse(
-        await c.req.json().catch(() => null)
-      );
+      const parsed = SettingsChangeBody.safeParse(await readJsonBody(c));
       if (!parsed.success) {
         return Response.json(
           { error: notDone("invalid settings change request.").message },

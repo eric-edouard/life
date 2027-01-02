@@ -26,7 +26,11 @@ import {
   recordActivityAttempt,
   recordActivityDeletion,
 } from "../connector/activity-binding";
-import { HEADERS, text } from "../connector/connector-http";
+import {
+  HEADERS,
+  ndjsonStreamResponse,
+  text,
+} from "../connector/connector-http";
 import { localAdmission } from "../connector/local-key";
 import {
   isPairedPhoneClient,
@@ -151,61 +155,26 @@ export function signInLines(
   signIn: typeof signInToNetwork,
   requestSignal: AbortSignal
 ): Response {
-  const controller = new AbortController();
-  const abort = () => controller.abort();
-  if (requestSignal.aborted) {
-    controller.abort();
-  } else {
-    requestSignal.addEventListener("abort", abort, { once: true });
-  }
-  const stream = new ReadableStream<Uint8Array>({
-    cancel() {
-      controller.abort();
+  return ndjsonStreamResponse(
+    async (send, signal) => {
+      const reply = await signIn(input, undefined, undefined, {
+        onStage: (stage) => send({ stage }),
+        signal,
+      });
+      send(reply);
     },
-    start(streamController) {
-      const encoder = new TextEncoder();
-      const send = (value: unknown) => {
-        if (controller.signal.aborted) {
-          return;
+    {
+      onError: (e) => {
+        if (isAbortError(e)) {
+          return undefined;
         }
-        try {
-          streamController.enqueue(
-            encoder.encode(`${JSON.stringify(value)}\n`)
-          );
-        } catch {
-          controller.abort();
-        }
-      };
-      const run = async () => {
-        try {
-          const reply = await signIn(input, undefined, undefined, {
-            onStage: (stage) => send({ stage }),
-            signal: controller.signal,
-          });
-          send(reply);
-        } catch (e: unknown) {
-          if (!isAbortError(e)) {
-            const message =
-              e instanceof Refused
-                ? e.message
-                : notDone("Life couldn't sign in right now.").message;
-            send({ error: message });
-          }
-        } finally {
-          requestSignal.removeEventListener("abort", abort);
-          try {
-            streamController.close();
-          } catch {
-            // Client already closed or cancelled the stream.
-          }
-        }
-      };
-      void run();
-    },
-  });
-  return new Response(stream, {
-    headers: { ...HEADERS, "content-type": "application/x-ndjson" },
-  });
+        return e instanceof Refused
+          ? e.message
+          : notDone("Life couldn't sign in right now.").message;
+      },
+      signal: requestSignal,
+    }
+  );
 }
 
 /**
@@ -213,33 +182,11 @@ export function signInLines(
  * hangs up only stops the lines: the ask runs on, and no write to the closed stream throws.
  */
 export function setupLines(ask: SetupAsk) {
-  const lines = new TransformStream<string, string>();
-  const writer = lines.writable.getWriter();
-  const writeLine = async (value: unknown): Promise<void> => {
-    try {
-      await writer.write(`${JSON.stringify(value)}\n`);
-    } catch {
-      // Caller hung up: keep the ask running without failing on the closed stream.
-    }
-  };
-  const run = async (): Promise<void> => {
-    try {
-      const answer = await answerSetupAsk(ask, (stage) => {
-        void writeLine({ stage });
-      });
-      await writeLine(answer);
-    } catch (e: unknown) {
-      await writeLine({ error: thrownErrorOf(e).message });
-    } finally {
-      try {
-        await writer.close();
-      } catch {
-        // Stream already closed or cancelled by caller.
-      }
-    }
-  };
-  void run();
-  return new Response(lines.readable.pipeThrough(new TextEncoderStream()), {
-    headers: { ...HEADERS, "content-type": "application/x-ndjson" },
-  });
+  return ndjsonStreamResponse(
+    async (send) => {
+      const answer = await answerSetupAsk(ask, (stage) => send({ stage }));
+      send(answer);
+    },
+    { onError: (e) => thrownErrorOf(e).message }
+  );
 }

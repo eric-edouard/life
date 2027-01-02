@@ -21,7 +21,7 @@ import { recordOwnerChange } from "../health/owner-changes";
 import { writeConnectorOriginPolicy } from "../health/update-checks-policy";
 import { isBeforeWriteBoundary } from "../updates/recovery-handshake";
 import type { Admitted } from "./auth";
-import { isHisPhone } from "./sign-in-routes";
+import { isHisPhone } from "./owner-route-helpers";
 import {
   askRelay,
   coversNames,

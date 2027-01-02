@@ -4,7 +4,7 @@ import { Hono } from "hono";
 import { notifyPhone } from "../../phone-push/voice-server-push";
 import { HEADERS, text } from "../connector/connector-http";
 import type { Admitted } from "./auth";
-import { isHisPhone } from "./sign-in-routes";
+import { isHisPhone } from "./owner-route-helpers";
 
 // `POST /notifications-test`, his phone's app only (his "Yes, to all" of 23 Dec 2026; plan/2026-12-23-phone-onboarding.md,
 // power 6): one real notification with fixed words, down the path every other takes, so setup proves they arrive.
