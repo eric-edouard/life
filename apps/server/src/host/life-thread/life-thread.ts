@@ -16,12 +16,12 @@ import { ASK_JOIN_GAP_MS } from "../../core/quiet";
 import { settings } from "../../core/settings";
 import { lap } from "../../core/trace";
 import { readAccessStatuses } from "../../memory/asks/access";
-import { isListedRequest } from "../../memory/asks/what-waits";
 import {
   deletionsNow,
   readCorrections,
 } from "../../memory/corrections/corrections";
 import { readDraftShown } from "../../memory/lookups/find-refs";
+import { isListedRequest } from "../../memory/needs-owner/owner-request-model";
 import { readLaterUntil } from "../../memory/owner-requests/defer-owner-request";
 import { rateOffersOf } from "../../memory/owner-requests/owner-request-after-answer";
 import type { RequestForOwner } from "../../memory/owner-requests/requests-for-owner";

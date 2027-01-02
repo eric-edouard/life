@@ -36,7 +36,6 @@ import {
 } from "../../memory/owner-requests/owner-request-pages";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { LEDGER } from "../../memory/store/memory-paths";
-import * as connections from "../../memory/units/not-connected";
 import { readToldLife } from "../../memory/units/told-life";
 import { readOwnerName } from "../../models/prompt-parts";
 import type { AgentChange } from "../../records/registered-agent";
@@ -52,6 +51,7 @@ import { readMainBrief, rulesOf } from "../assignments/agent-packet";
 import { openAssignment, register } from "../assignments/assignment-writes";
 import { standingPlaceOf } from "../assignments/role-agents";
 import { SessionLive } from "../contracts/contract";
+import * as connections from "../contracts/not-connected";
 import { applyAgentChanges } from "../moves/agent-changes";
 import { NO_AGENT_CHOICE } from "../runtimes/runtime-for";
 import { openAgentServiceStore } from "../store/agent-service-writes";

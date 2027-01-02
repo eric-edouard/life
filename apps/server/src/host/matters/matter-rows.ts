@@ -1,13 +1,13 @@
 import { clipWords } from "../../core/clip-words";
-import {
-  HOW_ASKED,
-  isListedRequest,
-  waitingCountOf,
-} from "../../memory/asks/what-waits";
 import { readMailStyleNow } from "../../memory/communication-styles/record-style-wants";
 import { hiddenSourcesNow } from "../../memory/corrections/hidden-sources";
 import { needsYouOf, openMatters } from "../../memory/needs-owner/matter-list";
-import { requestsOnMatterOf } from "../../memory/needs-owner/owner-request-model";
+import {
+  HOW_ASKED,
+  requestsOnMatterOf,
+  isListedRequest,
+  waitingCountOf,
+} from "../../memory/needs-owner/owner-request-model";
 import type { RequestForOwner } from "../../memory/owner-requests/requests-for-owner";
 import { sentDraftsNow } from "../../memory/owner-requests/submitted-requests";
 import { readHiddenSubjectsNow } from "../../memory/reads/hidden-visibility";

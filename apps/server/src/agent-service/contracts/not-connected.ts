@@ -1,7 +1,10 @@
 import type { Settings } from "../../core/settings";
 import { settings } from "../../core/settings";
-import type { Descriptor } from "../../sources/shared/contract";
-import { appHere, enabledSources, readySources } from "./sources";
+import {
+  appHere,
+  enabledSources,
+  readySources,
+} from "../../memory/units/sources";
 
 /** Something people ask Life for that no account or app here can answer yet, and the page of his Life app that connects it. */
 export interface NotConnected {
@@ -17,7 +20,7 @@ const settingsPage = (place: string) => `life://open?screen=settings/${place}`;
  */
 export function notConnected(
   config: Pick<Settings, "appointmentsCalendar" | "sources"> = settings(),
-  readyOf: (sources: Descriptor[]) => Descriptor[] = readySources
+  readyOf = readySources
 ): NotConnected[] {
   const ready = readyOf(
     enabledSources(undefined, config.sources).filter(

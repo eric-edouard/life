@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { MIN } from "../../core/clock";
 import { openChatChanges, reachPass } from "../../host/messaging/chat-sync";
 import type { NetworkReach } from "../../host/messaging/network-reach";
-import * as connections from "../../memory/units/not-connected";
+import * as connections from "../contracts/not-connected";
 import { refreshAgentChoices } from "../runtimes/t3/t3-catalog";
 import { openAgentServiceStore } from "../store/agent-service-writes";
 import {

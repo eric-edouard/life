@@ -12,11 +12,6 @@ import { digest } from "../../core/hash";
 import { settings } from "../../core/settings";
 import { readAccessStatuses } from "../../memory/asks/access";
 import {
-  isListedRequest,
-  requestCountsOf,
-  waitingCountOf,
-} from "../../memory/asks/what-waits";
-import {
   readDraftShown,
   readObservationSource,
 } from "../../memory/lookups/find-refs";
@@ -27,6 +22,9 @@ import { withPayeeAccountsOf } from "../../memory/needs-owner/matter-list";
 import {
   agentQuestionCheckOf,
   byAsked,
+  isListedRequest,
+  requestCountsOf,
+  waitingCountOf,
   ownerRequestsAndKeyNow,
   readRequestsForOwner,
   readRequestMatters,

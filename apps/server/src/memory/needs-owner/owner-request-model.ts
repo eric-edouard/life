@@ -80,6 +80,12 @@ import {
 import { voiceConfirmationsOf } from "./voice-owner-requests";
 import { ownerStepRequestsOf } from "./your-move";
 
+export {
+  HOW_ASKED,
+  isListedRequest,
+  requestCountsOf,
+  waitingCountOf,
+} from "../asks/what-waits";
 export { byAsked, requestsOnMatterOf } from "./owner-request-views";
 
 // Requests for the owner: everything waiting on his word, in one shape, with no limit: a guess of Life's his word would settle,
