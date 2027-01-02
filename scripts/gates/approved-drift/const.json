@@ -3084,12 +3084,12 @@
   {
     "after": [
       "\"select ref, at, answer, note, seq, ref in (select ref from ending_checks) as ending from answered_checks\"",
-      "sha256:5be38ce3cf04855e",
+      "sha256:03bcab5064396160",
       "sha256:abbe34f68f2bda31"
     ],
     "before": ["sha256:49b9ea7912062582"],
     "key": "const:COLUMNS",
-    "ruling": "PR #7084 (4bdbff45a9): closed deletion completeness leaks in search index rows by selecting made_hash as unitHash in COLUMNS."
+    "ruling": "PR #7084 (4bdbff45a9): closed deletion completeness leaks in search index rows by selecting made_hash as unitHash in COLUMNS. #7220 reads the same value by left join on unique observation_lines.id, retaining null for a missing row."
   },
   {
     "after": null,
