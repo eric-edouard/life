@@ -179,6 +179,12 @@ internal struct SignInChoicesTests {
         var signIn = SiteSignIn.Flow()
         signIn.finish(answer: .init(outcome: .captchaNeeded, why: "the site shows a CAPTCHA"), from: .login)
         #expect(signIn.step == .captcha)
+        var incomplete = SiteSignIn.Flow()
+        incomplete.finish(answer: .init(outcome: .approvalNeeded, why: ""), from: .login)
+        #expect(incomplete.step == .login)
+        #expect(incomplete.approval == nil)
+        #expect(incomplete.said != nil)
+
         var redirect = BrowserTurn.Flow()
         let approval = SiteSignIn.Approval(
             kind: .redirect, targetOrigin: "https://id.example", targetHost: "id.example")

@@ -348,10 +348,7 @@ public enum SiteSignIn {
                 onePasswordOtp = nil
                 isDone = true
             case .approvalNeeded:
-                step = .approval
-                approval = answer.approval
-                onePasswordOtp = nil
-                said = answer.why
+                awaitApproval(answer.approval, why: answer.why)
             case .codeNeeded:
                 step = .code
                 approval = nil
@@ -397,9 +394,7 @@ public enum SiteSignIn {
                 isDone = true
                 said = nil
             case .approvalNeeded:
-                approval = challenge?.approval
-                step = approval == nil ? .login : .approval
-                said = nil
+                awaitApproval(challenge?.approval, why: nil)
             case .codeNeeded:
                 onePasswordOtp = challenge?.onePasswordOtp
                 step = .code
@@ -412,6 +407,13 @@ public enum SiteSignIn {
                 onePasswordOtp = nil
                 said = why
             }
+        }
+
+        private mutating func awaitApproval(_ request: Approval?, why: String?) {
+            approval = request
+            onePasswordOtp = nil
+            step = request == nil ? .login : .approval
+            said = request == nil ? "The approval details are missing. Start again." : why
         }
 
         /// Applies a transport or server refusal. Returns whether the caller should refresh 1Password matches once.

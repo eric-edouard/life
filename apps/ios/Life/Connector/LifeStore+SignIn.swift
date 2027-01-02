@@ -60,7 +60,7 @@ extension LifeStore {
         case .signedIn:
             offerToSaveLogin(ref: look.ref)
             await refreshItems()
-        case .waiting, .codeNeeded, .solved: break
+        case .waiting, .approvalNeeded, .codeNeeded, .solved: break
         case .failed, .unknown: savedLogins.drop()
         }
         return answer
