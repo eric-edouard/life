@@ -5,25 +5,30 @@ import type { Descriptor } from "../../sources/shared/contract";
 import { sourceUseLine, sourceUseOf, sourceUseText } from "./source-use";
 
 const read = () => [];
-const chat = {
+const chat: Descriptor = {
   incoming: () => ({ end: 0, rows: [] }),
   kind: "chat",
   label: "WhatsApp",
   name: "whatsapp",
+  onMap: false,
   read,
-} as unknown as Descriptor;
-const notes = {
+  silentAfter: 1,
+};
+const notes: Descriptor = {
   kind: "own_writing",
   label: "Notes",
   name: "notes",
+  onMap: false,
   read,
-} as unknown as Descriptor;
-const voice = {
+  silentAfter: 1,
+};
+const voice: Descriptor = {
   kind: "voice",
   label: "Pendant",
   name: "voice",
-  read,
-} as unknown as Descriptor;
+  onMap: false,
+  silentAfter: 1,
+};
 
 // A run's id is its start instant.
 const N = "2026-11-17T00-31-00.000Z";

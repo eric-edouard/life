@@ -10,6 +10,8 @@ import {
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
+import { z } from "zod";
+
 import { MODEL_ENV } from "../core/cli-env";
 import { repoFiles } from "../core/git";
 import { LOG_DIR, logEvents, logFileOf } from "../core/log";
@@ -17,7 +19,6 @@ import { FLASH_MODEL } from "../core/model-selection";
 import { LIFE_CODE_DIR, OWNER_DATA_DIR } from "../core/paths";
 import { MACHINE_DIR } from "../core/platform";
 import { readBackfillEngine, settings, setSettings } from "../core/settings";
-import type { Settings } from "../core/settings";
 import type { CallReads } from "./contract/model-call";
 import { extractJson, TIERS } from "./contract/model-call";
 import {
@@ -47,14 +48,20 @@ import { codexTokens } from "./providers/codex/codex-verify";
 import * as catalog from "./providers/openrouter-catalog";
 
 /** What a call here was shown: one of Life's own lines. */
-const ONE_READ = { memory: 1 } as unknown as CallReads;
+const reads = (counts: Record<string, number>) =>
+  counts as unknown as CallReads;
+const ONE_READ = reads({ memory: 1 });
+const NO_READS = reads({ memory: 0 });
+const fakeFetch = (
+  fn: (input: string | URL | Request, init?: RequestInit) => Promise<Response>
+): typeof fetch => Object.assign(fn, { preconnect: fetch.preconnect });
 /** A failed call's kind, as its log line keeps it. */
 const failureNameOf = (error: unknown): unknown =>
   error instanceof Error ? error.name : error;
 
 test("the engine is the one chosen; a Life set up before the choice keeps claude", () => {
-  expect(readEngine({ engine: "openrouter" } as Settings)).toBe("openrouter");
-  expect(readEngine({} as Settings)).toBe("claude");
+  expect(readEngine({ engine: "openrouter" })).toBe("openrouter");
+  expect(readEngine({})).toBe("claude");
 });
 
 test("a missing saved engine stops before a host is contacted", async () => {
@@ -157,7 +164,7 @@ test("an API engine: only his hosts, one at a time in his order, streamed; a hos
         for (let i = 0; i < bytes.length; i += 7) {
           c.enqueue(bytes.slice(i, i + 7));
         }
-        if (!reply.open) {
+        if (reply.open !== true) {
           c.close();
         }
       },
@@ -169,57 +176,70 @@ test("an API engine: only his hosts, one at a time in his order, streamed; a hos
     prompt_tokens: 30,
     prompt_tokens_details: { cached_tokens: 20 },
   });
-  const fetched = spyOn(globalThis, "fetch").mockImplementation(((
-    url: string,
-    init: RequestInit
-  ) => {
-    expect(init.redirect).toBe("manual");
-    const body = JSON.parse(String(init.body));
-    for (const forbidden of [
-      "tools",
-      "tool_choice",
-      "functions",
-      "function_call",
-      "mcp_servers",
-    ]) {
-      expect(Object.hasOwn(body, forbidden)).toBe(false);
-    }
-    asked.push({ body, url });
-    const host = String(body.provider.only[0]);
-    const isSilent = reply.silent?.includes(host) === true;
-    const lastWords = reply.garbled?.includes(host) ? " 继续}" : " true}";
-    // Each host serves its own reply, unless the test names another.
-    const served = reply.provider ?? host.split("/")[0];
-    const opened = {
-      choices: [{ delta: { content: "", role: "assistant" } }],
-      provider: served,
-    };
-    const chunks = reply.cut?.includes(host)
-      ? [opened, { provider: served, usage: usage(3) }]
-      : [
-          opened,
-          {
-            choices: [{ delta: { content: isSilent ? "" : '{"ok":' } }],
-            provider: served,
-          },
-          {
-            choices: [
+  const ApiBodySchema = z
+    .object({
+      provider: z.object({ only: z.array(z.string()) }).loose(),
+    })
+    .loose();
+  const fetched = spyOn(globalThis, "fetch").mockImplementation(
+    fakeFetch((input, init) => {
+      const url =
+        typeof input === "string"
+          ? input
+          : input instanceof URL
+            ? input.href
+            : input.url;
+      expect(init?.redirect).toBe("manual");
+      const rawBody = typeof init?.body === "string" ? init.body : "";
+      const body = ApiBodySchema.parse(JSON.parse(rawBody));
+      for (const forbidden of [
+        "tools",
+        "tool_choice",
+        "functions",
+        "function_call",
+        "mcp_servers",
+      ]) {
+        expect(Object.hasOwn(body, forbidden)).toBe(false);
+      }
+      asked.push({ body, url });
+      const host = body.provider.only[0] ?? "";
+      const isSilent = reply.silent?.includes(host) === true;
+      const lastWords =
+        reply.garbled?.includes(host) === true ? " 继续}" : " true}";
+      // Each host serves its own reply, unless the test names another.
+      const served = reply.provider ?? host.split("/")[0];
+      const opened = {
+        choices: [{ delta: { content: "", role: "assistant" } }],
+        provider: served,
+      };
+      const chunks =
+        reply.cut?.includes(host) === true
+          ? [opened, { provider: served, usage: usage(3) }]
+          : [
+              opened,
               {
-                delta: {
-                  content: isSilent ? "" : lastWords,
-                },
-                finish_reason: reply.finish,
+                choices: [{ delta: { content: isSilent ? "" : '{"ok":' } }],
+                provider: served,
               },
-            ],
-            provider: served,
-          },
-          { choices: [], provider: served, usage: usage(7) },
-        ];
-    const status = reply.statusOf?.[host] ?? reply.status;
-    return Promise.resolve(
-      new Response(status === 200 ? sse(chunks) : "slow down", { status })
-    );
-  }) as unknown as typeof fetch);
+              {
+                choices: [
+                  {
+                    delta: {
+                      content: isSilent ? "" : lastWords,
+                    },
+                    finish_reason: reply.finish,
+                  },
+                ],
+                provider: served,
+              },
+              { choices: [], provider: served, usage: usage(7) },
+            ];
+      const status = reply.statusOf?.[host] ?? reply.status;
+      return Promise.resolve(
+        new Response(status === 200 ? sse(chunks) : "slow down", { status })
+      );
+    })
+  );
   const routes = spyOn(catalog, "readOpenRouterRoute").mockImplementation(
     (_model, _speed, o) => {
       const hosts = [o?.pin ?? "deepinfra/fp8"];
@@ -283,7 +303,8 @@ test("an API engine: only his hosts, one at a time in his order, streamed; a hos
     reply = { ...reply, open: false };
     const hostsAsked = () => {
       const list = asked.map(
-        (a) => (a.body.provider as { only: string[] }).only[0]
+        (a) =>
+          z.object({ only: z.array(z.string()) }).parse(a.body.provider).only[0]
       );
       asked.length = 0;
       return list;
@@ -418,7 +439,7 @@ test("an API engine: only his hosts, one at a time in his order, streamed; a hos
         input: {},
         llm: { engine: "openrouter", model: "x/y@first" },
         prompt: "eval-judge.v4",
-        reads: { memory: 0 } as unknown as CallReads,
+        reads: NO_READS,
         run: "r",
       })
     ).rejects.toThrow("names what it reads");
@@ -542,8 +563,25 @@ async function spawnBoth(
   mkdirSync(join(MACHINE_DIR, "codex"), { recursive: true });
   // Codex's own login, wherever its home is.
   const { file } = Bun;
-  const files = spyOn(Bun, "file").mockImplementation(((p: string) =>
-    file(p.endsWith("auth.json") ? import.meta.path : p)) as typeof Bun.file);
+  const files = spyOn(Bun, "file").mockImplementation(
+    (
+      p: string | URL | ArrayBufferLike | Uint8Array | number,
+      options?: BlobPropertyBag
+    ) => {
+      if (typeof p === "string") {
+        return file(p.endsWith("auth.json") ? import.meta.path : p, options);
+      }
+      if (typeof p === "number") {
+        return file(p, options);
+      }
+      if (p instanceof URL) {
+        return file(p, options);
+      }
+      const bytes = new Uint8Array(p.byteLength);
+      bytes.set(p instanceof Uint8Array ? p : new Uint8Array(p));
+      return file(bytes.buffer, options);
+    }
+  );
   const env = { ...process.env };
   for (const k of ["OPENROUTER_API_KEY", "VOICE_TOKEN"]) {
     process.env[k] = "secret";
@@ -594,7 +632,10 @@ test("a model call has no tools, no MCP, no settings, no secrets, and runs in an
   setSystemTime(new Date("2026-12-16T12:00:00Z"));
   const { dirs, runs } = await spawnBoth();
   expect(runs).toHaveLength(2);
-  const [claude, codex] = runs as [Run, Run];
+  const [claude, codex] = runs;
+  if (claude === undefined || codex === undefined) {
+    throw new Error("expected claude and codex runs");
+  }
   // An ordinary call keeps what it was shown and what came back.
   expect(dirs.map((d) => readdirSync(d).toSorted())).toEqual([
     ["claude.jsonl", "input.json"],
@@ -620,21 +661,24 @@ test("a model call has no tools, no MCP, no settings, no secrets, and runs in an
     expect(codex.argv[codex.argv.indexOf(tool) - 1]).toBe("--disable");
   }
   expect(codex.argv.join(" ")).not.toContain("mcp_servers");
-  expect(codex.argv).toEqual(
-    expect.arrayContaining([
-      "--ignore-user-config",
-      "--ignore-rules",
-      "project_doc_max_bytes=0",
-      'web_search="disabled"',
-    ])
-  );
+  for (const flag of [
+    "--ignore-user-config",
+    "--ignore-rules",
+    "project_doc_max_bytes=0",
+    'web_search="disabled"',
+  ]) {
+    expect(codex.argv).toContain(flag);
+  }
   // The allowed names carry no secret, whatever the system adds to them.
   const allowed = MODEL_ENV;
   expect(allowed.filter((k) => SECRETISH.test(k))).toEqual([]);
-  expect(allowed).toEqual(expect.arrayContaining(Object.keys(claude.env)));
-  expect([...allowed, "CODEX_HOME"]).toEqual(
-    expect.arrayContaining(Object.keys(codex.env))
-  );
+  for (const key of Object.keys(claude.env)) {
+    expect(allowed).toContain(key);
+  }
+  const codexAllowed = [...allowed, "CODEX_HOME"];
+  for (const key of Object.keys(codex.env)) {
+    expect(codexAllowed).toContain(key);
+  }
   // Its own home, so ~/.codex/AGENTS.md never reaches the model.
   expect(codex.env.CODEX_HOME).toBe(join(MACHINE_DIR, "codex"));
   for (const r of [claude, codex]) {
@@ -699,10 +743,13 @@ test("an ephemeral call to an API engine keeps nothing on disk, and is asked onc
     provider: "deepinfra",
     usage: { completion_tokens: 1, cost: 0.1, prompt_tokens: 1 },
   };
-  const fetched = spyOn(globalThis, "fetch").mockImplementation((() =>
-    Promise.resolve(
-      new Response(`data: ${JSON.stringify(reply)}\n\ndata: [DONE]\n\n`)
-    )) as unknown as typeof fetch);
+  const fetched = spyOn(globalThis, "fetch").mockImplementation(
+    fakeFetch(() =>
+      Promise.resolve(
+        new Response(`data: ${JSON.stringify(reply)}\n\ndata: [DONE]\n\n`)
+      )
+    )
+  );
   const ask = (opts: { ephemeral?: boolean; timeoutMs?: number }) =>
     askOnce({
       dir,
@@ -721,12 +768,14 @@ test("an ephemeral call to an API engine keeps nothing on disk, and is asked onc
     expect(readdirSync(dir)).toEqual([]);
     fetched.mockClear();
     fetched.mockImplementation(
-      ((_: string, init: RequestInit) =>
-        new Promise((_resolve, reject) => {
-          init.signal?.addEventListener("abort", () =>
-            reject(new Error("aborted"))
-          );
-        })) as unknown as typeof fetch
+      fakeFetch(
+        (_input, init) =>
+          new Promise((_resolve, reject) => {
+            init?.signal?.addEventListener("abort", () =>
+              reject(new Error("aborted"))
+            );
+          })
+      )
     );
     await expect(ask({ ephemeral: true, timeoutMs: 20 })).rejects.toThrow(
       "time ran out"
@@ -755,8 +804,9 @@ test("one-deadline: a slow host list on OpenRouter uses up the call's time, and 
       };
     }
   );
-  const fetched = spyOn(globalThis, "fetch").mockImplementation((() =>
-    Promise.resolve(new Response("busy", { status: 503 }))) as never);
+  const fetched = spyOn(globalThis, "fetch").mockImplementation(
+    fakeFetch(() => Promise.resolve(new Response("busy", { status: 503 })))
+  );
   const old = process.env.OPENROUTER_API_KEY;
   process.env.OPENROUTER_API_KEY = "made-up";
   const ask = (timeoutMs: number, at = "auto:balanced") =>
@@ -782,10 +832,12 @@ test("one-deadline: a slow host list on OpenRouter uses up the call's time, and 
 
     // A host that fails once the time is up is the last: no other is tried or logged as tried.
     fetched.mockClear();
-    fetched.mockImplementation((async () => {
-      await Bun.sleep(100);
-      return new Response("busy", { status: 503 });
-    }) as never);
+    fetched.mockImplementation(
+      fakeFetch(async () => {
+        await Bun.sleep(100);
+        return new Response("busy", { status: 503 });
+      })
+    );
     const today = logFileOf(new Date().toISOString());
     const retries = logEvents(today, "model.retry").length;
     expect(await ask(50, "deepinfra/fp8,morph/fp8")).toBe("timed_out");

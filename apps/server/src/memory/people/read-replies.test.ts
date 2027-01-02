@@ -114,7 +114,7 @@ test("a confirm counts when something is left for him; one left only low is kept
   const where = join(dir, "left");
   const confirm = (chat: string, priorities: string[]) =>
     storeReply(
-      {
+      ModelAnalysisResult.parse({
         at: "2026-11-01T01:00:00.000Z",
         madeBy: {
           engine: "codex",
@@ -138,7 +138,7 @@ test("a confirm counts when something is left for him; one left only low is kept
         schemaVersion: 1,
         starts: [0],
         unit: `unit_00000000${chat}`,
-      } as ModelAnalysisResult,
+      }),
       "2026-11-01T01:00:00.000Z",
       where
     );

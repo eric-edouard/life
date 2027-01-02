@@ -5,7 +5,7 @@ import { changeEncryption } from "../acts/encrypt-by-his-word";
 import { HEADERS, text } from "../connector/connector-http";
 import { isHostWindowLink } from "../connector/mac-link";
 import { requireOwnerRoute, type Admitted } from "./auth";
-import { isHisPhone, signInBodyLimit, signInJsonOf } from "./sign-in-routes";
+import { isHisPhone, jsonBodyLimit, readJsonBody } from "./owner-route-helpers";
 
 const phone = z.strictObject({ password: z.string().min(1).max(255) });
 const remove = z.strictObject({ deleteOriginal: z.number().int().positive() });
@@ -22,12 +22,12 @@ export const storageRoutes = (change = changeEncryption) =>
     .post(
       "/storage/encryption",
       requireOwnerRoute("phoneOrMac", { macLink: true }),
-      signInBodyLimit(),
+      jsonBodyLimit(),
       async (c) => {
         const isPhone = isHisPhone(c);
         if (!isPhone && !isHostWindowLink(c.env, c.req.raw))
           return text("Not approved", 403);
-        const body = await signInJsonOf(c);
+        const body = await readJsonBody(c);
         const deletion = remove.safeParse(body);
         // macOS 27 refuses the approval from a window on the Mac itself: only the phone starts the move.
         const start = isPhone ? phone.safeParse(body).data : undefined;

@@ -166,6 +166,13 @@ async function settleRunOnAnswer(
   appendJsonl(OWNER_REQUESTS, Ran, [line]);
 }
 
+const AddedFields = z.object({
+  account: Added.shape.account,
+  calendar: Added.shape.calendar,
+  eventId: Added.shape.eventId,
+  popupsConfirmed: Added.shape.popupsConfirmed,
+});
+
 /** Runs the act of his answer that writes outside Life (`end` closes the step or matter, `add` writes the calendar event) and appends its outcome line, `ended` or `added`, with the error when it failed. Never retried. */
 async function settleOnAnswer(
   kind: "added" | "ended",
@@ -175,27 +182,45 @@ async function settleOnAnswer(
   eventTarget?: EventCalendarTarget
 ) {
   // An add gives its event and calendar (`AddEventByHisWord`), an end nothing kept.
-  const outcome = await run().then(
-    (r) =>
-      ({
-        added: r as Pick<
-          Added,
-          "account" | "calendar" | "eventId" | "popupsConfirmed"
-        >,
-        ended: {},
-      })[kind],
-    (e: unknown) => ({
-      ...eventTarget,
-      error: e instanceof Error ? e.message : String(e),
-    })
+  const line: Added | Ended = await run().then(
+    (r): Added | Ended => {
+      const at = clock().toISOString();
+      return kind === "added"
+        ? {
+            ...AddedFields.parse(r),
+            at,
+            id: d.id,
+            kind: "added",
+            schemaVersion: OWNER_REQUESTS_VERSION,
+          }
+        : {
+            at,
+            id: d.id,
+            kind: "ended",
+            schemaVersion: OWNER_REQUESTS_VERSION,
+          };
+    },
+    (e: unknown): Added | Ended => {
+      const at = clock().toISOString();
+      const error = e instanceof Error ? e.message : String(e);
+      return kind === "added"
+        ? {
+            ...eventTarget,
+            at,
+            error,
+            id: d.id,
+            kind: "added",
+            schemaVersion: OWNER_REQUESTS_VERSION,
+          }
+        : {
+            at,
+            error,
+            id: d.id,
+            kind: "ended",
+            schemaVersion: OWNER_REQUESTS_VERSION,
+          };
+    }
   );
-  const line = {
-    at: clock().toISOString(),
-    id: d.id,
-    kind,
-    schemaVersion: OWNER_REQUESTS_VERSION,
-    ...outcome,
-  } as Added | Ended;
   appendJsonl(OWNER_REQUESTS, z.union([Added, Ended]), [line]);
   onStep?.(kind, "error" in line ? { error: line.error } : undefined);
   return line;

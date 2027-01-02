@@ -95,6 +95,11 @@ const CORE_REASONS: Record<string, { layer: string; reason: string }> = {
     reason:
       "The one reader of capture secrets from the environment: capture sources may not read process.env themselves (capture-no-capture-env), so it stays in core with only the voice server's call left.",
   },
+  "apps/server/src/core/host-lease-read": {
+    layer: "apps/voice-server",
+    reason:
+      "Paths-free read-only host-lease and host-id helpers shared by core/host-lease.ts and apps/voice-server without pulling in core/paths.ts or core/settings.ts.",
+  },
   "apps/server/src/core/html-text": {
     layer: "sources",
     reason: "Pure HTML-to-text helper in core used by mail-mime.",

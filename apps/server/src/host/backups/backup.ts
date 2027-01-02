@@ -36,6 +36,7 @@ import {
   interpretResticBackup,
   isLocalRepository,
   isNoResticRepository,
+  listResticSnapshots,
   parseResticSummary,
   parseResticTaggedSnapshotId,
   RESTIC_CHECK_ARGS,
@@ -465,7 +466,13 @@ async function snapshotAndQualify(
     cmd: string[]
   ) => Promise<{ code: number; stderr: string; stdout: string }>,
   missed: string[],
-  { env, staging }: { env: Record<string, string | undefined>; staging: string }
+  {
+    env,
+    staging,
+  }: {
+    env: Record<string, string | undefined>;
+    staging: string;
+  }
 ): Promise<{
   summary?: NonNullable<ReturnType<typeof parseResticSummary>>;
   verifyError?: string;
@@ -484,62 +491,32 @@ async function snapshotAndQualify(
   const snapshotId =
     r.rewrittenId !== r.originalId
       ? r.rewrittenId
-      : await findTaggedSnapshotId(r.originalId, run, missed);
+      : await findTaggedSnapshotId(r.originalId, env, run, missed);
   return snapshotId === undefined
     ? {}
     : { summary: { ...r.parsed, snapshot_id: snapshotId } };
 }
-/** Whether `entry` is a restic snapshot JSON record rewritten from `originalId`. */
-const hasOriginalSnapshotId = (
-  entry: unknown,
-  originalId: string
-): entry is { id: string; original: string } =>
-  typeof entry === "object" &&
-  entry !== null &&
-  "original" in entry &&
-  entry.original === originalId &&
-  "id" in entry &&
-  typeof entry.id === "string" &&
-  entry.id.length > 0;
-
-/** Matches a rewritten snapshot record in `restic snapshots --json` by its `original` ID. */
-const matchTaggedSnapshotId = (
-  stdout: string,
-  originalId: string
-): string | undefined => {
-  try {
-    const snapshots: unknown = JSON.parse(stdout);
-    const entries: unknown[] = Array.isArray(snapshots) ? snapshots : [];
-    const match = entries.find(
-      (entry): entry is { id: string; original: string } =>
-        hasOriginalSnapshotId(entry, originalId)
-    );
-    return match?.id;
-  } catch {
-    return undefined;
-  }
-};
 
 /** Looks up the rewritten snapshot ID by `original` when an older restic (`< 0.17.3`) omits `new_snapshot_id` from `tag --json`. */
 const findTaggedSnapshotId = async (
   originalId: string,
+  env: Record<string, string | undefined>,
   run: (cmd: string[]) => Promise<{ code: number; stdout: string }>,
   missed: string[]
 ): Promise<string | undefined> => {
-  const listed = await run([
+  let exitCode = -1;
+  const snapshots = await listResticSnapshots(
     "restic",
-    "snapshots",
-    "--json",
-    "--host",
-    "life",
-    "--tag",
-    `daily,life,${RESTIC_COMPLETE_TAG}`,
-  ]);
-  const matched =
-    listed.code === 0
-      ? matchTaggedSnapshotId(listed.stdout, originalId)
-      : undefined;
-  if (listed.code === 0 && matched === undefined) {
+    env,
+    { host: "life", tags: `daily,life,${RESTIC_COMPLETE_TAG}` },
+    async (cmd) => {
+      const r = await run(cmd);
+      exitCode = r.code;
+      return r;
+    }
+  );
+  const matched = snapshots?.find((s) => s.original === originalId)?.id;
+  if (exitCode === 0 && matched === undefined) {
     missed.push(
       `restic tag: could not find complete snapshot rewritten from ${originalId}`
     );

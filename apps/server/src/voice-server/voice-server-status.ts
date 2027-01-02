@@ -67,7 +67,7 @@ export const readVoiceServerStatus = async () =>
  * knows. Throws when the voice server can't be read, or gives no heartbeats at all (another build's, mid-update).
  */
 export async function readPhoneZone() {
-  if (voiceServerMissing()) {
+  if (voiceServerMissing() !== undefined) {
     return null;
   }
   const { phoneHeartbeats } = await readVoiceServerStatus();
@@ -75,5 +75,10 @@ export async function readPhoneZone() {
     throw new Error("The voice server gave no phone heartbeats");
   }
   const [beat] = phoneHeartbeats;
-  return beat?.timeZone && isTimeZone(beat.timeZone) ? beat.timeZone : null;
+  return beat?.timeZone !== undefined &&
+    beat.timeZone !== null &&
+    beat.timeZone !== "" &&
+    isTimeZone(beat.timeZone)
+    ? beat.timeZone
+    : null;
 }

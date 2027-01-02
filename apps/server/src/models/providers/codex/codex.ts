@@ -205,18 +205,26 @@ export const codexAppServerArgsOf = (program: string): string[] => [
   ...CODEX_NO_TELEMETRY_ARGS,
 ];
 
+const isJsonRpcId2 = (line: string): boolean => {
+  const parsed: unknown = JSON.parse(line);
+  return (
+    typeof parsed === "object" &&
+    parsed !== null &&
+    "id" in parsed &&
+    parsed.id === 2
+  );
+};
+
 /** Reads Codex quota using `program` and `codexHome` (injectable for verified binary tests). */
 const codexQuotaWith = async (
   program: string,
   codexHome = CODEX_HOME
 ): Promise<Quota | undefined> =>
   quotaOf(
-    await firstLine(
-      codexAppServerArgsOf(program),
-      READ_LIMITS,
-      (l: string): boolean => JSON.parse(l).id === 2,
-      { env: { ...cliEnv(), CODEX_HOME: codexHome }, timeout: 15_000 }
-    )
+    await firstLine(codexAppServerArgsOf(program), READ_LIMITS, isJsonRpcId2, {
+      env: { ...cliEnv(), CODEX_HOME: codexHome },
+      timeout: 15_000,
+    })
   );
 
 /** His Codex plan's usage, from Codex's app-server. */
@@ -650,7 +658,7 @@ const readModelList = async (
   const line = await firstLine(
     codexAppServerArgsOf(binary.stagedPath),
     serverRead("model/list", cursor),
-    (l) => JSON.parse(l).id === 2,
+    isJsonRpcId2,
     { env: { ...cliEnv(), CODEX_HOME }, timeout: 15_000 }
   );
   if (line === undefined) {

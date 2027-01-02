@@ -110,7 +110,7 @@ const firstLineOf = (text: string) =>
 export const errorOf = (e: unknown) => {
   const err = thrownErrorOf(e);
   const errorType = err.name;
-  return (err as { isFromModel?: boolean }).isFromModel === true
+  return "isFromModel" in err && err.isFromModel === true
     ? { error: errorType, errorType }
     : { error: firstLineOf(err.message), errorType };
 };
@@ -137,7 +137,7 @@ const LEVEL_WORD: Record<string, LogLevel> = {
 /** A line: LogTape's standard fields first, then the line's own (which never override them). */
 const lineOf = (r: LogRecord) => {
   // Entries, not an object literal: the formatter sorts a literal's keys.
-  const standard = Object.fromEntries([
+  const standard = Object.fromEntries<unknown>([
     ["time", String(r.properties.time)],
     ["level", LEVEL_WORD[r.level] ?? "info"],
     ["category", r.category],

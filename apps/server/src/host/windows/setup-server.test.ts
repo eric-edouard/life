@@ -171,6 +171,16 @@ test("a POST from another page is refused: only setup's own origin runs a comman
     method: "POST",
   });
   expect(refused.status).toBe(403);
+  const missingOrigin = await fetch(at("/run"), {
+    body: JSON.stringify({ args: ["computer"] }),
+    headers: { authorization: `Bearer ${key}` },
+    method: "POST",
+  });
+  expect(missingOrigin.status).toBe(403);
+  const foreignGet = await fetch(at("/app"), {
+    headers: { authorization: `Bearer ${key}`, origin: "https://example.com" },
+  });
+  expect(foreignGet.status).toBe(403);
 });
 
 test("a command's lines stream in as they come, then its exit", async () => {

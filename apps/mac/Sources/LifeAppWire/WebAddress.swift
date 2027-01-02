@@ -1,4 +1,5 @@
 import Foundation
+import Wire
 
 /// What the relay says of a name he typed (`POST /web-address` `{"op":"check"}`, `apps/server/src/host/http/web-address.ts`);
 /// a malformed one never leaves the Mac.
@@ -82,8 +83,20 @@ public struct WebAddressStatus: Decodable, Sendable {
     public let pendingName: String?
     public let refused: String?
 
-    /// The address once it has its certificate, so it answers from outside; nil before.
-    public var readyAddress: String? { expires == nil ? nil : address }
+    /// When the certificate ends, if `expires` is a valid ISO-8601 timestamp.
+    public var expiresAt: Date? { expires.flatMap(Date.init(wire:)) }
+
+    /// Whether this address has a certificate whose end time has passed at `now`.
+    public func isExpired(asOf now: Date = Date()) -> Bool {
+        guard let address, !address.isEmpty, let expiresAt else { return false }
+        return expiresAt <= now
+    }
+
+    /// The address once it has a valid, unexpired certificate at `now`, so it answers from outside; nil before or once expired.
+    public func readyAddress(asOf now: Date = Date()) -> String? {
+        guard let address, !address.isEmpty, let expiresAt, expiresAt > now else { return nil }
+        return address
+    }
 }
 
 /// A name as he types it into the address: lowercase, a space becomes a hyphen, anything else a name can't hold is

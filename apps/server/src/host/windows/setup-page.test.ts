@@ -1395,10 +1395,26 @@ test.skipIf(!browser)(
       status = {
         address: "https://abcdef2345.hostedbyme.app",
         canChange: true,
+        expires: new Date(Date.now() - 86_400_000).toISOString(),
       };
       answer = { refused: "too many requests" };
       await page.goto("about:blank");
       await page.goto(setupPageUrlOf(setup.url, "address"));
+      await says("Certificate expired");
+      await says("Pick my own");
+      expect(await page.locator("[data-copy-text]").count()).toBe(0);
+      await captureOf(page, "windows-address-expired");
+      // Exercise the button while the address is stopped. Renewing first would
+      // let the background read remove it just as the click is about to land.
+      isReadable = false;
+      await page.locator("[data-retry-web]").click();
+      await says("Couldn’t check again");
+      expect(await page.locator("[data-copy-text]").count()).toBe(0);
+      status = {
+        ...status,
+        expires: new Date(Date.now() + 86_400_000).toISOString(),
+      };
+      isReadable = true;
       await says("Current address. Nothing to do.");
       await page.getByText("Pick my own").click();
       await page.keyboard.type("meadow");
@@ -2303,7 +2319,9 @@ test.skipIf(!browser)(
                 ? {
                     address: "https://k7p2m9x4qa.hostedbyme.app",
                     canChange: true,
-                    expires: "2027-03-01T00:00:00Z",
+                    expires: new Date(
+                      Date.now() + 30 * 86_400_000
+                    ).toISOString(),
                   }
                 : {
                     address: "https://k7p2m9x4qa.hostedbyme.app",
@@ -2524,7 +2542,7 @@ test.skipIf(!browser)(
             body: `${JSON.stringify({
               address: "https://k7p2m9x4qa.hostedbyme.app",
               canChange: true,
-              expires: "2027-03-01T00:00:00Z",
+              expires: new Date(Date.now() + 30 * 86_400_000).toISOString(),
             })}\nexit: 0`,
           });
           return;

@@ -5,6 +5,9 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { z } from "zod";
+
+import { parseJsonWith } from "./json";
 import {
   copyDb,
   openReadOnly,
@@ -120,25 +123,35 @@ test("h2-bounded-cache-evict: keptOpen evicts cold handles while keeping the hel
     db.close();
     return p;
   });
-  const first = readOnlyKept(paths[0] as string);
-  const held = readOnlyKept(paths[35] as string);
+  const firstPath = paths[0];
+  const lastPath = paths[35];
+  if (firstPath === undefined || lastPath === undefined) {
+    throw new Error("missing sqlite paths");
+  }
+  const first = readOnlyKept(firstPath);
+  const held = readOnlyKept(lastPath);
   // Open 34 intermediate DBs, keeping `held` refreshed so `first` is evicted and closed, never `held`.
   for (let i = 1; i < 35; i += 1) {
-    readOnlyKept(paths[i] as string);
-    expect(readOnlyKept(paths[35] as string)).toBe(held);
+    const p = paths[i];
+    if (p === undefined) {
+      throw new Error(`missing sqlite path ${i}`);
+    }
+    readOnlyKept(p);
+    expect(readOnlyKept(lastPath)).toBe(held);
   }
   expect(held?.query("select x from t").get()).toEqual({ x: 35 });
   // `first` was evicted and closed, so re-requesting it opens a fresh handle.
-  const reopened = readOnlyKept(paths[0] as string);
+  const reopened = readOnlyKept(firstPath);
   expect(reopened).not.toBe(first);
   expect(reopened?.query("select x from t").get()).toEqual({ x: 0 });
 });
 
-interface ProcessStoreRead {
-  repeated: string;
-  rows: { x: number }[];
-  stamp: string;
-}
+const ProcessStoreReadSchema = z.object({
+  repeated: z.string(),
+  rows: z.array(z.object({ x: z.number() })),
+  stamp: z.string(),
+});
+type ProcessStoreRead = z.infer<typeof ProcessStoreReadSchema>;
 const readProcessStamp = async (path: string): Promise<ProcessStoreRead> => {
   const child = Bun.spawn([
     process.execPath,
@@ -150,8 +163,10 @@ const readProcessStamp = async (path: string): Promise<ProcessStoreRead> => {
      console.log(JSON.stringify({stamp, repeated: readStoreStamp(path), rows: db.query("select x from t order by x").all()}));
      db.close();`,
   ]);
-  const result: ProcessStoreRead = JSON.parse(
-    await new Response(child.stdout).text()
+  const result = parseJsonWith(
+    await new Response(child.stdout).text(),
+    ProcessStoreReadSchema,
+    "process store stamp"
   );
   if ((await child.exited) !== 0) {
     throw new Error("stamp reader failed");

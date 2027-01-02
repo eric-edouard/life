@@ -25,9 +25,7 @@ export {
   warmSpeechService,
 } from "./speech-service";
 export {
-  captureMillis,
   captureWordsOfJob,
-  keptAt,
   type LoadedTurn,
   loadTurns,
   personOf,

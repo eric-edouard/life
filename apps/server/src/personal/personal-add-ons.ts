@@ -191,9 +191,14 @@ export function readPortraitMaterial(
   };
 }
 
+const isPersonalAddOn = (key: string): key is AddOn =>
+  Object.hasOwn(PERSONAL_ADD_ONS, key);
+
 /** The add-ons on now and the read parts they supply, with the situation inputs: one supplier for every reader. */
 export const addOnInputsNow = () => {
-  const on = (Object.keys(PERSONAL_ADD_ONS) as AddOn[]).filter(hasAddOn);
+  const on = Object.keys(PERSONAL_ADD_ONS)
+    .filter(isPersonalAddOn)
+    .filter(hasAddOn);
   return {
     on,
     parts: on.flatMap(

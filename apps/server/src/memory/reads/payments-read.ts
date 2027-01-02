@@ -59,8 +59,10 @@ export async function readPaymentDays(q: {
   );
   const byEpisode = [
     ...Map.groupBy(
-      list.filter((p) => p.episode),
-      (p) => p.episode as Episode
+      list.filter(
+        (p): p is typeof p & { episode: Episode } => p.episode !== undefined
+      ),
+      (p) => p.episode
     ),
   ]
     .map(([m, l]) => ({ m, n: l.length, paid: paid(l) }))

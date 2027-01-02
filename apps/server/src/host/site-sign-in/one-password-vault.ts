@@ -11,10 +11,10 @@ import {
 import { z } from "zod";
 
 import { clock } from "../../core/clock";
-import { WINDOWS } from "../../core/platform";
 import { notDone } from "../../core/refused";
 import { SECRETS, writeSecret } from "../../core/secret";
 import { isAutoSignInOn } from "../../core/settings";
+import { hostPlatform } from "../platform/host-platform";
 import type { OpListItem, OpRunner, SignInMatch } from "./one-password-op";
 import {
   classifyOpFailure,
@@ -100,9 +100,9 @@ const readOnePasswordConnection = (
     if (!lstatSync(path).isFile()) return undefined;
     const fd = openSync(
       path,
-      WINDOWS
-        ? "r"
-        : constants.O_RDONLY + constants.O_NOFOLLOW + constants.O_NONBLOCK
+      hostPlatform.hasPosixFilesystem
+        ? constants.O_RDONLY + constants.O_NOFOLLOW + constants.O_NONBLOCK
+        : "r"
     );
     let raw: unknown;
     try {
@@ -110,7 +110,7 @@ const readOnePasswordConnection = (
       if (
         !file.isFile() ||
         file.nlink !== 1 ||
-        (!WINDOWS &&
+        (hostPlatform.hasPosixFilesystem &&
           (file.uid !== process.getuid?.() || file.mode % 0o100 !== 0))
       )
         return undefined;

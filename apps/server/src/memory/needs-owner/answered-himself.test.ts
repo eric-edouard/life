@@ -174,10 +174,13 @@ test("a new 1:1 chat opened by its phone is withdrawn when his message there is 
   const { id } = await draftCard();
   const lid = kitChat([{ fromMe: true, min: 5 }], "900@lid");
   expect(await withdrawAt(6, lid)).toEqual([]);
-  const keyed = {
+  if (!lid.send) {
+    throw new Error("missing send path");
+  }
+  const keyed: Descriptor = {
     ...lid,
     send: { ...lid.send, keysOf: (c: string) => [c, "900@lid"] },
-  } as Descriptor;
+  };
   expect(await withdrawAt(6, keyed)).toEqual([id]);
 });
 
@@ -204,14 +207,15 @@ test("unreadable-source-spares-others: a chat source that can't be read now leav
     () => Promise.resolve({ ...tg, chat: "77" })
   );
   let tried = false;
-  const broken = {
+  const broken: Descriptor = {
     ...kitChat([]),
+    kind: "chat",
     name: "telegram",
     read: () => {
       tried = true;
       throw new Error("database is locked");
     },
-  } as Descriptor;
+  };
   const chat = kitChat([{ fromMe: true, min: 5 }]);
   const [unread] = draftSend.wroteSince(
     [
@@ -274,9 +278,11 @@ test("someone else's message leaves the card open and his tap's send refused; hi
     via: "connector",
   });
   expect(outcome).toMatchObject({ kind: "send-failed" });
-  expect(String((outcome as { error?: string }).error)).toContain(
-    "someone wrote in"
-  );
+  expect(
+    typeof outcome === "object" && outcome !== null && "error" in outcome
+      ? String(outcome.error)
+      : ""
+  ).toContain("someone wrote in");
   // The card is open again, and "since" is his tap: his 09:04 message is older, so nothing is withdrawn.
   expect(await withdrawAt(7, chat)).toEqual([]);
   expect(stateOf(id, later(7 * MIN))).toBe("open");
@@ -309,7 +315,8 @@ test("a card with no draft is untouched, and the same asker's second draft into 
   ]);
   expect(stateOf(plain.id, later(6 * MIN))).toBe("open");
   // Withdrawn, the chat takes a new draft.
-  await expect(draftCard()).resolves.toMatchObject({ id: expect.any(String) });
+  const nextDraft = await draftCard();
+  expect(typeof nextDraft.id).toBe("string");
 });
 
 type Save = (key: string, min: number, labelIds?: string[]) => Promise<number>;

@@ -18,19 +18,20 @@ import {
 
 // A deletion: its record, and the one rule every read applies to the words it removed. Made-up refs throughout.
 
-const deleted = (over: Partial<Correction> = {}) =>
-  ({
-    at: "2026-11-24T09:00:00.000Z",
-    cuts: [],
-    kind: "deleted",
-    oldHashes: [],
-    refs: [],
-    said: "that goes",
-    schemaVersion: 1,
-    shown: [],
-    withSources: false,
-    ...over,
-  }) as Correction;
+const deleted = (
+  over: Partial<Extract<Correction, { kind: "deleted" }>> = {}
+): Correction => ({
+  at: "2026-11-24T09:00:00.000Z",
+  cuts: [],
+  kind: "deleted",
+  oldHashes: [],
+  refs: [],
+  said: "that goes",
+  schemaVersion: 1,
+  shown: [],
+  withSources: false,
+  ...over,
+});
 
 test("every deletion reads as one: the refs gone whole, the cuts of each ref, the old hashes and what was shown them", () => {
   const d = deletionsOf([
@@ -38,7 +39,8 @@ test("every deletion reads as one: the refs gone whole, the cuts of each ref, th
       at: "2026-11-01T00:00:00.000Z",
       kind: "wrong",
       observations: ["obs_1"],
-    } as Correction,
+      schemaVersion: 1,
+    },
     deleted({ refs: ["unit_0123456789ab"] }),
     deleted({
       at: "2026-11-20T00:00:00.000Z",

@@ -15,6 +15,12 @@ import { BRIDGES } from "../../sources/matrix/matrix-homeserver";
 import { readLogins } from "../../sources/matrix/matrix-login";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { HOLD, NetworkSignIn, signInToNetwork } from "./network-sign-in";
+import {
+  CookieStepWire,
+  cookiesOf,
+  matrixCookieStepOf,
+  NetworkSignInStreamLine,
+} from "./network-sign-in-steps";
 
 // Local host messaging sign-in (`host/bridges/network-sign-in.ts`): auto-adds missing bridges, handles Telegram app_keys
 // before `readLogins`, validates fallback flows, holds display-and-wait polls, and never echoes submitted credentials.
@@ -575,4 +581,50 @@ test("useExternalBrowser routes cookie steps to isolated Chrome with live stages
   } finally {
     startWithCookies = false;
   }
+});
+
+test("CookieStepWire and matrixCookieStepOf round-trip snake/camel fields and NetworkSignInStreamLine parses stream lines", () => {
+  const original = {
+    extract_js: "window.__token",
+    fields: [
+      {
+        id: "session",
+        required: true,
+        sources: [
+          {
+            cookie_domain: ".example.com",
+            name: "sid",
+            request_url_regex: "^https://api\\.example\\.com/",
+            type: "cookie",
+          },
+          { name: "csrf", type: "request_header" },
+        ],
+      },
+    ],
+    url: "https://example.com/login",
+    user_agent: "LifeTest/1.0",
+    wait_for_url_pattern: "^https://example\\.com/home",
+  };
+  const wire = CookieStepWire.parse(cookiesOf(original));
+  expect(matrixCookieStepOf(wire)).toStrictEqual(original);
+  expect(
+    NetworkSignInStreamLine.parse({
+      status: "step",
+      step: {
+        cookies: wire,
+        loginId: "login1",
+        stepId: "step1",
+        type: "cookies",
+      },
+    })
+  ).toMatchObject({ status: "step" });
+  expect(NetworkSignInStreamLine.parse({ stage: "configuring" })).toStrictEqual(
+    { stage: "configuring" }
+  );
+  expect(NetworkSignInStreamLine.parse({ status: "done" })).toStrictEqual({
+    status: "done",
+  });
+  expect(NetworkSignInStreamLine.parse({ error: "stopped" })).toStrictEqual({
+    error: "stopped",
+  });
 });

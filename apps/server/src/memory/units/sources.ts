@@ -78,10 +78,17 @@ export const withArchive = (s: Descriptor): Descriptor => {
 export const SOURCES = REGISTERED.map(withArchive);
 
 /** The sources he turned on (the `sources` setting), in cut order: no other is read, searched or shown. */
-export const enabledSources = <T extends Descriptor>(
-  all: T[] = SOURCES as T[],
+export function enabledSources(all?: undefined, on?: string[]): Descriptor[];
+export function enabledSources<T extends Descriptor>(
+  all: T[],
+  on?: string[]
+): T[];
+export function enabledSources(
+  all: Descriptor[] = SOURCES,
   on = settings().sources
-) => all.filter((s) => on.includes(s.name));
+): Descriptor[] {
+  return all.filter((s) => on.includes(s.name));
+}
 
 export type Archived = Descriptor & { store: AppStore };
 const isArchived = (s: Descriptor): s is Archived => Boolean(s.store);

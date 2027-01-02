@@ -45,8 +45,9 @@ import { openRouterLimits } from "./providers/openrouter-catalog";
  * The engine he chose at `init`; a Life set up before `init --engine` keeps the old default, claude (a test run's
  * settings name claude, so no test reaches Codex).
  */
-export const readEngine = ({ engine } = settings()): Engine =>
-  engine ?? "claude";
+export const readEngine = (
+  { engine }: { engine?: Engine } = settings()
+): Engine => engine ?? "claude";
 
 /**
  * `LIFE_LLM=engine/model[/effort]`: one process's model for every tier, set by the bench for a candidate and for its

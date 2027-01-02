@@ -11,6 +11,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import { writeWhole } from "../../core/files";
 import { appendJsonl } from "../../core/jsonl";
 import { releasePath, takeOwned } from "../../core/lock";
@@ -66,11 +68,15 @@ function setup() {
       },
       { d: NO_DELETIONS, file }
     );
-  const owner = (draft: object) =>
+  const owner = (
+    draft: Parameters<typeof appendMatterEvent>[0] extends infer E
+      ? E extends { at: string; by: string }
+        ? Omit<E, "at" | "by">
+        : never
+      : never
+  ) =>
     appendMatterEvent(
-      { at: "2026-12-02T09:00:00Z", by: "owner", ...draft } as Parameters<
-        typeof appendMatterEvent
-      >[0],
+      { at: "2026-12-02T09:00:00Z", by: "owner", ...draft },
       { d: NO_DELETIONS, file }
     );
   const read = (d = NO_DELETIONS) => readOpenMatters(d, file, index);
@@ -181,15 +187,20 @@ it("matter-index-open-only: closed matters stay indexed by status; a reopen fold
   expect(s.storedRow(A)?.status).toBe("closed");
   expect(s.storedRow(B)?.status).toBe("open");
   expect(s.storedRow(C)?.status).toBe("open");
+  const holds = z
+    .array(z.tuple([z.string(), z.unknown()]))
+    .parse(JSON.parse(s.storedRow(A)?.holds_json ?? "[]"));
+  expect(holds.some(([k]) => k.startsWith(A))).toBe(true);
   expect(
-    (
-      JSON.parse(s.storedRow(A)?.holds_json ?? "[]") as [string, unknown][]
-    ).some(([k]) => k.startsWith(A))
-  ).toBe(true);
-  expect(
-    JSON.parse(s.storedRow(A)?.accepted_json ?? "[]") as string[]
+    z
+      .array(z.unknown())
+      .parse(JSON.parse(s.storedRow(A)?.accepted_json ?? "[]"))
   ).toHaveLength(2);
-  expect(JSON.parse(s.storedRow(A)?.matter_json ?? "{}").revision).toBe(2);
+  expect(
+    z
+      .object({ revision: z.number() })
+      .parse(JSON.parse(s.storedRow(A)?.matter_json ?? "{}")).revision
+  ).toBe(2);
   s.owner({ ending: "done", kind: "closed", matterId: C, refs: [] });
   expect(s.read().map((m) => m.id)).toEqual([B]);
   expect(s.storedRow(C)?.status).toBe("closed");
@@ -304,11 +315,11 @@ it("matter-index-accepted-events: incremental folding retains accepted event ids
     })}\n`
   );
   s.read();
-  const res = JSON.parse(s.storedRow(A)?.accepted_json ?? "[]");
-  expect(res.map((e: { id: string }) => e.id)).toEqual([
-    opened.event.id,
-    snoozed.event.id,
-  ]);
+  const AcceptedIds = z.array(z.object({ id: z.string() }));
+  const res = AcceptedIds.parse(
+    JSON.parse(s.storedRow(A)?.accepted_json ?? "[]")
+  );
+  expect(res.map((e) => e.id)).toEqual([opened.event.id, snoozed.event.id]);
   expect(readMatterById(A, NO_DELETIONS, s.file, s.index)?.revision).toBe(2);
   // Closing A keeps its accepted event ids and folded revision for later incremental reads.
   const closed = s.owner({
@@ -322,8 +333,8 @@ it("matter-index-accepted-events: incremental folding retains accepted event ids
   }
   expect(readMatterById(A, NO_DELETIONS, s.file, s.index)?.revision).toBe(3);
   expect(
-    JSON.parse(s.storedRow(A)?.accepted_json ?? "[]").map(
-      (e: { id: string }) => e.id
+    AcceptedIds.parse(JSON.parse(s.storedRow(A)?.accepted_json ?? "[]")).map(
+      (e) => e.id
     )
   ).toEqual([opened.event.id, snoozed.event.id, closed.event.id]);
   expect(readMatterById(C, NO_DELETIONS, s.file, s.index)).toBeUndefined();

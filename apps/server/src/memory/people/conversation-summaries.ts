@@ -5,6 +5,7 @@ import { readChangeStamp } from "../../core/file-stamp";
 import { log } from "../../core/log";
 import { CONVERSATION_ENDS_AFTER } from "../../core/quiet";
 import { redactVoiceMemoryTurns } from "../../core/redact";
+import { thrownErrorOf } from "../../core/thrown-error";
 import { isPromptFamily } from "../../models/prompt-parts";
 import type { ModelAnalysisResult } from "../../records/model-analysis-result";
 import { SUMMARY_READ } from "../../records/model-analysis-result";
@@ -29,6 +30,7 @@ import {
   isGone,
   isMadeBeforeDeletionOn,
 } from "../corrections/deletions";
+import type { Truth } from "../identity/read-truth";
 import { OWNER } from "../identity/read-truth";
 import { chunks } from "../runs/run";
 import { CORRECTIONS, READ_REPLIES } from "../store/memory-paths";
@@ -98,7 +100,7 @@ function heldOf(
 ): HeldSummary {
   const r = Reply.parse(line.reply);
   const keys = line.messages;
-  const ref = turnRefOf(keys[0] as string);
+  const ref = turnRefOf(keys[0] ?? "");
   const named = keys.flatMap((k) => {
     const t = turnOf(k);
     return t &&
@@ -562,7 +564,7 @@ export type ConversationSummaryWork = Awaited<
  */
 export async function readConversationSummaryWork(
   now: Date,
-  people: Pick<People, "nameOf" | "resolve" | "truth">,
+  people: Pick<People, "nameOf" | "resolve"> & { truth: Pick<Truth, "people"> },
   o: { from?: string } = {},
   where = READ_REPLIES,
   open = readStore
@@ -625,7 +627,7 @@ export async function conversationSummaryPart(
   if (!held) {
     return null;
   }
-  const opens = (n: number) => `fetch ${turnRefOf(held.keys[n] as string)}`;
+  const opens = (n: number) => `fetch ${turnRefOf(held.keys[n] ?? "")}`;
   let quotes: string[];
   try {
     const turns = held.keys.map((k) => parseTurnRef(turnRefOf(k)));
@@ -644,7 +646,7 @@ export async function conversationSummaryPart(
         : [];
     });
   } catch (e) {
-    quotes = [`(quotes not checked: ${(e as Error).message})`];
+    quotes = [`(quotes not checked: ${thrownErrorOf(e).message})`];
   }
   return [
     `Conversation of ${localDate(held.at)} ${time(held.at)}, written from its ${held.keys.length} lines (recorded in person):`,

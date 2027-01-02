@@ -201,6 +201,7 @@ final class BrowserTurnPictureView: RemoteKeysView {
         let point = tap.location(in: self)
         shows(point)
         fadeMark()
+        Haptics.play(.light)
         let at = onPage(point)
         act { $0.press(x: at.x, y: at.y) }
     }

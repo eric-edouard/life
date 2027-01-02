@@ -5,7 +5,7 @@ import { linesFrom } from "../../core/line-stream";
 import { selfCommandOf } from "../../core/paths";
 import { SYNAPSE_VERSION } from "../../core/pinned";
 import { isMac, permissionsHelperPath } from "../../core/platform";
-import { allowlistEnv, exec, execOk } from "../../core/proc";
+import { exec, execOk } from "../../core/proc";
 import { keepAppsOpen } from "./archive-mac";
 import { macCloudFolders } from "./backup-mac";
 import {
@@ -18,14 +18,10 @@ import type { HostPlatform, SetupRunner } from "./host-platform-contract";
 import { MAC_JOBS } from "./launchd-mac";
 import { readAccessNow, showAccessStepOnMac } from "./mac-access";
 import { MAC_POWER } from "./power-mac";
-import {
-  CLIPBOARD_MAX_BYTES,
-  parseClipboardReadOutput,
-} from "./screen-clipboard";
+import { runClipboardRead, runClipboardWrite } from "./screen-clipboard";
 import { readIsLocked } from "./unlock-mac";
 
 const MAC_CLIPBOARD_ENV = ["HOME", "PATH", "TMPDIR", "USER"];
-const MAC_CLIPBOARD_STDOUT_MAX_BYTES = 256 * 1024;
 
 const SETUP_LINK = "life-setup";
 
@@ -137,6 +133,7 @@ export const MAC_HOST: HostPlatform = {
     loginArgs: [],
     stdin: "ignore",
   },
+  hasPosixFilesystem: true,
   hearsDictation: true,
   keepsVoice: "launchd",
   localSpeechNeedsLanguages: false,
@@ -198,62 +195,19 @@ export const MAC_HOST: HostPlatform = {
   screenHelper: () => helperInApp("life-screen"),
   supportsPhoneScreen: true,
   screenClipboard: {
-    read: async (command, timeoutMs) => {
-      try {
-        const child = Bun.spawn([...command, "clipboard-read"], {
-          env: allowlistEnv(MAC_CLIPBOARD_ENV),
-          killSignal: "SIGKILL",
-          stderr: "ignore",
-          stdin: "ignore",
-          stdout: "pipe",
-          timeout: timeoutMs,
-          windowsHide: true,
-        });
-        const chunks: Uint8Array[] = [];
-        let total = 0;
-        for await (const chunk of child.stdout) {
-          total += chunk.length;
-          if (total > MAC_CLIPBOARD_STDOUT_MAX_BYTES) {
-            child.kill("SIGKILL");
-            return { kind: "too-large" };
-          }
-          chunks.push(chunk);
-        }
-        const code = await child.exited;
-        return parseClipboardReadOutput({
-          code,
-          stdout: Buffer.concat(chunks).toString("utf8"),
-        });
-      } catch {
-        return "failed";
-      }
-    },
-    write: async (command, text, timeoutMs) => {
-      if (text.length === 0) {
-        return "empty";
-      }
-      if (Buffer.byteLength(text, "utf8") > CLIPBOARD_MAX_BYTES) {
-        return "too-large";
-      }
-      try {
-        const child = Bun.spawn([...command, "clipboard-write"], {
-          env: allowlistEnv(MAC_CLIPBOARD_ENV),
-          killSignal: "SIGKILL",
-          stderr: "ignore",
-          stdin: Buffer.from(text, "utf8"),
-          stdout: "ignore",
-          timeout: timeoutMs,
-          windowsHide: true,
-        });
-        const code = await child.exited;
-        if (code === 0) {
-          return "ok";
-        }
-        return code === 2 ? "too-large" : "failed";
-      } catch {
-        return "failed";
-      }
-    },
+    read: (command, timeoutMs) =>
+      runClipboardRead(
+        [...command, "clipboard-read"],
+        MAC_CLIPBOARD_ENV,
+        timeoutMs
+      ),
+    write: (command, text, timeoutMs) =>
+      runClipboardWrite(
+        [...command, "clipboard-write"],
+        MAC_CLIPBOARD_ENV,
+        text,
+        timeoutMs
+      ),
   },
   unlockHelper: () => helperInApp("life-unlock"),
   sectionTitle: (_id, title) => title,

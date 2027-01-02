@@ -24,7 +24,7 @@ public enum HostBackupCustody {
     public static func keepRecoveryKey(
         place: String,
         currentGeneration: () -> Int?,
-        api: any LifeAPI,
+        api: any BackupCustodyLifeAPI,
         keepKey: (_ key: String, _ place: String) -> Bool
     ) async {
         guard let generation = currentGeneration() else { return }
@@ -43,7 +43,7 @@ public enum HostBackupCustody {
         deviceName: String,
         canKeepOnDevice: Bool,
         currentGeneration: () -> Int?,
-        api: any LifeAPI,
+        api: any BackupCustodyLifeAPI,
         keepKey: (_ key: String, _ place: String) -> Bool
     ) async -> HostBackupCustodyResult {
         guard canKeepOnDevice else {
@@ -87,7 +87,7 @@ public enum HostBackupCustody {
         deviceName: String,
         canKeepOnDevice: Bool,
         currentGeneration: () -> Int?,
-        api: any LifeAPI
+        api: any BackupCustodyLifeAPI
     ) async -> HostBackupCustodyResult {
         guard canKeepOnDevice else {
             return .failed("Backup keys can only be saved on your iPhone.")
@@ -132,7 +132,7 @@ public enum HostBackupCustody {
         expectedGeneration: Int,
         deviceName: String,
         currentGeneration: () -> Int?,
-        api: any LifeAPI,
+        api: any BackupCustodyLifeAPI,
         firstError: any Error
     ) async -> HostBackupCustodyResult {
         guard currentGeneration() == expectedGeneration else {

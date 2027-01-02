@@ -50,12 +50,12 @@ test("a run is logged as started, then ended with its duration, under its start 
   const step = "memory.test-ok";
   const rec = recordRun(step, { days: 1 });
   const summary = rec.end({ calls: 2, outcome: "ok" });
-  expect(summary).toEqual({
+  expect(summary).toMatchObject({
     calls: 2,
-    ms: expect.any(Number),
     outcome: "ok",
     run: rec.run,
   });
+  expect(typeof summary.ms).toBe("number");
   expect(await read(step, rec.run)).toMatchObject({
     errors: [],
     input: { days: 1 },
@@ -301,8 +301,15 @@ test("his words on what Life may keep reach a call's context only for a prompt w
 });
 
 test("a call's reads count distinct units per source: a chat-day's messages are one unit, two days are two", () => {
-  const message = (at: string) =>
-    ({ at, chat: "chat-1", source: "whatsapp" }) as SourceEvent;
+  const message = (at: string): SourceEvent => ({
+    at,
+    chat: "chat-1",
+    fromMe: false,
+    id: `whatsapp:${at}`,
+    sender: "ana",
+    source: "whatsapp",
+    text: "hi",
+  });
   const day = ["12:00", "12:05", "12:10"].map((t) =>
     message(`2026-11-10T${t}:00.000Z`)
   );

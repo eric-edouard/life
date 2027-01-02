@@ -1,6 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
+import { rolePolicyOf } from "../../agent-service-reads/agent-role-policy";
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
 import {
   agentOf,
@@ -85,13 +86,15 @@ export function readsServerOf(
   id: string,
   grant?: TurnCredentialGrant
 ) {
-  const role = agentToolRoleOf(agentOf(agentService.db, id), grant?.power);
-  if (role === "plugin_chat")
+  const agent = agentOf(agentService.db, id);
+  const role = agentToolRoleOf(agent, grant?.power);
+  const policy = rolePolicyOf(agent?.role);
+  if (policy?.readsScope === "lookups_only")
     return buildServer("reads", { onlyLifeLookups: true });
   const server = buildServer("reads", {
     agentRole: role,
     ...(role === "main" ? { isMainSession: true } : {}),
-    ...(role === "reminders" || role === "peers" || role === "host_update"
+    ...(policy?.readsScope === "narrow"
       ? { excludeTools: NARROW_ROLE_EXCLUDED_READS }
       : {}),
     // The setup list is for the turns that can act on the computer.

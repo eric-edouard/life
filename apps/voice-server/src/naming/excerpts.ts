@@ -15,7 +15,7 @@ import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 import type { JobMap, ParsedTranscript } from "@voice/db/schema";
 
-import { captureRange, startsOf } from "../shared/index";
+import { captureEndMillis, captureMillis, captureRange } from "../shared/index";
 import { RECOGNITION, recognize, sampleRange } from "../speakers/index";
 import type { AudioStore } from "../store/index";
 import {
@@ -59,21 +59,6 @@ const EXCERPTS = {
 // allow 1 s strictly for the turn whose capture span overlaps a recorded `hey_life_wake`.
 const WAKE_EXCERPT = { minTurnSeconds: 1, overlapLeadMs: 1500 } as const;
 
-const captureMsOf = (map: JobMap, offsetSec: number): number | null => {
-  const offsetMs = offsetSec * 1000;
-  const starts = startsOf(map);
-  for (let i = 0; i < map.segments.length; i += 1) {
-    const seg = map.segments[i];
-    const segStart = starts[i];
-    if (!seg || segStart === undefined) continue;
-    const dur = seg[1] - seg[0];
-    if (offsetMs >= segStart && offsetMs <= segStart + dur) {
-      return seg[0] + (offsetMs - segStart);
-    }
-  }
-  return null;
-};
-
 /**
  * Turn indexes in `parsed` that directly own a recorded `hey_life_wake` for `sourceId`: at most one turn per wake
  * (preferring direct `[startMs, endMs]` containment, else the single earliest turn starting within `wakeOverlapLeadMs`
@@ -96,11 +81,17 @@ export function wakeTurnIndexes(
     range.end
   );
   if (wakes.length === 0) return matched;
-  const bounds = parsed.turns.map((turn, index) => ({
-    endMs: captureMsOf(map, turn.end),
-    index,
-    startMs: captureMsOf(map, turn.start),
-  }));
+  const bounds = parsed.turns.map((turn, index) => {
+    const startMs = captureMillis(map, turn.start);
+    return {
+      endMs:
+        startMs === null
+          ? null
+          : (captureEndMillis(map, turn.end) ?? range.end),
+      index,
+      startMs,
+    };
+  });
   for (const wakeMs of wakes) {
     const direct = bounds.find(
       (b) =>

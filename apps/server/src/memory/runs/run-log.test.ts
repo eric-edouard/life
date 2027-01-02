@@ -136,7 +136,9 @@ test("runs page back through the log days, newest first, none lost or repeated, 
   let cursor: string | null | undefined;
   for (let page = 0; page < 20; page += 1) {
     const r = await runs({ cursor: cursor ?? undefined, limit: 2 }, dir);
-    seen.push(...r.items.map((i) => i.startedAt as string));
+    seen.push(
+      ...r.items.flatMap((i) => (i.startedAt !== null ? [i.startedAt] : []))
+    );
     if (page === 1) {
       appendFileSync(
         join(dir, "2026-10-15.jsonl"),
@@ -181,11 +183,16 @@ test("a run's use: its calls' tokens and its steps', and for a metered run the q
   const step = "2026-10-15T00:31:05.000Z";
   const tokens = (input: number) => ({ cached: input / 2, input, output: 10 });
   const q = (used: number) => ({ resetsAt: "2026-10-20T00:00:00.000Z", used });
-  const call = (run: string, input: number, more = {}) => ({
+  const call = (
+    run: string,
+    input: number,
+    more: Record<string, unknown> = {}
+  ) => ({
     at: step,
     engine: "openrouter",
     kind: "model.run",
     run,
+    step: "",
     tokens: tokens(input),
     ...more,
   });
@@ -205,11 +212,7 @@ test("a run's use: its calls' tokens and its steps', and for a metered run the q
       run: id(night),
     }),
   ];
-  const list = assembleRuns(
-    // model.run lines name no step.
-    events as Parameters<typeof assembleRuns>[0],
-    null
-  );
+  const list = assembleRuns(events, null);
   const by = (s: string) => list.find((r) => r.step === s);
   const spent = { cached: 2000, input: 4000, output: 20 };
   // Its calls summed: tokens, dollars, the calls with no cost, the units read by source.
@@ -326,13 +329,16 @@ test("spend lines: every run of the window that called a model, oldest first, a 
     "2026-10-27T09:30:00.000Z",
     { id: "memory.nightly/n", quota: undefined }
   );
-  expect(lines).toEqual([
+  expect(lines).toHaveLength(5);
+  expect(lines.slice(0, 3)).toEqual([
     "Model use, this night: 3k tokens (0k cached)",
     "  episodes: 1k tokens (0k cached)",
     "  pages: 2k tokens (0k cached)",
-    expect.stringMatching(IMPORT_LINE),
-    "Model use, 2 passes through the day: 6k tokens (0k cached)",
   ]);
+  expect(lines[3]).toMatch(IMPORT_LINE);
+  expect(lines[4]).toBe(
+    "Model use, 2 passes through the day: 6k tokens (0k cached)"
+  );
 });
 
 test("a night's use holds every step it ran, listed or not (17 Nov 2026: appointments and exchange reads missed the email), and a night that failed before any call is still listed", async () => {

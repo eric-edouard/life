@@ -51,11 +51,13 @@ function fakeChat(name: "imessage" | "line", chat: string) {
       text: "Mai's words",
       ...more,
     });
-  const source = {
+  const source: Descriptor = {
     kind: "chat",
     label: name,
     name,
+    onMap: false,
     read: () => events,
+    silentAfter: 1,
     send: {
       block: () => Promise.resolve(undefined),
       holds: (chats: string[]) => chats,
@@ -98,10 +100,7 @@ function fakeChat(name: "imessage" | "line", chat: string) {
         reply: true,
       }),
     },
-    onMap: false,
-    silentAfter: 0,
-    view: [],
-  } as unknown as Descriptor;
+  };
   return { source, write };
 }
 
@@ -120,8 +119,10 @@ afterEach(() => {
   rmSync(OWNER_REQUESTS, { force: true });
 });
 
-const readChat = (d: MessageDraft) =>
-  Promise.resolve({ ...d, chat: d.to, to: "Mai Tran" } as StoredDraft);
+const readChat = (d: MessageDraft): Promise<StoredDraft> => {
+  const { files: _files, ...rest } = d;
+  return Promise.resolve({ ...rest, chat: d.to, to: "Mai Tran" });
+};
 
 const typedCard = (
   name: "imessage" | "line",
@@ -168,13 +169,18 @@ const agentCard = (
   );
 
 /** His Send of card `id`, from his phone (`sentFrom`) or another client: its outcome line. */
-const send = async (id: string, sentFrom?: SentFrom) =>
-  (
+const send = async (id: string, sentFrom?: SentFrom) => {
+  const last = (
     await answerSubmittedRequest(id, ["send"], undefined, {
       sentFrom,
       via: "connector",
     })
-  ).at(-1) as { error?: string; kind: string };
+  ).at(-1);
+  if (last === undefined) {
+    throw new Error("missing send outcome");
+  }
+  return last;
+};
 
 const of = (id: string) =>
   agentQuestionsNow(new Date(), { includeOwnerComposedMessages: true }).find(
@@ -458,9 +464,10 @@ test("agent-reaction-keeps-agent-draft: his Send of an agent's 👍 card withdra
   expect(of(reply.id)?.withdrawn).toBeUndefined();
   const sent = of(like.id);
   expect(sent?.state).toBe("answered");
-  expect(
-    isSendingOf({ ...sent, send: undefined } as NonNullable<typeof sent>)
-  ).toBe(false);
+  if (!sent) {
+    throw new Error("missing sent card");
+  }
+  expect(isSendingOf({ ...sent, send: undefined })).toBe(false);
 });
 
 test("agent-card-ask-second: messages already seen when asking do not block; a later unseen message in the same second does", async () => {

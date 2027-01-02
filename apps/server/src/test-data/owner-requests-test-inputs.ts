@@ -76,24 +76,25 @@ function withoutGroups(
     kept: new Set(lines.map((l) => l.id)),
     lines,
     // A guess is asked only while an open matter rides on it: the inferred people's open matter, unless `over` says.
-    matters: over.inferred?.length
-      ? [
-          {
-            id: "matter_000000000005",
-            lifecycle: "open" as const,
-            name: "the sink repair",
-            owedTo: [],
-            projects: [],
-            status: "moving",
-            steps: [],
-            waitingOn: [],
-            with: [
-              ...over.inferred.map((id) => `person:${id}`),
-              `person:${DANA_ID}`,
-            ],
-          },
-        ]
-      : [],
+    matters:
+      (over.inferred?.length ?? 0) > 0
+        ? [
+            {
+              id: "matter_000000000005",
+              lifecycle: "open" as const,
+              name: "the sink repair",
+              owedTo: [],
+              projects: [],
+              status: "moving",
+              steps: [],
+              waitingOn: [],
+              with: [
+                ...(over.inferred ?? []).map((id) => `person:${id}`),
+                `person:${DANA_ID}`,
+              ],
+            },
+          ]
+        : [],
     nameContexts: new Map(),
     paged: new Set(),
     samePersons: [],
@@ -188,7 +189,7 @@ export const request = (id: string, deadline: string, subject?: string) => ({
   question: `Go ahead with ${id}?`,
   schemaVersion: 3 as const,
   state: "open" as const,
-  ...(subject ? { subject } : {}),
+  ...(subject !== undefined && subject !== "" ? { subject } : {}),
   title: "It is due.",
 });
 

@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 
 import { isValidBcp47Tag } from "./bcp47";
 import { clipboardTextOf } from "./host-platform-windows";
+import { runClipboardRead, runClipboardWrite } from "./screen-clipboard";
 import {
   CLIPBOARD_MAX_BYTES,
   clipboardPreviewOf,
@@ -122,6 +123,60 @@ test("writeClipboardOnWindows rejects empty and oversized payloads before spawni
   ).toBe("too-large");
   // Multi-byte UTF-8: 22,000 3-byte chars = 66,000 bytes > 65,536.
   expect(await writeClipboardOnWindows("€".repeat(22_000))).toBe("too-large");
+});
+
+test("runClipboardRead and runClipboardWrite enforce stdout/payload bounds and exit codes", async () => {
+  const bunEnv = ["PATH", "HOME", "TMPDIR"];
+  expect(
+    await runClipboardRead(
+      [
+        process.execPath,
+        "-e",
+        'process.stdout.write(JSON.stringify({ kind: "text", text: "hi" }))',
+      ],
+      bunEnv,
+      5000
+    )
+  ).toEqual({ kind: "text", preview: "hi", text: "hi" });
+  expect(
+    await runClipboardRead(
+      [process.execPath, "-e", 'process.stdout.write("x".repeat(300_000))'],
+      bunEnv,
+      5000
+    )
+  ).toEqual({ kind: "too-large" });
+  expect(
+    await runClipboardRead(
+      [process.execPath, "-e", "process.exit(1)"],
+      bunEnv,
+      5000
+    )
+  ).toBe("failed");
+
+  expect(
+    await runClipboardWrite(
+      [process.execPath, "-e", "process.exit(0)"],
+      bunEnv,
+      "hello",
+      5000
+    )
+  ).toBe("ok");
+  expect(
+    await runClipboardWrite(
+      [process.execPath, "-e", "process.exit(2)"],
+      bunEnv,
+      "hello",
+      5000
+    )
+  ).toBe("too-large");
+  expect(
+    await runClipboardWrite(
+      [process.execPath, "-e", "process.exit(1)"],
+      bunEnv,
+      "hello",
+      5000
+    )
+  ).toBe("failed");
 });
 
 test("Windows OCR status parsing and BCP-47 tag validation accept valid tags and reject injection", () => {

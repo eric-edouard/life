@@ -40,6 +40,9 @@ function logWith(rests: Record<string, RawRef[]>) {
   dirs.push(dir);
   const file = join(dir, "matter-log.jsonl");
   for (const [matterId, [primary, ...rest]] of Object.entries(rests)) {
+    if (!primary) {
+      continue;
+    }
     appendMatterEvent(
       {
         at: "2026-12-01T09:00:00.000Z",
@@ -53,7 +56,7 @@ function logWith(rests: Record<string, RawRef[]>) {
         people: [],
         primary,
         projects: [],
-      } as Parameters<typeof appendMatterEvent>[0],
+      },
       { file }
     );
     if (rest.length > 0) {

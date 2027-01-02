@@ -5,13 +5,17 @@ import { z } from "zod";
 
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { allowlistEnv, exec } from "../../core/proc";
+import { exec } from "../../core/proc";
 import { powershellCommandOf } from "../../core/windows-powershell";
 import { isValidBcp47Tag } from "./bcp47";
-import type { ComputerClipboardRead } from "./screen-clipboard";
+import type {
+  ComputerClipboardRead,
+  ComputerClipboardWrite,
+} from "./screen-clipboard";
 import {
   CLIPBOARD_MAX_BYTES,
-  parseClipboardReadOutput,
+  runClipboardRead,
+  runClipboardWrite,
 } from "./screen-clipboard";
 
 export {
@@ -20,8 +24,8 @@ export {
   parseClipboardReadOutput,
 } from "./screen-clipboard";
 
-const CLIPBOARD_STDOUT_MAX_BYTES = 256 * 1024;
 const CLIPBOARD_TIMEOUT_MS = 5000;
+const WINDOWS_CLIPBOARD_ENV = ["PATH", "SystemRoot", "TMPDIR", "TEMP", "USER"];
 
 /** PowerShell command to read the Windows clipboard in an STA thread as UTF-8 JSON. Pure. */
 export const windowsClipboardReadCommand = (): string[] =>
@@ -56,66 +60,26 @@ export const windowsClipboardWriteCommand = (): string[] =>
   );
 
 /** Reads the Windows clipboard within a bounded timeout; never logs clipboard contents. */
-export const readClipboardOnWindows = async (
+export const readClipboardOnWindows = (
   timeoutMs = CLIPBOARD_TIMEOUT_MS
-): Promise<ComputerClipboardRead | "failed"> => {
-  try {
-    const child = Bun.spawn(windowsClipboardReadCommand(), {
-      env: allowlistEnv(["PATH", "SystemRoot", "TMPDIR", "TEMP", "USER"]),
-      killSignal: "SIGKILL",
-      stderr: "ignore",
-      stdin: "ignore",
-      stdout: "pipe",
-      timeout: timeoutMs,
-      windowsHide: true,
-    });
-    const chunks: Uint8Array[] = [];
-    let total = 0;
-    for await (const chunk of child.stdout) {
-      total += chunk.length;
-      if (total > CLIPBOARD_STDOUT_MAX_BYTES) {
-        child.kill("SIGKILL");
-        return { kind: "too-large" };
-      }
-      chunks.push(chunk);
-    }
-    const code = await child.exited;
-    return parseClipboardReadOutput({
-      code,
-      stdout: Buffer.concat(chunks).toString("utf8"),
-    });
-  } catch {
-    return "failed";
-  }
-};
+): Promise<ComputerClipboardRead | "failed"> =>
+  runClipboardRead(
+    windowsClipboardReadCommand(),
+    WINDOWS_CLIPBOARD_ENV,
+    timeoutMs
+  );
 
 /** Writes UTF-8 text to the Windows clipboard via stdin within a bounded timeout; never logs contents. */
-export const writeClipboardOnWindows = async (
+export const writeClipboardOnWindows = (
   text: string,
   timeoutMs = CLIPBOARD_TIMEOUT_MS
-): Promise<"ok" | "empty" | "too-large" | "failed"> => {
-  if (text.length === 0) {
-    return "empty";
-  }
-  if (Buffer.byteLength(text, "utf8") > CLIPBOARD_MAX_BYTES) {
-    return "too-large";
-  }
-  try {
-    const child = Bun.spawn(windowsClipboardWriteCommand(), {
-      env: allowlistEnv(["PATH", "SystemRoot", "TMPDIR", "TEMP", "USER"]),
-      killSignal: "SIGKILL",
-      stderr: "ignore",
-      stdin: Buffer.from(text, "utf8"),
-      stdout: "ignore",
-      timeout: timeoutMs,
-      windowsHide: true,
-    });
-    const code = await child.exited;
-    return code === 0 ? "ok" : "failed";
-  } catch {
-    return "failed";
-  }
-};
+): Promise<ComputerClipboardWrite> =>
+  runClipboardWrite(
+    windowsClipboardWriteCommand(),
+    WINDOWS_CLIPBOARD_ENV,
+    text,
+    timeoutMs
+  );
 
 /** A helper of apps/windows-screen beside `life.exe`; none in a checkout, nor in a package built off Windows. */
 export const helperBesideLife = (

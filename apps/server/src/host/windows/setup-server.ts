@@ -23,7 +23,13 @@ import {
   phonePairProblemOf,
   text,
 } from "../connector/connector-http";
-import { keyRefusal, localKey } from "../connector/local-key";
+import {
+  isOwnLoopbackHost,
+  isOwnLoopbackOrigin,
+  keyRefusal,
+  localAdmission,
+  localKey,
+} from "../connector/local-key";
 import { PAIRING_MS } from "../connector/oauth-store";
 import { BRAND_INLINE_ASSETS } from "../design/web-brand-assets";
 import { integrationsNow } from "../integrations/integrations";
@@ -104,15 +110,6 @@ interface SetupServer {
   /** The page's own address, with the key: what a second start of the supervisor opens. */
   url: string;
 }
-
-/** Whether a request's `Host` is this server's own address: anything else is a name that rebinds to loopback. */
-const isOwnHost = (host: string | undefined, port: number) =>
-  host === `127.0.0.1:${port}` || host === `localhost:${port}`;
-
-/** Whether a POST comes from the page itself: its own origin, and no other. */
-const isOwnOrigin = (origin: string | null, port: number) =>
-  origin === `http://127.0.0.1:${port}` ||
-  origin === `http://localhost:${port}`;
 
 const JS_TYPE = "text/javascript; charset=utf-8";
 const SPLIT_STATIC_FILES: Record<string, { file: string; type: string }> = {
@@ -348,16 +345,12 @@ const createCommandStream = (opts: {
 async function runSetupCommand(
   req: Request,
   run: SetupRunner,
-  port: number,
   speech: ReturnType<typeof speechInstallation>,
   reporter: SetupReporter,
   turns: ReturnType<typeof createTurns>,
   onMutate?: () => void,
   aroundMove?: <T>(task: () => Promise<T>) => Promise<T>
 ): Promise<Response> {
-  if (!isOwnOrigin(req.headers.get("origin"), port)) {
-    return text("not our page", 403);
-  }
   const body = runSetupBody.safeParse(await req.json().catch(() => ({})));
   const args = body.success ? (body.data.args ?? []) : [];
   if (!isSetupCommand(args)) {
@@ -455,9 +448,12 @@ export function serveSetup(
   const turns = createTurns();
   // The port the system chose, known once the listener has it: every request comes after that.
   let port = 0;
+  const admit = localAdmission(() => port, key, {
+    origin: "own-on-mutate",
+  });
   const overview = overviewRoutes({
     host: { platform: WINDOWS_HOST, ...overviewHost },
-    isOwnPage: (req) => isOwnOrigin(req.headers.get("origin"), port),
+    isOwnPage: (req) => isOwnLoopbackOrigin(req.headers.get("origin"), port),
     onMutate,
     run,
   });
@@ -468,14 +464,15 @@ export function serveSetup(
   };
   const app = new Hono()
     .use(async (c, runNext): Promise<Response | undefined> => {
-      if (!isOwnHost(c.req.header("host"), port)) {
+      const host = c.req.header("host") ?? new URL(c.req.url).host;
+      if (!isOwnLoopbackHost(host, port)) {
         return text("not this address", 421);
       }
       const file = fileOf(c.req.path);
       if (file) {
         return file;
       }
-      const refused = await key(c.req.raw);
+      const refused = await admit(c.req.raw);
       if (refused) {
         return refused;
       }
@@ -510,9 +507,6 @@ export function serveSetup(
       })
     )
     .post("/whatsapp/import", async (c) => {
-      if (!isOwnOrigin(c.req.header("origin") ?? null, port)) {
-        return text("not this page", 403);
-      }
       try {
         const result = await importWhatsappUpload(c.req.raw);
         if (result.ok) {
@@ -539,8 +533,6 @@ export function serveSetup(
       });
     })
     .post("/activity-confirm", async (c) => {
-      if (!isOwnOrigin(c.req.header("origin") ?? null, port))
-        return text("not our page", 403);
       const asked = z
         .strictObject({ clientId: z.string().min(1) })
         .safeParse(await c.req.json().catch(() => null));
@@ -565,9 +557,6 @@ export function serveSetup(
       Response.json({ step: readSetupCursor(cursorDir) })
     )
     .post("/setup-cursor", async (c) => {
-      if (!isOwnOrigin(c.req.header("origin") ?? null, port)) {
-        return text("not our page", 403);
-      }
       const asked: unknown = await c.req.json().catch(() => null);
       if (!isObject(asked) || !("step" in asked)) {
         return text("not a setup cursor", 400);
@@ -598,7 +587,6 @@ export function serveSetup(
       runSetupCommand(
         c.req.raw,
         setupRun,
-        port,
         speech,
         reporter,
         turns,
@@ -608,15 +596,10 @@ export function serveSetup(
     )
     // One step of a messaging network's sign-in, on the Messaging page (`setup-network-sign-in.ts`).
     .post("/network/sign-in", (c) =>
-      isOwnOrigin(c.req.header("origin") ?? null, port)
-        ? networkSignInLines(c.req.raw, signInHost, onSignInChanged)
-        : text("not our page", 403)
+      networkSignInLines(c.req.raw, signInHost, onSignInChanged)
     )
     // The page reached a step: reported while setup is unfinished and `reporting.setup` is on (`setup-reporting.ts`).
     .post("/event", async (c) => {
-      if (!isOwnOrigin(c.req.header("origin") ?? null, port)) {
-        return text("not our page", 403);
-      }
       const asked: unknown = await c.req.json().catch(() => ({}));
       return reporter.step(isObject(asked) ? asked.step : undefined)
         ? new Response(undefined, { status: 204 })
@@ -624,9 +607,6 @@ export function serveSetup(
     })
     // Post-setup UI failure/retry observation from the Windows overview page (`reporting.diagnostics`).
     .post("/ui-failure", async (c) => {
-      if (!isOwnOrigin(c.req.header("origin") ?? null, port)) {
-        return text("not our page", 403);
-      }
       const asked: unknown = await c.req.json().catch(() => null);
       const parsed = UiFailureEvent.extend({
         at: z.int().nonnegative(),

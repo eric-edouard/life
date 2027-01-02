@@ -11,27 +11,28 @@ import { join } from "node:path";
 // their first appearance (`isMadeNow`), so a fixture is the same every run.
 const LIFE_WIRE = join(import.meta.dir, "../../../../../fixtures/wire/life");
 
-function steady(value: unknown) {
+function steady(value: unknown): unknown {
   const seen = new Map<string, string>();
   const ids = (s: string) =>
     s.replaceAll(/\b(dec|agt|asg|entry|ins)_[0-9a-f]{12}\b/g, (m) => {
-      if (!seen.has(m)) {
-        seen.set(
-          m,
-          `${m.slice(0, m.indexOf("_"))}_${String(seen.size + 1).padStart(12, "0")}`
-        );
+      let replacement = seen.get(m);
+      if (replacement === undefined) {
+        replacement = `${m.slice(0, m.indexOf("_"))}_${String(seen.size + 1).padStart(12, "0")}`;
+        seen.set(m, replacement);
       }
-      return seen.get(m) as string;
+      return replacement;
     });
   const seenVersions = new Map<string, string>();
   const versions = (s: string) =>
     s.replaceAll(
       /"(cardVersion|remainderCardVersion|pushId)":"([0-9a-f]{16})"/g,
-      (_, k, v) => {
-        if (!seenVersions.has(v)) {
-          seenVersions.set(v, String(seenVersions.size + 1).padStart(16, "0"));
+      (_, k: string, v: string) => {
+        let replacement = seenVersions.get(v);
+        if (replacement === undefined) {
+          replacement = String(seenVersions.size + 1).padStart(16, "0");
+          seenVersions.set(v, replacement);
         }
-        return `"${k}":"${seenVersions.get(v) as string}"`;
+        return `"${k}":"${replacement}"`;
       }
     );
   // Every instant is one: the fixture checks the shape, not when the test ran.
@@ -43,9 +44,9 @@ function steady(value: unknown) {
 /** `isMadeNow`: the answer holds ids and instants made as the test ran. */
 export function expectWire(name: string, value: unknown, isMadeNow = false) {
   const file = join(LIFE_WIRE, `${name}.json`);
-  const parsed = typeof value === "string" ? JSON.parse(value) : value;
-  const wire = isMadeNow ? steady(parsed) : parsed;
-  if (process.env.WRITE_WIRE) {
+  const parsed: unknown = typeof value === "string" ? JSON.parse(value) : value;
+  const wire: unknown = isMadeNow ? steady(parsed) : parsed;
+  if (process.env.WRITE_WIRE !== undefined && process.env.WRITE_WIRE !== "") {
     writeFileSync(file, `${JSON.stringify(wire, null, 2)}\n`);
     return;
   }

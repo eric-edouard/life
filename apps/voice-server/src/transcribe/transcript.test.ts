@@ -6,7 +6,8 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { mapJob, seedTranscript, testDb } from "../../test-support/testing";
-import { captureMillis, loadTurns } from "./transcript";
+import { captureMillis } from "../shared/job-map";
+import { loadTurns } from "./transcript";
 
 let env: Awaited<ReturnType<typeof testDb>>;
 beforeAll(() => {

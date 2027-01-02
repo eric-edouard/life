@@ -80,7 +80,7 @@ class SettingsMapTest {
             when (val home = SettingsMap.home(key, section)) {
                 is SettingsMap.Home.Page -> {}
                 is SettingsMap.Home.Privacy ->
-                    assertTrue("$key is on no page", (key in SettingsMap.groups(home.page, view, com.ericedouard.life.pendant.ReportedPendant.Place.Here).keys()) != SettingsMap.isInPlace(key))
+                    assertTrue("$key is on no page", (key in SettingsMap.groups(home.page, view, com.ericedouard.life.connector.PendantPlace.Here).keys()) != SettingsMap.isInPlace(key))
                 is SettingsMap.Home.More, SettingsMap.Home.Developer -> assertTrue("$key is on no page", key in listed)
                 is SettingsMap.Home.Section -> throw AssertionError("$key's section ${home.id} is in no area")
             }
@@ -185,7 +185,7 @@ class SettingsMapTest {
         pages.back()
         assertEquals(SettingsPage, pages.top.page)
 
-        val none = com.ericedouard.life.pendant.ReportedPendant.Place.None
+        val none = com.ericedouard.life.connector.PendantPlace.None
         for (words in listOf("backup key", "recovery key", "phone backup")) {
             val found = SettingsFind.matching(words, null, none).single()
             assertEquals(words, BackupPage, settingsPageOf(found.openingIn(null)!!.path.single()) { "" })
@@ -373,7 +373,7 @@ class SettingsMapTest {
 
     @Test fun whatHeChangedIsListedInItsArea() {
         val view = designSettings()
-        val none = com.ericedouard.life.pendant.ReportedPendant.Place.None
+        val none = com.ericedouard.life.connector.PendantPlace.None
         val changed = SettingsArea.entries.associateWith { area -> SettingsMap.changed(area, view, none) }
         assertTrue(changed.getValue(SettingsArea.Phone).any { it.key == "phone.appearance" })
         assertTrue(changed.values.flatten().all { it.isChanged && !it.isUnavailable && it.section != "developer" })
@@ -381,7 +381,7 @@ class SettingsMapTest {
 
     @Test fun aSearchFindsSettingsAndPagesByAnyName() {
         val view = wireSettings()
-        val none = com.ericedouard.life.pendant.ReportedPendant.Place.None
+        val none = com.ericedouard.life.connector.PendantPlace.None
         fun titles(words: String) = SettingsFind.matching(words, view, none).map { it.title }
         assertTrue("New to-dos" in titles("to-dos i mention"))
         assertTrue("Your Vault" in titles("1password"))
@@ -398,7 +398,7 @@ class SettingsMapTest {
     /** Until a page is drawn no row, search or link to a setting may end on it. */
     @Test fun everySettingOpensOnAPageThisAppDraws() {
         val view = view(*rows.map { it.key to it.section }.toTypedArray())
-        for (setting in view.listed(com.ericedouard.life.pendant.ReportedPendant.Place.None)) {
+        for (setting in view.listed(com.ericedouard.life.connector.PendantPlace.None)) {
             val openings = listOfNotNull(
                 SettingsMap.openingOf(setting), SettingsMap.openingOfFound(setting.key, view), SettingsMap.openingOfLink(setting.key, view),
             )

@@ -115,7 +115,7 @@ export function synapseWith(
       r.on,
       r.key,
     ]);
-    if (r.redacted) {
+    if (r.redacted === true) {
       db.run("insert into redactions values ('$undo', ?)", [r.event]);
     }
   }

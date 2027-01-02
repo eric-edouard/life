@@ -16,7 +16,6 @@ import { refreshPeriodDirectory } from "../units/period-writer";
 import { callOf, readExchangeReadWork } from "./exchange-reads";
 import { exchangesOf } from "./exchanges";
 import { checkedOf } from "./moves";
-import type { People } from "./read-people";
 import {
   hasReplyFor,
   promptDigestOf,
@@ -40,7 +39,7 @@ const people = {
   nameOf: () => "Ann",
   resolve: (s: string) => (s === "+1" ? "person:ann" : null),
   truth: { organizations: [], people: [] },
-} as unknown as People;
+};
 // Two exchanges a day apart, both finished by `LATER`.
 const talk = [
   msg(0, false),
@@ -72,13 +71,13 @@ const fresh = () => {
 };
 
 let asked = 0;
-const stepOf = (reply: unknown) => ({
+const stepOf = (reply: unknown): Parameters<typeof makeReplies>[1] => ({
   ask: () => {
     asked += 1;
     return Promise.resolve(reply);
   },
   // As a run's `attempt`: a failure costs that piece only.
-  attempt: (work: () => Promise<unknown>) => work().catch(() => undefined),
+  attempt: (work) => work().catch(() => undefined),
   dir: join(dir, "run"),
   keeps: () => false,
   llm: { engine: "codex", model: "test" },
@@ -114,7 +113,7 @@ const countsOf = (work: ReturnType<typeof workOf>) => ({
 });
 const readAll = async (events: SourceEvent[], reply: unknown = GIVEN) => {
   const work = workOf(events);
-  await makeReplies(work ?? [], stepOf(reply) as never, where);
+  await makeReplies(work ?? [], stepOf(reply), where);
   return work;
 };
 const lines = () => readReplies(where).flat();
@@ -206,11 +205,11 @@ test("an exchange the model skipped is asked again; a failed call or a non-reply
   for (const reply of [{ nope: true }, null, "text"]) {
     await readAll(talk, reply);
   }
-  const failing = {
+  const failing: Parameters<typeof makeReplies>[1] = {
     ...stepOf(null),
     ask: () => Promise.reject(new Error("down")),
   };
-  await makeReplies(workOf(talk) ?? [], failing as never, where);
+  await makeReplies(workOf(talk) ?? [], failing, where);
   // A reply its call's own check refuses is stored nowhere and comes back as failed.
   const refused = (workOf(talk) ?? []).map((a) => ({
     ...a,
@@ -221,7 +220,7 @@ test("an exchange the model skipped is asked again; a failed call or a non-reply
       },
     },
   }));
-  const made = await makeReplies(refused, stepOf(GIVEN) as never, where);
+  const made = await makeReplies(refused, stepOf(GIVEN), where);
   expect(made.failed).toHaveLength(refused.length);
   expect(lines()).toHaveLength(0);
   expect(workOf(talk)).toHaveLength(1);
@@ -265,14 +264,17 @@ test("a reply is filed under the month of its first message, not of when it was 
     starts: [0],
   });
   const [oct] = talk;
+  if (!oct) {
+    throw new Error("expected oct event");
+  }
   const spring = msg(-200 * 24 * HOUR, false);
   // Made today, both: the later month is stored first, yet comes back second.
-  storeReply(line([oct as SourceEvent]), oct?.at ?? "", where);
+  storeReply(line([oct]), oct.at, where);
   storeReply(line([spring]), spring.at, where);
   expect(readdirSync(where).sort()).toEqual(["2026-03.jsonl", "2026-10.jsonl"]);
   expect(readReplies(where).map((f) => f.map((l) => l.messages[0]))).toEqual([
     [eventKey(spring)],
-    [eventKey(oct as SourceEvent)],
+    [eventKey(oct)],
   ]);
 });
 
@@ -351,7 +353,7 @@ test("a stored line of a retired read (connection, conflict) still parses, and n
 test("a reply's stored digest is the digest of the wording shown: with his words on what Life may keep, the sentence is in it", async () => {
   const digestOf = async (keeps: boolean) => {
     fresh();
-    await makeReplies(workOf(talk) ?? [], keepsStep(keeps) as never, where);
+    await makeReplies(workOf(talk) ?? [], keepsStep(keeps), where);
     return lines().find((l) => l.read === "mentions")?.promptDigest;
   };
   const without = promptDigestOf(promptText(READS.mentions.prompt));

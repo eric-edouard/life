@@ -43,9 +43,7 @@ const tierOf = (ref: string) => {
 
 /** The ref a loop of folds reads as: the best tier (truth/, then his Contacts, then a guess), then the smallest. */
 const bestOf = (loop: string[]) =>
-  loop.toSorted(
-    (a, b) => tierOf(a) - tierOf(b) || a.localeCompare(b)
-  )[0] as string;
+  loop.toSorted((a, b) => tierOf(a) - tierOf(b) || a.localeCompare(b))[0] ?? "";
 
 /**
  * Who a name as written and a person ref are now: `resolve` is what a name as written reads as (`readingOf`), folded; `canon` folds a
@@ -107,8 +105,11 @@ export function foldsOf(
     const says = saidBy(c, self, read, people, isRuledOut);
     if (says.people.length > 1) {
       torn.push({ card: self, people: says.people });
-    } else if ((says.people[0] ?? says.maybe ?? "") !== "") {
-      into.set(self, (says.people[0] ?? says.maybe) as string);
+    } else {
+      const target = says.people[0] ?? says.maybe;
+      if (target !== undefined && target !== "") {
+        into.set(self, target);
+      }
     }
   }
   for (const c of corrections) {
@@ -119,9 +120,13 @@ export function foldsOf(
   const canon = (ref: string) => {
     const path: string[] = [];
     let r = ref;
-    while (into.has(r) && !path.includes(r)) {
+    while (!path.includes(r)) {
+      const next = into.get(r);
+      if (next === undefined) {
+        break;
+      }
       path.push(r);
-      r = into.get(r) as string;
+      r = next;
     }
     // A loop reads as its best ref: truth/, then his Contacts, then a guess, then the smallest id.
     return into.has(r) ? bestOf(path.slice(path.indexOf(r))) : r;
@@ -134,8 +139,9 @@ export function foldsOf(
       return [];
     }
     const now = [...new Set(t.people.map(canon))];
-    if (now.length === 1) {
-      into.set(t.card, now[0] as string);
+    const [only] = now;
+    if (now.length === 1 && only !== undefined) {
+      into.set(t.card, only);
       return [];
     }
     return [{ card: t.card, people: now }];
@@ -388,8 +394,9 @@ export function lidPhonesNow() {
     return new Map<string, string>();
   }
   try {
-    if (aliases.length === 1) {
-      return (aliases[0] as () => Map<string, string>)();
+    const [onlyAlias] = aliases;
+    if (aliases.length === 1 && onlyAlias) {
+      return onlyAlias();
     }
     return new Map(aliases.flatMap((read) => [...read()]));
   } catch (e) {

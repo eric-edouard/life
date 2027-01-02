@@ -90,11 +90,13 @@ export function packed<T>(list: T[], budget: number, size: (x: T) => number) {
 export function isNextPageKnown(keys: readonly string[], limit: number) {
   const sorted = keys.toSorted();
   const edge = sorted.at(-limit);
+  const first = sorted[0];
   return (
     sorted.length > limit &&
     edge !== undefined &&
     edge !== "" &&
-    (sorted[0] as string) < edge
+    first !== undefined &&
+    first < edge
   );
 }
 

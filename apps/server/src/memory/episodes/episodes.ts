@@ -346,12 +346,14 @@ export async function episodes(evidence: Evidence, limit = Infinity) {
   const named: InferredPerson[] = [];
   const areas = areaLookup(truth.areas);
   const madeBy = step.madeBy(EPISODES_PROMPT);
+  const firstDay = days[0];
+  const lastDay = days.at(-1);
   let lines =
-    days.length > 0
+    firstDay !== undefined && lastDay !== undefined
       ? readEpisodeLinesForWindow({
           extraIds: wrongIdsOf(corrections),
-          from: daysBefore(days[0] as string, CARRY_DAYS),
-          to: days.at(-1) as string,
+          from: daysBefore(firstDay, CARRY_DAYS),
+          to: lastDay,
         })
       : [];
   const rereads = rereadAt(corrections, lines);

@@ -285,7 +285,8 @@ export async function readMacStepStatuses(
           : "done";
       }
       case "reach": {
-        return statusOf(readReachStep());
+        const reach = readReachStep(new Date(now));
+        return reach.state === "unknown" ? "unknown" : statusOf(reach);
       }
       case "agents": {
         // Done once T3 offers his agents an account to run on (`AgentChoices`, written from T3's catalog).

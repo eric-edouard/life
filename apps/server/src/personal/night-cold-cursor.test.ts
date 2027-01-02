@@ -8,6 +8,8 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import { clock, DAY } from "../core/clock";
 import { appendJsonl } from "../core/jsonl";
 import { setSettings, settings } from "../core/settings";
@@ -68,10 +70,12 @@ test("night-cold-cursor-zero-calls: an unchanged night reads no source; a cold c
   const askSpy = spyOn(textCalls, "askOnce").mockImplementation((opts) => {
     calls += 1;
     onCall();
-    const input = opts.input as {
-      days?: { lines: string[] }[];
-      people?: { person: string }[];
-    };
+    const input = z
+      .object({
+        days: z.array(z.object({ lines: z.array(z.string()) })).optional(),
+        people: z.array(z.object({ person: z.string() })).optional(),
+      })
+      .parse(opts.input);
     if (opts.prompt.includes("closeness")) {
       return Promise.resolve({
         people: (input.people ?? []).map((p) => ({
@@ -128,7 +132,9 @@ test("night-cold-cursor-zero-calls: an unchanged night reads no source; a cold c
     // A cold cursor (its store gone) over the same sources and the stored outputs, a week on: every input is read
     // again, and equal to what the outputs were made from.
     for (const path of [personaPath(REF), communicationStylePath(REF)]) {
-      const o = JSON.parse(readFileSync(path, "utf8"));
+      const o = z
+        .record(z.string(), z.unknown())
+        .parse(JSON.parse(readFileSync(path, "utf8")));
       writeFileSync(
         path,
         `${JSON.stringify({ ...o, built: new Date(now - 8 * DAY).toISOString() })}\n`

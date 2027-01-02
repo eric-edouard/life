@@ -3,6 +3,7 @@
 import type { Db } from "@voice/db";
 import type { JobMap, ParsedTranscript } from "@voice/db/schema";
 
+import { captureMillis } from "../shared/index";
 import type {
   IdentityModel,
   OwnerVoiceIdentityConfig,
@@ -31,7 +32,7 @@ import {
   switches,
   touchesQuiet,
 } from "../store/index";
-import { captureMillis, embedRanges } from "../transcribe/index";
+import { embedRanges } from "../transcribe/index";
 import { excerptRange } from "./excerpts";
 
 export const OWNER_VOICE_REFUSAL_REASONS = [

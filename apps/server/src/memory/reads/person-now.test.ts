@@ -3,6 +3,8 @@ import { afterEach, expect, spyOn, test } from "bun:test";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+import { z } from "zod";
+
 import { writeJson } from "../../core/files";
 import { OWNER_DATA_DIR } from "../../core/paths";
 import { promptNameOf } from "../../models/prompt-parts";
@@ -13,7 +15,6 @@ import { madeBy, unit as unitFixture } from "../../test-data/record-fixtures";
 import * as kept from "../identity/party";
 import { OWNER } from "../identity/read-truth";
 import { readPersonUnits } from "../people/person-units";
-import type { Reach } from "../people/reach";
 import { reachOf, readSeenAccounts } from "../people/reach";
 import { PART_CHARS } from "../refs/read-part";
 import { reindex } from "../search/index-writer";
@@ -36,6 +37,45 @@ import {
   rowOf,
 } from "./person-now";
 import { person } from "./read-person-page";
+
+const PeopleListSchema = z.object({
+  others: z.array(z.object({ ref: z.string() })).optional(),
+  people: z.array(
+    z.object({
+      kind: z.string().optional(),
+      needsYou: z.boolean().optional(),
+      ref: z.string(),
+    })
+  ),
+});
+const RecordSchema = z.record(z.string(), z.unknown());
+const LatestPartSchema = z.object({
+  latest: z.array(
+    z.object({
+      at: z.string(),
+      channel: z.string(),
+      lines: z.array(z.unknown()),
+      open: z.unknown().optional(),
+    })
+  ),
+  nextBefore: z.string().optional(),
+});
+const CandidatesSchema = z.object({
+  candidates: z.array(z.object({ ref: z.string() })),
+  more: z.object({ candidates: z.number() }).optional(),
+  now: z.object({ ref: z.string() }).optional(),
+});
+const EpisodesNowSchema = z.object({
+  episodes: z.array(z.object({ titles: z.array(z.string()) })),
+});
+const ReachPageSchema = z.object({
+  next: z.string().optional(),
+  reach: z.array(
+    z.object({
+      accounts: z.array(z.object({ handle: z.string() })),
+    })
+  ),
+});
 
 // Made-up people, organizations and chats only (test-data/truth: Test Owner, Test Ana, Test Bakery).
 
@@ -166,9 +206,13 @@ test("`now` holds under PART_CHARS with hundreds of open matters, the top-ranked
   now.situation = [];
   const few = personNowOf({ ...now, ...inputsOf(now), matters: [matter(1)] });
   expect(few.more).toBeUndefined();
-  // Large asks are cut and counted after his details, which stay whole.
+  // Large asks are cut and counted after his details, which stay whole; pictures stay intact outside list budgeting.
   const details = [
     { from: "truth", kind: "handles", text: "Signal: ana" } as const,
+  ];
+  const pictures = [
+    { id: "pic-1", source: "contacts" },
+    { id: "pic-2", source: "whatsapp" },
   ];
   const checks = Array.from({ length: 8 }, () =>
     stubAsk("dec_000000000001", { context: "x".repeat(2000) })
@@ -177,10 +221,28 @@ test("`now` holds under PART_CHARS with hundreds of open matters, the top-ranked
     ...inputsOf(now),
     details,
     matters: [],
+    pictures,
     requestsForOwner: checks,
   });
   expect(crowded.details).toEqual(details);
+  expect(crowded.pictures).toEqual(pictures);
   expect(crowded.more?.requestsForOwner).toBeGreaterThan(0);
+  expect(crowded.more?.pictures).toBeUndefined();
+  const tight = personNowOf(
+    {
+      ...inputsOf(now),
+      details,
+      matters: [],
+      pictures,
+      requestsForOwner: [
+        stubAsk("dec_000000000001", { context: "x".repeat(800) }),
+      ],
+    },
+    1100
+  );
+  expect(tight.details).toEqual(details);
+  expect(tight.pictures).toEqual(pictures);
+  expect(tight.more?.requestsForOwner).toBe(1);
   // A large list other than the matters (60 long episode titles), with a shared name's wrapper: the whole answer stays within its room, the oldest months cut and counted.
   const episodes = Array.from({ length: 60 }, (_, n) => ({
     month: `2021-${String(12 - (n % 12)).padStart(2, "0")}`,
@@ -281,7 +343,7 @@ test("the read with no name: his directory's people and organizations, him left 
       schemaVersion: 1,
     })}\n`
   );
-  const all = (await person()) as { people: PersonRow[] };
+  const all = PeopleListSchema.parse(await person());
   const refs = all.people.map((r) => r.ref);
   expect(refs).toContain("person:test-ana");
   expect(refs).toContain("person:test-bakery");
@@ -290,17 +352,16 @@ test("the read with no name: his directory's people and organizations, him left 
     kind: "organization",
     needsYou: false,
   });
-  const found = (await person(undefined, { query: "test ana" })) as {
-    others: { ref: string }[];
-    people: PersonRow[];
-  };
+  const found = PeopleListSchema.parse(
+    await person(undefined, { query: "test ana" })
+  );
   expect(found.people.map((r) => r.ref)).toEqual(["person:test-ana"]);
-  expect(found.others.map((p) => p.ref)).toEqual(["person:inf_test-anna"]);
+  expect((found.others ?? []).map((p) => p.ref)).toEqual([
+    "person:inf_test-anna",
+  ]);
   expect(
-    (
-      (await person(undefined, { query: "the bakery" })) as {
-        people: PersonRow[];
-      }
+    PeopleListSchema.parse(
+      await person(undefined, { query: "the bakery" })
     ).people.map((r) => r.ref)
   ).toEqual(["person:test-bakery"]);
 });
@@ -311,9 +372,11 @@ test("`now` of a person and of an organization: their row, reach and open matter
     needsYou: true,
     people: { with: [party("person:test-ana", "Test Ana")] },
   });
-  const ana = (await person("Test Ana", {}, {}, () =>
-    Promise.resolve({ matters: [theirs, matter(2)], requestsForOwner: [] })
-  )) as Record<string, unknown>;
+  const ana = RecordSchema.parse(
+    await person("Test Ana", {}, {}, () =>
+      Promise.resolve({ matters: [theirs, matter(2)], requestsForOwner: [] })
+    )
+  );
   expect(ana).toMatchObject({
     kind: "person",
     name: "Test Ana",
@@ -323,7 +386,7 @@ test("`now` of a person and of an organization: their row, reach and open matter
     requestsForOwner: [],
   });
   expect(ana.line).toBe("baker, Test Bakery");
-  const bakery = (await person("Test Bakery")) as Record<string, unknown>;
+  const bakery = RecordSchema.parse(await person("Test Bakery"));
   expect(bakery).toMatchObject({
     domains: ["bakery.example"],
     kind: "organization",
@@ -337,8 +400,42 @@ test("`now` of a person and of an organization: their row, reach and open matter
   });
 });
 
-const stubAsk = (ref: string, over: object = {}) =>
-  ({ likelyPeople: [], matter: null, ref, subject: null, ...over }) as never;
+type OpenAsk = Awaited<
+  ReturnType<NonNullable<Parameters<typeof person>[3]>>
+>["requestsForOwner"][number];
+
+const stubAsk = (ref: string, over: Partial<OpenAsk> = {}): OpenAsk => ({
+  about: [],
+  asker: "life",
+  at: null,
+  cardVersion: "0000000000000000",
+  clips: [],
+  confirm: [],
+  context: null,
+  deadline: null,
+  draft: null,
+  goal: null,
+  group: "name",
+  isWaitingOnOwner: true,
+  kind: "person",
+  lifeLinks: [],
+  likelyPeople: [],
+  links: [],
+  matter: null,
+  notSent: null,
+  onMatters: [],
+  onSilence: null,
+  options: [],
+  pushId: `push:${ref}`,
+  question: ref,
+  ref,
+  ridesOn: { matterIds: [], matters: 0, observations: 0, pages: 0 },
+  said: null,
+  since: null,
+  subject: null,
+  title: ref,
+  ...over,
+});
 
 test("his open checks about someone on no matter: at the top of their `now`, and their row needs him; one on a matter stays with its matter", async () => {
   await indexed([]);
@@ -359,16 +456,16 @@ test("his open checks about someone on no matter: at the top of their `now`, and
     needsYou: true,
     requestsForOwner: [at],
   });
-  const { people } = (await person(undefined, {}, {}, () =>
-    Promise.resolve({ matters: [], requestsForOwner: [onMatter] })
-  )) as { people: PersonRow[] };
+  const { people } = PeopleListSchema.parse(
+    await person(undefined, {}, {}, () =>
+      Promise.resolve({ matters: [], requestsForOwner: [onMatter] })
+    )
+  );
   expect(people.find((r) => r.ref === "person:test-ana")?.needsYou).toBe(false);
-  const listed = (await person(undefined, {}, {}, open)) as {
-    people: PersonRow[];
-  };
+  const listed = PeopleListSchema.parse(await person(undefined, {}, {}, open));
   expect(
     listed.people
-      .filter((r) => r.needsYou)
+      .filter((r) => r.needsYou === true)
       .map((r) => r.ref)
       .toSorted()
   ).toEqual(["person:test-ana", "person:test-bakery"]);
@@ -449,27 +546,18 @@ test("latest: their newest 1:1 exchanges, five a page by whole days, through one
     text,
   });
   const real = sources.sourceOf;
-  const spy = spyOn(sources, "sourceOf").mockImplementation(
-    (name) =>
-      ({
-        ...real(name),
-        read: (since: Date) => {
-          const d = since.toISOString().slice(0, 10);
-          return [said(d, false, `Hello on ${d}`), said(d, true, "Hi")];
-        },
-      }) as never
-  );
+  const spy = spyOn(sources, "sourceOf").mockImplementation((name) => ({
+    ...real(name),
+    read: (since: Date) => {
+      const d = since.toISOString().slice(0, 10);
+      return [said(d, false, `Hello on ${d}`), said(d, true, "Hi")];
+    },
+  }));
   try {
     await indexed(units);
-    const first = (await person("Test Ana", { part: "latest" })) as {
-      latest: {
-        at: string;
-        channel: string;
-        lines: unknown[];
-        open?: unknown;
-      }[];
-      nextBefore?: string;
-    };
+    const first = LatestPartSchema.parse(
+      await person("Test Ana", { part: "latest" })
+    );
     expect(first.latest.map((x) => x.at.slice(0, 10))).toEqual([
       day(8),
       day(7),
@@ -487,10 +575,12 @@ test("latest: their newest 1:1 exchanges, five a page by whole days, through one
       open: { lands: "chat", url: "https://wa.me/33600000001" },
     });
     expect(first.nextBefore).toBe(day(4));
-    const second = (await person("Test Ana", {
-      before: first.nextBefore,
-      part: "latest",
-    })) as typeof first;
+    const second = LatestPartSchema.parse(
+      await person("Test Ana", {
+        before: first.nextBefore,
+        part: "latest",
+      })
+    );
     expect(second.latest.map((x) => x.at.slice(0, 10))).toEqual([
       day(3),
       day(2),
@@ -594,9 +684,10 @@ test("latest: a mail thread someone else wrote in too is not theirs, though the 
     mail(2, "me", "Thanks"),
   ];
   const real = sources.sourceOf;
-  const spy = spyOn(sources, "sourceOf").mockImplementation(
-    (name) => ({ ...real(name), read: () => events }) as never
-  );
+  const spy = spyOn(sources, "sourceOf").mockImplementation((name) => ({
+    ...real(name),
+    read: () => events,
+  }));
   try {
     await indexed([
       unitFixture({
@@ -620,9 +711,9 @@ test("latest: a mail thread someone else wrote in too is not theirs, though the 
         (u) => u.people.toSorted()
       )
     ).toEqual([["person:me", "person:test-ana"]]);
-    const read = (await person("Test Ana", { part: "latest" })) as {
-      latest: unknown[];
-    };
+    const read = LatestPartSchema.parse(
+      await person("Test Ana", { part: "latest" })
+    );
     expect(read.latest).toEqual([]);
   } finally {
     spy.mockRestore();
@@ -638,15 +729,12 @@ test("the edge cases of `now`: a name two go by gives them as candidates, and th
     `${was}  - id: test-ana-two\n    name: Ana Two\n    aliases: [Test Ana]\n`
   );
   try {
-    const read = (await person("Test Ana")) as {
-      candidates: { ref: string }[];
-      now: { ref: string };
-    };
+    const read = CandidatesSchema.parse(await person("Test Ana"));
     expect(read.candidates.map((p) => p.ref)).toEqual([
       "person:test-ana",
       "person:test-ana-two",
     ]);
-    expect(read.now.ref).toBe("person:test-ana");
+    expect(read.now?.ref).toBe("person:test-ana");
   } finally {
     writeFileSync(file, was);
   }
@@ -663,10 +751,7 @@ test("a name a hundred go by: the candidates take a quarter of the room at most,
   ).join("");
   writeFileSync(file, `${was}${many}`);
   try {
-    const read = (await person("Test Ana")) as {
-      candidates: unknown[];
-      more?: { candidates: number };
-    };
+    const read = CandidatesSchema.parse(await person("Test Ana"));
     expect(JSON.stringify(read).length).toBeLessThanOrEqual(PART_CHARS);
     expect(JSON.stringify(read.candidates).length).toBeLessThanOrEqual(
       PART_CHARS / 4
@@ -707,9 +792,7 @@ test("now reads only the episode files the index names for them: an earlier line
     await reindex();
     // A day of no episode of hers, unreadable: reading it would throw.
     writeFileSync(file("2026-10-02"), "not an episode\n");
-    const now = (await person("Test Ana")) as {
-      episodes: { titles: string[] }[];
-    };
+    const now = EpisodesNowSchema.parse(await person("Test Ana"));
     expect(now.episodes.flatMap((m) => m.titles)).toEqual([
       "Lunch, then a walk",
     ]);
@@ -796,8 +879,11 @@ test("an organization's 120 addresses: following `moreReach` and each `next` thr
     seen: [],
   });
   // A Contacts label as long as the whole part: its end goes, the handle and link stay.
-  const [{ accounts }] = reach as [Reach];
-  (accounts[0] as { title?: string }).title = "Label 😀 ".repeat(800);
+  const firstReach = reach[0];
+  if (!firstReach?.accounts[0]) {
+    throw new Error("missing reach account");
+  }
+  firstReach.accounts[0].title = "Label 😀 ".repeat(800);
   const now = personNowOf({
     communicationStyle: [],
     details: [],
@@ -822,10 +908,9 @@ test("an organization's 120 addresses: following `moreReach` and each `next` thr
   let ref: string | undefined = now.moreReach;
   let pages = 0;
   while (typeof ref === "string" && ref !== "") {
-    const page = (await openById(ref, undefined, undefined, readPerson)) as {
-      next?: string;
-      reach: Reach[];
-    };
+    const page = ReachPageSchema.parse(
+      await openById(ref, undefined, undefined, readPerson)
+    );
     expect(JSON.stringify(page).length).toBeLessThanOrEqual(PART_CHARS);
     heard.push(...page.reach.flatMap((r) => r.accounts.map((a) => a.handle)));
     ref = page.next;

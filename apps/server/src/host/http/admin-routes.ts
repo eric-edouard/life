@@ -1,23 +1,16 @@
-import type { Context } from "hono";
 import { Hono } from "hono";
 import { z } from "zod";
 
 import type { AdminOptions } from "../acts/admin-by-his-word";
 import { runAdminByHisWord } from "../acts/admin-by-his-word";
-import { HEADERS, text } from "../connector/connector-http";
 import type { Admitted } from "./auth";
 import { requireOwnerRoute } from "./auth";
-import {
-  signInBodyLimit,
-  signInJsonOf,
-  signInRefusalOf,
-} from "./sign-in-routes";
+import { jsonBodyLimit, jsonPost } from "./owner-route-helpers";
 
 // His approval of an admin command (the Vault plan's section 4): `POST /admin/run`, his phone's app only (the `phone`
 // claim) and only over the Mac link, both checked before the body is read. Privacy: his computer's password comes from
 // his phone here and goes to sudo alone (`host/acts/run-admin-command.ts`): never logged, echoed or stored.
 
-const BAD_REQUEST = 400;
 const MAX_FIELD = 512;
 
 const Body = z
@@ -36,18 +29,8 @@ export const adminRoutes = (options: AdminOptions = {}): Hono<Admitted> =>
       macLink: true,
       macLinkMessage: "only over the link to your computer",
     }),
-    signInBodyLimit(),
-    async (c: Context<Admitted>) => {
-      const body = Body.safeParse(await signInJsonOf(c));
-      if (!body.success) {
-        return text("not an approval", BAD_REQUEST);
-      }
-      try {
-        return Response.json(await runAdminByHisWord(body.data, options), {
-          headers: HEADERS,
-        });
-      } catch (error: unknown) {
-        return signInRefusalOf(error, body.data.password);
-      }
-    }
+    jsonBodyLimit(),
+    jsonPost(Body, "not an approval", (b) => runAdminByHisWord(b, options), {
+      secretsOf: (b) => [b.password],
+    })
   );

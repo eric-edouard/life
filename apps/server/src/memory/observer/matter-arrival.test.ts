@@ -4,6 +4,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import { appendJsonl } from "../../core/jsonl";
 import * as logs from "../../core/log";
 import { isObject, setSettings, settings } from "../../core/settings";
@@ -114,10 +116,9 @@ describe("runMatterArrival (appointment shell)", () => {
         }
       );
     expect((await run()).appointmentReads).toBe(1);
-    const seen = JSON.parse(readFileSync(seenPath, "utf8")) as Record<
-      string,
-      string
-    >;
+    const seen = z
+      .record(z.string(), z.string())
+      .parse(JSON.parse(readFileSync(seenPath, "utf8")));
     writeFileSync(
       seenPath,
       JSON.stringify(
@@ -469,8 +470,12 @@ describe("runMatterArrival (appointment shell)", () => {
 
 const manyBuilt = (n: number): Built => {
   const b = sampleBuilt();
+  const firstMsg = b.messages[0];
+  if (!firstMsg) {
+    throw new Error("missing sample message");
+  }
   const messages = Array.from({ length: n }, (_, i) => ({
-    ...b.messages[0],
+    ...firstMsg,
     at: `2026-12-02T10:${String(i % 60).padStart(2, "0")}:00.000Z`,
     id: `m${i}`,
     text: `Line ${i} about the plan`,
@@ -479,7 +484,7 @@ const manyBuilt = (n: number): Built => {
     ...b,
     messages,
     text: messages.map((m) => m.text).join("\n"),
-  } as Built;
+  };
 };
 
 /** Items one chunk of `manyBuilt` holds, and unit counts of six and two chunks. */
@@ -531,7 +536,9 @@ describe("arrival ticks (findings 1, 2, 11a)", () => {
     );
     expect(res.items).toBe(SIX_CHUNKS);
     expect(calls).toBe(MAX_CHUNKS_PER_TICK);
-    const seen: object = await Bun.file(seenPath).json();
+    const seen = z
+      .record(z.string(), z.unknown())
+      .parse(await Bun.file(seenPath).json());
     expect(Object.keys(seen)).toHaveLength(MAX_CHUNKS_PER_TICK * CHUNK_ITEMS);
   });
 
@@ -565,13 +572,9 @@ describe("arrival ticks (findings 1, 2, 11a)", () => {
     });
     const seen: number[] = [];
     try {
-      const res = await screenChunks(
-        [[], [], []] as never,
-        failsOnSecondChunk(),
-        () => {
-          seen.push(1);
-        }
-      );
+      const res = await screenChunks([[], [], []], failsOnSecondChunk(), () => {
+        seen.push(1);
+      });
       expect(res.applied).toBe(1);
     } finally {
       spy.mockRestore();
@@ -620,7 +623,9 @@ describe("arrival crashes (finding 2)", () => {
         );
       expect((await run(true)).appointmentReads).toBe(0);
       expect(read).toStrictEqual([]);
-      const afterCrash: object = await Bun.file(seenPath).json();
+      const afterCrash = z
+        .record(z.string(), z.unknown())
+        .parse(await Bun.file(seenPath).json());
       expect(Object.keys(afterCrash)).toHaveLength(CHUNK_ITEMS);
       calls = 0;
       const again = await run(false);
@@ -752,15 +757,12 @@ describe("matters-arrival-bounded-reads", () => {
           observerAsk: () => Promise.resolve({ actions: [] }),
         }
       );
-      expect(bounded).toHaveBeenCalledWith(
-        NOW,
-        expect.anything(),
-        file,
-        expect.objectContaining({
-          items: expect.any(Array),
-          refOf: expect.any(Function),
-        })
-      );
+      expect(bounded).toHaveBeenCalledTimes(1);
+      const [calledNow, , calledFile, calledOpts] = bounded.mock.calls[0] ?? [];
+      expect(calledNow).toEqual(NOW);
+      expect(calledFile).toBe(file);
+      expect(Array.isArray(calledOpts?.items)).toBe(true);
+      expect(typeof calledOpts?.refOf).toBe("function");
       expect(
         matterReads
           .readArrivalMatters(NOW, NO_DELETIONS, file, {

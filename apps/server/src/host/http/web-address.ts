@@ -13,11 +13,17 @@ import { setSettings } from "../../core/settings";
 import { thrownErrorOf } from "../../core/thrown-error";
 import { text } from "../connector/connector-http";
 import { macLinkAddress } from "../connector/mac-link";
+import {
+  readWebAddressCertInfo,
+  readWebAddressState,
+  WEB_ADDRESS_CERT,
+  writeWebAddressState,
+} from "../connector/web-address-state";
 import { recordOwnerChange } from "../health/owner-changes";
 import { writeConnectorOriginPolicy } from "../health/update-checks-policy";
 import { isBeforeWriteBoundary } from "../updates/recovery-handshake";
 import type { Admitted } from "./auth";
-import { isHisPhone } from "./sign-in-routes";
+import { isHisPhone } from "./owner-route-helpers";
 import {
   askRelay,
   coversNames,
@@ -27,15 +33,11 @@ import {
   nameToAsk,
   randomNameOf,
   readAccountUri,
-  readWebAddressCertInfo,
-  readWebAddressState,
   serveSafely,
   setWebAddressServer,
   TLS_PORT_FAILED,
   watchTransparencyIfDue,
-  WEB_ADDRESS_CERT,
   withCertificate,
-  writeWebAddressState,
 } from "./web-address-acme";
 import type { ParsedRelayAnswer } from "./web-address-rules";
 import {
@@ -48,11 +50,7 @@ import {
   relayErrorTextOf,
 } from "./web-address-rules";
 
-export {
-  askRelay,
-  randomNameOf,
-  readWebAddressState,
-} from "./web-address-acme";
+export { askRelay, randomNameOf } from "./web-address-acme";
 
 // The web address: `https://<name>.hostedbyme.app`, this install's own public address for Claude.ai and ChatGPT, with
 // nothing to set up. The Mac signs up with the web relay (`apps/web-relay`) over the Mac link, once the paired phone

@@ -1,5 +1,7 @@
 import { existsSync } from "node:fs";
 
+import { z } from "zod";
+
 import { HOUR, iso } from "../core/clock";
 import { sha256Hasher } from "../core/hash";
 import type { LedgerEntry } from "../records/ledger-entry";
@@ -48,7 +50,9 @@ const TURN_REF = /^([^:\s]+):(\d+)@(\S+)$/;
 /** A turn ref's recording and turn, or null for any other id. */
 export const parseTurnRef = (ref: string) => {
   const [, jobId, turn] = TURN_REF.exec(ref) ?? [];
-  return jobId ? { jobId, turnIndex: Number(turn) } : null;
+  return jobId !== undefined && jobId !== ""
+    ? { jobId, turnIndex: Number(turn) }
+    : null;
 };
 
 /** A turn ref's recording, turn and instant (`<job>:<turn>@<at>`), or null for any other id. */
@@ -257,7 +261,11 @@ export const nameOf = (
   personId: string | null,
   personName: string | null,
   byId: Map<string, string>
-) => (personId && byId.get(personId)) || personName;
+) => {
+  const mapped =
+    personId !== null && personId !== "" ? byId.get(personId) : undefined;
+  return mapped !== undefined && mapped !== "" ? mapped : personName;
+};
 
 export interface VoiceTurnRow {
   conversation_id: string;
@@ -305,7 +313,7 @@ export function readConversations(
       .all()
       .map((m) => [
         `${m.job_id}:${m.turn_index}`,
-        JSON.parse(m.refs) as string[],
+        z.array(z.string()).parse(JSON.parse(m.refs)),
       ])
   );
   return db
@@ -511,7 +519,10 @@ export function whose(t: VoiceTurn): "me" | "unknown" | "other" {
   if (t.owner) {
     return "me";
   }
-  return t.personId || t.name ? "other" : "unknown";
+  return (t.personId !== null && t.personId !== "") ||
+    (t.name !== null && t.name !== "")
+    ? "other"
+    : "unknown";
 }
 
 export const voiceTurnOf = (

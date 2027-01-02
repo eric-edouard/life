@@ -155,21 +155,78 @@ test("AI: waiting on credit alone, with the balance unread, is unknown, never no
 
 test("the phone: connected only once it reported, and outside access only when proven", () => {
   const paired = { isPaired: true, now };
+  const on = phoneNodeOf({ ...paired, heardAt: ago(1), remote: "on" });
+  const unknownRemote = phoneNodeOf({ ...paired, heardAt: null });
+  const stopped = phoneNodeOf({
+    ...paired,
+    heardAt: ago(1),
+    isRemoteSkipped: true,
+    remote: "stopped",
+  });
+  const noRemote = phoneNodeOf({ ...paired, heardAt: ago(1), remote: "none" });
+  const skippedRemote = phoneNodeOf({
+    ...paired,
+    heardAt: ago(1),
+    isRemoteSkipped: true,
+    remote: "none",
+  });
+  const unpaired = phoneNodeOf({ isPaired: false, now, remote: "none" });
+  const unread = phoneNodeOf({ now, remote: "none" });
   expect(
-    [
-      phoneNodeOf({ ...paired, heardAt: ago(1), remote: "on" }),
-      phoneNodeOf({ ...paired, heardAt: null }),
-      phoneNodeOf({ ...paired, heardAt: ago(1), remote: "stopped" }),
-      phoneNodeOf({ isPaired: false, now }),
-      phoneNodeOf({ now }),
-    ].map(looks)
+    [on, unknownRemote, stopped, noRemote, skippedRemote, unpaired, unread].map(
+      looks
+    )
   ).toEqual([
     ["ok", "Connected", "page"],
     ["ok", "Paired", "page"],
     ["broken", "Stopped", "page"],
+    ["ok", "Connected", "page"],
+    ["ok", "Connected", "page"],
     ["off", "Not paired", "page"],
     ["unknown", "Not checked", null],
   ]);
+  expect(stopped.action).toEqual({
+    does: { kind: "page", page: "address" },
+    words: "Open web address",
+  });
+  expect(stopped.controls).toEqual([]);
+  expect(noRemote.action).toEqual({
+    does: { kind: "page", page: "pair" },
+    words: "Connect a phone",
+  });
+  expect(noRemote.facts).toContainEqual({
+    label: "Remote access",
+    value: "Not set up",
+  });
+  expect(noRemote.controls).toEqual([
+    {
+      choices: [
+        {
+          confirm: null,
+          does: { kind: "page", page: "address" },
+          id: "open",
+          label: "Set up",
+        },
+      ],
+      detail: "Reach Life from outside your network.",
+      fix: null,
+      id: "web-address",
+      label: "Web address",
+      look: "button",
+      now: null,
+    },
+  ]);
+  for (const node of [on, unknownRemote, skippedRemote, unpaired, unread]) {
+    expect(node.controls).toEqual([]);
+  }
+  expect(on.action).toEqual({
+    does: { kind: "page", page: "pair" },
+    words: "Connect a phone",
+  });
+  expect(unpaired.action).toEqual({
+    does: { kind: "page", page: "pair" },
+    words: "Pair your phone",
+  });
   expect(phoneNodeOf(paired).facts).toEqual([
     { label: "Last heard from", value: "Unknown" },
     { label: "Remote access", value: "Unknown" },

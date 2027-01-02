@@ -22,6 +22,7 @@ import { readPeople, withWakingSenders } from "../memory/people/read-people";
 import { parseRef } from "../memory/refs/refs";
 import { isReplyMatterKeyOf } from "../memory/replies/reply-matter";
 import { messageSenderOf } from "../memory/units/message-by-id";
+import { rolePolicyOf } from "./agent-role-policy";
 import type {
   AgentRow,
   AssignmentRow,
@@ -177,12 +178,9 @@ export const knownAssignmentPowerOf = (
       : typeof s.agent_id === "string"
         ? agentOf(db, s.agent_id)?.role
         : undefined;
-  if (
-    agentRole === "peers" ||
-    agentRole === "plugin_chat" ||
-    agentRole === "host_update"
-  ) {
-    return "reads";
+  const fixedPower = rolePolicyOf(agentRole)?.fixedPower;
+  if (fixedPower !== undefined) {
+    return fixedPower;
   }
   return s.opened_by === "owner" ? "full" : undefined;
 };

@@ -110,14 +110,22 @@ test("reopen-rejects-completed-and-pending-refs: Life's close refs and pending r
       const opts = setup();
       const proof = { at: "2026-12-02T09:00:00Z", ref: "msg:gmail|completion" };
       appendMatterEvent(
-        {
-          at: proof.at,
-          by,
-          kind,
-          matterId: ID,
-          refs: [proof],
-          ...(kind === "closed" ? { ending: "done" as const } : {}),
-        } as Parameters<typeof appendMatterEvent>[0],
+        kind === "closed"
+          ? {
+              at: proof.at,
+              by,
+              ending: "done",
+              kind,
+              matterId: ID,
+              refs: [proof],
+            }
+          : {
+              at: proof.at,
+              by,
+              kind,
+              matterId: ID,
+              refs: [proof],
+            },
         { ...opts }
       );
       const reopened = recordMatterControl(
@@ -286,10 +294,17 @@ test("step-owner-ref-only: endings and Undo match the owning step, never a sibli
 test("later-watch-fallback: the Later reader uses the same watch deadline as the writer", async () => {
   const opts = setup();
   const now = readMatterById(ID, undefined, opts.file);
+  if (!now) {
+    throw new Error("missing matter");
+  }
   const until = "2026-12-02T09:00:00Z";
   const index = await import("./matter-index-reads");
   const read = spyOn(index, "readOpenMatters").mockReturnValue([
-    { ...now, deferredAt: AT, watch: { until } } as never,
+    {
+      ...now,
+      deferredAt: AT,
+      watch: { ends: false, expects: "reply", since: AT, triggers: [], until },
+    },
   ]);
   try {
     expect(readLaterUntil(new Date(AT))(`move:${ID}`)).toBe(until);

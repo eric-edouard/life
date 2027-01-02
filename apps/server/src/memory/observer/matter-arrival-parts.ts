@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 
 import { DAY, daysBefore, iso } from "../../core/clock";
 import { isOn } from "../../core/outputs";
+import { thrownErrorOf } from "../../core/thrown-error";
 import { ARRIVAL_APPOINTMENT_READ } from "../../records/model-analysis-result";
 import { eventKey } from "../../records/source";
 import type { VoiceTurn } from "../../voice-server/voice-turns";
@@ -231,11 +232,14 @@ export async function runAppointmentReads(
     step.end({ reads: written.stored });
     const failed = new Set(written.failed);
     return {
-      failed: candidates.filter((_, i) => failed.has(asked[i] as Asked)),
+      failed: candidates.filter((_, i) => {
+        const a = asked[i];
+        return a !== undefined && failed.has(a);
+      }),
       stored: written.stored,
     };
   } catch (e) {
-    step.end({ error: (e as Error).message });
+    step.end({ error: thrownErrorOf(e).message });
     throw e;
   }
 }

@@ -67,6 +67,12 @@
   turn runs as him on this computer, so only its instructions keep it from looking another way; and nothing in code stops
   it from placing an order that asks for no payment. Visible-window checkout (`showsComputer`, See my computer) stays
   available as a fallback if a strict merchant rejects headless checkout.
+  The page's pictures and state also stream to the same apps (`GET /browser-turn/stream`, one at a time, in memory
+  alone, over the connection its looks use, closed when he leaves the page or the app).
+  A card may carry the page's own https address (`checkoutUrl`), sent only when it opens as well with no cookies of
+  Life's. On his tap alone his phone or Mac app opens it in his own browser: from there the site sees his own device and
+  its network, as with any link he opens, and Life sees nothing of the page. "Open on computer instead" keeps the site to
+  the computer's browser.
 - Setup's computer-screen flow asks one use at a time and turns on only the uses he chooses
   (`screen.remembersWords`, `host.screenOnPhone`); Not now skips that use alone. Only setup and
   his own hands run `life computer-screen ask`, `life computer-screen install-ocr` (on Windows, asking Windows Update / Microsoft to add his
@@ -149,7 +155,7 @@
   as Life's other state files). And his word of 19 Dec 2026 (Vault 3b): a login he typed on a sign-in card is kept in
   the phone's memory until he taps Save on the toast (or a failure, Start over, 10 minutes, or the toast's 8 s drop it),
   then in his iPhone's Keychain (`SavedLogins`, `kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly` with `.userPresence`), or on Android in Life's own private storage, its password sealed
-  by a Keystore key each use of which asks for his fingerprint, face or screen lock (`KeystoreLoginKey`); the site and account name are not;
+  by a Keystore key each use of which asks for his fingerprint, face or screen lock (`KeystoreAesGcmKey.savedLogins()`); the site and account name are not;
   the paired Mac app can keep its own protected login. The plaintext login goes to the host through the owner’s `POST /sign-in` on his tap.
   He can also bring logins from another password app (30 Dec 2026): that app sends them on his tap, through iOS's
   Credential Exchange (`LifeLoginImport` makes iOS list Life and answers no AutoFill request) or Android's Credential

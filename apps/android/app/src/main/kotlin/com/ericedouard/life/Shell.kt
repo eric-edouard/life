@@ -329,7 +329,7 @@ private fun SearchRoute(app: App) {
             wantPictures = app.chats.pictures::want,
             toasts = app.toasts,
             padding = padding,
-            pendantPlace = com.ericedouard.life.pendant.pendantPlace(app),
+            pendantPlace = com.ericedouard.life.pendant.pendantPlace(app).presence,
             open = app::openFind,
             ask = { words ->
                 app.pages.closeAll(Tab.Life)

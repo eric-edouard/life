@@ -61,6 +61,9 @@ export function token(over: Record<string, unknown> = {}, lifetime = 3600) {
     .sign(privateKey);
 }
 
+const isUnknownArray = (value: unknown): value is unknown[] =>
+  Array.isArray(value);
+
 /** One JSON-RPC call to /mcp (the answer may come as JSON or as one server-sent event). */
 export async function rpc(
   bearer: string | null,
@@ -76,7 +79,9 @@ export async function rpc(
       body: JSON.stringify({ id: 1, jsonrpc: "2.0", method, params }),
       headers: {
         accept: "application/json, text/event-stream",
-        ...(bearer ? { authorization: `Bearer ${bearer}` } : {}),
+        ...(bearer !== null && bearer !== ""
+          ? { authorization: `Bearer ${bearer}` }
+          : {}),
         "content-type": "application/json",
         "user-agent": "openai-mcp/1.0.0 (test)",
         ...headers,
@@ -84,14 +89,34 @@ export async function rpc(
       method: "POST",
     })
   );
-  const body = res ? await res.text() : "";
+  const body = await res.text();
   const data = body.split("\n").find((l) => l.startsWith("data:"));
-  const json = res?.ok ? JSON.parse(data ? data.slice(5) : body) : null;
+  const json = res.ok
+    ? JSON.parse(data !== undefined ? data.slice(5) : body)
+    : null;
   // `wire`: each answer's text as it came, before the data tag is taken off (`insideDataTagOf`).
   const wire: string[] = [];
-  for (const c of json?.result?.content ?? []) {
-    wire.push(c.text);
-    c.text = insideDataTagOf(c.text);
+  const raw: unknown = json;
+  if (
+    typeof raw === "object" &&
+    raw !== null &&
+    "result" in raw &&
+    typeof raw.result === "object" &&
+    raw.result !== null &&
+    "content" in raw.result &&
+    isUnknownArray(raw.result.content)
+  ) {
+    for (const c of raw.result.content) {
+      if (
+        typeof c === "object" &&
+        c !== null &&
+        "text" in c &&
+        typeof c.text === "string"
+      ) {
+        wire.push(c.text);
+        Reflect.set(c, "text", insideDataTagOf(c.text));
+      }
+    }
   }
   return { json, res, wire };
 }

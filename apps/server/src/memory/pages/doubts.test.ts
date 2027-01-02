@@ -87,17 +87,26 @@ test("a line rests on a guess when who it's about is only inferred, each guessed
 
 test("an episode is said as its title, time (a same-day end as a time only), place and the people it was with", () => {
   setSystemTime(new Date("2026-06-15T12:00:00Z"));
-  const m = {
+  const m: Episode = {
+    copies: [],
+    day: "2026-09-07",
     end: "2026-09-07 22:30",
+    id: "ep_000000000001",
+    importance: 2,
+    madeBy: { engine: "claude", model: "m", prompt: "p", run: "r" },
     people: [
       { ref: "person:zoe", role: "with" },
       { ref: "unknown:Bob", role: "with" },
       { ref: "person:dad", role: "told" },
     ],
     place: "Chez Paul",
+    schemaVersion: 1,
     start: "2026-09-07 20:00",
     title: "Dinner",
-  } as Episode;
+    units: [],
+    what: "Dinner.",
+    within: null,
+  };
   const names = new Map([["person:zoe", "Zoé"]]);
   const name = (ref: string) => names.get(ref) ?? ref.split(":")[1] ?? ref;
   expect(episodeText(m, name)).toBe(
@@ -117,10 +126,22 @@ test("an episode is said as its title, time (a same-day end as a time only), pla
 });
 
 test("an episode is rated with the one person with a page it was with, as who.ts says today; else under events", () => {
-  const m = (people: [string, string][]) =>
-    ({
-      people: people.map(([ref, role]) => ({ ref, role })),
-    }) as Episode;
+  const m = (people: [string, "with" | "told" | "organizer"][]): Episode => ({
+    copies: [],
+    day: "2026-09-07",
+    end: null,
+    id: "ep_000000000002",
+    importance: 2,
+    madeBy: { engine: "claude", model: "m", prompt: "p", run: "r" },
+    people: people.map(([ref, role]) => ({ ref, role })),
+    place: null,
+    schemaVersion: 1,
+    start: "2026-09-07",
+    title: "Episode",
+    units: [],
+    what: "Episode.",
+    within: null,
+  });
   const paged = new Set(["person:zoe", "person:dad"]);
   const refOf = (r: string) => (r === "unknown:Zoé" ? "person:zoe" : r);
   expect(

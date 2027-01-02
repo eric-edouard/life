@@ -170,7 +170,7 @@ function decidingIn(live: readonly OwnerInstruction[]) {
     if (!i.effect) {
       return {};
     }
-    const coded = i as Coded;
+    const coded: Coded = { ...i, effect: i.effect };
     const deciding = holdsOn(coded, coded.effect.about);
     // Any narrower subject with a line of its own: `holdsAmong` says whether a rival (a `direct` read as a grant too) wins.
     const overriddenFor = [

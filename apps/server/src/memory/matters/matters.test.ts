@@ -500,21 +500,33 @@ afterEach(() => {
 // Regression case: owner-pin-lines-ignored (#2905)
 test("owner-pin-lines-ignored: retired direction and importance corrections parse without changing the matter or book", () => {
   const id = "matter_aaaaaaaaaaaa";
-  const obs = {
+  const obs: Observation = {
     area: null,
     at: "2026-10-12T10:00:00.000Z",
+    confidence: 0.9,
     date: "2026-10-12",
     id: "obs_000000000005",
     importance: 3,
+    madeBy: {
+      engine: "claude",
+      model: "m",
+      prompt: "p",
+      run: "r",
+      unitHash: "0000000000000005",
+    },
     quote: "I'll call the shop",
+    schemaVersion: 1,
     source: { channel: "whatsapp", ref: "chat-1/m1" },
     speaker: OWNER,
     subjects: [OWNER, "person:gran"],
     text: "Call the shop",
     type: "promise",
+    tz: "UTC",
     unit: "unit_000000000005",
+    validFrom: null,
+    validTo: null,
     when: null,
-  } as unknown as Observation;
+  };
   appendJsonl(CORRECTIONS, Correction, [
     {
       at: "2026-10-13T09:00:00.000Z",

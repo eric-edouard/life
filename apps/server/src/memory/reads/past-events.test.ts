@@ -98,7 +98,9 @@ test("no time is a whole day, no end an hour, and the hash follows what is shown
   expect(open?.to).toBe("2026-10-20T20:00:00.000Z");
   const [a] = draftsOf([episode()]);
   const [b] = draftsOf([episode({ title: "Dinner with Bastien and Kofi" })]);
-  expect(a?.hash).toBe(draftsOf([episode()])[0]?.hash as string);
+  const aAgain = draftsOf([episode()])[0]?.hash;
+  expect(aAgain).toBeDefined();
+  expect(a?.hash).toBe(aAgain);
   expect(a?.hash).not.toBe(b?.hash);
 });
 
@@ -157,15 +159,33 @@ test("a sync of recent days drafts what the whole sync drafts of the episodes en
         ids.map((id) => `${JSON.stringify(unit({ date, id }))}\n`).join("")
       );
     }
-    const noted = (n: number) =>
-      ({
-        date: "2026-10-18",
-        id: `obs_${n}`,
-        source: { channel: "voice", ref: "x" },
-        subjects: [],
-        text: `Fact ${n}.`,
-        unit: `unit_00000000000${n}`,
-      }) as unknown as Observation;
+    const noted = (n: number): Observation => ({
+      area: null,
+      at: "2026-10-18T10:00:00.000Z",
+      confidence: 0.9,
+      date: "2026-10-18",
+      id: `obs_${n}`,
+      importance: 2,
+      madeBy: {
+        engine: "claude",
+        model: "m",
+        prompt: "p",
+        run: "r",
+        unitHash: "h",
+      },
+      quote: "q",
+      schemaVersion: 1,
+      source: { channel: "voice", ref: "x" },
+      speaker: "person:me",
+      subjects: [],
+      text: `Fact ${n}.`,
+      type: "news",
+      tz: "UTC",
+      unit: `unit_00000000000${n}`,
+      validFrom: null,
+      validTo: null,
+      when: null,
+    });
     buildIndex([noted(1), noted(2), noted(3)], INDEX, {
       corrections: [],
       live: new Set(),
@@ -180,7 +200,8 @@ test("a sync of recent days drafts what the whole sync drafts of the episodes en
     expect(recent?.drafts).toEqual(
       whole?.drafts.filter((d) => Date.parse(d.to) > since.getTime())
     );
-    expect(recent?.kept).toEqual(whole?.kept as Set<string>);
+    expect(whole?.kept).toBeDefined();
+    expect(recent?.kept).toEqual(whole?.kept);
   } finally {
     rmSync(EPISODES, { force: true, recursive: true });
     rmSync(UNITS, { force: true, recursive: true });
@@ -189,7 +210,10 @@ test("a sync of recent days drafts what the whole sync drafts of the episodes en
 });
 
 test("a Past event at a place carries its map links, from the stay's coordinates, and its name as location; one with no place has none", () => {
-  const [d] = draftsOf([episode()]) as [Draft];
+  const [d] = draftsOf([episode()]);
+  if (!d) {
+    throw new Error("missing draft");
+  }
   const at = writtenOf(
     d,
     { latitude: 10.5, longitude: 20.25, name: "Seaside Bistro" },

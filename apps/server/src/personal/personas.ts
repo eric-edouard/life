@@ -431,10 +431,8 @@ export async function personas(
         });
         const lines = personaLines(reply, all);
         const gist = z
-          .string()
-          .trim()
-          .min(1)
-          .safeParse((reply as { gist?: unknown } | null)?.gist);
+          .object({ gist: z.string().trim().min(1) })
+          .safeParse(reply);
         // A reply with no line or no gist is a failed call: the last persona stays (one in an older shape is shown as none
         // until a run succeeds), the next run retries.
         if (lines.length === 0 || !gist.success) {
@@ -442,7 +440,7 @@ export async function personas(
         }
         const persona: Persona = {
           built: step.now.toISOString(),
-          gist: clip(gist.data, GIST_MAX),
+          gist: clip(gist.data.gist, GIST_MAX),
           inputs,
           lines,
           madeBy: step.madeBy(PERSONA_PROMPT),

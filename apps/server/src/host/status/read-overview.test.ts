@@ -18,8 +18,10 @@ import { SOURCES, withArchive } from "../../memory/units/sources";
 import { providerOf } from "../../models/llm";
 import { archiveDb } from "../../sources/archive/archived";
 import { Overview } from "../../wire/overview";
+import { FIXED_MAC_STEPS } from "../../wire/settings/mac-step-catalog";
 import { readOrCreateHostId } from "../backups/move-lease";
 import { bridgeChecksNow } from "../bridges/bridge-check";
+import { remoteOf } from "../connector/web-address-state";
 import { integrationHealthOf } from "../integrations/integration-health";
 import type {
   Integration,
@@ -34,6 +36,7 @@ import { hostPlatformFor } from "../platform/host-platform";
 import type { AIAccountsOverview } from "../settings/ai-accounts-overview";
 import { helperNodesOf } from "./life-nodes";
 import { collectOnControlOf } from "./overview-controls";
+import { overviewActions } from "./overview/overview-actions";
 import type { OverviewReads } from "./read-overview";
 import {
   connectionsOf,
@@ -43,7 +46,6 @@ import {
   coveredMsOf,
   createOverview,
   OVERVIEW_READS,
-  remoteOf,
   watcherOf,
 } from "./read-overview";
 
@@ -517,7 +519,8 @@ test("outside access is on only at Life's own address with a live certificate", 
     remoteOf("https://made-up.example", own, now),
     remoteOf("https://made-up.example", { ...own, expires: ago(24) }, now),
     remoteOf("https://another.example", own, now),
-  ]).toEqual(["none", "none", "on", "stopped", undefined]);
+    remoteOf(own.address, { ...own, expires: "unreadable" }, now),
+  ]).toEqual(["none", "none", "on", "stopped", undefined, undefined]);
 });
 
 /** What a Windows PC shows, from its own descriptors through the builders Life runs: only its saved counts are made up. */
@@ -624,6 +627,7 @@ test("overview-press-then-read: a window already open shows what was just saved,
   try {
     writeSettings(SETTINGS, {
       ...before,
+      aiDeferred: true,
       backup: { repository: "/Volumes/Made up" },
       openAtLogin: true,
       sources: ["gmail"],
@@ -661,12 +665,14 @@ test("overview-press-then-read: a window already open shows what was just saved,
         backup: healthOf(overview, "backup"),
         fix: overview.computer.controls.find((c) => c.id === "screen-on-phone")
           ?.fix?.words,
+        gmailPrivacy: overview.sources.find((source) => source.id === "gmail")?.privacy,
         now: Object.fromEntries(
           nodes.flatMap((n) => n.controls.map((c) => [c.id, c.now]))
         ),
       };
     };
     const first = await nowOf();
+    expect(first.gmailPrivacy).toContain("until you choose one.");
     expect(first).toMatchObject({
       backup: "ok",
       now: { backup: "on", login: "on", "source:gmail": "shown" },
@@ -674,6 +680,7 @@ test("overview-press-then-read: a window already open shows what was just saved,
     expect(first.now).toHaveProperty(["app:Claude"]);
 
     setSettings({
+      aiDeferred: null,
       backup: { off: true, repository: "/Volumes/Made up" },
       host: { screenOnPhone: true },
       memory: { hiddenSources: ["gmail"] },
@@ -682,6 +689,7 @@ test("overview-press-then-read: a window already open shows what was just saved,
     apps = [];
     canSee = false;
     const after = await nowOf();
+    expect(after.gmailPrivacy).toContain("To understand it, Life sends what it reads to");
     expect(after).toMatchObject({
       backup: "off",
       fix: "Allow",
@@ -1173,5 +1181,112 @@ test("Remember the screen node reports missing Windows OCR language as broken an
     });
   } finally {
     setSettings({ screen: prev ?? null });
+  }
+});
+
+test("phone overview keeps optional web address setup reachable beside pairing, respects skip and custom origins, and routes stopped remote access to address on Mac and Windows", async () => {
+  const prevSkipped = readSettings().setupSkipped;
+  const paired = {
+    apps: [{ client: "c1", name: "Claude", usedAt: new Date() }],
+    hasPhone: true,
+  };
+  const phoneOf = (overview: Overview) =>
+    overview.life.find((node) => node.id === "phone-app");
+  try {
+    setSettings({ setupSkipped: null });
+    for (const isWindows of [false, true]) {
+      const host = hostPlatformFor(isWindows);
+      expect(host.setupPage("address")).toBe(true);
+      const press = overviewActions({
+        onMutate: undefined,
+        platform: host,
+        run: () => Promise.resolve({ code: 0 }),
+      });
+      expect(
+        await press(
+          { kind: "page", page: "address" },
+          new AbortController().signal
+        )
+      ).toEqual({ page: "address" });
+
+      const noRemote = await read(
+        {
+          origin: () => ({ at: "http://127.0.0.1:46200" }),
+          paired: () => paired,
+        },
+        isWindows
+      );
+      expect(noRemote.needsHim).toBeNull();
+      const noRemotePhone = phoneOf(noRemote);
+      expect(noRemotePhone).toMatchObject({
+        action: { does: { kind: "page", page: "pair" } },
+        health: "ok",
+      });
+      expect(noRemotePhone?.controls.map((c) => c.id)).toEqual([
+        "web-address",
+        "app:Claude",
+      ]);
+      expect(noRemotePhone?.controls[0]?.choices[0]?.does).toEqual({
+        kind: "page",
+        page: "address",
+      });
+
+      const ownNetwork = await read(
+        {
+          origin: () => ({ at: "https://own-tunnel.example" }),
+          paired: () => paired,
+        },
+        isWindows
+      );
+      const ownNetworkPhone = phoneOf(ownNetwork);
+      expect(ownNetworkPhone?.health).toBe("ok");
+      expect(ownNetworkPhone?.facts).toContainEqual({
+        label: "Remote access",
+        value: "Unknown",
+      });
+      expect(ownNetworkPhone?.controls.map((c) => c.id)).toEqual([
+        "app:Claude",
+      ]);
+
+      const stopped = await answered(
+        createOverview(
+          () => ({ address: "https://made-up.example", expires: ago(24) }),
+          {
+            ...well,
+            origin: () => ({ at: "https://made-up.example" }),
+            paired: () => paired,
+          },
+          { host, waitMs: 40 }
+        )
+      );
+      expect(stopped.needsHim).toBe("phone-app");
+      expect(phoneOf(stopped)).toMatchObject({
+        action: {
+          does: { kind: "page", page: "address" },
+          words: "Open web address",
+        },
+        health: "broken",
+        line: "Stopped",
+      });
+    }
+
+    // Declined/skipped optional web address setup stays quiet while pairing remains available.
+    setSettings({ setupSkipped: ["reach"] });
+    const skipped = await read({
+      origin: () => ({ at: "http://127.0.0.1:46200" }),
+      paired: () => paired,
+    });
+    expect(phoneOf(skipped)?.controls.map((c) => c.id)).toEqual(["app:Claude"]);
+    expect(phoneOf(skipped)?.action).toEqual({
+      does: { kind: "page", page: "pair" },
+      words: "Connect a phone",
+    });
+
+    // Mac-app Settings overview maps "address" to the "reach" Mac step, which opens the "address" page.
+    expect(FIXED_MAC_STEPS.find((step) => step.id === "reach")?.page).toBe(
+      "address"
+    );
+  } finally {
+    setSettings({ setupSkipped: prevSkipped ?? null });
   }
 });

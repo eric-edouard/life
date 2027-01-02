@@ -110,7 +110,7 @@ internal fun App.routeOpenFind(find: Find) {
                 isConnectedHere = store.pendant.status.value.link.isConnectedHere,
                 hasKnownPendant = store.pendant.chosen.value != null,
             )
-            SettingsFind.all(view, true, place).firstOrNull { it.searchID == find.ref && it.isBuilt }?.openingIn(view)?.let { openSettings(it) }
+            SettingsFind.all(view, true, place.presence).firstOrNull { it.searchID == find.ref && it.isBuilt }?.openingIn(view)?.let { openSettings(it) }
         }
         Kind.AskedLife -> {
             pages.closeAll(Tab.Life)

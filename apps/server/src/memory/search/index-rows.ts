@@ -141,16 +141,18 @@ const NOT_BUILT =
 /** `lines` from the index under the usual heading, or a read's data as it is; says so when it isn't built. */
 export function withIndex(read: (db: Database) => string[]): string;
 export function withIndex<T extends object>(
-  read: (db: Database) => string[] | T
+  read: (
+    db: Database
+  ) => string[] | (T extends PromiseLike<unknown> ? never : T)
 ): string | T;
 export function withIndex<T extends object>(
   read: (db: Database) => string[] | T
 ): string | T {
-  const out = readIndex((db): string[] | object => read(db));
+  const out = readIndex((db) => ({ value: read(db) }));
   if (out === null) {
     return NOT_BUILT;
   }
-  return Array.isArray(out) ? asData(out) : (out as T);
+  return Array.isArray(out.value) ? asData(out.value) : out.value;
 }
 
 /** The page's text without its frozen sections (`shownBody`), each Between us line followed by the days of its first and latest evidence. */

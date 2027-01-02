@@ -62,14 +62,26 @@ export class Refused extends Error {
   }
 }
 
+const PREFIX_KIND: Record<Prefix, RefusalKind> = {
+  "Invalid arguments": "invalid_arguments",
+  "Not asked": "not_asked",
+  "Not deleted": "not_deleted",
+  "Not done": "not_done",
+  "may have gone": "may_have_gone",
+  "may have happened": "may_have_happened",
+  "may not be deleted": "may_not_be_deleted",
+  "not deleted": "not_deleted",
+  "not done": "not_done",
+  "not sent": "not_sent",
+};
+
 const refusedAs =
   (prefix: Prefix) =>
   (words: string, extra: Extra = {}) =>
-    new Refused(
-      (PREFIXES.find(([p]) => p === prefix) as (typeof PREFIXES)[number])[1],
-      `${prefix}: ${words}`,
-      { ...extra, words }
-    );
+    new Refused(PREFIX_KIND[prefix], `${prefix}: ${words}`, {
+      ...extra,
+      words,
+    });
 
 /** "Not done: <words>": an act refused. */
 export const notDone = refusedAs("Not done");

@@ -1,5 +1,6 @@
 import type { z } from "zod";
 
+import { supportsIsolatedRole } from "../../agent-service-reads/agent-role-policy";
 import type {
   AgentRow,
   AssignmentRow,
@@ -86,8 +87,9 @@ export const isReadsDoorOnly = (a: AgentRow | null): boolean =>
 export const isolatedToolRoleOf = (
   a: AgentRow | null
 ): { hasAgentContextTools: boolean } | undefined => {
-  if (a === null || a.status !== "active") return undefined;
-  if (a.role !== null && a.role !== "main") return undefined;
+  if (a === null || a.status !== "active" || !supportsIsolatedRole(a.role)) {
+    return undefined;
+  }
   return { hasAgentContextTools: a.role === null };
 };
 

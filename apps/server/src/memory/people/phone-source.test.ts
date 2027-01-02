@@ -105,7 +105,11 @@ test("phone archives versions once, rescans old calls, and survives Apple prunin
         dir,
       })
     ).toEqual([]);
-    expect(textOf(calls[0] as SourceEvent)).toContain("13 s");
+    const [firstCall] = calls;
+    if (!firstCall) {
+      throw new Error("expected call event");
+    }
+    expect(textOf(firstCall)).toContain("13 s");
     expect(
       chatPerson(calls, (s) => (s === "+15550000001" ? "person:friend" : null))
     ).toBe("person:friend");
@@ -263,14 +267,13 @@ test("joined participants define groups, Contacts only name handles, unresolved 
     expect(isPhoneGroup(group?.chat ?? "")).toBe(true);
     expect(group?.chat).toBe('group:["+15550000001","friend@example.test"]');
     expect(unknown?.chat).toBe("unknown:call-3");
+    if (!(one && group)) {
+      throw new Error("expected call events");
+    }
     expect(
-      chatPerson([one as SourceEvent], (s) =>
-        s === "Friend" ? "person:wrong" : null
-      )
+      chatPerson([one], (s) => (s === "Friend" ? "person:wrong" : null))
     ).toBeNull();
-    expect(chatDays([group as SourceEvent], () => "person:friend").size).toBe(
-      0
-    );
+    expect(chatDays([group], () => "person:friend").size).toBe(0);
   } finally {
     db.close();
   }
@@ -286,11 +289,11 @@ test("callsWith: a 1:1 call whose handle has the contact key asked, however the 
       dir,
     }).map((c) => c.chat);
   // `+1 555 000 0001` keys by its last digits, as an iMessage chat written that way does.
-  expect(read([writtenContactKeyOf("+1 555 000 0001") as string])).toEqual([
+  expect(read([writtenContactKeyOf("+1 555 000 0001") ?? ""])).toEqual([
     "+15550000001",
   ]);
   expect(
-    read(["ana@example.com", writtenContactKeyOf("+15550000002") as string])
+    read(["ana@example.com", writtenContactKeyOf("+15550000002") ?? ""])
   ).toEqual([]);
 });
 

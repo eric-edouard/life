@@ -10,6 +10,7 @@ import { AGENT_SERVICE_RUN } from "./agent-service-read";
 import { hasTable } from "./agent-service-shape";
 import type { HandedKind } from "./agent-service-turn-reads";
 import { HANDED_END, HANDED_END_JOINS } from "./agent-service-turn-reads";
+import { handedCursorJoin, handedRecordName } from "./handed-work-reads";
 
 /** The cards an entry's acts name. */
 const CardActs = z.array(z.object({ requestForOwner: z.string().optional() }));
@@ -33,7 +34,7 @@ export const handedWorkOfEntry = (db: Database, entry: number) => {
       [number]
     >(
       `select c.value is not null and json_extract(c.value, '$.deliveredAt') is null as owed, h.ask, h.kind, h.handed_at, h.assignment_id, s.matter_id as matter, ${HANDED_END} is null as running from handed_work h ${HANDED_END_JOINS}
-        left join cursor c on c.name = 'work:' || h.entry_id || ':' || h.ask
+        ${handedCursorJoin("left")}
         where h.entry_id = ? group by h.ask order by h.handed_at, h.rowid`
     )
     .all(entry);
@@ -81,7 +82,7 @@ export function handedActivityOf(
             | "unknown"
             | "assigned";
         },
-        [string, number, string, string]
+        [string, string, string]
       >(
         `select case
       when json_extract(c.value, '$.stoppedAt') is not null then 'stopped'
@@ -92,11 +93,12 @@ export function handedActivityOf(
       when t.begun_at is not null and t.ended_at is null then 'running'
       else 'assigned' end as activity
     from assignment s
-    left join cursor c on c.name = 'work:' || ?2 || ':' || ?4
+    left join cursor c on c.name = ?2
     left join turn t on t.id = (select id from turn where assignment_id = ?1 and started_at >= ?3 and ${AGENT_SERVICE_RUN} order by id desc limit 1)
     where s.id = ?1`
       )
-      .get(h.assignment_id, entry, h.handed_at, h.ask)?.activity ?? "unknown"
+      .get(h.assignment_id, handedRecordName(entry, h.ask), h.handed_at)
+      ?.activity ?? "unknown"
   );
 }
 

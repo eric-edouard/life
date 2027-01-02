@@ -27,8 +27,7 @@ import com.ericedouard.life.settings.phone.DiagnosticConsent
 import com.ericedouard.life.connector.PhoneReport
 import com.ericedouard.life.settings.text
 import com.ericedouard.life.signin.AdminRuns
-import com.ericedouard.life.signin.KeystoreLoginKey
-import com.ericedouard.life.signin.KeystoreMacPasswordKey
+import com.ericedouard.life.signin.KeystoreAesGcmKey
 import com.ericedouard.life.signin.MacPassword
 import com.ericedouard.life.signin.PhoneBiometry
 import com.ericedouard.life.signin.SavedLogins
@@ -153,12 +152,12 @@ internal fun Store.createAnswers(): Answers = Answers(
 
 internal fun Store.createSavedLogins(): SavedLogins {
     val lock = context.getSystemService(KeyguardManager::class.java)
-    return SavedLogins(prefs, KeystoreLoginKey(), { lock.isDeviceSecure }, scope) { reason, cipher -> ownerPrompt.check(reason, cipher) }
+    return SavedLogins(prefs, KeystoreAesGcmKey.savedLogins(), { lock.isDeviceSecure }, scope) { reason, cipher -> ownerPrompt.check(reason, cipher) }
 }
 
 internal fun Store.createMacPassword(): MacPassword = MacPassword(
     prefs = prefs,
-    key = KeystoreMacPasswordKey(),
+    key = KeystoreAesGcmKey.macPassword(),
     hasBiometry = { PhoneBiometry.current(context).available },
     authenticate = { reason -> ownerPrompt.check(reason) },
     authenticateBiometric = { reason, cipher -> ownerPrompt.checkBiometric(reason, cipher) },

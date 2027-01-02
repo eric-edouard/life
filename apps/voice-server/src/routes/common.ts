@@ -3,6 +3,7 @@ import { OpenAPIHono, z } from "@hono/zod-openapi";
 import { bodyLimit } from "hono/body-limit";
 
 import { oggOpusSeconds } from "../cut/index";
+import { OffsetInstant } from "../shared/index";
 
 const errorCodes = [
   "audio_hash_mismatch",
@@ -130,3 +131,61 @@ export const shortOggSecondsOf = (bytes: Uint8Array) => {
   const seconds = oggOpusSeconds(bytes);
   return seconds !== null && seconds <= 600 ? seconds : null;
 };
+
+/** Reads an Ogg Opus request body and validates optional content-type and duration bounds. */
+export async function readShortOgg(
+  c: {
+    req: {
+      arrayBuffer: () => Promise<ArrayBuffer>;
+      header: (name: string) => string | undefined;
+    };
+  },
+  {
+    maxSeconds,
+    minSeconds = 0,
+    requireOggType = false,
+  }: {
+    maxSeconds?: number;
+    minSeconds?: number;
+    requireOggType?: boolean;
+  } = {}
+): Promise<{ bytes: Uint8Array<ArrayBuffer>; seconds: number } | null> {
+  const bytes = new Uint8Array(await c.req.arrayBuffer());
+  if (
+    requireOggType &&
+    c.req.header("content-type")?.split(";")[0]?.trim() !== "audio/ogg"
+  ) {
+    return null;
+  }
+  const seconds = shortOggSecondsOf(bytes);
+  if (
+    seconds === null ||
+    seconds < minSeconds ||
+    (maxSeconds !== undefined && seconds > maxSeconds)
+  ) {
+    return null;
+  }
+  return { bytes, seconds };
+}
+
+const spanValid =
+  (maxMs: number) =>
+  (q: { from: string; to: string }): boolean => {
+    const span = Date.parse(q.to) - Date.parse(q.from);
+    return span >= 0 && span <= maxMs;
+  };
+
+/** Query schema for an ISO instant span `from..to` where `0 <= to - from <= maxMs`. */
+export const spanQuery = (maxMs: number, message: string) =>
+  z
+    .object({ from: OffsetInstant, to: OffsetInstant })
+    .refine(spanValid(maxMs), { message });
+
+/** Adds the `0 <= to - from <= maxMs` span constraint to a query schema carrying `from` and `to`. */
+export const withSpanLimit = <
+  T extends z.ZodType<{ from: string; to: string }>,
+>(
+  schema: T,
+  maxMs: number,
+  message: string
+) => schema.refine(spanValid(maxMs), { message });

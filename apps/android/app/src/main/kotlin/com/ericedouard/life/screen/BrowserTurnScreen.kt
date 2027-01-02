@@ -55,6 +55,7 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.lifecycleScope
 import com.ericedouard.life.R
 import com.ericedouard.life.answers.RequestForOwner
+import com.ericedouard.life.answers.browserCheckoutUrl
 import com.ericedouard.life.answers.browserPageDone
 import com.ericedouard.life.browserturn.BrowserTurnAnswer
 import com.ericedouard.life.browserturn.BrowserTurnCardWrite
@@ -64,6 +65,7 @@ import com.ericedouard.life.browserturn.BrowserTurnView
 import com.ericedouard.life.browserturn.browserTurn
 import com.ericedouard.life.browserturn.browserTurnViewport
 import com.ericedouard.life.browserturn.fillBrowserTurnCard
+import com.ericedouard.life.browserturn.streamBrowserTurn
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.shell.Page
@@ -85,6 +87,9 @@ import kotlinx.coroutines.launch
 
 /** The page handed over on a card (`kind: "browser", mode: "page"`): a checkout, his bank's check. */
 data class BrowserTurnLaunch(val card: RequestForOwner, val site: String) {
+    /** The page's own address, when his own browser can open it. */
+    val checkoutUrl: String? get() = card.browserCheckoutUrl
+
     /** His answer over the page, given as every answer over his computer's screen is. */
     internal val answer: ComputerScreenLaunch
         get() {
@@ -159,6 +164,14 @@ internal fun BrowserTurnScreen(launch: BrowserTurnLaunch, host: BrowserTurnHost,
         val following = if (isFollowing) lifecycleScope.launch { looks.follow() } else null
         onStopOrDispose { following?.cancel() }
     }
+    // Closed with the page or the app, and opened again with it: the browser on his computer stays as it is.
+    LifecycleStartEffect(looks, isFollowing, looks.viewport) {
+        val viewport = looks.viewport
+        val streaming = if (!isFollowing) null else lifecycleScope.launch {
+            looks.stream { hear -> host.life().streamBrowserTurn(ref, cardVersion, viewport, hear) }
+        }
+        onStopOrDispose { streaming?.cancel() }
+    }
 
     Box(Modifier.fillMaxSize().background(brand.page), contentAlignment = Alignment.Center) {
         val ended = looks.flow.ended
@@ -204,7 +217,7 @@ private fun BrowserTurnOpen(
 ) {
     val density = LocalDensity.current
     val flow = looks.flow
-    val view = flow.view
+    val view = flow.view.takeIf { looks.isOpen }
     val isPopup = view?.isPopup == true
     val field = flow.field.takeIf { !card.isRunning }
     val keyboardPx = WindowInsets.ime.getBottom(density)
@@ -255,7 +268,7 @@ private fun BrowserTurnOpen(
                 contentAlignment = Alignment.Center,
             ) {
                 if (view != null) {
-                    BrowserTurnPicture(view, { slide }, isOn = !flow.isLost && !card.isRunning, looks::act, Modifier.fillMaxSize())
+                    BrowserTurnPicture(view, looks.frame, { slide }, isOn = !flow.isLost && !card.isRunning, looks::act, Modifier.fillMaxSize())
                 }
                 BrowserTurnVeil(looks)
                 // Over the foot of the page, above the keyboard; neither takes room from the page.
@@ -411,7 +424,7 @@ private fun BrowserTurnVeil(looks: BrowserTurnLooks) {
             )
             Pill("Try again", primary = false, isBusy = looks.isTryingAgain, onClick = looks::tryAgain)
         }
-        looks.flow.view == null -> {
+        !looks.isOpen -> {
             // A page that comes at once shows no spinner.
             var isWaiting by remember { mutableStateOf(false) }
             LaunchedEffect(Unit) {

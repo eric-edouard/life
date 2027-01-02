@@ -1,9 +1,12 @@
 package com.ericedouard.life.voice
 
 import com.ericedouard.life.maclink.Pairing
-import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
-import java.io.IOException
+import com.ericedouard.life.connector.VOICE_UNREADABLE
+import com.ericedouard.life.connector.decodeVoiceJson
+import com.ericedouard.life.connector.requireVoiceSuccess
+import com.ericedouard.life.connector.voiceExchange
+import com.ericedouard.life.connector.voiceText
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
@@ -14,11 +17,6 @@ import java.util.concurrent.TimeUnit
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.runInterruptible
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import okhttp3.CacheControl
 import okhttp3.HttpUrl
@@ -67,8 +65,8 @@ class NewVoicesAPI(private val pairing: Pairing, http: OkHttpClient) {
 
     /** `GET /new-voices`: waiting conversations, newest first. */
     suspend fun list(): List<NewVoice> {
-        val text = send(Request.Builder().url(url()).get())
-        val payload = decode<WireNewVoices>(text)
+        val text = http.voiceText(request(url()).get().build())
+        val payload = decodeVoiceJson<WireNewVoices>(text)
         return payload.voices.mapNotNull { row ->
             val id = RecordingRef.normalizeUuid(row.id) ?: return@mapNotNull null
             val started = parseInstant(row.startedAt) ?: return@mapNotNull null
@@ -80,28 +78,29 @@ class NewVoicesAPI(private val pairing: Pairing, http: OkHttpClient) {
 
     /** `GET /new-voices/{id}/clip`: base64 Ogg Opus (<= 10 s) and optional words; `Gone` on 404. */
     suspend fun clip(id: String): ClipResult {
-        val normalized = RecordingRef.normalizeUuid(id) ?: throw LifeError.Failed(UNREADABLE)
-        val text = sendAllowingNotFound(Request.Builder().url(url(normalized, "clip")).get())
-            ?: return ClipResult.Gone
-        val payload = decode<WireNewVoiceClip>(text)
+        val normalized = RecordingRef.normalizeUuid(id) ?: throw LifeError.Failed(VOICE_UNREADABLE)
+        val text = http.voiceExchange(request(url(normalized, "clip")).get().build()) { response ->
+            if (response.code == 404) null else response.requireVoiceSuccess().body.string()
+        } ?: return ClipResult.Gone
+        val payload = decodeVoiceJson<WireNewVoiceClip>(text)
         val audio = try {
             Base64.getDecoder().decode(payload.audio)
         } catch (_: IllegalArgumentException) {
-            throw LifeError.Failed(UNREADABLE)
+            throw LifeError.Failed(VOICE_UNREADABLE)
         }
         return ClipResult.Loaded(NewVoiceClip(audio = audio, words = payload.words))
     }
 
     /** `POST /new-voices/{id}/keep`: sends the whole conversation into Life's archive; `Gone` on 404. */
     suspend fun keep(id: String): AnswerResult {
-        val normalized = RecordingRef.normalizeUuid(id) ?: throw LifeError.Failed(UNREADABLE)
-        return sendNoContent(Request.Builder().url(url(normalized, "keep")).post(ByteArray(0).toRequestBody(null)))
+        val normalized = RecordingRef.normalizeUuid(id) ?: throw LifeError.Failed(VOICE_UNREADABLE)
+        return sendNoContent(request(url(normalized, "keep")).post(ByteArray(0).toRequestBody(null)))
     }
 
     /** `DELETE /new-voices/{id}`: deletes the conversation immediately; `Gone` on 404. */
     suspend fun deleteNow(id: String): AnswerResult {
-        val normalized = RecordingRef.normalizeUuid(id) ?: throw LifeError.Failed(UNREADABLE)
-        return sendNoContent(Request.Builder().url(url(normalized)).delete())
+        val normalized = RecordingRef.normalizeUuid(id) ?: throw LifeError.Failed(VOICE_UNREADABLE)
+        return sendNoContent(request(url(normalized)).delete())
     }
 
     private fun url(vararg segments: String): HttpUrl =
@@ -110,70 +109,19 @@ class NewVoicesAPI(private val pairing: Pairing, http: OkHttpClient) {
             .apply { segments.forEach(::addPathSegment) }
             .build()
 
-    private inline fun <reified T> decode(text: String): T = try {
-        LifeAPI.json.decodeFromString<T>(text)
-    } catch (_: IllegalArgumentException) {
-        throw LifeError.Failed(UNREADABLE)
-    }
+    private fun request(url: HttpUrl): Request.Builder =
+        Request.Builder().url(url).cacheControl(CacheControl.FORCE_NETWORK)
 
-    private suspend fun send(builder: Request.Builder): String = withContext(Dispatchers.IO) {
-        val request = builder.cacheControl(CacheControl.FORCE_NETWORK).build()
-        try {
-            runInterruptible {
-                http.newCall(request).execute().use { response ->
-                    if (response.code == 401) throw LifeError.UnknownPhone
-                    if (!response.isSuccessful) {
-                        throw LifeError.Failed("Your computer answered ${response.code}.", status = response.code)
-                    }
-                    response.body.string()
-                }
+    private suspend fun sendNoContent(builder: Request.Builder): AnswerResult =
+        http.voiceExchange(builder.build()) { response ->
+            if (response.code == 404) AnswerResult.Gone
+            else {
+                response.requireVoiceSuccess()
+                AnswerResult.Done
             }
-        } catch (e: IOException) {
-            currentCoroutineContext().ensureActive()
-            throw LifeError.of(e)
         }
-    }
-
-    private suspend fun sendAllowingNotFound(builder: Request.Builder): String? = withContext(Dispatchers.IO) {
-        val request = builder.cacheControl(CacheControl.FORCE_NETWORK).build()
-        try {
-            runInterruptible {
-                http.newCall(request).execute().use { response ->
-                    if (response.code == 404) return@use null
-                    if (response.code == 401) throw LifeError.UnknownPhone
-                    if (!response.isSuccessful) {
-                        throw LifeError.Failed("Your computer answered ${response.code}.", status = response.code)
-                    }
-                    response.body.string()
-                }
-            }
-        } catch (e: IOException) {
-            currentCoroutineContext().ensureActive()
-            throw LifeError.of(e)
-        }
-    }
-
-    private suspend fun sendNoContent(builder: Request.Builder): AnswerResult = withContext(Dispatchers.IO) {
-        val request = builder.cacheControl(CacheControl.FORCE_NETWORK).build()
-        try {
-            runInterruptible {
-                http.newCall(request).execute().use { response ->
-                    if (response.code == 404) return@use AnswerResult.Gone
-                    if (response.code == 401) throw LifeError.UnknownPhone
-                    if (!response.isSuccessful) {
-                        throw LifeError.Failed("Your computer answered ${response.code}.", status = response.code)
-                    }
-                    AnswerResult.Done
-                }
-            }
-        } catch (e: IOException) {
-            currentCoroutineContext().ensureActive()
-            throw LifeError.of(e)
-        }
-    }
 
     private companion object {
-        const val UNREADABLE = "This phone can’t read your computer’s answer."
         fun parseInstant(raw: String): Instant? = runCatching { Instant.parse(raw) }.getOrNull()
     }
 }

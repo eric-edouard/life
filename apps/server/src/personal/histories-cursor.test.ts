@@ -121,7 +121,7 @@ test("h2-addons-unchanged-cursor: durable cursors cover every input kind lossles
 
     // 1. Edited message with identical {count, maxAt, deletedCount}: lossless digest MUST catch it!
     const edited = [
-      baseEvents[0] as SourceEvent,
+      ...(baseEvents[0] ? [baseEvents[0]] : []),
       msg("2026-09-10T10:00:00.000Z", false, "september note EDITED"),
     ];
     const afterEdit = await readAfter(
@@ -274,15 +274,22 @@ async function twoPeople() {
     "+1": "person:test-ana",
     "+2": "person:test-bo",
   };
+  const person = (id: string, name: string) => ({
+    aliases: [],
+    handles: { email: [], phone: [], whatsapp: [] },
+    id,
+    name,
+    projects: [],
+  });
   return {
     ...people,
     nameOf: (ref: string) => ref.slice("person:".length),
     resolve: (s: string) => refs[s] ?? people.resolve(s),
     truth: {
       ...people.truth,
-      people: [{ id: "test-ana" }, { id: "test-bo" }],
+      people: [person("test-ana", "Test Ana"), person("test-bo", "Test Bo")],
     },
-  } as typeof people;
+  };
 }
 const twoChats = [
   msg("2026-08-10T10:00:00.000Z", false, "ana in august"),
@@ -295,9 +302,10 @@ const twoChats = [
 ];
 
 /** Writes each person's months as built from what `work` would show, as `histories` would after its calls. */
-function writeBuiltFrom(
-  work: NonNullable<Awaited<ReturnType<typeof readHistoryWork>>>
-) {
+function writeBuiltFrom(work: Awaited<ReturnType<typeof readHistoryWork>>) {
+  if (!work) {
+    throw new Error("missing history work");
+  }
   for (const w of work.work) {
     for (const m of w.months) {
       const path = historyPath(w.ref);
@@ -343,7 +351,7 @@ test("addons-unchanged-run-reads-nothing: a run after a stored one with nothing 
       return Promise.resolve([]);
     };
     const first = await readHistoryWork(people, span, summaries, world.deps);
-    writeBuiltFrom(first as NonNullable<typeof first>);
+    writeBuiltFrom(first);
     first?.commit([], []);
     world.reads.length = 0;
     summaryReads = 0;
@@ -365,7 +373,7 @@ test("addons-one-chat-change-one-person: one new message in one chat reads its m
       () => Promise.resolve([]),
       world.deps
     );
-    writeBuiltFrom(first as NonNullable<typeof first>);
+    writeBuiltFrom(first);
     first?.commit([], []);
     world.reads.length = 0;
     world.set([
@@ -423,7 +431,7 @@ test("addons-cold-cursor-zero-calls: with the histories built and the cursor sto
       () => Promise.resolve([]),
       world.deps
     );
-    writeBuiltFrom(first as NonNullable<typeof first>);
+    writeBuiltFrom(first);
     const stored = readFileSync(historyPath("person:test-ana"), "utf8");
     rmSync(world.deps.path, { force: true });
     const cold = await readHistoryWork(
@@ -448,7 +456,7 @@ test("addons-on-catches-up-from-cursor: off for two nights while the chats grow,
       () => Promise.resolve([]),
       world.deps
     );
-    writeBuiltFrom(first as NonNullable<typeof first>);
+    writeBuiltFrom(first);
     first?.commit([], []);
     const grown = [
       ...twoChats,

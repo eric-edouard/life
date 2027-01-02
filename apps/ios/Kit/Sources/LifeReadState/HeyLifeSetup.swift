@@ -111,7 +111,7 @@ public struct HeyLifeSetup: Sendable, Equatable {
     }
 
     /// Nil when his computer didn't answer: nothing is claimed from it.
-    public static func readReadiness(using api: any LifeAPI) async -> HeyLifeReadiness? {
+    public static func readReadiness(using api: any HeyLifeReadAPI) async -> HeyLifeReadiness? {
         do { return try await api.readHeyLifeReadiness() } catch { return nil }
     }
 

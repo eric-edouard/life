@@ -7,7 +7,7 @@ import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { tendHeap } from "@life/server/src/core/log";
+import { tendHeap } from "@life/server/src/core/tend-heap";
 import { env, InferenceSession, Tensor } from "onnxruntime-web";
 import * as opus from "opus-decoder";
 

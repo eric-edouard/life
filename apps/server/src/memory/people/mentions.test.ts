@@ -13,7 +13,6 @@ import { tiesNow } from "../identity/ties";
 import { episodeText } from "../pages/doubts";
 import { MENTIONS, mentionsPath, READ_REPLIES } from "../store/memory-paths";
 import { dayUnitId } from "../units/unit-ids";
-import type { Mention } from "./mentions";
 import {
   mentionsOf,
   readMentions,
@@ -84,21 +83,25 @@ test("mentions keep the words as written, the day's unit and the sender, never a
     [stored(READS.mentions.prompt), stored("memory-mentions.v0")],
     events
   );
+  const [firstChat, , thirdChat] = chat;
+  if (!(firstChat && thirdChat)) {
+    throw new Error("expected chat messages");
+  }
   expect(got).toEqual([
     {
-      at: chat[0]?.at as string,
+      at: firstChat.at,
       by: "+1",
-      line: chat[0]?.text as string,
+      line: firstChat.text,
       quote: "Dinner with Alma",
-      unit: dayUnitId(chat[0] as SourceEvent),
+      unit: dayUnitId(firstChat),
       who: "Alma",
     },
     {
-      at: chat[2]?.at as string,
+      at: thirdChat.at,
       by: "+1",
-      line: chat[2]?.text as string,
+      line: thirdChat.text,
       quote: "Lena's sister is moving",
-      unit: dayUnitId(chat[2] as SourceEvent),
+      unit: dayUnitId(thirdChat),
       who: "Lena's sister",
     },
   ]);
@@ -124,7 +127,10 @@ test("a name is placed; a possessive and a name not on the line are not; a fold 
   const [first, possessive] = mentionsOf(
     [stored(READS.mentions.prompt)],
     events
-  ) as [Mention, Mention];
+  );
+  if (!(first && possessive)) {
+    throw new Error("expected two mentions");
+  }
   const alone = { ...foldsOf([alma], [], [], []), truth: { people: [alma] } };
   expect(place(first, alone)).toEqual({
     proof: "name",
@@ -231,7 +237,7 @@ const directory = (...people: Person[]) => ({
   truth: { people },
 });
 const saying = (who: string, by = OWNER) => ({
-  at: chat[0]?.at as string,
+  at: chat[0]?.at ?? "",
   by,
   line: `${who} called`,
   quote: `${who} called`,
@@ -300,7 +306,10 @@ test("a message he sent is his by fromMe, whatever address the source names as s
       ),
     ],
     new Map([[eventKey(mail), mail]])
-  ) as [Mention];
+  );
+  if (!got) {
+    throw new Error("expected mention");
+  }
   expect(got.by).toBe(OWNER);
   expect(place(got, directory(hugo))).toEqual({
     proof: "relation_word",

@@ -161,13 +161,16 @@ function withRetiredTakeOver(
     : d;
 }
 
+const isFieldKind = (k: string): k is keyof typeof FIELD_OF =>
+  Object.hasOwn(FIELD_OF, k);
+
 /** `d` with its line `l` read: the first answer, withdrawal and end stand; a `not sent:` outcome voids the answer. */
 function withLine(
   d: Omit<SubmittedRequestForOwner, "state">,
   l: Exclude<z.infer<typeof SubmittedRequestEvent>, SubmittedRequestDetails>
 ): Omit<SubmittedRequestForOwner, "state"> {
-  if (l.kind in FIELD_OF) {
-    const field = FIELD_OF[l.kind as keyof typeof FIELD_OF];
+  if (isFieldKind(l.kind)) {
+    const field = FIELD_OF[l.kind];
     // The gate's verdict and his mark: the latest stands; any other: the first.
     return LATEST.has(l.kind) || !d[field]
       ? {
@@ -219,18 +222,9 @@ function withLine(
     }
     case "ended":
       return d.end ? d : { ...d, end: l };
-    case "added":
-    case "delivered":
-    case "kept":
-    case "parts-deleted":
-    case "ran":
-    case "rated":
-    case "revision-asked":
-    case "send-started":
-    case "withdrawn":
-      break;
+    default:
+      return d;
   }
-  return d;
 }
 
 /**

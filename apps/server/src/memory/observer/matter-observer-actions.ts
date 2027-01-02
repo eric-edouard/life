@@ -101,23 +101,30 @@ function buildCloseOrClosing(
   ) {
     return reject("next_look_too_far", a.id);
   }
+  const draft: MatterEventDraft =
+    a.action === "closing"
+      ? {
+          at: ctx.at,
+          by: "model",
+          kind: "closing",
+          matterId: a.id,
+          refs: sources,
+          ...defined({
+            // He is asked only about what a miss costs him (the owner, 22 Dec 2026); the rest stays held.
+            ask: isOneOfTheFour(existing.followedFor) ? a.ask : undefined,
+            nextLook: a.nextLook,
+          }),
+        }
+      : {
+          at: ctx.at,
+          by: "model",
+          ending: a.ending,
+          kind: "closed",
+          matterId: a.id,
+          refs: sources,
+        };
   return {
-    drafts: [
-      {
-        ...(a.action === "closing"
-          ? defined({
-              // He is asked only about what a miss costs him (the owner, 22 Dec 2026); the rest stays held.
-              ask: isOneOfTheFour(existing.followedFor) ? a.ask : undefined,
-              kind: "closing",
-              nextLook: a.nextLook,
-            })
-          : { ending: a.ending, kind: "closed" }),
-        at: ctx.at,
-        by: "model",
-        matterId: a.id,
-        refs: sources,
-      } as MatterEventDraft,
-    ],
+    drafts: [draft],
     matterId: a.id,
   };
 }
@@ -514,11 +521,15 @@ export async function rewriteActionRefs(
           }
         : { ...a, refs: nextRefs };
     cited.push(next);
+    const existingMatter =
+      next.action === "revise" ? byId.get(next.id) : undefined;
     const existingRefs = new Set(
       next.action === "revise"
-        ? sourcesOfMatter(
-            byId.get(next.id) ?? ({ primary: nextRefs[0] } as MatterNow)
-          ).map((s) => s.ref)
+        ? existingMatter
+          ? sourcesOfMatter(existingMatter).map((s) => s.ref)
+          : nextRefs[0] !== undefined
+            ? [nextRefs[0].ref]
+            : []
         : []
     );
     for (const s of nextRefs) {

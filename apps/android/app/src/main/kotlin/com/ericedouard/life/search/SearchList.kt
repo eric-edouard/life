@@ -25,6 +25,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.R
 import com.ericedouard.life.answers.Party
+import com.ericedouard.life.connector.PendantPlace
 import com.ericedouard.life.settings.hisClock
 import androidx.compose.ui.graphics.ImageBitmap
 import com.ericedouard.life.search.PhoneSearchReply.Tier
@@ -48,7 +49,7 @@ internal fun SearchList(
     wantPictures: suspend (List<String>) -> Unit,
     toasts: Toasts,
     padding: PaddingValues,
-    pendantPlace: com.ericedouard.life.pendant.ReportedPendant.Place,
+    pendantPlace: PendantPlace,
     open: (Find) -> Unit,
     ask: (String) -> Unit,
     searchChats: (String) -> Unit,

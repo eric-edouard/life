@@ -10,7 +10,6 @@ import {
 } from "../../core/prices";
 import type { ReadCounts, Tokens } from "../../models/contract/model-call";
 import { billingBasisOf } from "../../models/llm";
-import type { RouterSpent } from "../../models/runtime-auth";
 import type { VoiceSpending } from "../../voice-server/voice-server-spending";
 
 // Model spending (decision 83): each record that used a paid or metered resource read as one spend, where it is
@@ -73,6 +72,23 @@ const equivalentOf = (item: string, at: string, tokens: Tokens) => {
     ? { hasCompleteCostData: false }
     : { equivalentUsd: usd, hasCompleteCostData: true };
 };
+
+const TokensSchema = z.object({
+  cached: z.number(),
+  input: z.number(),
+  output: z.number(),
+});
+
+const ReadCountsSchema = z.record(z.string(), z.number().optional());
+
+const SpentByRouterSchema = z.record(
+  z.string(),
+  z.object({
+    costUsd: z.number(),
+    isPriced: z.boolean(),
+    tokens: TokensSchema,
+  })
+);
 
 const LiveVoiceUsed = z.array(
   z.object({
@@ -151,12 +167,16 @@ export function spendsOfLine(
     return [];
   }
   const engine = String(e.engine);
-  const tokens = e.tokens as Tokens | undefined;
+  const parsedTokens = TokensSchema.safeParse(e.tokens);
+  const tokens: Tokens | undefined = parsedTokens.success
+    ? parsedTokens.data
+    : undefined;
+  const parsedReads = ReadCountsSchema.safeParse(e.reads);
   const call = {
     at: e.at,
     calls: 1,
     kind,
-    reads: (e.reads as ReadCounts | undefined) ?? {},
+    reads: parsedReads.success ? parsedReads.data : {},
     run: typeof e.run === "string" ? e.run : undefined,
   };
   // A recorded bill survives removal of its provider.
@@ -182,10 +202,20 @@ export function spendsOfLine(
       : [];
   }
   const cost = num(e.costUsd);
-  const byRouter = Object.entries(
-    (e.spentByRouter as Record<string, RouterSpent> | undefined) ?? {
-      [engine]: { costUsd: cost ?? 0, isPriced: cost !== undefined, tokens },
-    }
+  const parsedRouters = SpentByRouterSchema.safeParse(e.spentByRouter);
+  const byRouter: [
+    string,
+    { costUsd: number; isPriced: boolean; tokens?: Tokens },
+  ][] = Object.entries(
+    parsedRouters.success
+      ? parsedRouters.data
+      : {
+          [engine]: {
+            costUsd: cost ?? 0,
+            isPriced: cost !== undefined,
+            tokens,
+          },
+        }
   );
   const answeredBy = typeof e.router === "string" ? e.router : engine;
   return byRouter.map(([router, r]) => ({

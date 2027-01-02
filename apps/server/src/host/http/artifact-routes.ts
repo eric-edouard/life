@@ -11,7 +11,7 @@ import { readArtifactRevision } from "../artifacts/artifact-store";
 import { HEADERS, text } from "../connector/connector-http";
 import { isPairedOwnersApp } from "../connector/oauth-store";
 import type { Admitted } from "./auth";
-import { isOwnersApp } from "./sign-in-routes";
+import { isOwnerAppRequest } from "./owner-route-helpers";
 
 // `GET /p/:token`: the one page Life serves to anyone, an artifact he asked to publish, sandboxed by its headers
 // (`publicPageHeadersOf`). A token that shows nothing answers the port's plain 404, whatever the reason.
@@ -47,7 +47,7 @@ export function artifactRoutes(
   deps: ArtifactRouteDeps = defaultDeps
 ): Hono<Admitted> {
   const admitOwner = (c: Context<Admitted>) =>
-    isOwnersApp(c) && deps.isPairedOwnersApp(c.get("auth").clientId);
+    isOwnerAppRequest(c) && deps.isPairedOwnersApp(c.get("auth").clientId);
 
   return new Hono<Admitted>()
     .get("/p/:token", (c) => {

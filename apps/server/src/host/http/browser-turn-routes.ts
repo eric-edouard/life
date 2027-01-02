@@ -1,10 +1,8 @@
-import type { Context } from "hono";
-import { Hono } from "hono";
-import { bodyLimit } from "hono/body-limit";
+import { type Context, Hono } from "hono";
 import { z } from "zod";
 
 import { clock } from "../../core/clock";
-import { HEADERS, text } from "../connector/connector-http";
+import { HEADERS, liftIdleLimit, text } from "../connector/connector-http";
 import { isOverMacLink } from "../connector/mac-link";
 import { isPairedClient } from "../connector/oauth-store";
 import { BROWSER_TURN_KEYS } from "../platform/browser-view";
@@ -12,13 +10,15 @@ import { CardPart } from "../platform/card-field";
 import {
   fillBrowserTurnCard,
   handleBrowserTurn,
+  openBrowserTurnStream,
 } from "../site-sign-in/owner-browser-turns";
-import { type Admitted, appKindOfAuth, requireOwnerRoute } from "./auth";
+import { type Admitted, requireOwnerRoute } from "./auth";
 import {
-  signInBodyLimit,
-  signInJsonOf,
-  signInRefusalOf,
-} from "./sign-in-routes";
+  isHisPhone,
+  jsonBodyLimit,
+  jsonPost,
+  refusalResponse,
+} from "./owner-route-helpers";
 
 // Unified routes for every moment the owner acts directly in a browser of Life's:
 // - `POST /browser-turn` (`requireOwnerRoute("phoneOrMac")`, 8 KiB): sign-in CAPTCHAs, public CAPTCHAs, and one-way
@@ -27,7 +27,6 @@ import {
 //   `mode: "page"` browser alone, with 4-point `mayGoOn` and secret scrubbing.
 
 const BAD_REQUEST = 400;
-const TOO_LARGE = 413;
 const MAX_FIELD = 512;
 const MAX_TEXT = 500;
 const CARD_BYTES = 1024;
@@ -144,60 +143,98 @@ const BrowserTurnCardBody = z
       (isTapped !== true || parts.length === 1)
   );
 
-/** `POST /browser-turn` and `POST /browser-turn/card`: unified owner browser-turn routes. */
-export const browserTurnRoutes = (): Hono<Admitted> => {
+const BrowserTurnStreamDim = (min: number, max: number) =>
+  z
+    .string()
+    .regex(/^\d+(?:\.\d+)?$/u)
+    .transform(Number)
+    .pipe(z.number().finite().min(min).max(max));
+
+const BrowserTurnStreamQuery = z
+  .object({
+    cardVersion: z.string().min(1).max(MAX_FIELD),
+    height: BrowserTurnStreamDim(320, 1600).optional(),
+    ref: z.string().min(1).max(MAX_FIELD),
+    width: BrowserTurnStreamDim(280, 800).optional(),
+  })
+  .strict();
+
+/** `GET /browser-turn/stream`, `POST /browser-turn`, and `POST /browser-turn/card`: unified owner browser-turn routes. */
+export const browserTurnRoutes = (
+  deps: { isPaired?: (clientId: string) => boolean } = {}
+): Hono<Admitted> => {
+  const isPaired = deps.isPaired ?? isPairedClient;
   const owner = requireOwnerRoute("phoneOrMac");
-  const limit = signInBodyLimit();
+  const limit = jsonBodyLimit();
   const phoneOverMacLink = requireOwnerRoute("phone", { macLink: true });
   return new Hono<Admitted>()
-    .post("/browser-turn", owner, limit, async (c: Context<Admitted>) => {
-      const body = BrowserTurnBody.safeParse(await signInJsonOf(c));
-      if (!body.success) {
-        return text("not a browser turn", BAD_REQUEST);
+    .get("/browser-turn/stream", owner, async (c: Context<Admitted>) => {
+      const query = BrowserTurnStreamQuery.safeParse(c.req.query());
+      if (!query.success) {
+        return text("not a browser turn stream", BAD_REQUEST);
       }
-      const auth = c.get("auth");
-      const canFillCard =
-        appKindOfAuth(auth) === "phone" && isOverMacLink(c.env, c.req.raw);
+      const canFillCard = isHisPhone(c) && isOverMacLink(c.env, c.req.raw);
+      const { clientId, expiresAt } = c.get("auth");
+      const mayGoOn = (): boolean =>
+        !c.req.raw.signal.aborted &&
+        (expiresAt === undefined || clock().getTime() < expiresAt * 1000) &&
+        isPaired(clientId);
+      const { cardVersion, height, ref, width } = query.data;
+      const viewport =
+        width !== undefined || height !== undefined
+          ? { height: height ?? 760, width: width ?? 400 }
+          : undefined;
       try {
-        return Response.json(
-          await handleBrowserTurn({ ...body.data, canFillCard }),
-          { headers: HEADERS }
-        );
+        const stream = await openBrowserTurnStream({
+          canFillCard,
+          cardVersion,
+          mayGoOn,
+          ref,
+          signal: c.req.raw.signal,
+          viewport,
+        });
+        liftIdleLimit(c);
+        return new Response(stream.body, {
+          headers: {
+            ...HEADERS,
+            "content-type": "application/octet-stream",
+          },
+        });
       } catch (error: unknown) {
-        return signInRefusalOf(error);
+        return refusalResponse(error);
       }
     })
     .post(
+      "/browser-turn",
+      owner,
+      limit,
+      jsonPost(BrowserTurnBody, "not a browser turn", (b, c) =>
+        handleBrowserTurn({
+          ...b,
+          canFillCard: isHisPhone(c) && isOverMacLink(c.env, c.req.raw),
+        })
+      )
+    )
+    .post(
       "/browser-turn/card",
       phoneOverMacLink,
-      bodyLimit({
-        maxSize: CARD_BYTES,
-        onError: (): Response => text("too large", TOO_LARGE),
-      }),
-      async (c: Context<Admitted>) => {
-        const body = BrowserTurnCardBody.safeParse(await signInJsonOf(c));
-        if (!body.success) {
-          return text("not a card", BAD_REQUEST);
-        }
+      jsonBodyLimit(CARD_BYTES),
+      jsonPost(BrowserTurnCardBody, "not a card", async (b, c) => {
         const { clientId, expiresAt } = c.get("auth");
         const until = performance.now() + CARD_MS;
         const mayGoOn = (): boolean =>
           performance.now() < until &&
           !c.req.raw.signal.aborted &&
           (expiresAt === undefined || clock().getTime() < expiresAt * 1000) &&
-          isPairedClient(clientId);
-        try {
-          const filled = await fillBrowserTurnCard({
-            cardVersion: body.data.cardVersion,
-            isTapped: body.data.isTapped === true,
-            mayGoOn,
-            parts: body.data.parts,
-            ref: body.data.ref,
-          });
-          return Response.json({ filled }, { headers: HEADERS });
-        } catch (error: unknown) {
-          return signInRefusalOf(error);
-        }
-      }
+          isPaired(clientId);
+        const filled = await fillBrowserTurnCard({
+          cardVersion: b.cardVersion,
+          isTapped: b.isTapped === true,
+          mayGoOn,
+          parts: b.parts,
+          ref: b.ref,
+        });
+        return { filled };
+      })
     );
 };

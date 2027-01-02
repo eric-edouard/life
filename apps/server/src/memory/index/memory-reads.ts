@@ -22,7 +22,13 @@ import {
   statusInputsOf,
 } from "../corrections/status-folds";
 import { INDEX, UNITS } from "../store/memory-paths";
-import { IN, idsOf, isFolderSyncNeeded, rawRowsOf } from "../store/projection";
+import {
+  IN,
+  idsOf,
+  isFolderSyncNeeded,
+  rawRowOf,
+  rawRowsOf,
+} from "../store/projection";
 import { unitNow } from "../units/unit-now";
 import type { HandleFrom } from "../units/units";
 import {
@@ -146,39 +152,45 @@ export function hydrateObservationsInDb(
   const supRows: Supersession[] = [];
   const seenSup = new Set<number>();
   let frontier = [...obsSet];
-  const supByObs = db.prepare(
-    "select seq, obs_id, by_id, raw_json from supersession_lines where obs_id in (select value from json_each(?))"
-  );
-  const obsById = db.prepare(
-    "select id, unit, raw_json from observation_lines where id in (select value from json_each(?))"
-  );
-  const extraObs: Observation[] = [];
-  for (let depth = 0; depth < 8 && frontier.length > 0; depth += 1) {
-    const found = supByObs.all(JSON.stringify(frontier)) as {
+  const supByObs = db.prepare<
+    {
       by_id: string;
       obs_id: string;
       raw_json: string;
       seq: number;
-    }[];
+    },
+    [string]
+  >(
+    "select seq, obs_id, by_id, raw_json from supersession_lines where obs_id in (select value from json_each(?))"
+  );
+  const obsById = db.prepare<
+    {
+      id: string;
+      raw_json: string;
+      unit: string;
+    },
+    [string]
+  >(
+    "select id, unit, raw_json from observation_lines where id in (select value from json_each(?))"
+  );
+  const extraObs: Observation[] = [];
+  for (let depth = 0; depth < 8 && frontier.length > 0; depth += 1) {
+    const found = supByObs.all(JSON.stringify(frontier));
     const nextIds: string[] = [];
     const unseen = found.filter((row) => !seenSup.has(row.seq));
     for (const r of unseen) {
       seenSup.add(r.seq);
-      supRows.push(JSON.parse(r.raw_json) as Supersession);
+      supRows.push(rawRowOf<Supersession>(r.raw_json));
       if (!obsSet.has(r.by_id)) {
         obsSet.add(r.by_id);
         nextIds.push(r.by_id);
       }
     }
     if (nextIds.length > 0) {
-      const loaded = obsById.all(JSON.stringify(nextIds)) as {
-        id: string;
-        raw_json: string;
-        unit: string;
-      }[];
+      const loaded = obsById.all(JSON.stringify(nextIds));
       for (const r of loaded) {
         unitSet.add(r.unit);
-        extraObs.push(JSON.parse(r.raw_json) as Observation);
+        extraObs.push(rawRowOf<Observation>(r.raw_json));
       }
     }
     frontier = nextIds;
@@ -313,7 +325,7 @@ function obsCollector() {
     collect(rows: readonly { raw_json: string; seq: number }[]) {
       for (const r of rows) {
         if (!seen.has(r.seq)) {
-          seen.set(r.seq, JSON.parse(r.raw_json) as Observation);
+          seen.set(r.seq, rawRowOf<Observation>(r.raw_json));
         }
       }
     },

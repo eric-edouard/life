@@ -44,7 +44,7 @@ test("createPipeBroker enforces one-use endpoints, denies HTTP discovery and Web
     seenMethods.push(method);
     return Promise.resolve({ echo: method, params });
   };
-  const listen: Listen = () => undefined;
+  const listen: Listen = () => () => undefined;
 
   const broker = await createPipeBroker(send, listen);
   try {
@@ -148,6 +148,9 @@ test("a client hears its own sessions and never Life's: Stagehand would take Lif
     },
     (method, listener) => {
       heard.set(method, listener);
+      return () => {
+        heard.delete(method);
+      };
     }
   );
   try {

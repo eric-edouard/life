@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { rmSync } from "node:fs";
 
+import { isPluginChatThread } from "../../../agent-service-reads/t3-thread-class";
 import {
   clearRootSessions,
   linkRootSession,
@@ -21,7 +22,6 @@ import { recordTurnPlanInStore } from "../../store/turn-writes";
 import { isReadingThisLife } from "../connector-reads";
 import { agentEnvOf, guardToolHooksOf } from "../send-guard-env";
 import { inTurnSpendingStop, runningUsdOf } from "../spending-in-turn";
-import { NO_TOOLS_THREAD, PLUGIN_READS_THREAD } from "../tool-guard";
 import type { T3Client, T3Endpoint } from "./t3-client";
 import { REAL_T3_CLIENT_DEPS, t3ClientOf } from "./t3-client";
 import type { T3LifeSettings, T3Server } from "./t3-server";
@@ -65,9 +65,7 @@ export function toolDoorsOf(
 
 /** Why a side step failed, in a line. */
 export const threadError = (id: string, error: unknown) =>
-  id.startsWith(NO_TOOLS_THREAD) || id.startsWith(PLUGIN_READS_THREAD)
-    ? new Error("Plugin chat")
-    : error;
+  isPluginChatThread(id) ? new Error("Plugin chat") : error;
 
 /** Logs a side step's failure that the run carries on without (a stop, a steer, an unload). */
 export const observed = (what: string) => (error: unknown) => {

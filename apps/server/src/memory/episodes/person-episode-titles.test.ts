@@ -12,16 +12,22 @@ const ep = (
     role?: "organizer" | "told" | "with";
     what?: string;
   } = {}
-) =>
-  ({
-    day: (start ?? "").slice(0, 10) || "2026-11-08",
-    id: `ep_${n}`,
-    importance: o.importance ?? 2,
-    people: [{ ref: "person:ann", role: o.role ?? "with" }],
-    start,
-    title,
-    what: o.what ?? "It went well.",
-  }) as unknown as Episode;
+): Episode => ({
+  copies: [],
+  day: (start ?? "").slice(0, 10) || "2026-11-08",
+  end: null,
+  id: `ep_${n}`,
+  importance: o.importance ?? 2,
+  madeBy: { engine: "codex", model: "m", prompt: "p", run: "r" },
+  people: [{ ref: "person:ann", role: o.role ?? "with" }],
+  place: null,
+  schemaVersion: 1,
+  start,
+  title,
+  units: [],
+  what: o.what ?? "It went well.",
+  within: null,
+});
 
 const is = (ref: string) => ref === "person:ann";
 

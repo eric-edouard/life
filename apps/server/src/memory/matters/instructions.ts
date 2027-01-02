@@ -109,7 +109,10 @@ export const readInstructions = () =>
         all.push(i);
       },
       isMatch: (parsed) =>
-        (parsed as { schemaVersion?: unknown } | null)?.schemaVersion === 2,
+        typeof parsed === "object" &&
+        parsed !== null &&
+        "schemaVersion" in parsed &&
+        parsed.schemaVersion === 2,
       key: "instructions-v2",
       start: () => [],
     }

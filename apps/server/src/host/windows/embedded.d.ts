@@ -272,6 +272,16 @@ declare module "*.ttf" {
 }
 
 declare module "*/setup-address.js" {
+  export function webAddressStateOf(
+    web: {
+      address?: string | null;
+      expires?: string | null;
+      name?: string | null;
+      pendingName?: string | null;
+    } | null,
+    now?: number
+  ): "absent" | "expired" | "pending" | "ready" | "unknown";
+  export function isWebAddressSettling(state: Record<string, unknown>): boolean;
   export function createAddressActions(ctx: {
     S: Record<string, unknown>;
     command: (
@@ -282,7 +292,10 @@ declare module "*/setup-address.js" {
     draw: () => void;
     json: (text: string) => unknown;
     leave: () => void;
-  }): { answerAddress: () => Promise<void> };
+  }): {
+    answerAddress: () => Promise<void>;
+    readWebStatus: (background?: boolean) => Promise<void>;
+  };
   const path: string;
   export default path;
 }

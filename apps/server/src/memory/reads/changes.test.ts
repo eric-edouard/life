@@ -3,6 +3,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import { readLineCount } from "../../core/file-lines";
 import { appendJsonl } from "../../core/jsonl";
 import { AGENT_WORD } from "../../core/life-names";
@@ -43,6 +45,10 @@ import {
 const asSource = (s: { lines: string[]; name: string }) =>
   listSource(s.name, s.lines);
 
+const CursorSchema = z.record(z.string(), z.number());
+const decodeCursor = (cursor: string) =>
+  CursorSchema.parse(JSON.parse(Buffer.from(cursor, "base64url").toString()));
+
 /** Pages through the sources with `limit`, appending `between` after each page, until the feed is drained. */
 function drain(
   sources: { lines: string[]; name: string }[],
@@ -58,7 +64,7 @@ function drain(
     );
     expect(r.items.length).toBeLessThanOrEqual(limit);
     seen.push(...r.items);
-    cursor = JSON.parse(Buffer.from(r.cursor, "base64url").toString());
+    cursor = decodeCursor(r.cursor);
     between(page);
     if (r.items.length === 0 && r.remaining === 0) {
       return seen;
@@ -115,7 +121,7 @@ test("a source read to its end moves the cursor to its end, past rows it skips (
   expect(first.items).toEqual(["a"]);
   const second = feedPage(
     [sparse],
-    JSON.parse(Buffer.from(first.cursor, "base64url").toString()),
+    decodeCursor(first.cursor),
     5,
     (_s, l) => l
   );
@@ -471,11 +477,13 @@ test("a supersession's why and an inferred person's quote from words he deleted 
         i.type === "inferred_person" &&
         JSON.stringify(i.record).includes('"inf_made-up-keeper"')
     );
-    expect((p?.record as InferredPerson | undefined)?.evidence).toEqual([
-      { deleted: true, unit: o.unit } as never,
-      { quote: "a kept made-up line", unit: "unit_000000000ok1" },
-      { deleted: true, unit: "unit_00000000gone" } as never,
-    ]);
+    expect(p?.record).toMatchObject({
+      evidence: [
+        { deleted: true, unit: o.unit },
+        { quote: "a kept made-up line", unit: "unit_000000000ok1" },
+        { deleted: true, unit: "unit_00000000gone" },
+      ],
+    });
     expect(JSON.stringify(items)).not.toContain("lantern");
   } finally {
     for (const f of [
@@ -550,9 +558,9 @@ test("a turn deleted inside a voice chapter (never read again) takes the quotes 
       ],
     })
   );
-  const read = spyOn(voiceStores, "withCaughtUpStore").mockImplementation(((
-    r: (store: typeof s) => unknown
-  ) => Promise.resolve(r(s))) as never);
+  const read = spyOn(voiceStores, "withCaughtUpStore").mockImplementation((r) =>
+    Promise.resolve(r(s))
+  );
   const month = join(OBSERVATIONS, "2026-10.jsonl");
   const day = join(UNITS, "2026-10-14.jsonl");
   try {
@@ -609,10 +617,12 @@ test("a turn deleted inside a voice chapter (never read again) takes the quotes 
       types: ["observation", "inferred_person"],
     });
     const p = items.find((i) => i.type === "inferred_person");
-    expect((p?.record as InferredPerson | undefined)?.evidence).toEqual([
-      { deleted: true, unit: hit.id } as never,
-      { quote: "a kept made-up line", unit: kept.id },
-    ]);
+    expect(p?.record).toMatchObject({
+      evidence: [
+        { deleted: true, unit: hit.id },
+        { quote: "a kept made-up line", unit: kept.id },
+      ],
+    });
     expect(
       items.find((i) => i.type === "observation.superseded")?.record
     ).toMatchObject({ by: o.id, why: null });

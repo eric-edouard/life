@@ -12,7 +12,7 @@ import {
 import { localKey } from "../connector/local-key";
 import { isPairedToken } from "../connector/oauth-store";
 import type { Admitted } from "./auth";
-import { isOwnersApp } from "./sign-in-routes";
+import { isOwnerAppRequest } from "./owner-route-helpers";
 
 const OTHER_BODY = 256 * 1024;
 
@@ -22,7 +22,7 @@ export function pluginChatRoutes() {
     c: Context<Admitted>,
     next: () => Promise<void>
   ) =>
-    isOwnersApp(c)
+    isOwnerAppRequest(c)
       ? await next()
       : text("Only your own Life apps can open this chat.", 403);
   const forward = async (c: Context<Admitted>, op: string, extraQuery = "") => {

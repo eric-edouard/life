@@ -396,31 +396,6 @@ async function readAgentWork(): Promise<AgentsRead["work"]> {
   };
 }
 
-/** The web address and when its certificate ends (`webAddressStatus`, which lives with the gateway). */
-export type ReadWebAddress = () => {
-  address: string | null;
-  expires: string | null;
-};
-
-const isLoopback = (origin: string) =>
-  new URL(origin).hostname === "127.0.0.1" ||
-  new URL(origin).hostname === "localhost";
-
-/** Whether his apps reach this computer from outside: proven only by Life's own address with a live certificate. */
-export function remoteOf(
-  origin: string | undefined,
-  { address, expires }: ReturnType<ReadWebAddress>,
-  now: Date
-): "none" | "on" | "stopped" | undefined {
-  if (origin === undefined || isLoopback(origin)) {
-    return "none";
-  }
-  if (origin !== address || expires === null) {
-    return undefined;
-  }
-  return Date.parse(expires) > now.getTime() ? "on" : "stopped";
-}
-
 /** Every read behind the overview, in one place so a test can fail or hang any of them. */
 export const OVERVIEW_READS = {
   accounts: () => readAIAccountsOverview(),

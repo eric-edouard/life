@@ -27,7 +27,7 @@ import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /** One login saved on this phone: `site` is its `siteOf`; `sealed` its password, which only his check opens.
- * Batch-imported logins wrap an ephemeral batch AES key under `LoginKey` in `wrappedKey` so one unlock saves the
+ * Batch-imported logins wrap an ephemeral batch AES key under `DeviceAuthAesKey` in `wrappedKey` so one unlock saves the
  * whole batch while every read still requires a fresh per-use Keystore unlock. */
 @Serializable
 data class SavedLogin(
@@ -65,7 +65,7 @@ internal fun siteOf(url: String?): String? = url?.toHttpUrlOrNull()?.takeIf { it
  */
 class SavedLogins(
     private val prefs: SharedPreferences,
-    private val key: LoginKey,
+    private val key: DeviceAuthAesKey,
     val hasScreenLock: () -> Boolean,
     private val scope: CoroutineScope,
     /** The longest a typed password waits, through any code step. */
@@ -147,13 +147,13 @@ class SavedLogins(
         val wrapped = login.wrappedKey
         if (wrapped == null) {
             val sealed = Base64.getDecoder().decode(login.sealed)
-            val cipher = withContext(Dispatchers.IO) { key.cipher(sealed.copyOf(LoginKey.IV)).also { if (it == null && !syncing) lose() } }
+            val cipher = withContext(Dispatchers.IO) { key.cipher(sealed.copyOf(DeviceAuthAesKey.IV)).also { if (it == null && !syncing) lose() } }
             if (cipher == null) Read.Not(LOST)
             else when (val outcome = check(reason, cipher)) {
                 is Outcome.NotPassed -> Read.Not(outcome.why)
                 is Outcome.Passed -> withContext(Dispatchers.IO) {
                     cipher.updateAAD(boundTo(login.site, login.account))
-                    Read.Password(cipher.doFinal(sealed, LoginKey.IV, sealed.size - LoginKey.IV).decodeToString())
+                    Read.Password(cipher.doFinal(sealed, DeviceAuthAesKey.IV, sealed.size - DeviceAuthAesKey.IV).decodeToString())
                 }
             }
         } else {
@@ -168,19 +168,19 @@ class SavedLogins(
     /** What a batch sealed, after his check opens the batch's own key. */
     private suspend fun openWrapped(sealedWords: String, wrapped: String, bound: ByteArray, reason: String, syncing: Boolean = false): Read {
         val wrappedBytes = Base64.getDecoder().decode(wrapped)
-        val wrapCipher = withContext(Dispatchers.IO) { key.cipher(wrappedBytes.copyOf(LoginKey.IV)).also { if (it == null && !syncing) lose() } }
+        val wrapCipher = withContext(Dispatchers.IO) { key.cipher(wrappedBytes.copyOf(DeviceAuthAesKey.IV)).also { if (it == null && !syncing) lose() } }
             ?: return Read.Not(LOST)
         return when (val outcome = check(reason, wrapCipher)) {
             is Outcome.NotPassed -> Read.Not(outcome.why, refusalOf(outcome))
             is Outcome.Passed -> withContext(Dispatchers.IO) {
                 wrapCipher.updateAAD(BATCH_WRAP_AAD)
-                val batchKeyBytes = wrapCipher.doFinal(wrappedBytes, LoginKey.IV, wrappedBytes.size - LoginKey.IV)
+                val batchKeyBytes = wrapCipher.doFinal(wrappedBytes, DeviceAuthAesKey.IV, wrappedBytes.size - DeviceAuthAesKey.IV)
                 try {
                     val sealed = Base64.getDecoder().decode(sealedWords)
                     val dataCipher = Cipher.getInstance("AES/GCM/NoPadding")
-                    dataCipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(batchKeyBytes, "AES"), GCMParameterSpec(128, sealed, 0, LoginKey.IV))
+                    dataCipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(batchKeyBytes, "AES"), GCMParameterSpec(128, sealed, 0, DeviceAuthAesKey.IV))
                     dataCipher.updateAAD(bound)
-                    Read.Password(dataCipher.doFinal(sealed, LoginKey.IV, sealed.size - LoginKey.IV).decodeToString())
+                    Read.Password(dataCipher.doFinal(sealed, DeviceAuthAesKey.IV, sealed.size - DeviceAuthAesKey.IV).decodeToString())
                 } finally {
                     batchKeyBytes.fill(0)
                 }
@@ -241,7 +241,7 @@ class SavedLogins(
         withContext(Dispatchers.IO) { change { kept -> kept.filterNot { it.isFor(login.site, login.account) } } }
 
     /** Saves a bounded batch of validated imported logins with ONE biometric unlock and ONE atomic commit.
-     * Each password is sealed with an ephemeral 256-bit AES-GCM batch key wrapped under Keystore `LoginKey`,
+     * Each password is sealed with an ephemeral 256-bit AES-GCM batch key wrapped under Keystore `DeviceAuthAesKey`,
      * so every subsequent `read()` still requires a fresh per-use hardware unlock. A login already saved here stays, unless
      * the imported password is known to be newer. Payment cards sent with them are sealed in the same unlock; one already
      * here stays. */
@@ -308,22 +308,22 @@ class SavedLogins(
             suspend fun openWithBatchKey(wrapped: String, sealedWords: String, bound: ByteArray, reason: String): String {
                 val batchKeyBytes = batchKeys[wrapped] ?: run {
                     val wrappedBytes = Base64.getDecoder().decode(wrapped)
-                    val wrapCipher = withContext(Dispatchers.IO) { key.cipher(wrappedBytes.copyOf(LoginKey.IV)) }
+                    val wrapCipher = withContext(Dispatchers.IO) { key.cipher(wrappedBytes.copyOf(DeviceAuthAesKey.IV)) }
                         ?: throw VaultProblem(LOST)
                     when (val outcome = check(reason, wrapCipher)) {
                         is Outcome.NotPassed -> throw VaultProblem(outcome.why)
                         is Outcome.Passed -> withContext(Dispatchers.IO) {
                             wrapCipher.updateAAD(BATCH_WRAP_AAD)
-                            wrapCipher.doFinal(wrappedBytes, LoginKey.IV, wrappedBytes.size - LoginKey.IV)
+                            wrapCipher.doFinal(wrappedBytes, DeviceAuthAesKey.IV, wrappedBytes.size - DeviceAuthAesKey.IV)
                         }
                     }.also { batchKeys[wrapped] = it }
                 }
                 return withContext(Dispatchers.IO) {
                     val sealed = Base64.getDecoder().decode(sealedWords)
                     val dataCipher = Cipher.getInstance("AES/GCM/NoPadding")
-                    dataCipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(batchKeyBytes, "AES"), GCMParameterSpec(128, sealed, 0, LoginKey.IV))
+                    dataCipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(batchKeyBytes, "AES"), GCMParameterSpec(128, sealed, 0, DeviceAuthAesKey.IV))
                     dataCipher.updateAAD(bound)
-                    dataCipher.doFinal(sealed, LoginKey.IV, sealed.size - LoginKey.IV).decodeToString()
+                    dataCipher.doFinal(sealed, DeviceAuthAesKey.IV, sealed.size - DeviceAuthAesKey.IV).decodeToString()
                 }
             }
 
@@ -373,7 +373,7 @@ class SavedLogins(
                 val batchSpec = SecretKeySpec(batchKeyBytes, "AES")
                 val rng = SecureRandom()
                 fun seal(words: String, bound: ByteArray): String {
-                    val iv = ByteArray(LoginKey.IV).also(rng::nextBytes)
+                    val iv = ByteArray(DeviceAuthAesKey.IV).also(rng::nextBytes)
                     val dataCipher = Cipher.getInstance("AES/GCM/NoPadding")
                     dataCipher.init(Cipher.ENCRYPT_MODE, batchSpec, GCMParameterSpec(128, iv))
                     dataCipher.updateAAD(bound)
@@ -382,9 +382,9 @@ class SavedLogins(
                 fun openCheck(sealedWords: String, bound: ByteArray): String {
                     val sealed = Base64.getDecoder().decode(sealedWords)
                     val dataCipher = Cipher.getInstance("AES/GCM/NoPadding")
-                    dataCipher.init(Cipher.DECRYPT_MODE, batchSpec, GCMParameterSpec(128, sealed, 0, LoginKey.IV))
+                    dataCipher.init(Cipher.DECRYPT_MODE, batchSpec, GCMParameterSpec(128, sealed, 0, DeviceAuthAesKey.IV))
                     dataCipher.updateAAD(bound)
-                    return dataCipher.doFinal(sealed, LoginKey.IV, sealed.size - LoginKey.IV).decodeToString()
+                    return dataCipher.doFinal(sealed, DeviceAuthAesKey.IV, sealed.size - DeviceAuthAesKey.IV).decodeToString()
                 }
                 val newLogins = expected.logins.zip(openedLogins).map { (orig, plain) ->
                     val sealed = seal(plain.password, boundTo(orig.site, orig.account))
@@ -446,12 +446,12 @@ class SavedLogins(
             val wrappedKey: String
             if (reusedWrapped != null) {
                 val wrappedBytes = Base64.getDecoder().decode(reusedWrapped)
-                val wrapCipher = withContext(Dispatchers.IO) { checkNotNull(key.cipher(wrappedBytes.copyOf(LoginKey.IV))) }
+                val wrapCipher = withContext(Dispatchers.IO) { checkNotNull(key.cipher(wrappedBytes.copyOf(DeviceAuthAesKey.IV))) }
                 val outcome = check(savingWords(toWrite, newCards), wrapCipher)
                 if (outcome is Outcome.NotPassed) return failed.copy(refusal = refusalOf(outcome))
                 activeBatchKey = withContext(Dispatchers.IO) {
                     wrapCipher.updateAAD(BATCH_WRAP_AAD)
-                    wrapCipher.doFinal(wrappedBytes, LoginKey.IV, wrappedBytes.size - LoginKey.IV)
+                    wrapCipher.doFinal(wrappedBytes, DeviceAuthAesKey.IV, wrappedBytes.size - DeviceAuthAesKey.IV)
                 }
                 wrappedKey = reusedWrapped
             } else {
@@ -469,7 +469,7 @@ class SavedLogins(
                 val batchSpec = SecretKeySpec(activeBatchKey, "AES")
                 val rng = SecureRandom()
                 fun seal(words: String, bound: ByteArray): String {
-                    val iv = ByteArray(LoginKey.IV).also(rng::nextBytes)
+                    val iv = ByteArray(DeviceAuthAesKey.IV).also(rng::nextBytes)
                     val dataCipher = Cipher.getInstance("AES/GCM/NoPadding")
                     dataCipher.init(Cipher.ENCRYPT_MODE, batchSpec, GCMParameterSpec(128, iv))
                     dataCipher.updateAAD(bound)

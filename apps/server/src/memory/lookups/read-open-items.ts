@@ -94,13 +94,25 @@ export const matterItems = (
       urgent: open.some((s) => s.urgent === true),
       when: due,
     };
-    return open.map((s) => ({
-      ...item,
-      at: s.at,
-      kind: s.kind as Candidate["kind"],
-      line: lineOf(v, s, nameOf),
-      person: s.with ?? people[0],
-    }));
+    const isCandidateKind = (kind: string): kind is Candidate["kind"] =>
+      kind === "promise" ||
+      kind === "todo_item" ||
+      kind === "reply" ||
+      kind === "to_do" ||
+      kind === "waiting_on_someone";
+    return open.flatMap((s) =>
+      isCandidateKind(s.kind)
+        ? [
+            {
+              ...item,
+              at: s.at,
+              kind: s.kind,
+              line: lineOf(v, s, nameOf),
+              person: s.with ?? people[0],
+            },
+          ]
+        : []
+    );
   });
 
 const itemLine = (i: OpenItem) => `${i.line}${i.overdue ? " (overdue)" : ""}`;

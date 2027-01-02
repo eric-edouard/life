@@ -55,6 +55,7 @@ import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.heading
+import com.ericedouard.life.ui.openInCustomTab
 import com.ericedouard.life.ui.small
 import com.ericedouard.life.voice.OwnerVoiceStatus
 import com.ericedouard.life.voice.RecordVoicePage

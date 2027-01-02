@@ -215,9 +215,13 @@ export const appendMatterEvent = (
   if (!event) {
     return { refused: refused[0]?.reason ?? ("not_accepted" as const) };
   }
+  const matter = matters.get(event.matterId);
+  if (!matter) {
+    throw new Error(`missing matter ${event.matterId}`);
+  }
   return {
     event,
     isWritten: true,
-    matter: matters.get(event.matterId) as MatterNow,
+    matter,
   };
 };

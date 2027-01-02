@@ -125,7 +125,10 @@ const shownStepsOf = (v: SituationMatter) => [
  */
 export const projectTargetsOf = <V extends SituationMatter>(
   book: readonly V[],
-  people: People,
+  people: {
+    nameOf: People["nameOf"];
+    truth: Pick<People["truth"], "projects">;
+  },
   requestsForOwner: OpenOwnerRequests,
   rules: MatterRules<V>
 ) => {
@@ -179,7 +182,7 @@ export const projectInputOf = <V extends SituationMatter>(
 
 /** `matters`: the matter book as of a day and his open cards, read by the step's edge, with the matters' rules. */
 export async function projectSituations<V extends SituationMatter>(
-  people: People,
+  people: Pick<People, "nameOf" | "truth">,
   {
     book,
     requestsForOwner: readRequestsForOwner,

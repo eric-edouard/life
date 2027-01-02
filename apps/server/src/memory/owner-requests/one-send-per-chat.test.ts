@@ -66,11 +66,18 @@ function maiChat() {
   const chat: Descriptor = {
     kind: "chat",
     label: "WhatsApp",
+    onMap: false,
+    silentAfter: 1,
     messaging: {
+      changed: (from) => ({ chats: [], messages: [], to: from }),
       chatList: () => [],
+      end: () => ({}),
+      fileOf: () => undefined,
       page: () => [],
       readChatKeyOf: () => (key: string) => (key === LID ? PHONE_JID : key),
-    } as unknown as NonNullable<Descriptor["messaging"]>,
+      readThrough: () => new Map(),
+      versions: () => [],
+    },
     name: "whatsapp",
     read: () => events,
     send: {
@@ -117,19 +124,18 @@ function maiChat() {
         reply: true,
       }),
     },
-    onMap: false,
-    silentAfter: 0,
-    view: [],
-  } as unknown as Descriptor;
+  };
   return chat;
 }
 
-const readChat = (d: MessageDraft) =>
-  Promise.resolve({
-    ...d,
+const readChat = (d: MessageDraft): Promise<StoredDraft> => {
+  const { files: _files, ...rest } = d;
+  return Promise.resolve({
+    ...rest,
     chat: d.to,
     to: "Mai Tran",
-  } as StoredDraft);
+  });
+};
 
 const typedCard = (
   now: Date,
@@ -207,7 +213,7 @@ const flush = async () => {
   }
 };
 
-let sources: ReturnType<typeof spyOn>;
+let sources: { mockRestore: () => void };
 beforeEach(() => {
   rmSync(OWNER_REQUESTS, { force: true });
   rmSync(MATTER_LOG, { force: true });
@@ -433,9 +439,10 @@ test("one send per chat, as read: a send waiting its turn whose process died is 
     notSent: { error: `not sent: ${TURN_NEVER_CAME}` },
     state: "open",
   });
-  expect(of(ahead.id, new Date(t0.getTime() + end + 1))?.send).toMatchObject({
-    error: expect.stringContaining("may have gone"),
-  });
+  const aheadSend = of(ahead.id, new Date(t0.getTime() + end + 1))?.send;
+  expect(aheadSend && "error" in aheadSend ? aheadSend.error : "").toContain(
+    "may have gone"
+  );
   // Nothing ahead and no `send-started`: stopped before hand-off, so `not sent:` and open again.
   const alone = await agentCard(t0, "planner", "177@s.whatsapp.net");
   line({ ...answered, at: at(0), id: alone.id });
@@ -663,10 +670,13 @@ test("typed-preempts-at-answer: his typed Send that ends `not sent:` (the bridge
   const agent = await agentCard(new Date(), "planner", PHONE_JID, matter);
   const typed = await typedCard(new Date());
   down = "the bridge is down";
-  expect((await answer(typed.id).done).at(-1)).toMatchObject({
-    error: expect.stringMatching(/^not sent: /),
-    kind: "send-failed",
-  });
+  const failed = (await answer(typed.id).done).at(-1);
+  expect(failed).toMatchObject({ kind: "send-failed" });
+  expect(
+    typeof failed === "object" && failed !== null && "error" in failed
+      ? failed.error
+      : ""
+  ).toMatch(/^not sent: /);
   expect(of(typed.id)?.state).toBe("open");
   expect(of(agent.id)?.state).toBe("open");
   expect(readMatterById(matter)?.heldSince ?? null).toBeNull();

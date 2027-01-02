@@ -301,7 +301,7 @@ interface EvidenceOptions {
   detailsFor: (ref: string) => DetailLine[];
   names: Map<string, string>;
   onCall: string[];
-  people: People;
+  people: Pick<People, "nameOf" | "resolve">;
   place?: string;
   possible: string[];
   queue: Map<string, NamingQueueItem>;

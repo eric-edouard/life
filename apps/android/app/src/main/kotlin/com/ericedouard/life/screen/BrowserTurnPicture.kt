@@ -14,21 +14,24 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
@@ -37,11 +40,13 @@ import androidx.compose.ui.unit.dp
 import com.ericedouard.life.browserturn.BrowserTurnFlow
 import com.ericedouard.life.browserturn.BrowserTurnView
 import com.ericedouard.life.browserturn.image
+import com.ericedouard.life.browserturn.pageImage
 import com.ericedouard.life.ui.Brand
 import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -62,6 +67,8 @@ private class Shown(val url: String?, val image: ImageBitmap, val view: BrowserT
 @Composable
 internal fun BrowserTurnPicture(
     view: BrowserTurnView,
+    /** The stream's newest picture of it; null: the view's own. */
+    frame: ByteArray?,
     slide: () -> Float,
     isOn: Boolean,
     act: ((BrowserTurnFlow) -> BrowserTurnFlow) -> Unit,
@@ -70,11 +77,23 @@ internal fun BrowserTurnPicture(
     val brand = Brand.current
     val scope = rememberCoroutineScope()
     // The last picture stays until the next one is ready.
-    val shown by produceState<Shown?>(null, view) {
-        val image = if (value?.view?.picture == view.picture) value?.image else withContext(Dispatchers.Default) { view.image() }
-        if (image != null) value = Shown(view.url, image, view)
-    }
     val seen by rememberUpdatedState(view)
+    val newest by rememberUpdatedState(frame)
+    var shown by remember { mutableStateOf<Shown?>(null) }
+    LaunchedEffect(Unit) {
+        var drawn: Any? = null
+        // One picture at a time, and a newer one overtakes any that wait.
+        snapshotFlow { seen to newest }.conflate().collect { (page, jpeg) ->
+            val source: Any? = jpeg ?: page.picture.ifEmpty { null }
+            if (source == null || source == drawn) return@collect
+            val image = withContext(Dispatchers.Default) { if (jpeg == null) page.image() else pageImage(jpeg) }
+            if (image != null) {
+                drawn = source
+                shown = Shown(page.url, image, page)
+            }
+        }
+    }
+    val haptics = LocalHapticFeedback.current
     // Where he touched, at once: the page itself answers a look later.
     var mark by remember { mutableStateOf(Offset.Zero) }
     val markAlpha = remember { Animatable(0f) }
@@ -119,6 +138,7 @@ internal fun BrowserTurnPicture(
                     if (isLifted) when (isDrag) {
                         null -> {
                             marks(last)
+                            haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                             act { it.press(fit.x(last.x), fit.y(last.y)) }
                         }
                         true -> act {

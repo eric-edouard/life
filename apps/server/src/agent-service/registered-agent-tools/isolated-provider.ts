@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { agentOf } from "../../agent-service-reads/agent-service-read";
+import { isIsolatedThreadOfKind } from "../../agent-service-reads/t3-thread-class";
 import { notDone } from "../../core/refused";
 import { same } from "../../core/secret";
 import { AGENT_TOOL_PORT } from "../../host/connector/connector-http";
@@ -87,8 +88,10 @@ export async function isolatedProviderRequest(
     const role = agentToolRoleOf(agentOf(db, grant.agentId), grant.power);
     const kind = grant.power === "reads" ? "reads" : role;
     return (
+      (kind === "main" || kind === "worker" || kind === "reads") &&
       (role === "main" || role === "worker" || role === "reader") &&
-      path.startsWith(`/isolated/life-isolated-${kind}-`)
+      path.startsWith("/isolated/") &&
+      isIsolatedThreadOfKind(path.slice("/isolated/".length), kind)
     );
   };
   if (access.busy) return refuse();

@@ -1,7 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 
-import type { Page } from "@browserbasehq/stagehand";
 import { z } from "zod";
 
 import { clock, MIN, SECOND } from "../../core/clock";
@@ -12,6 +11,10 @@ import type { IsolatedBrowserSession } from "./browser-broker";
 import { launchIsolatedBrowser } from "./browser-broker";
 import type { PageTurnState } from "./browser-page-view";
 import { createPageTurnState, lookAtPageView } from "./browser-page-view";
+import type { KeptPage, PageTree } from "./browser-session-acts";
+import { actOnPage, frontPageOf, viewOfPage } from "./browser-session-acts";
+import type { BrowserTurnStream } from "./browser-turn-stream";
+import { startBrowserTurnStream } from "./browser-turn-stream";
 import type { BrowserUse, BrowserUseAnswer } from "./browser-use";
 import type {
   BrowserTurnAction,
@@ -22,25 +25,16 @@ import type {
 } from "./browser-view";
 import {
   isCaptchaAction,
-  isCaptchaFocused,
-  isCaptchaUrl,
   lookAtCaptchaView,
   shapeForCaptcha,
   unshapeForCaptcha,
 } from "./browser-view";
 import type { CardPart } from "./card-field";
 import { typeCard, typeTapped } from "./card-field";
+import { validateCheckoutUrl } from "./checkout-url";
 
-// Life's isolated headless browser, kept open between an agent's `life browser` commands: a throwaway profile with no
-// sign-in, one per `start`, closed after `IDLE_MS` without a use. The agent is the one model here: it reads the page's
-// accessibility tree and names an element by its id. Chrome may give that id to another element once the page changed,
-// so an act goes on only while the same document still shows the element as the agent saw it.
-//
-// Two owner holds share this lifecycle:
-// - `captcha`: reversible hold while the owner solves a CAPTCHA on a card (`life browser captcha`), then the browser
-//   returns to the agent.
-// - `page`: one-way hand-over for checkout, bank checks, or any full page (`life browser hand`): works while the
-//   computer is locked on Mac and Windows; no agent reads or acts in it ever again, and closing the card destroys it.
+// Life's isolated headless browser (`life browser`): throwaway profile, no sign-in, closed after `IDLE_MS`.
+// Owner holds: `captcha` (reversible CAPTCHA solve) and `page` (one-way checkout/3DS hand-over, works while locked).
 
 const IDLE_MS = 5 * MIN;
 const MAX_OPEN_BROWSERS = 3;
@@ -49,35 +43,14 @@ const HIS_MS = 30 * MIN;
 /** How long a page's CAPTCHA waits on him, before the browser is the agent's again. */
 const CAPTCHA_MS = 30 * MIN;
 const USE_LIMIT_MS = 60 * SECOND;
-const SETTLE_MS = 8 * SECOND;
-const POLL_MS = 250;
-/** What one answer shows of a page's tree; `look --from` shows the rest. */
-const TREE_CHARS = 20_000;
-/** Chrome's own page for an address that didn't load. */
-const ERROR_PAGE = "chrome-error:";
 const TIMED_OUT = /timed out/iu;
 
-/** What a session needs of the page it drives. */
-type KeptPage = Pick<
-  Page,
-  | "goBack"
-  | "goto"
-  | "keyPress"
-  | "locator"
-  | "pageId"
-  | "screenshot"
-  | "snapshot"
-  | "title"
-  | "url"
-> & {
-  evaluate: (expression: string | (() => unknown)) => Promise<unknown>;
-};
-
 /** What a session needs of the browser it keeps. */
-type KeptBrowser = Pick<
+export type KeptBrowser = Pick<
   IsolatedBrowserSession,
   | "answerDialog"
   | "close"
+  | "listen"
   | "pendingDialog"
   | "send"
   | "takeDialogs"
@@ -104,19 +77,27 @@ type BrowserOwnerHold =
       site: string;
     })
   | {
-      /** Immutable host at hand-over time (so redirects to Stripe/3DS never break card ownership checks). */
+      activeStream?: BrowserTurnStream | undefined;
+      cdpLock: Promise<void>;
       initialSite: string;
+      isFillingCard: boolean;
       isLooking: boolean;
       mode: "page";
       pageState: PageTurnState;
       since: number;
     };
 
-/** A page's tree and the document it is of (when it began, in Chrome's own fine clock). */
-interface PageTree {
-  document: number;
-  tree: string;
-}
+const withHoldCdpLock = <T>(
+  hold: Extract<BrowserOwnerHold, { mode: "page" }>,
+  fn: () => Promise<T>
+): Promise<T> => {
+  const run = hold.cdpLock.then(fn, fn);
+  hold.cdpLock = run.then(
+    () => undefined,
+    () => undefined
+  );
+  return run;
+};
 
 interface OpenBrowser {
   browser: KeptBrowser;
@@ -144,12 +125,11 @@ const MAX_ENDED_REASONS = 64;
 const rememberEnded = (id: string, reason: "closed" | "timedOut"): void => {
   endedReasons.delete(id);
   endedReasons.set(id, reason);
-  while (endedReasons.size > MAX_ENDED_REASONS) {
+  if (endedReasons.size > MAX_ENDED_REASONS) {
     const oldest = endedReasons.keys().next().value;
-    if (oldest === undefined) {
-      break;
+    if (oldest !== undefined) {
+      endedReasons.delete(oldest);
     }
-    endedReasons.delete(oldest);
   }
 };
 
@@ -158,8 +138,17 @@ const closeSession = async (
   reason?: "closed" | "timedOut"
 ): Promise<void> => {
   const session = open.get(id);
-  if (reason !== undefined && session?.ownerHold?.mode === "page") {
-    rememberEnded(id, reason);
+  if (session?.ownerHold?.mode === "page") {
+    if (reason !== undefined) {
+      rememberEnded(id, reason);
+    }
+    const stream = session.ownerHold.activeStream;
+    session.ownerHold.activeStream = undefined;
+    const outcome = reason === "timedOut" ? "timedOut" : "closed";
+    stream?.close(
+      outcome,
+      `Checkout ${outcome === "timedOut" ? "timed out" : "closed"}. If you pressed Pay, check your bank before trying again.`
+    );
   }
   open.delete(id);
   clearTimeout(session?.idle);
@@ -191,194 +180,14 @@ const idleTimerOf = (
   return timer;
 };
 
-/** The page in front: a popup the last act opened, else the one it was on. */
-const frontPageOf = async (browser: KeptBrowser): Promise<KeptPage> => {
-  const { context } = browser.browser;
-  const page = (await context.activePage()) ?? (await context.pages())[0];
-  if (page === undefined) {
-    throw notDone("the browser has no page left: start again.");
-  }
-  return page;
-};
-
-const PageDoc = z.object({ document: z.number(), isLoaded: z.boolean() });
-
-const readTree = async (
-  page: KeptPage
-): Promise<
-  PageTree & {
-    isLoaded: boolean;
-    urlMap: Record<string, string>;
-    xpathMap: Record<string, string>;
-  }
-> => {
-  const { document, isLoaded } = PageDoc.parse(
-    await page.evaluate(() => ({
-      document: performance.timeOrigin,
-      isLoaded: globalThis.document.readyState === "complete",
-    }))
-  );
-  const { formattedTree, urlMap, xpathMap } = await page.snapshot();
-  return { document, isLoaded, tree: formattedTree, urlMap, xpathMap };
-};
-
-/** The tree once the page loaded and reads the same twice, or as it is after `SETTLE_MS`; a read torn by a navigation is tried again. */
-const settledTreeOf = async (
-  page: KeptPage
-): Promise<PageTree & { isLoaded: boolean }> => {
-  const until = clock().getTime() + SETTLE_MS;
-  let last: PageTree | undefined;
-  for (;;) {
-    const read = await readTree(page).catch((error: unknown): undefined => {
-      if (clock().getTime() >= until) {
-        throw error;
-      }
-      return undefined;
-    });
-    const isSettled =
-      read?.isLoaded === true &&
-      read.tree === last?.tree &&
-      read.document === last.document;
-    if (read !== undefined && (isSettled || clock().getTime() >= until)) {
-      return { ...read, isLoaded: isSettled };
-    }
-    last = read;
-    await delay(POLL_MS);
-  }
-};
-
-/** Element `ref`'s own line in `tree`. */
-const lineOf = (tree: string, ref: string): string | undefined =>
-  tree
-    .split("\n")
-    .map((line) => line.trim())
-    .find((line) => line.startsWith(`[${ref}]`));
-
-/** What the page shows, in words, from line `from` of its tree. */
-const viewOf = async (
-  id: string,
-  session: OpenBrowser,
-  from = 1
-): Promise<{ text: string }> => {
-  const { browser } = session;
-  const page = await frontPageOf(browser);
-  const { document, isLoaded, tree } = await settledTreeOf(page);
-  session.shown = { document, tree };
-  const [title, url] = [await page.title(), await page.url()];
-  const lines = tree.split("\n");
-  const shown: string[] = [];
-  let size = 0;
-  for (const line of lines.slice(from - 1)) {
-    size += line.length + 1;
-    if (size > TREE_CHARS && shown.length > 0) {
-      break;
-    }
-    shown.push(line);
-  }
-  const next = from + shown.length;
-  return {
-    text: [
-      `session: ${id}`,
-      `url: ${url}`,
-      `title: ${title}`,
-      ...(url.startsWith(ERROR_PAGE) ? ["The page didn’t load."] : []),
-      ...(isLoaded ? [] : ["Still loading: this is the page as it is now."]),
-      ...browser
-        .takeDialogs()
-        .map((words) => `The page showed a dialog, now closed: ${words}`),
-      "",
-      ...shown,
-      ...(next <= lines.length
-        ? [
-            "",
-            `${lines.length - next + 1} more lines: life browser look ${id} --from ${next}`,
-          ]
-        : []),
-    ].join("\n"),
-  };
-};
-
-const CAPTCHA_IS_HIS =
-  "a CAPTCHA is the owner's to solve, never yours: `life browser captcha <id>`, then ask the card it prints.";
-/** Keys that only move on: an agent may leave a CAPTCHA its focus landed in. */
-const MOVES_ON = /^(?:shift\+)?tab$/iu;
-
-/** Whether an act on `xpath` would land in a CAPTCHA: one of its elements, its frame, or what holds it, whose middle it may be. */
-const isOnCaptcha = (
-  xpath: string,
-  {
-    urlMap,
-    xpathMap,
-  }: Pick<Awaited<ReturnType<typeof readTree>>, "urlMap" | "xpathMap">
-): boolean =>
-  Object.entries(urlMap).some(([ref, url]) => {
-    const frame = xpathMap[ref];
-    return (
-      frame !== undefined &&
-      isCaptchaUrl(url) &&
-      (xpath === frame ||
-        xpath.startsWith(frame === "/" ? frame : `${frame}/`) ||
-        frame.startsWith(`${xpath}/`))
-    );
-  });
-
-const act = async (
-  { browser, shown }: OpenBrowser,
-  use: Exclude<
-    BrowserUse,
-    { kind: "captcha" | "close" | "hand" | "look" | "screenshot" | "start" }
-  >
-): Promise<void> => {
-  const page = await frontPageOf(browser);
-  if (use.kind === "goto") {
-    await page.goto(use.url);
-    return;
-  }
-  if (use.kind === "back") {
-    await page.goBack();
-    return;
-  }
-  if (use.kind === "press") {
-    if (
-      !MOVES_ON.test(use.key) &&
-      (await isCaptchaFocused(browser.send, page.pageId))
-    ) {
-      throw notDone(CAPTCHA_IS_HIS);
-    }
-    await page.keyPress(use.key);
-    return;
-  }
-  const now = await readTree(page);
-  const xpath = now.xpathMap[use.ref];
-  const seen = lineOf(shown?.tree ?? "", use.ref);
-  if (
-    xpath === undefined ||
-    seen === undefined ||
-    seen !== lineOf(now.tree, use.ref) ||
-    now.document !== shown?.document
-  ) {
-    throw notDone(`${use.ref} is no longer what you saw: look again.`);
-  }
-  if (isOnCaptcha(xpath, now)) {
-    throw notDone(CAPTCHA_IS_HIS);
-  }
-  const element = page.locator(`xpath=${xpath}`);
-  if (use.kind === "click") {
-    await element.click();
-  } else if (use.kind === "type") {
-    await element.fill(use.text);
-  } else {
-    await element.selectOption(use.option);
-  }
-};
-
 /**
  * Hands the headless browser over one-way to the owner (`mode: "page"`): works on Mac and Windows, locked or unlocked.
  * From this point on no agent can read or act in it (only close it), and dialogs switch to owner mode.
  */
 const handToOwner = async (
   id: string,
-  session: OpenBrowser
+  session: OpenBrowser,
+  checkoutUrl?: string
 ): Promise<{ text: string }> => {
   const page = await frontPageOf(session.browser);
   const url = await page.url();
@@ -394,11 +203,26 @@ const handToOwner = async (
       "this browser is not on a web page that can be handed to the owner: open the checkout page first."
     );
   }
+  let validatedCheckoutUrl: string | undefined;
+  if (checkoutUrl !== undefined) {
+    try {
+      validateCheckoutUrl(checkoutUrl);
+      validatedCheckoutUrl = checkoutUrl;
+    } catch (error) {
+      throw notDone(
+        error instanceof Error
+          ? error.message
+          : "checkoutUrl must be a valid public https URL."
+      );
+    }
+  }
   // One-way hand-over: no agent ever reads or acts in this browser again, and JS dialogs wait on the owner.
   session.isHis = true;
   session.browser.takeOverDialogs();
   session.ownerHold = {
+    cdpLock: Promise.resolve(),
     initialSite: host,
+    isFillingCard: false,
     isLooking: false,
     mode: "page",
     pageState: createPageTurnState(),
@@ -410,6 +234,9 @@ const handToOwner = async (
       'Ask the card now, with this need (`fetch("ask/browser")`):',
       JSON.stringify({
         browser: id,
+        ...(validatedCheckoutUrl === undefined
+          ? {}
+          : { checkoutUrl: validatedCheckoutUrl }),
         kind: "browser",
         mode: "page",
         site: host,
@@ -436,16 +263,26 @@ export const fillOwnerBrowserCard = async (
   ) {
     throw notDone("this checkout browser is no longer open.");
   }
-  const type = isTapped ? typeTapped : typeCard;
-  return await type(session.browser.send, parts, () => {
-    const current = open.get(id);
-    return (
-      mayGoOn() &&
-      current === session &&
-      current.isHis &&
-      current.ownerHold?.mode === "page"
-    );
-  });
+  const hold = session.ownerHold;
+  hold.isFillingCard = true;
+  try {
+    const type = isTapped ? typeTapped : typeCard;
+    const filled = await type(session.browser.send, parts, () => {
+      const current = open.get(id);
+      return (
+        mayGoOn() &&
+        current === session &&
+        current.isHis &&
+        current.ownerHold?.mode === "page"
+      );
+    });
+    if (filled.length > 0) {
+      hold.activeStream?.notifyAction();
+    }
+    return filled;
+  } finally {
+    hold.isFillingCard = false;
+  }
 };
 
 /** Whether the handed-over page `id` currently has a popup/new window open in front (refuses premature card answers). */
@@ -553,20 +390,59 @@ const holdForCaptcha = async (
   };
 };
 
-/** Session `id`'s owner hold: mode, when it began, and the initial site it is on; undefined when it has none. */
+/** Session `id`'s owner hold: mode, start time, and initial site; undefined when none. */
 export const ownerHoldOf = (
   id: string
 ): { mode: "captcha" | "page"; since: number; site: string } | undefined => {
   const hold = open.get(id)?.ownerHold;
-  if (hold === undefined) {
-    return undefined;
-  }
-  return hold.mode === "captcha"
-    ? { mode: "captcha", since: hold.since, site: hold.site }
-    : { mode: "page", since: hold.since, site: hold.initialSite };
+  return hold === undefined
+    ? undefined
+    : {
+        mode: hold.mode,
+        since: hold.since,
+        site: hold.mode === "captcha" ? hold.site : hold.initialSite,
+      };
 };
 
 export const isBrowserOpen = (id: string): boolean => open.has(id);
+
+/**
+ * Opens an adaptive binary CDP screencast stream for an open `mode: "page"` handed-over browser.
+ * Replaces any prior viewer cleanly with `{ outcome: "closed", why: "Opened on another device." }`.
+ */
+export const openOwnerBrowserStream = (
+  id: string,
+  options: {
+    canFillCard: boolean;
+    settleMs?: number | undefined;
+    signal?: AbortSignal | undefined;
+    slowDrainMs?: number | undefined;
+    viewport?: BrowserViewport | undefined;
+  }
+): BrowserTurnStream | "gone" | "timedOut" => {
+  const session = open.get(id);
+  const hold = session?.ownerHold;
+  if (session === undefined || hold?.mode !== "page") {
+    return endedReasons.get(id) === "timedOut" ? "timedOut" : "gone";
+  }
+  const previous = hold.activeStream;
+  previous?.close("closed", "Opened on another device.");
+  const stream = startBrowserTurnStream({
+    ...options,
+    browser: session.browser,
+    isActionRunning: () => hold.isLooking || hold.isFillingCard,
+    onClose: () => {
+      if (hold.activeStream === stream) {
+        hold.activeStream = undefined;
+      }
+    },
+    previousStopped: previous?.stopped,
+    state: hold.pageState,
+    withCdpLock: (fn) => withHoldCdpLock(hold, fn),
+  });
+  hold.activeStream = stream;
+  return stream;
+};
 
 /**
  * His look at the page held in browser `id`, after his action: its view, `busy` while another look runs, `solved`
@@ -608,18 +484,23 @@ export const lookAtOwnerBrowser = async (
       return looked.view === undefined ? "solved" : looked;
     }
     const looked = await withinLimit(
-      lookAtPageView(
-        session.browser,
-        hold.pageState,
-        action,
-        options?.viewport,
-        options?.canFillCard === true
+      withHoldCdpLock(hold, () =>
+        lookAtPageView(
+          session.browser,
+          hold.pageState,
+          action,
+          options?.viewport,
+          options?.canFillCard === true
+        )
       ),
       closeHeld
     );
     if (looked === undefined) {
       await closeHeld();
       return "gone";
+    }
+    if (action !== undefined && looked.view !== undefined) {
+      hold.activeStream?.notifyAction(looked.view);
     }
     return looked;
   } catch (error) {
@@ -644,15 +525,17 @@ const runUse = async (
   session: OpenBrowser,
   use: Exclude<BrowserUse, { kind: "close" | "start" }>
 ): Promise<Exclude<BrowserUseAnswer, { error: string }>> => {
-  if (use.kind === "hand") return await handToOwner(id, session);
+  if (use.kind === "hand") {
+    return await handToOwner(id, session, use.checkoutUrl);
+  }
   if (use.kind === "captcha") return await holdForCaptcha(id, session);
   if (use.kind === "screenshot") {
     const image = await (await frontPageOf(session.browser)).screenshot();
     return { image: Buffer.from(image).toString("base64") };
   }
-  if (use.kind === "look") return await viewOf(id, session, use.from);
-  await act(session, use);
-  return await viewOf(id, session);
+  if (use.kind === "look") return await viewOfPage(id, session, use.from);
+  await actOnPage(session, use);
+  return await viewOfPage(id, session);
 };
 
 /** A new browser on `url`, all of it within the limit: one that comes too late is closed, since no one knows its id. */
@@ -765,13 +648,12 @@ export const runBrowserUse = async (
     if (open.has(use.id)) {
       clearTimeout(session.idle);
       const hold = ownerHoldOf(use.id);
-      if (hold === undefined) {
-        session.idle = idleTimerOf(use.id, IDLE_MS);
-      } else if (hold.mode === "page") {
-        session.idle = idleTimerOf(use.id, HIS_MS, "timedOut");
-      } else {
-        session.idle = ownerHoldTimerOf(use.id);
-      }
+      session.idle =
+        hold === undefined
+          ? idleTimerOf(use.id, IDLE_MS)
+          : hold.mode === "page"
+            ? idleTimerOf(use.id, HIS_MS, "timedOut")
+            : ownerHoldTimerOf(use.id);
     }
   }
 };

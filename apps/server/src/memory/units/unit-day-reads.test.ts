@@ -109,7 +109,7 @@ test("a written unit's original range never rereads another date's messages", as
     id: String(i),
     sender: "owner",
     source: "line",
-    text: facts[i] as string,
+    text: facts[i] ?? "",
   }));
   const sources = await import("./sources");
   const source = sources.sourceOf("line");
@@ -169,8 +169,8 @@ test("a Mail unit of an account Gmail now reads is read again from Gmail's copy,
           Date.parse(e.at) < (before?.getTime() ?? Number.POSITIVE_INFINITY)
       ),
   }));
-  const on = spyOn(sources, "otherMailReadersOf").mockImplementation(
-    () => [sources.sourceOf("gmail")] as never
+  const on = spyOn(sources, "otherMailReadersOf").mockImplementation(() =>
+    [sources.sourceOf("gmail")].filter(sources.hasReader)
   );
   try {
     expect(readBuiltFor(held, () => null)?.messages.map((m) => m.text)).toEqual(

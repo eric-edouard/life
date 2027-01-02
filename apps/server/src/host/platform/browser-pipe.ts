@@ -17,7 +17,7 @@ export type Send = (
 export type Listen = (
   method: string,
   listener: (params: unknown, sessionId?: string) => void
-) => void;
+) => () => void;
 
 const CALL_MS = 15_000;
 const DEBUG_OUT_FD = 3;
@@ -117,7 +117,7 @@ export const pipeOf = (
   const waiting = new Map<number, (m: Message) => void>();
   const listeners = new Map<
     string,
-    (params: unknown, sessionId?: string) => void
+    Set<(params: unknown, sessionId?: string) => void>
   >();
   const closeAll = (): void => {
     for (const settle of waiting.values()) {
@@ -129,13 +129,15 @@ export const pipeOf = (
     const raw = parsedOf(frame);
     const event = Event.safeParse(raw);
     if (event.success) {
-      try {
-        listeners.get(event.data.method)?.(
-          event.data.params,
-          event.data.sessionId
-        );
-      } catch {
-        // A listener never throws into the pipe's handler.
+      const registered = listeners.get(event.data.method);
+      if (registered !== undefined) {
+        for (const fn of [...registered]) {
+          try {
+            fn(event.data.params, event.data.sessionId);
+          } catch {
+            // A listener never throws into the pipe's handler.
+          }
+        }
       }
       return;
     }
@@ -163,8 +165,19 @@ export const pipeOf = (
   const listen: Listen = (
     method: string,
     listener: (params: unknown, sessionId?: string) => void
-  ): void => {
-    listeners.set(method, listener);
+  ): (() => void) => {
+    let set = listeners.get(method);
+    if (set === undefined) {
+      set = new Set();
+      listeners.set(method, set);
+    }
+    set.add(listener);
+    return (): void => {
+      set.delete(listener);
+      if (set.size === 0) {
+        listeners.delete(method);
+      }
+    };
   };
   return { listen, send };
 };
