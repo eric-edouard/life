@@ -6,21 +6,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.ericedouard.life.App
-import com.ericedouard.life.answers.NetworkName
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.signInPINRef
-import com.ericedouard.life.cards.CardPage
 import com.ericedouard.life.settings.Integration
-import com.ericedouard.life.settings.PairPage
-import com.ericedouard.life.settings.SettingsOpening
-import com.ericedouard.life.settings.SettingsPath
-import com.ericedouard.life.settings.openSettings
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.MIN_TOUCH_TARGET_DP
 import com.ericedouard.life.ui.Pill
@@ -65,38 +57,6 @@ fun heldSend(
         else -> null
     }
     return HeldSend(SendBlocker.SIGNED_OUT, why, recovery)
-}
-
-/** `heldSend` from what the app holds now; reads how he signs in again while a sign-in holds it. */
-@Composable
-internal fun App.heldSendNow(
-    channel: String?, networks: List<ListedNetwork>? = chats.list.newest?.networks,
-): HeldSend? {
-    val held = heldSend(
-        isLifeOutOfReach = thread.outOfReachSince != null,
-        sendsFromHere = chats.list.newest?.sendsFromHere,
-        networks = networks,
-        channel = channel,
-        integrations = store.settingsModel.integrations,
-        signInCard = channel?.let { thread.page?.card("fix:signed-out/$it") }?.takeIf { it.isAnswerable }?.card,
-    )
-    LaunchedEffect(channel, held?.blocker) {
-        if (held?.blocker == SendBlocker.SIGNED_OUT) store.settingsModel.refreshIntegrations()
-    }
-    return held
-}
-
-/** What holds the Send of `card`'s draft; mail has no network here. */
-@Composable
-internal fun App.heldSendOf(card: RequestForOwner?): HeldSend? = heldSendNow(card?.draft?.takeIf { !it.isMail }?.channel)
-
-/** Opens the page that lifts it. What waits stays as it is, and goes on his next tap on Send. */
-internal fun App.openRecovery(recovery: SendRecovery) = when (recovery) {
-    SendRecovery.Pair -> pages.open(PairPage)
-    is SendRecovery.ShowPin -> pages.open(CardPage(recovery.ref))
-    is SendRecovery.Reconnect -> openSettings(
-        SettingsOpening(listOf(SettingsPath.ReconnectNetwork(recovery.source, NetworkName.of(recovery.source)))),
-    )
 }
 
 /** Why Send is held, with its way out. It keeps a button's height from the start, so one read late moves nothing. */

@@ -35,7 +35,7 @@ import SwiftUI
                 .pendantPair, .pendantReplace, .pendantLightGuide, .confirm, .filesPicker,
                 .loginSources, .loginSource, .loginImport, .addCard, .photos, .camera, .computerScreen,
                 .messageVersions,
-                .pluginAnnotation, .leavePluginChat, .forward, .pairOtherOptions, .gallery:
+                .pluginAnnotation, .leavePluginChat, .forward, .sendRecovery, .pairOtherOptions, .gallery:
                 EmptyView()
             }
         }
