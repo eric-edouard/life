@@ -1,7 +1,7 @@
 import { Command } from "commander";
 
 import type { DesignChange } from "../design/design-basics";
-import { designBasics } from "../design/design-basics";
+import { designBasics, designListOf } from "../design/design-basics";
 import { designCatalogAt } from "../design/design-catalog-store";
 import type { ExitSlot } from "./cli-output";
 import { addSub, printJson, refusingCommand } from "./cli-output";
@@ -27,17 +27,9 @@ export function buildDesignCommand(slot: ExitSlot): Command {
       return 0;
     });
   addSub(cmd, "list", slot, () =>
-    refusingCommand(() => {
-      const { basics } = designCatalogAt().read();
-      return printJson(
-        Object.fromEntries(
-          Object.entries(designBasics).map(([key, basic]) => [
-            key,
-            { ...basic, value: basics[key] },
-          ])
-        )
-      );
-    })
+    refusingCommand(() =>
+      printJson(designListOf(designCatalogAt().read().basics))
+    )
   );
   addSub(cmd, "show <name>", slot, (name: string) =>
     refusingCommand(() => {
