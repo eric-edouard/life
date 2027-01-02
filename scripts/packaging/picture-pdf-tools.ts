@@ -158,6 +158,7 @@ const buildEnv = (bin: string, work: string) =>
           ...["ProgramData", "ProgramFiles", "ProgramFiles(x86)"],
           ...["SystemDrive", "SystemRoot", "ComSpec", "PATHEXT"],
           ...["CommonProgramFiles", "CommonProgramFiles(x86)"],
+          ...["PROCESSOR_ARCHITECTURE", "NUMBER_OF_PROCESSORS"],
         ],
         {
           LOCALAPPDATA: work,
