@@ -550,9 +550,9 @@ test("a turn deleted inside a voice chapter (never read again) takes the quotes 
       ],
     })
   );
-  const read = spyOn(voiceStores, "withCaughtUpStore").mockImplementation(
-    (async (r: (store: typeof s) => unknown) => r(s)) as never
-  );
+  const read = spyOn(voiceStores, "withCaughtUpStore").mockImplementation(((
+    r: (store: typeof s) => unknown
+  ) => Promise.resolve(r(s))) as never);
   const month = join(OBSERVATIONS, "2026-10.jsonl");
   const day = join(UNITS, "2026-10-14.jsonl");
   try {

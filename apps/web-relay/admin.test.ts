@@ -3,6 +3,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import type { NewName } from "./admin";
 import { adminHandler, claimOf, newNameAlertOf, tokenOf } from "./admin";
 import { CAA_NONE } from "./dns";
@@ -173,9 +175,10 @@ describe("the new-name mail", (): void => {
         return Promise.resolve(new Response("{}"));
       }
     )(added);
-    const body: { subject: string; text: string } = JSON.parse(
-      String(sent[0]?.init.body)
-    );
+    const rawBody = sent[0]?.init.body;
+    const body = z
+      .object({ subject: z.string(), text: z.string() })
+      .parse(JSON.parse(typeof rawBody === "string" ? rawBody : "{}"));
     expect([sent[0]?.url, body.subject]).toStrictEqual([
       "https://api.resend.com/emails",
       "🚨 [LIFE RELAY] New subdomain registered: sam-notes.hostedbyme.app (3/10 this week)",

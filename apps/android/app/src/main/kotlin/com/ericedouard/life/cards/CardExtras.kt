@@ -52,6 +52,7 @@ import com.ericedouard.life.answers.peopleToPick
 import com.ericedouard.life.blocks.AnswerPart
 import com.ericedouard.life.blocks.AnswerParts
 import com.ericedouard.life.people.NetworkIdentityRow
+import com.ericedouard.life.screen.BrowserTurnPage
 import com.ericedouard.life.screen.ComputerScreenPage
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPath
@@ -435,7 +436,8 @@ data class PeopleWalkPage(val initialRefs: List<String>) : Page {
                         onOpenMedia = { items, idx -> app.pages.open(RequestMediaPagerPage(items, idx)) },
                         adminRuns = app.store.adminRuns,
                         onOpenComputerScreen = { app.pages.open(ComputerScreenPage(it)) },
-                        onOpenEncryption = { app.pages.open(com.ericedouard.life.settings.EncryptionPage) },
+                        onOpenBrowserTurn = { app.pages.open(BrowserTurnPage(it)) },
+                        onOpenEncryption = { app.pages.open(com.ericedouard.life.settings.hub.EncryptionPage) },
                         onSignInNetwork = { net ->
                             app.openSettings(SettingsOpening(listOf(SettingsPath.ReconnectNetwork(net, NetworkName.of(net)))))
                         },

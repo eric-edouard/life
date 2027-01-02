@@ -413,9 +413,11 @@ const runTempStage = async (ctx: {
       },
     };
   } finally {
-    await rm(tmpDir, { force: true, recursive: true }).catch((): void => {
+    try {
+      await rm(tmpDir, { force: true, recursive: true });
+    } catch {
       // Best-effort temp dir cleanup (e.g. ENOTDIR if stagingRoot itself is unwritable).
-    });
+    }
   }
 };
 

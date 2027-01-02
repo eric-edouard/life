@@ -80,7 +80,7 @@ async function readUnitSourceLines(
   return kindOf(unit.source) === "voice"
     ? ((await spokenLines([unit], people.resolve, people.truth)).get(unit.id) ??
         [])
-    : ((await unitLines(unit, people))?.lines ?? []);
+    : (unitLines(unit, people)?.lines ?? []);
 }
 
 async function readShownClipForLine(

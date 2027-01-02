@@ -73,19 +73,20 @@ export function yearLines(history: History, o: PartInputs) {
   const span = o.span as string;
   const held = o.held({ span });
   const mine = months.filter((m) => m.day.startsWith(span));
-  const { next, taken } = paged(o, mine, o.before ? [] : held);
-  const heading = o.before ? `, before ${o.before}` : "";
+  const hasBefore = o.before !== undefined && o.before !== "";
+  const { next, taken } = paged(o, mine, hasBefore ? [] : held);
+  const heading = hasBefore ? `, before ${o.before}` : "";
   return [
     mine.length > 0
       ? `Months of ${span}, newest first${heading}:`
       : `(no month of ${span} was read yet)`,
     ...taken.map((m) => m.line),
-    ...(o.before ? [] : ["", ...held]),
+    ...(hasBefore ? [] : ["", ...held]),
     ...ending([
       ...taken.map((m) =>
         read({ part: "month", span: m.day.slice(0, 7) }, "its words and days")
       ),
-      ...(next
+      ...(next !== undefined && next !== ""
         ? [read({ before: next, part: "year", span }, "older months")]
         : []),
       evidenceRead(o, span),

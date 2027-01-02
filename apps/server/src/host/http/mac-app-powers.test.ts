@@ -108,7 +108,7 @@ const closed = [
   ["GET", "/computer-screen"],
   ["GET", "/computer-screen/still"],
   ["POST", "/computer-screen/input"],
-  ["POST", "/computer-screen/card"],
+  ["POST", "/browser-turn/card"],
   ["GET", "/computer-screen/clipboard"],
   ["POST", "/computer-screen/clipboard"],
   ["POST", "/web-address/proof"],
@@ -364,6 +364,19 @@ test("signed callers on the public port: both tool doors, device powers, revoke 
       { fromNotification: true, words: "Hello" },
     ]) {
       expect((await call(mac, "ask_life", args)).wire.join(" ")).toContain(
+        "only his phone"
+      );
+    }
+    const ordinary = await bearer("ordinary", {});
+    for (const args of [
+      { fromNotification: true, words: "Hello" },
+      {
+        cancelReason: "spoken_cancelled",
+        stop: true,
+        wakeStart: clock().toISOString(),
+      },
+    ]) {
+      expect((await call(ordinary, "ask_life", args)).wire.join(" ")).toContain(
         "only his phone"
       );
     }

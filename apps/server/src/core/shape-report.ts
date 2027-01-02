@@ -104,9 +104,10 @@ export function shapeKeysOf(json: unknown) {
       for (const item of value.slice(0, 5)) {
         walk(item, depth + 1);
       }
-    } else if (value && typeof value === "object") {
+    } else if (value !== null && typeof value === "object") {
       for (const [key, inside] of Object.entries(value)) {
-        if (shapeKeyOf(key)) {
+        const kept = shapeKeyOf(key);
+        if (typeof kept === "string" && kept !== "") {
           keys.add(key);
         }
         walk(inside, depth + 1);
@@ -136,7 +137,7 @@ export class ShapeReport extends Error {
       format: shape.format,
       keys: shape.keys.flatMap((key) => {
         const kept = shapeKeyOf(key);
-        return kept ? [kept] : [];
+        return typeof kept === "string" && kept !== "" ? [kept] : [];
       }),
     };
     super(`${SAID}: ${JSON.stringify(fields)}`);

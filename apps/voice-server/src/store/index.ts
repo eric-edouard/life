@@ -4,7 +4,6 @@ export {
   archivedAudioDigests,
   archiveFile,
   assertEmptyArchive,
-  lastArchiveCheck,
   OccupiedError,
   readArchiveCounts,
   readLiveRanges,

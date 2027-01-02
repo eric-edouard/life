@@ -1040,6 +1040,27 @@ describe("composer", () => {
     expect(pluginChat).toContain(".customHeaderBackNavigation(");
     expect(pluginChat).not.toContain("private var hasTrailingSideBar: Bool");
 
+    const computerScreen = app("ComputerScreen/ComputerScreenPage");
+    expect(computerScreen).toContain("@Environment(\\.hasTrailingSideBar)");
+    expect(computerScreen).toContain(
+      "CloseItem(accessibilityID: AID.computerScreenClose, close: close)"
+    );
+    expect(computerScreen).toContain(".ensuringNavigationStack()");
+
+    const browserTurn = app("ComputerScreen/BrowserTurnPage");
+    expect(browserTurn).toContain("@Environment(\\.hasTrailingSideBar)");
+    expect(browserTurn).toContain("InlineBackButton(");
+    expect(browserTurn).toContain("RailBackItem(");
+    expect(browserTurn).toContain(
+      "CloseItem(accessibilityID: AID.browserTurnClose, close: close)"
+    );
+    expect(browserTurn).toContain(".ensuringNavigationStack()");
+
+    const outsideThread = app("Root/OutsideThread");
+    expect(outsideThread).toContain(
+      ".environment(\\.isInNavigationStack, false)"
+    );
+
     const hiddenNavBar =
       /\.toolbar\(\s*\.hidden\s*,\s*for:\s*\.navigationBar\s*\)|\.toolbarVisibility\(\s*\.hidden\s*,\s*for:\s*\.navigationBar\s*\)|\.navigationBarHidden\(|\.navigationBarBackButtonHidden\(/u;
     const allowedHiddenNavBar = new Set([

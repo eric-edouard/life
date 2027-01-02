@@ -27,11 +27,12 @@ test("fullReleaseNotesOf strips verified tag header and keeps full untruncated n
   expect(extracted).not.toContain("Commit:");
 });
 
-test("copyReleaseNotes writes untruncated notes when present and falls back to empty file on rehearsals", async () => {
+test("copyReleaseNotes writes untruncated notes, allows unset local builds, and rejects missing or empty release files", async () => {
   using dir = testWorkspace();
   const source = join(dir.path, "approved-notes.md");
+  const blank = join(dir.path, "empty-notes.md");
   const outWithNotes = join(dir.path, "with-notes");
-  const outFallback = join(dir.path, "fallback");
+  const outLocal = join(dir.path, "local");
 
   await writeFile(source, "- First line\n- Second line\n", "utf-8");
   const written = await copyReleaseNotes(outWithNotes, source);
@@ -40,10 +41,18 @@ test("copyReleaseNotes writes untruncated notes when present and falls back to e
     "- First line\n- Second line\n"
   );
 
-  const empty = await copyReleaseNotes(
-    outFallback,
-    join(dir.path, "missing.md")
-  );
-  expect(empty).toBe(join(outFallback, "release-notes.md"));
-  expect(await readFile(empty, "utf-8")).toBe("");
+  // Local dev build without LIFE_RELEASE_NOTES_FILE writes an empty file cleanly.
+  const local = await copyReleaseNotes(outLocal, "");
+  expect(local).toBe(join(outLocal, "release-notes.md"));
+  expect(await readFile(local, "utf-8")).toBe("");
+
+  // Release build with explicit LIFE_RELEASE_NOTES_FILE fails closed if missing or empty.
+  await expect(
+    copyReleaseNotes(join(dir.path, "missing"), join(dir.path, "missing.md"))
+  ).rejects.toThrow("Release notes file not found");
+
+  await writeFile(blank, "   \n", "utf-8");
+  await expect(
+    copyReleaseNotes(join(dir.path, "blank"), blank)
+  ).rejects.toThrow("Release notes file is empty");
 });

@@ -1,6 +1,7 @@
 package com.ericedouard.life.settings.phone
 
 import com.ericedouard.life.settings.DayPicture
+import com.ericedouard.life.settings.SettingsView
 import com.ericedouard.life.settings.Yesterday
 
 import androidx.compose.foundation.background

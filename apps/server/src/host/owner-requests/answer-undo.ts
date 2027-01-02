@@ -6,7 +6,7 @@ import { clock } from "../../core/clock";
 import { checkHostTakeover } from "../../core/host-lease";
 import { notDone } from "../../core/refused";
 import { requestAnswerEventIdOf } from "../../events/events";
-import { captchaNeedOf } from "../../memory/asks/needs";
+import { browserNeedOf } from "../../memory/asks/needs";
 import {
   LATER,
   liftLaterOf,
@@ -124,8 +124,8 @@ function undoPoliciesOf(
       optionMarksOf(o).map((m) => OPTION_MARK_RULES[m].undoPolicy)
     )
   );
-  // A skipped CAPTCHA's browser went back to its worker with the answer.
-  if (act === "run" || captchaNeedOf(d.needs) !== undefined) {
+  // A browser card's browser was returned to its worker (CAPTCHA) or destroyed (page) with the answer.
+  if (act === "run" || browserNeedOf(d.needs) !== undefined) {
     policies.add("never");
   }
   if (d.end !== undefined || d.doneSeen !== undefined) {

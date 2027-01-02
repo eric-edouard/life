@@ -184,7 +184,9 @@ it("a run that begins after its turn was closed counts no event as handed", asyn
   const { promise: begun, resolve: begin } = Promise.withResolvers<void>();
   watchTurnRun(agentService, turn, {
     begun,
-    ended: new Promise(() => undefined),
+    ended: new Promise(() => {
+      // Never settles.
+    }),
   });
   begin();
   await begun; // the watcher's then, registered first, has run

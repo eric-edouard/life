@@ -89,11 +89,12 @@ import { turnRuleOf } from "./turn-modes";
  */
 function commitAgentFiles(a: AgentRow, s: AssignmentRow) {
   const repo = settings().agentService?.agentsRepo;
-  if (!repo) {
+  if (typeof repo !== "string" || repo === "") {
     return;
   }
   const home = agentHomeOf(repo, a);
-  const inRepo = home ? pathInside(repo, home) : null;
+  const inRepo =
+    typeof home === "string" && home !== "" ? pathInside(repo, home) : null;
   if (inRepo === null) {
     return;
   }
@@ -602,7 +603,7 @@ async function tryRemind(
     );
     // Another finalizer (e.g. move fencing) may have closed the turn while `runtime.send` was awaiting.
     const after = turnOf(db, t.id);
-    if (!after || after.ended_at) {
+    if (!after || (after.ended_at ?? "") !== "") {
       unwatchTurn(db, t.id);
       await stopOpenRun(agentService, decision.agent.id, {
         ...t,
@@ -662,9 +663,10 @@ export async function settleAgentTurn(
         return undefined;
       });
   const t = turnOf(db, turn);
-  const a = t && !t.ended_at && agentOf(db, t.agent_id);
-  const s = a && assignmentOf(db, t.assignment_id);
-  if (!(t && a && s)) {
+  const a =
+    t !== null && (t.ended_at ?? "") === "" ? agentOf(db, t.agent_id) : null;
+  const s = a !== null && t !== null ? assignmentOf(db, t.assignment_id) : null;
+  if (t === null || a === null || s === null) {
     unwatchTurn(db, turn);
     return false;
   }

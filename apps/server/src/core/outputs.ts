@@ -51,8 +51,14 @@ export const OUTPUTS = {
     label: "Past calendar",
     on: () => {
       const { pastCalendar } = settings();
-      return Boolean(
-        pastCalendar && (pastCalendar.account || permissionsHelperPath())
+      if (!pastCalendar) {
+        return false;
+      }
+      const account = pastCalendar.account;
+      const helper = permissionsHelperPath();
+      return (
+        (typeof account === "string" && account !== "") ||
+        (typeof helper === "string" && helper !== "")
       );
     },
   },

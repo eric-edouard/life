@@ -1505,6 +1505,11 @@ describe("live-voice routes and conversation manager", () => {
         cause: "voice-restarts",
         reason: "failed",
       });
+      const back = await voice.openReady(`?resume=${lost.id}`);
+      expect(lines.mock.calls).toContainEqual([
+        "live-voice.resumed",
+        { conversation: back.id, from: lost.id },
+      ]);
 
       const said = await voice.openReady();
       voice.say(said.id, 1, "GOODBYE");

@@ -124,6 +124,7 @@ export async function fetchGeminiVoices(
         `${apiBase.replace(/\/$/, "")}/v1beta/voices${qs}`,
         {
           headers: { "x-goog-api-key": apiKey },
+          redirect: "error",
           signal: AbortSignal.timeout(8_000),
         }
       );

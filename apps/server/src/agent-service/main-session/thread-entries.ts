@@ -558,7 +558,12 @@ export function react(
       entry,
       JSON.stringify(r === null ? others : [...others, { at, by, with: r }])
     );
-    if (by === "owner" && r !== null && row.assignment) {
+    if (
+      by === "owner" &&
+      r !== null &&
+      typeof row.assignment === "string" &&
+      row.assignment !== ""
+    ) {
       queue(db, REPLY_REACTED, [
         {
           assignment: row.assignment,

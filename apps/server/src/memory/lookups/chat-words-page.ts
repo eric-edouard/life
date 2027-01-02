@@ -233,7 +233,12 @@ export async function readChatsPage(
   liveSources: readonly Descriptor[] = enabledSources(),
   budget = Number.POSITIVE_INFINITY
 ) {
-  if (!(o.who || o.chat)) {
+  if (
+    !(
+      (typeof o.who === "string" && o.who !== "") ||
+      (typeof o.chat === "string" && o.chat !== "")
+    )
+  ) {
     return null;
   }
   const people = await readPeople();
@@ -244,9 +249,18 @@ export async function readChatsPage(
   const sources = givenSources ?? tables().CHATS;
   const target = scopedChatTargetOf(o.chat, sources);
   const query = { ...o, chat: target.chat };
-  const before = o.before ? new Date(o.before).toISOString() : undefined;
-  const known = o.who ? meant(o.who, people).known : undefined;
-  const ref = known ? `person:${known}` : `${UNKNOWN}${o.who}`;
+  const before =
+    typeof o.before === "string" && o.before !== ""
+      ? new Date(o.before).toISOString()
+      : undefined;
+  const known =
+    typeof o.who === "string" && o.who !== ""
+      ? meant(o.who, people).known
+      : undefined;
+  const ref =
+    typeof known === "string" && known !== ""
+      ? `person:${known}`
+      : `${UNKNOWN}${o.who}`;
   const res = readWhoChats(
     query,
     known,
@@ -257,7 +271,11 @@ export async function readChatsPage(
     people,
     liveSources
   );
-  if (res.person && !known && res.events.length === 0) {
+  if (
+    res.person &&
+    (typeof known !== "string" || known === "") &&
+    res.events.length === 0
+  ) {
     return asData([
       ...unread(res.failed),
       `(${nameRefusalOf(o.who as string, people)})`,
@@ -271,7 +289,7 @@ export async function readChatsPage(
   const canonicalChatOf = canonicalChatResolver();
   const style = await readChatsStyleLines(
     { chat: target.chat, source: target.source, sources: metaSources },
-    known && ref,
+    typeof known === "string" && known !== "" ? ref : undefined,
     people,
     () => sent
   );

@@ -55,8 +55,8 @@ test("an empty answer or a refusal throws", async () => {
       describeAt(down.url.origin, new Uint8Array(), "x")
     ).rejects.toThrow("503");
   } finally {
-    empty.stop(true);
-    down.stop(true);
+    await empty.stop(true);
+    await down.stop(true);
   }
 });
 

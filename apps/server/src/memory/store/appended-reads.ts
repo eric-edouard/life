@@ -25,7 +25,9 @@ export const readAppendedList = <T>(path: string, schema: z.ZodType<T>) =>
     path,
     schema,
     () => [],
-    (all, row) => all.push(row)
+    (all, row) => {
+      all.push(row);
+    }
   );
 
 /** An append-only file read incrementally as latest-line-wins by `keyOf`: callers never mutate the map. */
@@ -38,5 +40,7 @@ export const readAppendedLatest = <T>(
     path,
     schema,
     () => new Map(),
-    (all, row) => all.set(keyOf(row), row)
+    (all, row) => {
+      all.set(keyOf(row), row);
+    }
   );

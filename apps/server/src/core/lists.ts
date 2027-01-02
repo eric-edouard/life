@@ -90,7 +90,12 @@ export function packed<T>(list: T[], budget: number, size: (x: T) => number) {
 export function isNextPageKnown(keys: readonly string[], limit: number) {
   const sorted = keys.toSorted();
   const edge = sorted.at(-limit);
-  return sorted.length > limit && !!edge && (sorted[0] as string) < edge;
+  return (
+    sorted.length > limit &&
+    edge !== undefined &&
+    edge !== "" &&
+    (sorted[0] as string) < edge
+  );
 }
 
 /**
@@ -104,14 +109,21 @@ export function newestDays<T>(
   limit: number,
   before?: string
 ) {
-  const left = before ? items.filter((x) => keyOf(x) < before) : items;
+  const left =
+    typeof before === "string" && before !== ""
+      ? items.filter((x) => keyOf(x) < before)
+      : items;
   const edge = left[limit - 1];
-  const taken = edge
-    ? left.filter((x) => keyOf(x) >= keyOf(edge))
-    : left.slice();
+  const taken =
+    edge !== undefined
+      ? left.filter((x) => keyOf(x) >= keyOf(edge))
+      : left.slice();
   const last = taken.at(-1);
   return {
-    next: last && taken.length < left.length ? keyOf(last) : undefined,
+    next:
+      last !== undefined && taken.length < left.length
+        ? keyOf(last)
+        : undefined,
     taken,
   };
 }

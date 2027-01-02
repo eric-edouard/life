@@ -53,7 +53,7 @@ export function plannedOf(
     const id = byId.has(n.id)
       ? n.id
       : match(n, n.id).find((candidate) => !joined.has(candidate));
-    if (!id) {
+    if (typeof id !== "string" || id === "") {
       const agreed = agreedOn.get(n.id);
       return agreed ? { ...n, agreed } : n;
     }

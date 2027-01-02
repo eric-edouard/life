@@ -133,7 +133,7 @@ export function readClosenessDays(
     .query<CellRow, [string]>("select * from closeness_days where day >= ?")
     .all(from)) {
     const who = persons.get(`${c.source}|${c.chat}`);
-    if (!who) {
+    if (typeof who !== "string" || who === "") {
       continue;
     }
     const d = dayOf(days, who, c.day);

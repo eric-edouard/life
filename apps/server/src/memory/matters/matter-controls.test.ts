@@ -171,7 +171,7 @@ test("step-owner-ref-only: controls use one owning-ref lookup; selected endings 
   expect(ended?.now.steps[0]?.ending).toBe("done");
   expect(ended?.now.steps[1]?.ending).toBeUndefined();
   expect(ended?.now.lifecycle).toBe("open");
-  const count = readMatterWithEvents(ID, undefined, opts.file)?.events?.length;
+  const count = readMatterWithEvents(ID, undefined, opts.file)?.events.length;
   expect(count).toBe(4);
   expect(recordMatterControl(ID, { kind: "reopen" }, opts)?.isWritten).toBe(
     false
@@ -187,8 +187,12 @@ test("step-owner-ref-only: controls use one owning-ref lookup; selected endings 
   expect(full?.now.steps.every((s) => !s.ending)).toBe(true);
   expect(
     readMatterWithEvents(ID, undefined, opts.file)
-      ?.events?.slice(-2)
-      .every((e) => e.kind === "step_reopened" && !e.undoes)
+      ?.events.slice(-2)
+      .every(
+        (e) =>
+          e.kind === "step_reopened" &&
+          (typeof e.undoes !== "string" || e.undoes === "")
+      )
   ).toBe(true);
 });
 

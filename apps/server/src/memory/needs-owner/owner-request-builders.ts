@@ -38,7 +38,14 @@ import { guessQuestionOf, ownerRequestAskOf } from "./person-asks";
 export function buildEndingRequests(c: Ctx): Ranked[] {
   return (c.heldMatter ?? []).flatMap((m) => {
     const closingRef = m.closingRefs?.[0]?.ref;
-    if (!(closingRef && isClosingMatter(m)) || c.deleted.has(m.id)) {
+    if (
+      !(
+        typeof closingRef === "string" &&
+        closingRef !== "" &&
+        isClosingMatter(m)
+      ) ||
+      c.deleted.has(m.id)
+    ) {
       return [];
     }
     const closingSource = sourcesOfMatter(m).find((s) => s.ref === closingRef);
@@ -156,7 +163,10 @@ export function buildPersonRequests(c: Ctx): Ranked[] {
     const lines = byGuess.get(ref) ?? [];
     // Asked only while an open matter rides on it (his choice of 5 Dec 2026); else Life goes by its guess unasked.
     const [matterId] = ridesOn(c, lines, [ref]).matterIds;
-    const matter = matterId ? mattersById.get(matterId) : undefined;
+    const matter =
+      typeof matterId === "string" && matterId !== ""
+        ? mattersById.get(matterId)
+        : undefined;
     // One ask per person: a guess folded into another is asked through the one it folds into.
     if (!(matter && people.isGuess(ref) && people.refOf(ref) === ref)) {
       return [];
@@ -174,7 +184,7 @@ export function buildPersonRequests(c: Ctx): Ranked[] {
     // The message it rests on, shown whole (the phone translates it); none from a recording, whose quote is Life's summary.
     const message = liveEvidence
       .map((e) => ({ quote: e.quote, where: c.where.get(e.unit) }))
-      .find((e) => e.where && !e.where.isHeard);
+      .find((e) => e.where !== undefined && !e.where.isHeard);
     return ranked(
       c,
       "guessed person",

@@ -51,16 +51,16 @@ const SKIPPED = /^\d+$/;
 /** Why `span` is not one this part takes the form of: a turn's ref for `conversation`, else a year or a month. */
 function spanErrorOf(part: string, span?: string) {
   if (part === "conversation") {
-    return span && parseTurnRef(span)
+    return typeof span === "string" && span !== "" && parseTurnRef(span)
       ? null
       : 'the part "conversation" takes the ref of a recording\'s turn as its span (<job>:<turn>@<instant>)';
   }
   if (part === "reach") {
-    return span && !SKIPPED.test(span)
+    return typeof span === "string" && span !== "" && !SKIPPED.test(span)
       ? `span "${span}" is not a count of accounts to skip`
       : null;
   }
-  return span && !SPAN.test(span)
+  return typeof span === "string" && span !== "" && !SPAN.test(span)
     ? `span "${span}" is not a year (YYYY) or a month (YYYY-MM)`
     : null;
 }
@@ -78,7 +78,7 @@ export function partErrorOf(
     return `no part "${o.part}" (parts: ${offered.join(", ")})`;
   }
   const bad = spanErrorOf(o.part, o.span);
-  if (bad) {
+  if (typeof bad === "string" && bad !== "") {
     return bad;
   }
   if (o.part === "year" || o.part === "month") {
@@ -90,19 +90,21 @@ export function partErrorOf(
     o.part !== "evidence" &&
     o.part !== "conversation" &&
     o.part !== "reach" &&
-    o.span
+    typeof o.span === "string" &&
+    o.span !== ""
   ) {
     return `the part "${o.part}" takes no span`;
   }
   if (
-    o.before &&
+    typeof o.before === "string" &&
+    o.before !== "" &&
     o.part !== "evidence" &&
     o.part !== "year" &&
     o.part !== "latest"
   ) {
     return `the part "${o.part}" takes no before`;
   }
-  if (o.before && !isDay(o.before)) {
+  if (typeof o.before === "string" && o.before !== "" && !isDay(o.before)) {
     return `before "${o.before}" is not a day (YYYY-MM-DD)`;
   }
   return null;
@@ -115,7 +117,8 @@ export function parseReadPartRef(
   const [subject = "", part = "", ...rest] = id.split("/");
   const before =
     rest.length >= 2 && rest.at(-2) === "before" ? rest.at(-1) : undefined;
-  const middle = before ? rest.slice(0, -2) : rest;
+  const middle =
+    typeof before === "string" && before !== "" ? rest.slice(0, -2) : rest;
   const bad = (reason: string) => ({
     error: `"${id}" is not a read part ref (<subject>/<part>[/<span>][/before/<day>], like person:ana/evidence/2024-03): ${reason}`,
   });
@@ -127,14 +130,21 @@ export function parseReadPartRef(
   }
   const [span] = middle;
   const why = partErrorOf({ before, part, span });
-  return why
+  return typeof why === "string" && why !== ""
     ? bad(why)
     : { ref: { before, part: part as ReadPart, span, subject } };
 }
 
 /** A ref as the text `fetch` takes. */
 export const readPartRefOf = (r: ReadPartRef) =>
-  [r.subject, r.part, r.span, ...(r.before ? ["before", r.before] : [])]
+  [
+    r.subject,
+    r.part,
+    r.span,
+    ...(typeof r.before === "string" && r.before !== ""
+      ? ["before", r.before]
+      : []),
+  ]
     .filter(Boolean)
     .join("/");
 

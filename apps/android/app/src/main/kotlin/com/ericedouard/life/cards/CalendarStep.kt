@@ -5,7 +5,7 @@ import androidx.compose.runtime.LaunchedEffect
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.isMissingCalendar
 import com.ericedouard.life.matters.Matters
-import com.ericedouard.life.settings.SettingDetailPage
+import com.ericedouard.life.settings.hub.SettingDetailPage
 import com.ericedouard.life.settings.SettingsModel
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPath

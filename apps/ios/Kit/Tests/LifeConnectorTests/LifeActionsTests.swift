@@ -366,6 +366,11 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func browserTurn(_: BrowserTurn.LookRequest, for _: PairingTarget) async throws -> BrowserTurn.Answer {
         BrowserTurn.Answer(outcome: .signedIn, why: "signed in")
     }
+    func fillBrowserTurnCard(_: BrowserTurn.CardWrite, for _: PairingTarget) async throws
+        -> Set<BrowserTurn.CardPart.Kind>
+    {
+        []
+    }
     func signInMatches(_: SiteSignIn.MatchesRequest, for _: PairingTarget) -> SiteSignIn.MatchesAnswer {
         SiteSignIn.MatchesAnswer(matches: [])
     }
@@ -441,9 +446,6 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     }
     func writeComputerClipboard(_ write: ComputerScreen.ClipboardWrite) async throws {
         try await computer.writeClipboard(write)
-    }
-    func fillCard(_ write: ComputerScreen.CardWrite) async throws -> Set<ComputerScreen.CardPart.Kind> {
-        try await computer.fillCard(write)
     }
     static var noOnePassword: VaultOnePassword.Status {
         VaultOnePassword.Status(connected: false, opFound: false, opSupported: false)

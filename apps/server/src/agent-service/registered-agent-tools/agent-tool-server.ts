@@ -6,12 +6,9 @@ import {
   turnOf,
 } from "../../agent-service-reads/agent-service-read";
 import { DOOR_PATH, parseSpend } from "../../core/agent-tool-wire";
-import {
-  newTraceId,
-  parseTraceId,
-  recordSpan,
-  TRACE_HEADER,
-} from "../../core/trace";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
+import { newTraceId, recordSpan } from "../../core/trace";
 import { text } from "../../host/connector/connector-http";
 import type { LifeServer } from "../../host/http/mcp-tool";
 import { activeTurnOf } from "../agent-turns/active-turns";
@@ -52,7 +49,7 @@ async function spendingFetch(
     return text("not a spend", 400);
   }
   return Response.json({
-    stop: await spendingStopInTurn(agentService, id, spend.usd, grant.turnId),
+    stop: spendingStopInTurn(agentService, id, spend.usd, grant.turnId),
   });
 }
 
@@ -103,10 +100,7 @@ export function agentToolRequestHandler(agentService: AgentService) {
     (req: Request, id: string, grant: TurnCredentialGrant) => Promise<Response>
   > = {
     mcp: (req, id, grant) => {
-      const traceId =
-        grant.traceId ??
-        parseTraceId(req.headers.get(TRACE_HEADER)) ??
-        newTraceId();
+      const { traceId } = grant;
       return servedOnce(
         registeredAgentToolServer(agentService, id, grant),
         req,
@@ -122,10 +116,7 @@ export function agentToolRequestHandler(agentService: AgentService) {
       if (!isReadingThisLife()) {
         return text("not found", 404);
       }
-      const traceId =
-        grant.traceId ??
-        parseTraceId(req.headers.get(TRACE_HEADER)) ??
-        newTraceId();
+      const { traceId } = grant;
       const spanId = newTraceId();
       const started = performance.now();
       try {
@@ -162,8 +153,9 @@ export function agentToolRequestHandler(agentService: AgentService) {
   ) => {
     const url = new URL(req.url);
     const [, path, id] = DOOR_PATH.exec(url.pathname) ?? [];
-    const serve = path && paths[path];
-    if (!(serve && id)) {
+    const serve =
+      typeof path === "string" && path !== "" ? paths[path] : undefined;
+    if (serve === undefined || typeof id !== "string" || id === "") {
       return text("not found", 404);
     }
     const given = req.headers.get("authorization")?.replace(BEARER, "") ?? "";
@@ -218,7 +210,15 @@ async function servedOnce(
   clientId: string,
   extra: Record<string, string>
 ) {
-  const close = () => server.mcp.close().catch(() => undefined);
+  const close = () =>
+    server.mcp.close().catch((error: unknown) => {
+      log("agent-service.runtime", {
+        ...errorOf(error),
+        clientId,
+        ok: false,
+        what: "mcp.close",
+      });
+    });
   let res: Response;
   try {
     res = await createMcpHandler(() => server.mcp, {}).fetch(req, {

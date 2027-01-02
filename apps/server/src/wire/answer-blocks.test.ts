@@ -20,7 +20,9 @@ const GUIDE_PAGES = /a page of his phone \(([^)]+)\)/;
 function split(chunks: string[]) {
   const heard = { blocks: [] as string[], words: "" };
   const s = blockSplitter({
-    block: (f, isOpen) => heard.blocks.push(isOpen ? `open ${f.kind}` : f.kind),
+    block: (f, isOpen) => {
+      heard.blocks.push(isOpen ? `open ${f.kind}` : f.kind);
+    },
     words: (t) => {
       heard.words += t;
     },
@@ -72,7 +74,9 @@ test("every `life:` fence is a block, never words: indented (its space a chunk o
 test("a reply that ends on its closing fence, with no newline, is one closed block", () => {
   const got: { closed: boolean; kind: string }[] = [];
   const s = blockSplitter({
-    block: (b, miss) => got.push({ closed: !miss, kind: b.kind }),
+    block: (b, miss) => {
+      got.push({ closed: !miss, kind: b.kind });
+    },
     words: () => undefined,
   });
   s.push('```life:question\n{"a":1}\n```');
@@ -126,7 +130,14 @@ test("settings-phone-backup-route: the settings block names settings' keys or hi
         ? name.split("=")[1]?.trim().replaceAll('"', "")
         : name.trim()
     );
-  expect(cases.sort()).toEqual([...PHONE_PAGES].sort());
+  const compareStrings = (a: string | undefined, b: string | undefined) => {
+    const sa = String(a);
+    const sb = String(b);
+    return sa < sb ? -1 : sa > sb ? 1 : 0;
+  };
+  expect(cases.sort(compareStrings)).toEqual(
+    [...PHONE_PAGES].sort(compareStrings)
+  );
   // The main session's guide names the same pages: a page the phone dropped is never offered.
   const named = GUIDE_PAGES.exec(BLOCKS.settings.guide)?.[1];
   expect(named?.split(",").map((p) => p.trim().replaceAll("`", ""))).toEqual([

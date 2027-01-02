@@ -133,7 +133,10 @@ export function readCalendarArrivals(
     events.restored
   ).map((a) => {
     const line = events.byAppointment.get(a.id);
-    if (a.zone || !(receipts?.get(a.id)?.isGone || line?.op === "refused")) {
+    if (
+      (typeof a.zone === "string" && a.zone !== "") ||
+      !(receipts?.get(a.id)?.isGone === true || line?.op === "refused")
+    ) {
       return a;
     }
     return {
@@ -228,7 +231,10 @@ export async function readAppointmentCalendar(
                 id,
                 {
                   link: e.props.lifeLink ?? null,
-                  ...(e.props.lifeUnit ? { unit: e.props.lifeUnit } : {}),
+                  ...(typeof e.props.lifeUnit === "string" &&
+                  e.props.lifeUnit !== ""
+                    ? { unit: e.props.lifeUnit }
+                    : {}),
                 },
               ] as const,
             ]

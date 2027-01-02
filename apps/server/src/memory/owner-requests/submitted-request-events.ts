@@ -12,7 +12,7 @@ import type { RequestNeed } from "../asks/needs";
 import {
   accessOf,
   amountOf,
-  captchaNeedOf,
+  browserNeedOf,
   isQrAskingOtherOf,
 } from "../asks/needs";
 import { StoredReviewFile } from "../asks/review-files";
@@ -189,7 +189,9 @@ export const sentIdsOf = (ids: readonly string[]) => ({
 });
 /** Every message a send line's send made, in order: none on a `SendFailed` line that keeps no ids. */
 export const eventIdsOf = (s: { eventId?: string; moreEventIds?: string[] }) =>
-  s.eventId ? [s.eventId, ...(s.moreEventIds ?? [])] : [];
+  typeof s.eventId === "string" && s.eventId !== ""
+    ? [s.eventId, ...(s.moreEventIds ?? [])]
+    : [];
 /** `eventId`, `moreEventIds`: the parts of a half-sent draft that went, when the next was surely not sent (`laterPartFailed`): his Undo deletes them. */
 export const SendFailed = Sent.omit({ kind: true })
   .partial({ eventId: true })
@@ -572,7 +574,9 @@ export const shownOutcomeOf = <L extends { at: string; error?: string }>(
 ) =>
   line && {
     at: line.at,
-    ...(line.error ? { error: line.error } : {}),
+    ...(typeof line.error === "string" && line.error !== ""
+      ? { error: line.error }
+      : {}),
     ...(made === "eventId" && "popupsConfirmed" in line
       ? { popupsConfirmed: line.popupsConfirmed }
       : {}),
@@ -585,9 +589,10 @@ export function doneSeenShownOf(l?: DoneSeen, needs?: readonly RequestNeed[]) {
     return null;
   }
   if (accessOf(needs)) {
-    const asked = l.error
-      ? `Life could not show this on your computer: ${l.error}`
-      : computerHandoffShownLine();
+    const asked =
+      typeof l.error === "string" && l.error !== ""
+        ? `Life could not show this on your computer: ${l.error}`
+        : computerHandoffShownLine();
     return {
       line:
         l.state === "seen"
@@ -596,15 +601,16 @@ export function doneSeenShownOf(l?: DoneSeen, needs?: readonly RequestNeed[]) {
       state: l.state,
     };
   }
-  if (captchaNeedOf(needs)) {
+  if (browserNeedOf(needs)?.mode === "captcha") {
     return { line: "CAPTCHA solved", state: l.state };
   }
   if (l.state === "maybe") {
     return { line: maybeLineOf(l), state: l.state };
   }
-  const notFound = l.error
-    ? `Life could not look in your accounts: ${l.error}`
-    : "Not in your accounts yet";
+  const notFound =
+    typeof l.error === "string" && l.error !== ""
+      ? `Life could not look in your accounts: ${l.error}`
+      : "Not in your accounts yet";
   const amount = l.state === "seen" ? amountOf(needs) : undefined;
   return {
     line: l.state === "seen" ? "Paid: Life saw it in your accounts" : notFound,
@@ -618,22 +624,35 @@ export function doneSeenShownOf(l?: DoneSeen, needs?: readonly RequestNeed[]) {
 /** A `maybe` put to him: "Is it your transfer to MS. SARANYA M. on 3 Dec, 11:34? Tap I've paid". */
 function maybeLineOf(l: DoneSeen) {
   const paid = l.paidAt;
-  const day = paid && when(isDay(paid) ? paid : wall(paid).day).date;
-  const at = paid && !isDay(paid) ? `, ${time(paid)}` : "";
-  return `Is it your transfer${l.payee ? ` to ${l.payee}` : ""}${day ? ` on ${day}${at}` : ""}? Tap I've paid`;
+  const day =
+    typeof paid === "string" && paid !== ""
+      ? when(isDay(paid) ? paid : wall(paid).day).date
+      : undefined;
+  const at =
+    typeof paid === "string" && paid !== "" && !isDay(paid)
+      ? `, ${time(paid)}`
+      : "";
+  return `Is it your transfer${typeof l.payee === "string" && l.payee !== "" ? ` to ${l.payee}` : ""}${typeof day === "string" && day !== "" ? ` on ${day}${at}` : ""}? Tap I've paid`;
 }
 
 /** How Life sees `d`'s step done now: `payment` while payments are on and its code asks no other amount than its own (amendment 1: a card with no channel to look in is `tap`), `access` while the permissions helper is there to check the Mac, else `tap`. */
 export const doneSeenByOf = (
   d: Pick<SubmittedRequestForOwner, "doneSeenBy" | "needs">
-): (typeof DONE_SEEN_BY)[number] =>
-  (d.doneSeenBy === "payment" &&
+): (typeof DONE_SEEN_BY)[number] => {
+  if (
+    d.doneSeenBy === "payment" &&
     payments() &&
-    amountOf(d.needs) &&
-    !isQrAskingOtherOf(d.needs) &&
-    "payment") ||
-  (d.doneSeenBy === "access" &&
-    permissionsHelperPath() &&
-    accessOf(d.needs) &&
-    "access") ||
-  "tap";
+    amountOf(d.needs) !== undefined &&
+    !isQrAskingOtherOf(d.needs)
+  ) {
+    return "payment";
+  }
+  if (
+    d.doneSeenBy === "access" &&
+    permissionsHelperPath() !== undefined &&
+    accessOf(d.needs) !== undefined
+  ) {
+    return "access";
+  }
+  return "tap";
+};

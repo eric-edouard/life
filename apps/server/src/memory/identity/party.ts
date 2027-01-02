@@ -133,7 +133,7 @@ export function partyOf(
     const line = people.relationOf(now);
     return {
       kind: people.isOrganization(now) ? "organization" : "person",
-      ...(line ? { line } : {}),
+      ...(typeof line === "string" && line !== "" ? { line } : {}),
       name: people.nameOf(now),
       ...(picture ? { picture: { id: picture.id } } : {}),
       ref: now,

@@ -18,6 +18,7 @@ const minorTag = /^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.0$/u;
 const speculativeRcTag =
   /^v(?<major>0|[1-9]\d*)\.(?<minor>0|[1-9]\d*)\.0-rc\.(?<short>[0-9a-f]{8})(?:-(?<seq>[1-9]\d*))?$/u;
 const COMMIT_SHA = /^[0-9a-f]{40}$/u;
+const MAX_GENERATED_COMMITS = 200;
 const SHORT_RC_SHA = 8;
 const BASELINE_TAG = "v0.9.0";
 const contract = "apps/voice-server/openapi.json";
@@ -357,6 +358,96 @@ const verifiedSpeculativeNotes = (
   return `${info.header}\nIndependent privacy audit: safe\n\n${message.slice(prefix.length)}`;
 };
 
+/**
+ * Generates plain Markdown release notes from the commits that actually landed in `commit` since the newest prior
+ * minor release tag (`vX.Y.0`), grouped by patch tag. Used by `workflow_dispatch` builds (promoted `mac_only` builds
+ * and rehearsals) so packaged apps never ship an empty `release-notes.md`.
+ */
+const generateBundledNotes = (
+  cwd: string,
+  version: string,
+  commit = "HEAD"
+): string => {
+  if (!numericTag.test(`v${version}`)) {
+    throw new Error(`Expected numeric release version x.y.z, got "${version}"`);
+  }
+  const head = gitOut(cwd, ["rev-parse", "--verify", `${commit}^{commit}`]);
+  const tagLines = gitOut(cwd, [
+    "for-each-ref",
+    "--merged",
+    head,
+    "refs/tags/v*",
+    "--format=%(if)%(*objectname)%(then)%(*objectname)%(else)%(objectname)%(end)%09%(refname:short)",
+  ])
+    .split("\n")
+    .filter(Boolean);
+
+  const priorMinors: string[] = [];
+  const patchTagsByCommit = new Map<string, string>();
+  for (const line of tagLines) {
+    const [sha = "", tag = ""] = line.split("\t");
+    if (minorTag.test(tag) && sha !== head) {
+      priorMinors.push(tag);
+    } else if (isPatchTag(tag)) {
+      const existing = patchTagsByCommit.get(sha);
+      if (existing === undefined || compare(tag, existing) > 0) {
+        patchTagsByCommit.set(sha, tag);
+      }
+    }
+  }
+  const sinceTag = priorMinors.toSorted(compare).at(-1);
+  const range =
+    sinceTag === undefined ? head : `refs/tags/${sinceTag}..${head}`;
+  const rawLog =
+    gitOut(cwd, [
+      "log",
+      "--first-parent",
+      `--max-count=${MAX_GENERATED_COMMITS}`,
+      "--format=%H%x09%s",
+      range,
+    ]) || gitOut(cwd, ["log", "-1", "--format=%H%x09%s", head]);
+
+  const commits = rawLog
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => {
+      const tab = line.indexOf("\t");
+      return {
+        sha: tab === -1 ? "" : line.slice(0, tab),
+        subject: tab === -1 ? line : line.slice(tab + 1).trim(),
+      };
+    })
+    .filter(({ subject }) => subject !== "");
+
+  if (commits.length === 0) {
+    throw new Error(`No commits found for release notes of v${version}`);
+  }
+
+  const sections: { heading: string; items: string[] }[] = [];
+  let currentHeading = `v${version}`;
+  for (const { sha, subject } of commits) {
+    const tag = patchTagsByCommit.get(sha);
+    if (tag !== undefined && tag !== currentHeading) {
+      currentHeading = tag;
+    }
+    const last = sections.at(-1);
+    if (last?.heading === currentHeading) {
+      last.items.push(`- ${subject}`);
+    } else {
+      sections.push({ heading: currentHeading, items: [`- ${subject}`] });
+    }
+  }
+
+  const header =
+    sinceTag === undefined
+      ? [`# Life ${version}`]
+      : [`# Life ${version}`, "", `Changes since ${sinceTag}:`];
+  const body = sections.map(
+    ({ heading, items }) => `## ${heading}\n${items.join("\n")}`
+  );
+  return `${header.join("\n")}\n\n${body.join("\n\n")}\n`;
+};
+
 const printLine = (text: string): void => {
   process.stdout.write(`${text}\n`);
 };
@@ -404,12 +495,27 @@ if (import.meta.main) {
         readPublished()
       )
     );
+  } else if (action === "generate") {
+    const version = Bun.env.LIFE_VERSION;
+    if (version === undefined || version === "") {
+      throw new Error("Missing LIFE_VERSION for generated release notes");
+    }
+    const sha = Bun.env.GITHUB_SHA;
+    process.stdout.write(
+      generateBundledNotes(
+        ".",
+        version,
+        sha !== undefined && sha !== "" ? sha : "HEAD"
+      )
+    );
   } else if (action === "prepare") {
     const info = releaseRange(".", tag, false, readPublished());
     const changes = gatherChanges(".", info.range);
     printLine(formatChangesDocument(info, changes));
   } else {
-    throw new Error("Expected prepare [vX.Y.0], verify or verify-speculative");
+    throw new Error(
+      "Expected prepare [vX.Y.0], generate, verify or verify-speculative"
+    );
   }
 }
 
@@ -432,6 +538,7 @@ export {
 export {
   formatSpeculativeTagMessage,
   formatTagMessage,
+  generateBundledNotes,
   lastReleaseOf,
   nextMinorOf,
   rcTagOf,

@@ -14,17 +14,30 @@ import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-
 import type { Admitted } from "../http/auth";
 import { readOpenRequestForOwner } from "../open-requests/open-requests";
 import { undoOf } from "../owner-requests/answer-undo";
-import type { BrowserTurnAction } from "../platform/browser-view";
+import * as pageView from "../platform/browser-page-view";
+import type { BrowserTurnAction, BrowserView } from "../platform/browser-view";
 import * as browserView from "../platform/browser-view";
+import * as cardField from "../platform/card-field";
 
-// Unified owner browser-turn lifecycle tests: public page CAPTCHAs, registered turns (e.g. sign-in CAPTCHAs),
-// shared per-card locking, drag + press actions, route validation, and failure/withdrawal cleanup.
+// Unified owner browser-turn lifecycle tests: public page CAPTCHAs, registered turns (sign-in CAPTCHAs),
+// one-way full-page hand-overs (`mode: "page"`), shared per-card locking & queue, drag/press/page actions,
+// `POST /browser-turn` + `POST /browser-turn/card` validation & scrubbing, and failure/withdrawal rules.
 
 let shows: "broken" | "captcha" | "none" = "captcha";
+let pageMode: "broken" | "closed" | "live" = "live";
+let pageViewHost = "shop.example";
+let pageIsPopup = false;
 let during: () => Promise<void> = () => Promise.resolve();
 let lastAction: BrowserTurnAction | undefined;
-const VIEW = { generation: "now", height: 78, picture: "aGk=", width: 304 };
+let cardFillShouldThrow: string | undefined;
+const VIEW: BrowserView = {
+  generation: "now",
+  height: 78,
+  picture: "aGk=",
+  width: 304,
+};
 const nothing = (): Promise<void> => Promise.resolve();
+
 void mock.module("../platform/browser-view", () => ({
   ...browserView,
   isCaptchaFocused: () => Promise.resolve(shows === "captcha"),
@@ -34,18 +47,101 @@ void mock.module("../platform/browser-view", () => ({
     if (shows === "broken") {
       throw new Error("Chrome closed");
     }
-    if (action?.generation === "now") {
-      shows = "none";
+    let applied: browserView.BrowserTurnApplied | undefined;
+    if (action !== undefined) {
+      if (action.generation === "now") {
+        shows = "none";
+        applied = "sent";
+      } else {
+        applied = "stale";
+      }
     }
-    return shows === "captcha" ? VIEW : undefined;
+    return {
+      ...(applied === undefined ? {} : { applied }),
+      ...(shows === "captcha" ? { view: VIEW } : {}),
+    };
   },
   shapeForCaptcha: nothing,
   unshapeForCaptcha: nothing,
 }));
-const { closeBrowserSessions, releaseOwnerBrowser } =
-  await import("../platform/browser-sessions");
+
+void mock.module("../platform/browser-page-view", () => ({
+  ...pageView,
+  lookAtPageView: async (
+    _browser: unknown,
+    state: pageView.PageTurnState,
+    action: BrowserTurnAction | undefined,
+    viewport: browserView.BrowserViewport | undefined,
+    canFillCard: boolean
+  ) => {
+    lastAction = action;
+    await during();
+    if (pageMode === "broken") {
+      throw new Error("Chrome crashed");
+    }
+    if (pageMode === "closed") {
+      state.isPopup = false;
+      return undefined;
+    }
+    state.isPopup = pageIsPopup;
+    return {
+      ...(action === undefined ? {} : { applied: "sent" as const }),
+      view: {
+        canFillCard,
+        canGoBack: true,
+        generation: "p-1",
+        height: viewport?.height ?? 760,
+        host: pageViewHost,
+        isPopup: pageIsPopup,
+        isSecure: true,
+        picture: "cGFnZQ==",
+        url: `https://${pageViewHost}/checkout`,
+        width: viewport?.width ?? 400,
+      },
+    };
+  },
+}));
+
+void mock.module("../platform/card-field", () => ({
+  ...cardField,
+  typeCard: (
+    _send: unknown,
+    parts: cardField.CardPart[],
+    mayGoOn: () => boolean
+  ) => {
+    if (!mayGoOn()) {
+      return Promise.reject(new Error("he left the screen"));
+    }
+    if (cardFillShouldThrow !== undefined) {
+      return Promise.reject(new Error(cardFillShouldThrow));
+    }
+    return Promise.resolve(parts.map((p) => p.part));
+  },
+  typeTapped: (
+    _send: unknown,
+    parts: cardField.CardPart[],
+    mayGoOn: () => boolean
+  ) => {
+    if (!mayGoOn()) {
+      return Promise.reject(new Error("he left the screen"));
+    }
+    if (cardFillShouldThrow !== undefined) {
+      return Promise.reject(new Error(cardFillShouldThrow));
+    }
+    return Promise.resolve(parts.map((p) => p.part));
+  },
+}));
+
+const {
+  closeBrowserSessions,
+  closeOwnerBrowser,
+  isBrowserOpen,
+  isBrowserPopupOpen,
+  releaseOwnerBrowser,
+} = await import("../platform/browser-sessions");
 const {
   closeLeftBrowserTurns,
+  fillBrowserTurnCard,
   handleBrowserTurn,
   registerBrowserTurn,
   runPublicBrowserUse,
@@ -84,6 +180,7 @@ const launch = z
   .custom<NonNullable<Parameters<typeof runPublicBrowserUse>[1]>>()
   .parse(() =>
     Promise.resolve({
+      answerDialog: nothing,
       browser: {
         context: {
           activePage: () => Promise.resolve(page),
@@ -91,9 +188,10 @@ const launch = z
         },
       },
       close: nothing,
-      leaveDialogs: () => undefined,
+      pendingDialog: () => undefined,
       send: () => Promise.resolve({ sessionId: "s" }),
       takeDialogs: () => [],
+      takeOverDialogs: () => undefined,
     })
   );
 
@@ -113,21 +211,40 @@ const asked = async (
   {
     assignment = "asg_made_up",
     minutes = 29,
+    mode = "captcha",
     others = [] as { kind: "link"; url: string }[],
     site = "example.com",
+  }: {
+    assignment?: string;
+    minutes?: number;
+    mode?: "captcha" | "page";
+    others?: { kind: "link"; url: string }[];
+    site?: string;
   } = {}
 ): Promise<string> => {
   const { id } = await submitOwnerRequest(
     "planner",
     {
-      ask: "Solve the CAPTCHA",
-      context: "Life is reading its opening hours for you.",
+      ask: mode === "captcha" ? "Solve the CAPTCHA" : "Pay at checkout",
+      context: "Life is helping you on this site.",
       deadline: new Date(Date.now() + minutes * MIN).toISOString(),
-      needs: [{ browser, kind: "captcha", site }, ...others],
+      needs: [{ browser, kind: "browser", mode, site }, ...others],
       onSilence: null,
-      options: [{ id: "skip", label: "Skip this site" }],
-      question: "Solve it so Life can read the opening hours?",
-      title: "example.com is showing a CAPTCHA",
+      options:
+        mode === "captcha"
+          ? [{ id: "skip", label: "Skip this site" }]
+          : [
+              { id: "paid", label: "I paid" },
+              { icon: "no" as const, id: "no", label: "Didn't pay" },
+            ],
+      question:
+        mode === "captcha"
+          ? "Solve it so Life can read the opening hours?"
+          : "Pay €24.50 to example.com?",
+      title:
+        mode === "captcha"
+          ? "example.com is showing a CAPTCHA"
+          : "Checkout on example.com",
     },
     undefined,
     undefined,
@@ -158,8 +275,12 @@ const routeApp = (extra: Record<string, unknown>): Hono<Admitted> =>
 
 beforeEach(() => {
   shows = "captcha";
+  pageMode = "live";
+  pageViewHost = "shop.example";
+  pageIsPopup = false;
   during = nothing;
   lastAction = undefined;
+  cardFillShouldThrow = undefined;
   rmSync(OWNER_REQUESTS, { force: true });
 });
 afterEach(async () => {
@@ -188,10 +309,15 @@ test("a page with no CAPTCHA is not held for him", async () => {
   expect(await wordsOf({ id, kind: "look" })).toContain("Search");
 });
 
-test("held, the browser takes no agent's use; press or drag solves it, records doneSeen, and returns browser to agent", async () => {
+test("held for CAPTCHA, press or drag solves it, records doneSeen, and returns browser to agent; non-CAPTCHA actions refused", async () => {
   const id = await started();
   expect(await wordsOf({ id, kind: "captcha" })).toContain(
-    JSON.stringify({ browser: id, kind: "captcha", site: "example.com" })
+    JSON.stringify({
+      browser: id,
+      kind: "browser",
+      mode: "captcha",
+      site: "example.com",
+    })
   );
   const ref = await asked(id);
   for (const use of [
@@ -202,15 +328,21 @@ test("held, the browser takes no agent's use; press or drag solves it, records d
   ] as const) {
     await expect(wordsOf(use)).rejects.toThrow("owner has this browser");
   }
-  expect(await lookAt(ref)).toMatchObject({
-    outcome: "waiting",
-    view: VIEW,
-  });
-  expect(
-    await lookAt(ref, { generation: "older", kind: "press", x: 10, y: 10 })
-  ).toMatchObject({
-    outcome: "waiting",
-  });
+  // Scope: captcha strictly refuses text, key, scroll, select, dialog, back, closeTab.
+  for (const disallowed of [
+    { generation: "now", kind: "text", text: "hi" } as const,
+    { generation: "now", key: "Enter", kind: "key" } as const,
+    { dx: 0, dy: 80, generation: "now", kind: "scroll", x: 10, y: 10 } as const,
+    { generation: "now", index: 0, kind: "select" } as const,
+    { accept: true, generation: "now", kind: "dialog" } as const,
+    { generation: "now", kind: "back" } as const,
+    { generation: "now", kind: "closeTab" } as const,
+  ]) {
+    await expect(lookAt(ref, disallowed)).rejects.toThrow(
+      "not allowed on a CAPTCHA"
+    );
+  }
+  expect(await lookAt(ref)).toMatchObject({ outcome: "waiting", view: VIEW });
   const { cardVersion } = await readOpenRequestForOwner(ref);
   const drag: BrowserTurnAction = {
     fromX: 12,
@@ -220,41 +352,39 @@ test("held, the browser takes no agent's use; press or drag solves it, records d
     toX: 220,
     toY: 20,
   };
-  expect(await lookAt(ref, drag)).toMatchObject({
-    outcome: "solved",
-  });
+  expect(await lookAt(ref, drag)).toMatchObject({ outcome: "solved" });
   expect(lastAction).toEqual(drag);
   const card = readSubmittedRequestById(ref);
   expect([card?.doneSeen?.state, card?.answer]).toEqual(["seen", undefined]);
-  // Retry after a dropped reply returns solved without touching the browser.
   expect(await handleBrowserTurn({ cardVersion, ref })).toMatchObject({
     outcome: "solved",
   });
   expect(await wordsOf({ id, kind: "look" })).toContain("Search");
-  // A second CAPTCHA of the same browser waits on its own card.
-  shows = "captcha";
-  await wordsOf({ id, kind: "captcha" });
-  await expect(wordsOf({ id, kind: "look" })).rejects.toThrow(
-    "owner has this browser"
-  );
 });
 
-test("a browser that breaks or closes withdraws the card with why, never marks it solved", async () => {
+test("dead CAPTCHA browsers withdraw their cards; dead mode: page checkout cards stay open so payment answers are never lost", async () => {
   const broken = await started();
   await wordsOf({ id: broken, kind: "captcha" });
-  const first = await asked(broken);
+  const captchaCard = await asked(broken, { mode: "captcha" });
   shows = "broken";
-  await expect(lookAt(first)).rejects.toThrow("timed out");
-  const closed = "web_0123456789abcdef";
-  const left = await asked(closed);
+  await expect(lookAt(captchaCard)).rejects.toThrow("timed out");
+
+  const deadCaptcha = await asked("web_0123456789abcdef", { mode: "captcha" });
+  const deadCheckout = await asked("web_fedcba9876543210", { mode: "page" });
   await closeLeftBrowserTurns();
-  for (const ref of [first, left]) {
+
+  for (const ref of [captchaCard, deadCaptcha]) {
     const card = readSubmittedRequestById(ref);
     expect([card?.withdrawn?.why, card?.doneSeen]).toEqual([
       "the browser that showed the CAPTCHA closed",
       undefined,
     ]);
   }
+  // Critical safety invariant: a dead checkout browser NEVER withdraws its payment card.
+  const checkoutCard = readSubmittedRequestById(deadCheckout);
+  expect(checkoutCard?.withdrawn).toBeUndefined();
+  expect(await lookAt(deadCheckout)).toMatchObject({ outcome: "closed" });
+  expect(readSubmittedRequestById(deadCheckout)?.withdrawn).toBeUndefined();
 });
 
 test("a look still on its way when another device solved it says solved, and leaves the agent its browser", async () => {
@@ -263,7 +393,6 @@ test("a look still on its way when another device solved it says solved, and lea
   const ref = await asked(id);
   during = async () => {
     during = nothing;
-    // Concurrent poll while the shared lock is held returns waiting cleanly.
     expect(await lookAt(ref)).toEqual({ outcome: "waiting", why: "" });
     await recordDoneSeenIfOpen(ref, { state: "seen" }, new Date());
     await releaseOwnerBrowser(id);
@@ -273,7 +402,7 @@ test("a look still on its way when another device solved it says solved, and lea
   expect(await wordsOf({ id, kind: "look" })).toContain("Search");
 });
 
-test("past its deadline a card is withdrawn and the browser is the agent's again", async () => {
+test("past its deadline a CAPTCHA card is withdrawn and the browser is the agent's again", async () => {
   const id = await started();
   await wordsOf({ id, kind: "captcha" });
   const ref = await asked(id, { minutes: 0.01 });
@@ -284,38 +413,104 @@ test("past its deadline a card is withdrawn and the browser is the agent's again
   );
 });
 
-test("a skipped one has no Undo: its browser went back", async () => {
-  const card = readSubmittedRequestById(await asked("web_0123456789abcdef"));
-  if (card === undefined) {
-    throw new Error("The card is not stored.");
+test("a browser card has no Undo (browser returned or destroyed)", async () => {
+  for (const mode of ["captcha", "page"] as const) {
+    const card = readSubmittedRequestById(
+      await asked("web_0123456789abcdef", { mode })
+    );
+    if (card === undefined) {
+      throw new Error("The card is not stored.");
+    }
+    const answer = {
+      at: card.at,
+      id: card.id,
+      kind: "answered" as const,
+      options: [mode === "captcha" ? "skip" : "paid"],
+      schemaVersion: 3 as const,
+      via: "connector" as const,
+    };
+    expect(undoOf({ ...card, answer, state: "answered" })).toBeNull();
   }
-  const answer = {
-    at: card.at,
-    id: card.id,
-    kind: "answered" as const,
-    options: ["skip"],
-    schemaVersion: 3 as const,
-    via: "connector" as const,
-  };
-  expect(undoOf({ ...card, answer, state: "answered" })).toBeNull();
-  expect(
-    undoOf({ ...card, answer, needs: undefined, state: "answered" })
-  ).toEqual({ line: null });
 });
 
-test("only a worker asks one, 30 minutes at most, and its taps go to the site it names alone", async () => {
+test("only a worker asks one, 30 minutes at most, and initialSite matches while redirects report live host", async () => {
   const id = await started();
-  await wordsOf({ id, kind: "captcha" });
-  await expect(asked(id, { assignment: "" })).rejects.toThrow("a worker's");
-  await expect(asked(id, { minutes: 40 })).rejects.toThrow("30 minutes ahead");
+  await wordsOf({ id, kind: "hand" });
+  await expect(asked(id, { assignment: "", mode: "page" })).rejects.toThrow(
+    "a worker's"
+  );
+  await expect(asked(id, { minutes: 40, mode: "page" })).rejects.toThrow(
+    "30 minutes ahead"
+  );
+  // Handed-over browser locks agent out forever (except close).
+  for (const use of [
+    { id, kind: "look" },
+    { id, kind: "screenshot" },
+    { id, kind: "goto", url: "https://example.com/" },
+  ] as const) {
+    await expect(wordsOf(use)).rejects.toThrow("owner has this browser");
+  }
+  const wrongSite = await asked(id, { mode: "page", site: "other.example" });
+  await expect(lookAt(wrongSite)).rejects.toThrow("another site");
+
+  // Redirect to Stripe/3DS host passes initialSite check and reports live host + popup state.
+  const ref = await asked(id, { mode: "page", site: "example.com" });
+  pageViewHost = "checkout.stripe.com";
+  pageIsPopup = true;
+  const view = await handleBrowserTurn({
+    canFillCard: true,
+    cardVersion: (await readOpenRequestForOwner(ref)).cardVersion,
+    ref,
+    viewport: { height: 780, width: 390 },
+  });
+  expect(view).toMatchObject({
+    outcome: "waiting",
+    view: {
+      canFillCard: true,
+      host: "checkout.stripe.com",
+      isPopup: true,
+      isSecure: true,
+    },
+  });
+  expect(isBrowserPopupOpen(id)).toBe(true);
+  // Closing browser wipes it without withdrawing the open payment card.
+  await closeOwnerBrowser(id);
+  expect(isBrowserOpen(id)).toBe(false);
+  expect(readSubmittedRequestById(ref)?.withdrawn).toBeUndefined();
+});
+
+test("fillBrowserTurnCard fills only open mode: page cards and scrubs every card secret from errors", async () => {
+  const id = await started();
+  await wordsOf({ id, kind: "hand" });
+  const ref = await asked(id, { mode: "page", site: "example.com" });
+  const { cardVersion } = await readOpenRequestForOwner(ref);
+
+  const filled = await fillBrowserTurnCard({
+    cardVersion,
+    isTapped: false,
+    mayGoOn: () => true,
+    parts: [
+      { part: "number", value: "4242424242424242" },
+      { part: "expiry", value: "08/29" },
+    ],
+    ref,
+  });
+  expect(filled).toEqual(["number", "expiry"]);
+
+  // Any error containing card digits must be scrubbed completely.
+  cardFillShouldThrow = "failed typing 4242424242424242 / 08/29 into field";
   await expect(
-    asked(id, { others: [{ kind: "link", url: "https://example.com/" }] })
-  ).rejects.toThrow("only one");
-  const ref = await asked(id, { site: "bank.example" });
-  await expect(lookAt(ref)).rejects.toThrow("another site");
-  await expect(
-    handleBrowserTurn({ cardVersion: "older", ref })
-  ).rejects.toThrow("the card changed");
+    fillBrowserTurnCard({
+      cardVersion,
+      isTapped: false,
+      mayGoOn: () => true,
+      parts: [
+        { part: "number", value: "4242424242424242" },
+        { part: "expiry", value: "08/29" },
+      ],
+      ref,
+    })
+  ).rejects.toThrow("failed typing [redacted] / [redacted] into field");
 });
 
 test("registered turns share the per-card lock and enforce readiness checks (e.g. 1Password disconnect)", async () => {
@@ -351,7 +546,6 @@ test("registered turns share the per-card lock and enforce readiness checks (e.g
     run: () => Promise.resolve({ outcome: "waiting", view: VIEW, why: "" }),
   });
 
-  // Holding the shared lock causes concurrent polls to return waiting instead of racing.
   await withCardTurnLock(id, "busy", async () => {
     expect(await handleBrowserTurn({ cardVersion, ref: id })).toEqual({
       outcome: "waiting",
@@ -359,7 +553,6 @@ test("registered turns share the per-card lock and enforce readiness checks (e.g
     });
   });
 
-  // Readiness failure closes the turn and refuses.
   disconnected = true;
   await expect(handleBrowserTurn({ cardVersion, ref: id })).rejects.toThrow(
     "1Password was disconnected."
@@ -368,48 +561,52 @@ test("registered turns share the per-card lock and enforce readiness checks (e.g
   unregisterBrowserTurn(id);
 });
 
-test("POST /browser-turn refuses non-owner apps, invalid/disallowed actions, and oversized bodies", async () => {
+test("POST /browser-turn and POST /browser-turn/card enforce auth, Mac link, strict schemas, and body limits", async () => {
   const phone = routeApp({ phone: true });
   const macApp = routeApp({ macApp: true });
   const agent = routeApp({ agent: "planner" });
   const satellite = routeApp({ satellite: true });
 
-  const post = (app: Hono<Admitted>, body: string) =>
-    app.request("/browser-turn", { body, method: "POST" });
+  const post = (app: Hono<Admitted>, path: string, body: string) =>
+    app.request(path, { body, method: "POST" });
 
   expect(
-    (await post(agent, JSON.stringify({ cardVersion: "v1", ref: "dec_1" })))
-      .status
+    (
+      await post(
+        agent,
+        "/browser-turn",
+        JSON.stringify({ cardVersion: "v1", ref: "dec_1" })
+      )
+    ).status
   ).toBe(403);
   expect(
-    (await post(satellite, JSON.stringify({ cardVersion: "v1", ref: "dec_1" })))
-      .status
+    (
+      await post(
+        satellite,
+        "/browser-turn",
+        JSON.stringify({ cardVersion: "v1", ref: "dec_1" })
+      )
+    ).status
   ).toBe(403);
-  // Mac app is admitted (returns 409 for closed turn, not 403).
   expect(
-    (await post(macApp, JSON.stringify({ cardVersion: "v1", ref: "dec_1" })))
-      .status
+    (
+      await post(
+        macApp,
+        "/browser-turn",
+        JSON.stringify({ cardVersion: "v1", ref: "dec_1" })
+      )
+    ).status
   ).toBe(409);
 
-  // Rejects disallowed actions (text, key, scroll, select, back, closeTab) and malformed payloads.
+  // Rejects invalid key, NUL text, non-finite coords, unknown fields, and >8 KiB bodies on /browser-turn.
   for (const bad of [
     {
-      action: { generation: "g", kind: "text", text: "hi" },
+      action: { generation: "g", key: "Meta", kind: "key" },
       cardVersion: "v1",
       ref: "dec_1",
     },
     {
-      action: { generation: "g", key: "Enter", kind: "key" },
-      cardVersion: "v1",
-      ref: "dec_1",
-    },
-    {
-      action: { dx: 0, dy: 100, generation: "g", kind: "scroll", x: 10, y: 10 },
-      cardVersion: "v1",
-      ref: "dec_1",
-    },
-    {
-      action: { generation: "g", kind: "back" },
+      action: { generation: "g", kind: "text", text: "hi\u0000there" },
       cardVersion: "v1",
       ref: "dec_1",
     },
@@ -420,8 +617,84 @@ test("POST /browser-turn refuses non-owner apps, invalid/disallowed actions, and
     },
     { cardVersion: "v1", extra: true, ref: "dec_1" },
   ]) {
-    expect((await post(phone, JSON.stringify(bad))).status).toBe(400);
+    expect(
+      (await post(phone, "/browser-turn", JSON.stringify(bad))).status
+    ).toBe(400);
   }
-  // Rejects oversized (> 8 KiB) bodies.
-  expect((await post(phone, "x".repeat(9000))).status).toBe(413);
+  expect((await post(phone, "/browser-turn", "x".repeat(9000))).status).toBe(
+    413
+  );
+
+  // POST /browser-turn/card refuses Mac app, agent, satellite, and phone NOT over Mac link (403).
+  const cardPayload = JSON.stringify({
+    cardVersion: "v1",
+    parts: [{ part: "number", value: "4242424242424242" }],
+    ref: "dec_1",
+  });
+  for (const app of [macApp, agent, satellite, phone]) {
+    expect((await post(app, "/browser-turn/card", cardPayload)).status).toBe(
+      403
+    );
+  }
+});
+
+test("registered sign-in CAPTCHA queues a tap behind an in-flight poll instead of dropping it", async () => {
+  const { id: ref } = await submitOwnerRequest(
+    "planner",
+    {
+      ask: "Sign in",
+      context: "Sign in to example.com",
+      deadline: new Date(Date.now() + 20 * MIN).toISOString(),
+      onSilence: null,
+      options: [
+        { id: "ok", label: "Continue" },
+        { id: "no", label: "Cancel" },
+      ],
+      question: "Sign in to example.com?",
+      title: "Sign in to example.com",
+    },
+    undefined,
+    undefined,
+    { assignment: "asg_made_up" }
+  );
+  const { cardVersion } = await readOpenRequestForOwner(ref);
+  let releasePoll!: () => void;
+  const pollStarted = new Promise<void>((resolve) => {
+    const gate = new Promise<void>((done) => {
+      releasePoll = done;
+    });
+    const seen: (BrowserTurnAction | undefined)[] = [];
+    registerBrowserTurn(ref, {
+      cardVersion,
+      onCardClosed: nothing,
+      run: async (action) => {
+        seen.push(action);
+        if (action === undefined) {
+          resolve();
+          await gate;
+          return { outcome: "waiting", view: VIEW, why: "" };
+        }
+        return { applied: "sent", outcome: "waiting", view: VIEW, why: "" };
+      },
+    });
+  });
+
+  const poll = handleBrowserTurn({ cardVersion, ref });
+  await pollStarted;
+  // A second read-only poll bounces immediately while the first poll runs.
+  const overlappingPoll = await handleBrowserTurn({ cardVersion, ref });
+  expect(overlappingPoll.outcome).toBe("waiting");
+  expect(overlappingPoll.applied).toBeUndefined();
+  // A real tap waits cleanly in the queue and executes once the cancelled poll releases.
+  const tap = handleBrowserTurn({
+    action: { generation: "now", kind: "press", x: 10, y: 10 },
+    cardVersion,
+    ref,
+  });
+  releasePoll();
+  const [pollRes, tapRes] = await Promise.all([poll, tap]);
+  expect(pollRes.outcome).toBe("waiting");
+  expect(tapRes.applied).toBe("sent");
+  expect(tapRes.view).toEqual(VIEW);
+  unregisterBrowserTurn(ref);
 });

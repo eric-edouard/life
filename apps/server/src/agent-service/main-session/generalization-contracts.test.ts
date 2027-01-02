@@ -83,7 +83,7 @@ const runMainReminderControls = async (
     said: "Remind me today to pack charger",
     title: "Pack charger",
   });
-  const ledgerBeforeRefusal = (await readLedger()).length;
+  const ledgerBeforeRefusal = readLedger().length;
   setSettings({
     todoList: { account: "owner@example.test", backend: "google" },
   });
@@ -93,7 +93,7 @@ const runMainReminderControls = async (
     said: ORIGINAL_ASK,
     title: "Clinic timed alarm",
   });
-  const ledgerAfterRefusal = (await readLedger()).length;
+  const ledgerAfterRefusal = readLedger().length;
   return {
     dateOnlyRaw,
     ledgerAfterRefusal,
@@ -314,7 +314,7 @@ const setupFallbackAfterRestart = async () => {
   await wakeDue(agentService);
   const firstRef = fake.said.at(-1)?.ref;
   if (typeof firstRef !== "string" || typeof askRow?.eventId !== "string") {
-    throw new Error("missing initial worker turn or forwarded ask event");
+    throw new TypeError("missing initial worker turn or forwarded ask event");
   }
   const waitRaw = await callAgentToolOf(
     t,

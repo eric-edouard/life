@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 
 import type { z } from "zod";
 
-import { clock, MIN } from "../../core/clock";
+import { abortableWait, clock, MIN } from "../../core/clock";
 import { newId } from "../../core/hash";
 import { checkHostTakeover } from "../../core/host-lease";
 import { appendJsonl } from "../../core/jsonl";
@@ -142,7 +142,15 @@ function remainderLinesOf(
   line: Send
 ) {
   const { agentDraft, bubblesByOwner, draft, handEditedAt } = d;
-  if (!(line.kind === "send-failed" && line.stopped && line.eventId && draft)) {
+  if (
+    !(
+      line.kind === "send-failed" &&
+      line.stopped &&
+      typeof line.eventId === "string" &&
+      line.eventId !== "" &&
+      draft
+    )
+  ) {
     return [];
   }
   const { sent } = line.stopped;
@@ -341,7 +349,9 @@ async function sendInTurn(
         const hold =
           !latest.draft || draftVersionOf(latest.draft) !== named
             ? DRAFT_CHANGED
-            : heldNow?.();
+            : checkHostTakeover().stopped
+              ? "Another computer took over Life."
+              : heldNow?.();
         if (!latest.draft || hold !== undefined) {
           throw notSent(hold ?? DRAFT_CHANGED);
         }
@@ -464,16 +474,14 @@ async function sendInTurn(
 
 /** Resolves true once `p` settles, false after `ms`. */
 const settledWithin = (p: Promise<unknown>, ms: number) => {
-  let timer: Timer | undefined;
+  const ac = new AbortController();
   return Promise.race([
     p.then(
       () => true,
       () => true
     ),
-    new Promise<false>((resolve) => {
-      timer = setTimeout(() => resolve(false), ms);
-    }),
-  ]).finally(() => clearTimeout(timer));
+    abortableWait(ms, ac.signal).then(() => false),
+  ]).finally(() => ac.abort());
 };
 
 /**
@@ -487,14 +495,13 @@ const settledWithin = (p: Promise<unknown>, ms: number) => {
 export async function sendOnAnswer(d: AnsweredSend, options: SendOptions) {
   refuseOutwardInCopy("a card's send");
   const key = chatKeyOf(d) ?? d.id;
-  let hasStarted = false;
-  let isLate = false;
+  const state = { hasStarted: false, isLate: false };
   let sending: ReturnType<typeof sendInTurn> | undefined;
   const turn = inChat(key, async () => {
-    if (isLate) {
+    if (state.isLate) {
       return;
     }
-    hasStarted = true;
+    state.hasStarted = true;
     const { promise: allHanded, resolve } = Promise.withResolvers<void>();
     const send = sendInTurn(d, key, options, resolve);
     sending = send;
@@ -507,12 +514,13 @@ export async function sendOnAnswer(d: AnsweredSend, options: SendOptions) {
       running.delete(key);
     }
   });
-  if (!hasStarted && running.has(key)) {
+  const isStarted = () => state.hasStarted;
+  if (!isStarted() && running.has(key)) {
     options.onStep?.("queued");
-    while (!((await settledWithin(turn, QUEUED_EVERY_MS)) || hasStarted)) {
+    while (!((await settledWithin(turn, QUEUED_EVERY_MS)) || isStarted())) {
       const end = running.get(key);
       if (end !== undefined && clock().getTime() > end) {
-        isLate = true;
+        state.isLate = true;
         return await notSentIfStanding(d, TURN_NEVER_CAME);
       }
       options.onStep?.("queued");

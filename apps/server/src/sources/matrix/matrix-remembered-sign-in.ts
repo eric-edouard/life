@@ -68,7 +68,11 @@ export function rememberForm(
 /** The PIN he enters in the network's app to confirm the sign-in Life started itself, while it waits: read only. */
 export const readPin = (name: string) => {
   const s = readStarted()[name];
-  return s?.pin && clock().getTime() < (s.pinUntil ?? 0) ? s.pin : undefined;
+  return s?.pin !== undefined &&
+    s.pin !== "" &&
+    clock().getTime() < (s.pinUntil ?? 0)
+    ? s.pin
+    : undefined;
 };
 
 /** A PIN as the bridge's instructions end with it ("…enter this PIN on your mobile device: 123456"). */
@@ -139,7 +143,10 @@ export async function signBackIn(
     const forms = readForms();
     const now = clock().getTime();
     for (const n of NETWORKS as readonly Network[]) {
-      const form = n.remembersForm && isWanted(n) ? forms[n.name] : undefined;
+      const form =
+        n.remembersForm !== undefined && n.remembersForm !== "" && isWanted(n)
+          ? forms[n.name]
+          : undefined;
       const last = readStarted()[n.name];
       if (form && !(last && now < last.retryAt)) {
         await startWith(n, form, now, onLinked);
@@ -180,7 +187,7 @@ async function startWith(
       return;
     }
     const pin = PIN.exec(wait.instructions ?? "")?.[1];
-    if (wait.type !== "display_and_wait" || !pin) {
+    if (wait.type !== "display_and_wait" || pin === undefined || pin === "") {
       return;
     }
     setStarted(n.name, {

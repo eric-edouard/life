@@ -41,7 +41,7 @@ export function instanceIdsOf(agentService: AgentService) {
   const s = settings().agentService;
   const named = [
     s?.defaultSelection?.instanceId,
-    ...Object.values(s?.roleSelections ?? {}).map((r) => r?.instanceId),
+    ...Object.values(s?.roleSelections ?? {}).map((r) => r.instanceId),
     ...Object.keys(s?.instanceDefaults ?? {}),
   ];
   const active = agentService.instances

@@ -127,6 +127,6 @@ test("waits and tries again when the server is busy, and gives up in the end", a
     expect(performance.now() - from).toBeGreaterThanOrEqual(55);
     expect(readFileSync(file)).toEqual(body);
   } finally {
-    flaky.stop(true);
+    await flaky.stop(true);
   }
 });

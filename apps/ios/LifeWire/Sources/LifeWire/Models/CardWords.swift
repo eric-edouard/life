@@ -59,9 +59,10 @@ extension RequestForOwner {
     }
 
     /// The option drawn as the card's one filled pill in the app: Life's recommendation, but none beside a call's
-    /// button, which comes first ("I called" waits quietly under it), nor under a CAPTCHA, whose option leaves the site.
+    /// button or a browser turn (`Open checkout` is filled; `I paid` and `Skip` stay quiet).
     public var filledPick: String? {
-        captchaSite != nil || needParts.contains { if case .call = $0 { true } else { false } } ? nil : recommended
+        captchaSite != nil || browserPageSite != nil
+            || needParts.contains { if case .call = $0 { true } else { false } } ? nil : recommended
     }
 
     public var needParts: [NeedPart] {
@@ -82,6 +83,7 @@ extension RequestForOwner {
         let rows = needs.filter {
             ![.link, .event].contains($0.kind) && $0.placeBlock == nil && $0.call == nil && $0.adminCommand == nil
                 && $0.captchaSite == nil
+                && $0.browserPageSite == nil
                 && !(group == .fix && $0.codeNeed != nil)
         }.flatMap(\.rows)
         let others = rows.filter { $0.glyph != .amount }

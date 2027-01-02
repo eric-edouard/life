@@ -102,7 +102,13 @@ const fetched = spyOn(globalThis, "fetch").mockImplementation(((
     return Promise.resolve(new Response("", { status: 503 }));
   }
   calls += 1;
-  const body = JSON.parse(String(init.body));
+  const rawBody =
+    typeof init.body === "string"
+      ? init.body
+      : init.body instanceof Uint8Array
+        ? new TextDecoder().decode(init.body)
+        : "";
+  const body = JSON.parse(rawBody);
   if (body.chat_template_kwargs?.enable_thinking === false) {
     expect(body.messages[0].content[1].text).toBe(expectedSystem);
     return Promise.resolve(
@@ -145,6 +151,53 @@ afterAll(() => {
 });
 
 const promptFiles = readPromptFiles();
+const registerLocalPhotoTest = (
+  stage: string,
+  promptFile: string,
+  item: (typeof STAGES)[keyof typeof STAGES]["cases"][number]
+) => {
+  test(`local photo replay: ${item.id}`, async () => {
+    expectedSystem = await readStageSystem(stage, promptFile, item);
+    const result = await describeAt(
+      "http://127.0.0.1:12345",
+      new Uint8Array([1, 2]),
+      expectedSystem
+    );
+    expect(result).toBe("A fabricated red triangle.");
+    replayed.add(`${stage}/local/${item.id}`);
+  });
+};
+const registerEngineReplayTest = (
+  stage: string,
+  promptFile: string,
+  fixture: (typeof STAGES)[keyof typeof STAGES],
+  item: (typeof STAGES)[keyof typeof STAGES]["cases"][number],
+  engine: string
+) => {
+  test(`words-only ${engine} replay: ${stage} / ${item.id}`, async () => {
+    const llm = llmFor("fast", Engine.parse(engine));
+    expectedSystem = await readStageSystem(stage, promptFile, item);
+    expectedInput = item.input ?? {
+      case: item.id,
+      source: "fabricated",
+      text: "Avery agreed to meet Sam on Friday.",
+    };
+    answer = { accepted: true, case: item.id };
+    const before = calls;
+    const result = await askOnce({
+      dir: join(root, stage, engine, item.id),
+      input: expectedInput,
+      llm,
+      prompt: promptFile.replace(MD_END, ""),
+      reads: { memory: 1 } as unknown as CallReads,
+      run: "replayed-stage",
+      ...(fixture.composition ? { system: expectedSystem } : {}),
+    });
+    expect(result).toEqual(answer);
+    expect(calls - before).toBe(1);
+    replayed.add(`${stage}/${engine}/${item.id}`);
+  });
+};
 for (const [stage, fixture] of Object.entries(STAGES)) {
   const prompt = promptFiles.find((file) => file.name === stage);
   if (!prompt) {
@@ -152,42 +205,11 @@ for (const [stage, fixture] of Object.entries(STAGES)) {
   }
   for (const item of fixture.cases) {
     if (stage === "photo-description") {
-      test(`local photo replay: ${item.id}`, async () => {
-        expectedSystem = await readStageSystem(stage, prompt.file, item);
-        const result = await describeAt(
-          "http://127.0.0.1:12345",
-          new Uint8Array([1, 2]),
-          expectedSystem
-        );
-        expect(result).toBe("A fabricated red triangle.");
-        replayed.add(`${stage}/local/${item.id}`);
-      });
+      registerLocalPhotoTest(stage, prompt.file, item);
       continue;
     }
     for (const engine of Object.keys(PROVIDERS)) {
-      test(`words-only ${engine} replay: ${stage} / ${item.id}`, async () => {
-        const llm = llmFor("fast", Engine.parse(engine));
-        expectedSystem = await readStageSystem(stage, prompt.file, item);
-        expectedInput = item.input ?? {
-          case: item.id,
-          source: "fabricated",
-          text: "Avery agreed to meet Sam on Friday.",
-        };
-        answer = { accepted: true, case: item.id };
-        const before = calls;
-        const result = await askOnce({
-          dir: join(root, stage, engine, item.id),
-          input: expectedInput,
-          llm,
-          prompt: prompt.file.replace(MD_END, ""),
-          reads: { memory: 1 } as unknown as CallReads,
-          run: "replayed-stage",
-          ...(fixture.composition ? { system: expectedSystem } : {}),
-        });
-        expect(result).toEqual(answer);
-        expect(calls - before).toBe(1);
-        replayed.add(`${stage}/${engine}/${item.id}`);
-      });
+      registerEngineReplayTest(stage, prompt.file, fixture, item, engine);
     }
   }
 }

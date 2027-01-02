@@ -13,6 +13,7 @@ import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.signin.SiteSignIns.Flow
 import com.ericedouard.life.signin.SiteSignIns.Step
 import java.util.Collections
+import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -21,6 +22,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -106,8 +108,8 @@ class SiteSignInsTest {
         fun acted() = sent.toList().filter { "\"action\"" in it.second }
         assertEquals(
             listOf(
-                """{"kind":"press","generation":"a","x":10.0,"y":20.0}""",
-                """{"kind":"drag","generation":"a","fromX":15.0,"fromY":25.0,"toX":140.0,"toY":25.0}""",
+                """{"generation":"a","kind":"press","x":10.0,"y":20.0}""",
+                """{"generation":"a","kind":"drag","fromX":15.0,"fromY":25.0,"toX":140.0,"toY":25.0}""",
             ).map {
                 "/browser-turn" to """{"ref":"dec_1","cardVersion":"v1","action":$it}"""
             },
@@ -123,6 +125,40 @@ class SiteSignInsTest {
         following.join()
         assertEquals(3, acted().size)
         assertFalse("the password is asked and sent once", sent.any { it.first == "/sign-in" })
+    }
+
+    /** Over the real client: a press never waits behind a look that only reads, and a press on its way is never cut. */
+    @Test fun aPressCutsShortAnIdleLookAndNeverAPressOnItsWay() = with { life, signIns, _ ->
+        val view = """"view":{"generation":"a","width":300,"height":400,"picture":"AAEC"}"""
+        val isHung = CountDownLatch(1)
+        val mayEnd = CountDownLatch(1)
+        suspend fun until(what: (Flow) -> Boolean) = withTimeout(10_000) { signIns.flows.first { what(it.getValue("dec_1")) }.getValue("dec_1") }
+        fun presses() = sent.toList().filter { "\"action\"" in it.second }
+        life.signIn = { path, body ->
+            sent += path to body
+            when {
+                "\"action\"" in body && presses().size == 2 -> 200 to """{"outcome":"waiting","why":"",$view,"applied":"missed"}"""
+                "\"action\"" in body -> 200.also { Thread.sleep(300) } to """{"outcome":"waiting","why":"",$view,"applied":"sent"}"""
+                sent.size == 2 -> {
+                    isHung.countDown()
+                    mayEnd.await()
+                    200 to """{"outcome":"waiting","why":"",$view}"""
+                }
+                else -> 200 to """{"outcome":"waiting","why":"",$view}"""
+            }
+        }
+        signIns.open(card, Step.Captcha)
+        val following = launch { signIns.followBrowserTurn("dec_1") }
+        withTimeout(10_000) { withContext(Dispatchers.IO) { isHung.await() } }
+        signIns.pressBrowserTurn("dec_1", 1.0, 1.0)
+        signIns.pressBrowserTurn("dec_1", 2.0, 2.0)
+        val landed = until { it.actions.isEmpty() }
+        assertNull("no news of the connection", landed.said)
+        assertEquals("That tap didn’t land. Tap again.", landed.notLanded)
+        assertEquals("once each", listOf("1.0", "2.0"), presses().map { it.second.substringAfter("\"x\":").substringBefore(",") })
+        mayEnd.countDown()
+        life.signIn = { _, _ -> 200 to """{"outcome":"solved","why":""}""" }
+        following.join()
     }
 
     @Test fun aCaptchaHisComputerNoLongerHoldsStartsOver() = with { _, signIns, says ->

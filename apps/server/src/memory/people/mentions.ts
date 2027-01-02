@@ -164,7 +164,7 @@ export function talkedAboutOf(
   const about = new Set<string>();
   for (const m of mentions) {
     const ref = episode.units.includes(m.unit) ? place(m) : undefined;
-    if (ref && !out.has(ref)) {
+    if (typeof ref === "string" && ref !== "" && !out.has(ref)) {
       about.add(ref);
     }
   }

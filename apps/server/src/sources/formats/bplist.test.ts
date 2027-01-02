@@ -24,3 +24,40 @@ test("anything but a binary property list throws", () => {
     "not a binary property list"
   );
 });
+
+test("dictionary coerces numeric and boolean keys to strings and rejects non-primitive keys", () => {
+  const trailer = new Uint8Array(32);
+  trailer[6] = 1;
+  trailer[7] = 1;
+  const view = new DataView(trailer.buffer);
+  view.setBigUint64(8, 5n);
+  view.setBigUint64(16, 0n);
+  view.setBigUint64(24, 20n);
+  const primitiveDict = Uint8Array.from([
+    ...Buffer.from("bplist00"),
+    0xd2,
+    1,
+    2,
+    3,
+    4,
+    0x10,
+    1,
+    0x09,
+    0x51,
+    0x61,
+    0x51,
+    0x62,
+    8,
+    13,
+    15,
+    16,
+    18,
+    ...trailer,
+  ]);
+  expect(readBplist(primitiveDict)).toEqual({ "1": "a", true: "b" });
+
+  // Replace boolean key (0x09) with null (0x00): non-primitive key still throws.
+  const nullKeyDict = Uint8Array.from(primitiveDict);
+  nullKeyDict[15] = 0x00;
+  expect(() => readBplist(nullKeyDict)).toThrow(TypeError);
+});

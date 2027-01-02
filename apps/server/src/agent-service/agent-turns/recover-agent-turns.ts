@@ -145,7 +145,7 @@ export async function closeAssignment(
     return;
   }
   const open = openTurn(agentService.db, s.agent_id);
-  await endAssignment(agentService, s, outcome, (db) =>
+  await endAssignment(agentService, s, outcome, (db) => {
     deliverHandedWork(db, s.id, {
       includeUnstarted: closed,
       isFailure: true,
@@ -154,8 +154,8 @@ export async function closeAssignment(
       openCards: openCardsAtEndOf(s),
       refs: [],
       text: "This was closed, so Life stopped working on it.",
-    })
-  );
+    });
+  });
   if (open?.assignment_id === id) {
     await stopAndSettleOpenTurn(agentService, s.agent_id, { ok: true }, open);
   }
@@ -207,7 +207,7 @@ async function settleLostTurn(
   if (watched) {
     // Yield once so a normally-finishing turn whose `live.delete` just ran settles via `watchTurnRun` with usage.
     await Promise.resolve();
-    if (turnOf(agentService.db, t.id)?.ended_at) {
+    if ((turnOf(agentService.db, t.id)?.ended_at ?? "") !== "") {
       return;
     }
     await activeTurnOf(agentService.db, t.id)?.cancel?.();
@@ -237,11 +237,11 @@ async function reconcileOpenTurn(
     return;
   }
   const state =
-    t.session && runtime
+    t.session !== null && t.session !== "" && runtime !== undefined
       ? await runtime.state(t.session).catch(() => null)
       : "gone";
   if (
-    activeTurnOf(agentService.db, t.id)?.isReminding ||
+    activeTurnOf(agentService.db, t.id)?.isReminding === true ||
     (!check.watched && isWatchedTurn(agentService.db, t.id)) ||
     !(state === "idle" || state === "gone")
   ) {
@@ -353,7 +353,7 @@ export async function stopWithdrawn(agentService: AgentService, at = clock()) {
     for (const { assignment_id: id } of rows) {
       const s = assignmentOf(agentService.db, id);
       const t = s && openTurn(agentService.db, s.agent_id);
-      await (t && t.assignment_id === id && !t.begun_at
+      await (t && t.assignment_id === id && (t.begun_at ?? "") === ""
         ? cancelOpenTurn(agentService, t.agent_id, t)
         : undefined);
     }

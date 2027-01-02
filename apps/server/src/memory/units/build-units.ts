@@ -97,9 +97,14 @@ function chatDay(list: SourceEvent[], resolve: Resolve): Built {
   const ids = sorted.map((e) => e.id);
   // His words to Life: what its reader marked, or every message of a chat with himself.
   const toSelf = chatPerson(sorted, resolve) === OWNER;
-  const marked = sorted.filter((e) => e.marked || toSelf).map((e) => e.id);
+  const marked = sorted
+    .filter((e) => e.marked === true || toSelf)
+    .map((e) => e.id);
   const quotes = sorted.flatMap((e) =>
-    e.reaction?.onId && reactionQuoteOf(e.reaction.onText)
+    e.reaction !== undefined &&
+    typeof e.reaction.onId === "string" &&
+    e.reaction.onId !== "" &&
+    reactionQuoteOf(e.reaction.onText)
       ? [e.reaction.onId]
       : []
   );
@@ -108,7 +113,8 @@ function chatDay(list: SourceEvent[], resolve: Resolve): Built {
       at: e.at,
       bulk: e.bulk,
       fromMe: e.fromMe,
-      ...(e.hashText && { hashText: e.hashText }),
+      ...(typeof e.hashText === "string" &&
+        e.hashText !== "" && { hashText: e.hashText }),
       id: e.id,
       ...(e.reaction ? { reaction: e.reaction } : {}),
       sender: e.sender,
@@ -144,7 +150,7 @@ function chatDay(list: SourceEvent[], resolve: Resolve): Built {
         kindOf(first.source) === "mail"
           ? ids
           : [...new Set([ids[0], ids.at(-1)])].filter(
-              (id): id is string => !!id
+              (id): id is string => typeof id === "string" && id !== ""
             ),
       ...(quotes.length ? { quotes: [...new Set(quotes)] } : {}),
       schemaVersion: 1,

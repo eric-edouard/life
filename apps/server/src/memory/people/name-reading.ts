@@ -33,7 +33,7 @@ const contactKeyFrom = (nameOrHandle: string, from?: HandleFrom) =>
         nameOrHandle,
         from !== undefined &&
           from !== "" &&
-          sourceOf(from)?.hasPhoneHandles === true
+          sourceOf(from).hasPhoneHandles === true
       );
 
 /** Whether a card's handle and a name or handle as written are one: a key in common, or the same phone or email. */

@@ -83,6 +83,7 @@ import com.ericedouard.life.messaging.ClippedWords
 import com.ericedouard.life.heldSendLineOf
 import com.ericedouard.life.messaging.ownInPlaceOf
 import com.ericedouard.life.messaging.replacing
+import com.ericedouard.life.screen.BrowserTurnPage
 import com.ericedouard.life.screen.ComputerScreenPage
 import com.ericedouard.life.settings.AreYouSure
 import com.ericedouard.life.settings.HiddenInLifeTarget
@@ -91,7 +92,7 @@ import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.pluginSymbolDrawable
 import com.ericedouard.life.settings.phone.AUTOMATION_STEP
-import com.ericedouard.life.settings.phone.ComputerStepSheet
+import com.ericedouard.life.settings.ComputerStepSheet
 import com.ericedouard.life.settings.privacy.GoogleSignIn
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
@@ -606,7 +607,8 @@ private fun MatterInlineRequestRow(
                     onOpenMedia = { items, idx -> app.pages.open(RequestMediaPagerPage(items, idx)) },
                     adminRuns = app.store.adminRuns,
                     onOpenComputerScreen = { app.pages.open(ComputerScreenPage(it)) },
-                    onOpenEncryption = { app.pages.open(com.ericedouard.life.settings.EncryptionPage) },
+                    onOpenBrowserTurn = { app.pages.open(BrowserTurnPage(it)) },
+                    onOpenEncryption = { app.pages.open(com.ericedouard.life.settings.hub.EncryptionPage) },
                     onChooseCalendar = { app.openSettings(CALENDAR_SETTING) },
                     onSignInNetwork = { net -> app.openSettings(SettingsOpening(listOf(SettingsPath.ReconnectNetwork(net, NetworkName.of(net))))) },
                     draftEdits = app.draftEdits,

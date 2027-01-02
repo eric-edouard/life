@@ -119,24 +119,6 @@ object ComputerScreen {
     /** Request body for `POST /computer-screen/clipboard` (#5333). */
     @Serializable data class ClipboardWrite(val view: String, val text: String)
 
-    /** One part of his payment card, as `POST /computer-screen/card` takes it. [toString] never shows its value. */
-    @Serializable class CardPart(val part: Kind, val value: String) {
-        @Serializable enum class Kind {
-            @SerialName("number") Number,
-            @SerialName("expiry") Expiry,
-            @SerialName("code") Code,
-            @SerialName("holder") Holder,
-        }
-
-        override fun toString(): String = "CardPart($part)"
-    }
-
-    /** His card for the page on his computer's screen, or, `isTapped`, one part of it for the field he tapped there. */
-    @Serializable class CardWrite(val view: String, val parts: List<CardPart>, val isTapped: Boolean? = null)
-
-    /** The parts the page then holds. */
-    @Serializable class CardFilled(val filled: List<CardPart.Kind>)
-
     /** Collapses whitespace into single spaces and truncates for a single-line menu header. */
     fun clipboardPreview(of: String, maxChars: Int = CLIPBOARD_MAX_PREVIEW_CHARS): String {
         val collapsed = of.trim().split(WHITESPACE).filter { it.isNotEmpty() }.joinToString(" ")
@@ -235,8 +217,6 @@ object ComputerScreen {
     sealed interface Heard {
         /** The view began, under the id its batches name (`x-life-view` header). */
         data class Opened(val view: String) : Heard
-        /** A browser of Life's is in his hands there: his card can be typed into its page. */
-        data object FillsCard : Heard
         data class Shown(val screen: Screen) : Heard
         /** The HEVC parameter sets (VPS/SPS/PPS) every picture after it needs. */
         class Format(val sets: List<ByteArray>) : Heard
@@ -318,7 +298,6 @@ suspend fun LifeAPI.viewComputerScreen(hear: (ComputerScreen.Heard) -> Unit) =
     watch("/computer-screen", SCREEN_IDLE_SECONDS, refusal = ComputerScreen.LINK_ONLY) { answer ->
         if (answer.code != 200) throw screenRefusalOf(answer.code)
         answer.header("x-life-view")?.takeIf { it.isNotEmpty() }?.let { hear(ComputerScreen.Heard.Opened(it)) }
-        if (answer.header("x-life-fills-card") == "1") hear(ComputerScreen.Heard.FillsCard)
         ComputerScreen.readFrames(answer.body.source(), hear)
     }
 
@@ -394,28 +373,6 @@ suspend fun LifeAPI.writeComputerClipboard(write: ComputerScreen.ClipboardWrite)
         else -> throw LifeError.Failed("Couldn’t send clipboard to your computer.", reply.code)
     }
 }
-
-/** Types his card into the page on his computer's screen, over the Mac link alone: the parts the page then holds. */
-suspend fun LifeAPI.fillCard(write: ComputerScreen.CardWrite): Set<ComputerScreen.CardPart.Kind> {
-    val reply = exchange(
-        "/computer-screen/card",
-        LifeAPI.json.encodeToString(write),
-        INPUT_IDLE_SECONDS,
-        isSecret = true,
-        refusal = ComputerScreen.LINK_ONLY,
-    )
-    return when (reply.code) {
-        200 -> runCatching { LifeAPI.json.decodeFromString<ComputerScreen.CardFilled>(reply.text).filled.toSet() }
-            .getOrElse { throw LifeError.Failed(CARD_NOT_FILLED) }
-        401 -> throw LifeError.Failed(MCPClient.NOT_SIGNED_IN, 401, hasGone = false)
-        403 -> throw LifeError.Failed(ComputerScreen.LINK_ONLY, 403)
-        404 -> throw LifeError.Failed("Update Life on your computer to fill your card.", 404, needsUpdate = true)
-        409 -> throw LifeError.Refused(viewErrorOf(reply.text, CARD_NOT_FILLED))
-        else -> throw LifeError.Failed(CARD_NOT_FILLED, reply.code)
-    }
-}
-
-private const val CARD_NOT_FILLED = "Your card wasn’t filled."
 
 private fun clipboardErrorOf(code: String): String = viewErrorOf(code, "Couldn’t reach your computer’s clipboard.")
 

@@ -28,7 +28,9 @@ export async function projectObservationsNow(
   }
   const need = shown.filter(
     (o) =>
-      !o.speakerFrom && o.speaker !== OWNER && !o.speaker.startsWith(UNKNOWN)
+      (typeof o.speakerFrom !== "string" || o.speakerFrom === "") &&
+      o.speaker !== OWNER &&
+      !o.speaker.startsWith(UNKNOWN)
   );
   const units = readUnitsFor(
     need.map((o) => o.unit),

@@ -253,7 +253,7 @@ export const messageLine = (
   text: string,
   deleted?: boolean
 ) =>
-  `${at} ${who}: ${text.replaceAll("\n", " ")}${deleted ? " (deleted)" : ""}`;
+  `${at} ${who}: ${text.replaceAll("\n", " ")}${deleted === true ? " (deleted)" : ""}`;
 
 export { callSpanOf } from "./call-line";
 export { readLiveUnits } from "./read-units";

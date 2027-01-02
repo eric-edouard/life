@@ -58,19 +58,30 @@ fun shouldStackRow(fontScale: Float, hasTrailing: Boolean): Boolean =
 
 fun clampedTabFontScale(fontScale: Float): Float = fontScale.coerceAtMost(MAX_TAB_FONT_SCALE)
 
-/** A full pill: the primary one filled with ink, the others quiet. Labels of three words at most. */
+/** A full pill: the primary one filled with ink, the others quiet. Labels of three words at most. Busy, it keeps its size,
+ * place and colour around a spinner; [mark] is a drawable after the words. */
 @Composable
-fun Pill(text: String, primary: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun Pill(
+    text: String,
+    primary: Boolean,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    isBusy: Boolean = false,
+    mark: Int? = null,
+    onClick: () -> Unit,
+) {
     val brand = Brand.current
     val interactionSource = remember { MutableInteractionSource() }
     Box(
         modifier
-            .springPress(interactionSource)
+            .springPress(interactionSource, enabled = enabled && !isBusy)
+            .alpha(if (enabled || isBusy) 1f else 0.45f)
             .clip(RoundedCornerShape(50))
             .background(if (primary) brand.ink else brand.tint)
             .clickable(
                 interactionSource = interactionSource,
                 indication = LocalIndication.current,
+                enabled = enabled && !isBusy,
                 role = Role.Button,
                 onClick = onClick,
             )
@@ -78,12 +89,19 @@ fun Pill(text: String, primary: Boolean, modifier: Modifier = Modifier, onClick:
             .padding(horizontal = 20.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
-        BasicText(
-            text,
-            style = TextStyle(
-                fontWeight = FontWeight.SemiBold, fontSize = 16.sp, textAlign = TextAlign.Center, color = if (primary) brand.page else brand.ink,
-            ),
-        )
+        val ink = if (primary) brand.page else brand.ink
+        Row(
+            Modifier.alpha(if (isBusy) 0f else 1f),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BasicText(
+                text,
+                style = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 16.sp, textAlign = TextAlign.Center, color = ink),
+            )
+            if (mark != null) Icon(painterResource(mark), contentDescription = null, Modifier.size(16.dp), tint = ink)
+        }
+        if (isBusy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = ink)
     }
 }
 

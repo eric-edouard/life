@@ -11,6 +11,7 @@ import com.ericedouard.life.answers.RequestForOwner.PluginCard
 import com.ericedouard.life.answers.RequestForOwnerGroup
 import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.answers.wireJson
+import com.ericedouard.life.thread.ThreadRequestPresentation
 import com.ericedouard.life.ui.RequestVerb
 import kotlinx.serialization.decodeFromString
 import org.junit.Assert.assertEquals

@@ -39,7 +39,7 @@ export const episodeTextNow = (m: Episode) =>
 
 /** An episode as the read path prints it: its id (to correct it), `episodeText`, and units to `fetch`. */
 export const episodeLine = (m: Episode, names?: LifeNames) =>
-  `- ${m.id} ${episodeTextNow(m)}${m.start ? "" : ` (${m.day}, undated)`}${withNames(names, m.id)} [${m.units.slice(0, 3).join(" ")}]`;
+  `- ${m.id} ${episodeTextNow(m)}${typeof m.start === "string" && m.start !== "" ? "" : ` (${m.day}, undated)`}${withNames(names, m.id)} [${m.units.slice(0, 3).join(" ")}]`;
 
 /** Who Life's names add to a unit or an episode; nothing unless the door passed them. */
 const withNames = (names: LifeNames | undefined, id: string) => {
@@ -70,7 +70,7 @@ export interface IndexRow {
 
 /** Who said it, when not him: "by" a sender (exact), "heard as" a voice (the voice server names one wrongly about 5% of the time). Labelled, never filtered. */
 const byOf = ({ channel, ref, speaker }: IndexRow, names?: LifeNames) => {
-  if (!speaker || speaker === OWNER) {
+  if (typeof speaker !== "string" || speaker === "" || speaker === OWNER) {
     return "";
   }
   // A voice nobody named: the name of its turn, when the door passed one.
@@ -86,8 +86,8 @@ const byOf = ({ channel, ref, speaker }: IndexRow, names?: LifeNames) => {
 /** An observation hit, with its date if it carries one, who said it when not him, a doubt, and where it comes from: `(channel "unit title"; people ids)`. */
 export const observationLine = (r: IndexRow, names?: LifeNames) => {
   const q = r.quote.replaceAll(/\s+/g, " ");
-  const from = `${r.channel} "${clip(r.title ?? "", TITLE_MAX)}"${r.people ? `; ${r.people}` : ""}`;
-  const about = `${r.when ? ` (for ${r.when})` : ""}${byOf(r, names)}${r.confidence < SURE_AT ? " (unsure)" : ""}`;
+  const from = `${r.channel} "${clip(r.title ?? "", TITLE_MAX)}"${typeof r.people === "string" && r.people !== "" ? `; ${r.people}` : ""}`;
+  const about = `${typeof r.when === "string" && r.when !== "" ? ` (for ${r.when})` : ""}${byOf(r, names)}${r.confidence < SURE_AT ? " (unsure)" : ""}`;
   return `- ${r.id} ${r.date} ${r.type}: ${r.text}${about} "${q.length > QUOTE_MAX ? `${sliceWellFormedOf(q, QUOTE_MAX)}…` : q}" (${from})`;
 };
 
@@ -218,11 +218,12 @@ export function pageTextNow(
 
 /** A page, whole but for the lines his deletions took (`pageTextNow`), with when it was built and where the observations newer than it are (`newer`); nothing when there is none. */
 export function pageBlock(db: Database, text: string | null, newer: string) {
-  const meta = text ? parsePage(text)?.meta : undefined;
+  const meta =
+    typeof text === "string" && text !== "" ? parsePage(text)?.meta : undefined;
   const dates = db.query<{ date: string }, [string]>(
     "select date from observations where id = ?"
   );
-  return text && meta
+  return typeof text === "string" && text !== "" && meta
     ? [
         `(page built ${meta.built.slice(0, 16).replace("T", " ")} UTC: newer observations are ${newer}, not on it yet)`,
         redact(

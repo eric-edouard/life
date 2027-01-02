@@ -58,7 +58,7 @@ export async function commitMemory(
   if (result.code === 0) {
     return false;
   }
-  if (result.code !== 1 || result.killed) {
+  if (result.code !== 1 || Boolean(result.killed)) {
     throw new Error(`git diff failed: ${result.stderr.trim()}`);
   }
   await execOk(

@@ -288,7 +288,7 @@ private fun OnePasswordPart(app: App) {
 
     @Composable
     fun button(words: String, isPrimary: Boolean = false, onClick: () -> Unit) =
-        Pill(words, isPrimary, Modifier.inset.padding(vertical = 4.dp), onClick)
+        Pill(words, isPrimary, Modifier.inset.padding(vertical = 4.dp), onClick = onClick)
 
     WhileInFront { ask { readOnePassword() } }
     val shown = status

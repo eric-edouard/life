@@ -1,4 +1,7 @@
+import { z } from "zod";
+
 import { HOUR } from "../../core/clock";
+import { parseJsonWith } from "../../core/json";
 import type { SourceEvent } from "../../records/source";
 import type { Row } from "../archive/archived";
 import { ARCHIVE, newestArchived, readArchived } from "../archive/archived";
@@ -37,12 +40,24 @@ const SQL = `with candidates as materialized (
     left join versions l on l.rowid = t.liveRowid
    where iif(t.deleted or t.restored, t.seenAt, t.at) >= ?1`;
 
+const noteFilesSchema = z.array(
+  z.object({
+    id: z.string(),
+    name: z.string().nullable(),
+    path: z.string().nullable(),
+    text: z.string().nullable(),
+    type: z.string().nullable(),
+  })
+);
+
 /** A version's lines: its text, and Apple's text of each attachment that has no file to read (a table, a scan). */
 const linesOf = (text: string, files: NoteFile[]) =>
   [
     ...text.split("\n"),
     ...files.flatMap((f) =>
-      f.text && !f.path ? [`[attachment: ${f.text}]`] : []
+      f.text !== null && f.text !== "" && (f.path === null || f.path === "")
+        ? [`[attachment: ${f.text}]`]
+        : []
     ),
   ].filter((l) => l.trim());
 
@@ -80,19 +95,27 @@ export function readAppleNotes(
     archive,
     before,
     more: (r) => {
-      const files: NoteFile[] = JSON.parse(r.files);
-      const had: NoteFile[] = JSON.parse(r.filesBefore ?? "[]");
+      const files: NoteFile[] = parseJsonWith(
+        r.files,
+        noteFilesSchema,
+        "notes files"
+      );
+      const had: NoteFile[] = parseJsonWith(
+        r.filesBefore ?? "[]",
+        noteFilesSchema,
+        "notes previous files"
+      );
       const ids = new Set(had.map((f) => f.id));
       return {
         files: files
-          .filter((f) => f.path && !ids.has(f.id))
+          .filter((f) => f.path !== null && f.path !== "" && !ids.has(f.id))
           .map((f) =>
             sourceFile({ name: f.name, path: f.path, ref: `notes:${f.id}` })
           ),
         text: r.deleted
           ? `[deleted the note ${r.chatName ?? r.chat}]`
           : [
-              ...(r.restored
+              ...(r.restored !== null && r.restored !== 0
                 ? [`[restored the note ${r.chatName ?? r.chat}]`]
                 : []),
               ...changes(

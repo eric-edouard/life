@@ -113,10 +113,14 @@ const refusalOfCard = (
   need && d.answer && !isSignedInBy(d.answer, d.options)
     ? [
         {
-          ...(d.assignment ? { assignment: d.assignment } : {}),
+          ...(typeof d.assignment === "string" && d.assignment !== ""
+            ? { assignment: d.assignment }
+            : {}),
           at: d.answer.at,
           card: d.id,
-          ...(d.matter ? { matter: d.matter } : {}),
+          ...(typeof d.matter === "string" && d.matter !== ""
+            ? { matter: d.matter }
+            : {}),
           site: signInSiteOf(need.url),
         },
       ]

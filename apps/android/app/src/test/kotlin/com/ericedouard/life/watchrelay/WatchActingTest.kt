@@ -24,6 +24,8 @@ import com.ericedouard.life.pendant.PendantLink
 import com.ericedouard.life.pendant.PendantStatus
 import com.ericedouard.life.pendant.RecordingState
 import com.ericedouard.life.thread.ThreadPage
+import com.ericedouard.life.watch.FaceNote
+import com.ericedouard.life.watch.WatchRecordingGlance
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

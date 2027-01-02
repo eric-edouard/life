@@ -571,7 +571,7 @@ test("personas-due-same-with-cursor: each night the people asked through the cur
     if (p) {
       writeFileSync(
         personaPath(ref),
-        `${JSON.stringify({ ...p, built: new Date(clock().getTime() - 8 * DAY).toISOString(), ...(inputs && { inputs }) })}\n`
+        `${JSON.stringify({ ...p, built: new Date(clock().getTime() - 8 * DAY).toISOString(), ...(inputs !== undefined && inputs !== "" ? { inputs } : {}) })}\n`
       );
     }
   };

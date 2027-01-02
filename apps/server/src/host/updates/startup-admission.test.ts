@@ -1,10 +1,13 @@
 import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -12,6 +15,7 @@ import { join } from "node:path";
 
 import { Hono } from "hono";
 
+import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
 import {
   STORE_VERSION,
   storeVersionOf,
@@ -20,6 +24,7 @@ import { LIFE_CODE_DIR } from "../../core/paths";
 import { APP_FOLDERS, isPathInAppState } from "../../core/platform";
 import { readSettings } from "../../core/settings";
 import { OwnerInstruction } from "../../memory/matters/instructions";
+import { ChatMarksFile } from "../../records/chat-mark";
 import { localKey } from "../connector/local-key";
 import { bootGateway } from "../gateway";
 import {
@@ -30,10 +35,14 @@ import type { Child } from "../platform/children";
 import { serveSetup } from "../windows/setup-server";
 import { supervisorOf } from "../windows/supervisor-loop";
 import {
+  convertChatMarks,
+  needsChatMarksConversion,
+} from "./convert-chat-marks";
+import {
   isBeforeWriteBoundary,
   readMigrationProgress,
 } from "./recovery-handshake";
-import { runStartupAdmission } from "./startup-admission";
+import { migrateStagedRestore, runStartupAdmission } from "./startup-admission";
 
 const dirs: string[] = [];
 const mk = () => {
@@ -498,5 +507,246 @@ describe("layer-clean host startup admission", () => {
     await expect(
       runStartupAdmission({ dataDir, stateDir, version: "0.15.0" })
     ).rejects.toThrow("The host update's journal can't be read");
+  });
+
+  test("serializes concurrent runStartupAdmission callers on host-migrations.lock so the second observes converged state", async () => {
+    const root = mk();
+    const stateDir = join(root, "state");
+    const dataDir = join(root, "data");
+    mkdirSync(join(stateDir, "agent-service"), { recursive: true });
+    mkdirSync(dataDir, { recursive: true });
+    writeFileSync(
+      join(stateDir, "settings.json"),
+      JSON.stringify({
+        openrouter: {
+          model: "~deepseek/deepseek-pro-latest",
+          speed: "balanced",
+        },
+      })
+    );
+    const storePath = join(stateDir, "agent-service", "agent-service.sqlite");
+    const v8Sql = readFileSync(
+      join(LIFE_CODE_DIR, "fixtures/migrations/v0.14/agent-service-v8.sql"),
+      "utf8"
+    );
+    const seed = new Database(storePath);
+    try {
+      seed.run(v8Sql);
+    } finally {
+      seed.close();
+    }
+
+    let migrateCalls = 0;
+    let releaseFirst!: () => void;
+    const firstEntered = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    let holdFirst!: () => void;
+    const allowFirstFinish = new Promise<void>((resolve) => {
+      holdFirst = resolve;
+    });
+
+    const first = runStartupAdmission({
+      dataDir,
+      runAgentServiceMigrate: async ({ storePath: p }) => {
+        migrateCalls += 1;
+        releaseFirst();
+        await allowFirstFinish;
+        rmSync(p, { force: true });
+        const db = new Database(p, { create: true });
+        try {
+          db.run(`${SCHEMA}; pragma user_version = ${STORE_VERSION}`);
+        } finally {
+          db.close();
+        }
+        return true;
+      },
+      stateDir,
+    });
+
+    await firstEntered;
+    // Second caller arrives while first holds host-migrations.lock.
+    const second = runStartupAdmission({
+      dataDir,
+      runAgentServiceMigrate: () => {
+        migrateCalls += 1;
+        return Promise.resolve(true);
+      },
+      stateDir,
+    });
+    holdFirst();
+
+    const [res1, res2] = await Promise.all([first, second]);
+    expect(migrateCalls).toBe(1);
+    expect(res1).toEqual({
+      agentServiceMigrated: true,
+      instructionsMigrated: false,
+      settingsMigrated: true,
+      writeBoundaryCoordinated: false,
+    });
+    expect(res2).toEqual({
+      agentServiceMigrated: false,
+      instructionsMigrated: false,
+      settingsMigrated: false,
+      writeBoundaryCoordinated: false,
+    });
+  });
+
+  test("migrateStagedRestore runs in isolation without write-boundary coordination, policy mirrors, or git commits", async () => {
+    const root = mk();
+    const stateDir = join(root, "state");
+    const dataDir = join(root, "data");
+    mkdirSync(join(stateDir, "host-update"), { recursive: true });
+    mkdirSync(join(dataDir, "memory"), { recursive: true });
+    // Corrupt transaction.json must NOT block an isolated staged restore migration.
+    writeFileSync(join(stateDir, "host-update", "transaction.json"), "{");
+    writeFileSync(
+      join(stateDir, "settings.json"),
+      JSON.stringify({
+        openrouter: {
+          model: "~deepseek/deepseek-pro-latest",
+          speed: "fastest",
+        },
+        updateChecks: false,
+      })
+    );
+    writeFileSync(
+      join(stateDir, "chat-marks.json"),
+      JSON.stringify({
+        archiveKinds: ["business"],
+        changed: [],
+        chats: {},
+        people: {},
+        seq: 0,
+        sources: {},
+      })
+    );
+    writeFileSync(
+      join(dataDir, "memory", "instructions.jsonl"),
+      `${JSON.stringify({
+        at: "2026-12-10T09:00:00Z",
+        effect: "tell",
+        id: "ins_000000000002",
+        said: "only ping for deliveries",
+        schemaVersion: 1,
+        scope: "all",
+        text: "Only ping for deliveries.",
+      })}\n`
+    );
+
+    const res = await migrateStagedRestore({ dataDir, stateDir });
+    expect(res).toEqual({
+      agentServiceMigrated: false,
+      instructionsMigrated: true,
+      settingsMigrated: true,
+      writeBoundaryCoordinated: false,
+    });
+    // Policy mirror files are NOT written in staged mode.
+    expect(existsSync(join(stateDir, "update-checks-policy.json"))).toBe(false);
+    expect(existsSync(join(stateDir, "connector-origin-policy.json"))).toBe(
+      false
+    );
+    // Instructions converted without requiring a git repo.
+    const converted = OwnerInstruction.parse(
+      JSON.parse(
+        readFileSync(
+          join(dataDir, "memory", "instructions.jsonl"),
+          "utf8"
+        ).trim()
+      )
+    );
+    expect(converted.schemaVersion).toBe(2);
+    // Chat marks converted cleanly too.
+    const marks = ChatMarksFile.parse(
+      JSON.parse(readFileSync(join(stateDir, "chat-marks.json"), "utf8"))
+    );
+    expect(marks.filters?.some((f) => f.id === "cf_business")).toBe(true);
+  });
+
+  test("removeCallSoundSpools deletes known spool files and empty dirs while preserving unknown files and never following symlinks", async () => {
+    const root = mk();
+    const stateDir = join(root, "state");
+    const dataDir = join(root, "data");
+    const machineDir = join(root, "machine");
+    const outsideDir = join(root, "outside");
+    mkdirSync(stateDir, { recursive: true });
+    mkdirSync(dataDir, { recursive: true });
+    mkdirSync(outsideDir, { recursive: true });
+    const outsideFile = join(outsideDir, "precious.txt");
+    writeFileSync(outsideFile, "keep-me");
+
+    // 1. Spool with only known files -> all removed + directory removed.
+    const cleanSpool = join(machineDir, "call-sound");
+    mkdirSync(cleanSpool, { recursive: true });
+    writeFileSync(join(cleanSpool, "sent.json"), "{}");
+    writeFileSync(join(cleanSpool, "chunk.part"), "partial");
+    writeFileSync(join(cleanSpool, "202612280102-1"), "pcm");
+
+    // 2. Retired spool with a known file, an unrecognized user file, and a symlink -> only known file deleted, dir + others kept.
+    const mixedSpool = join(machineDir, "call-sound.retired-1");
+    mkdirSync(mixedSpool, { recursive: true });
+    writeFileSync(join(mixedSpool, "202612280102-2"), "pcm");
+    writeFileSync(join(mixedSpool, "user-note.txt"), "keep");
+    symlinkSync(outsideFile, join(mixedSpool, "sent.json"));
+
+    // 3. Symlinked retired spool dir -> never followed, outside target untouched.
+    const linkedOutsideDir = join(root, "outside-spool");
+    mkdirSync(linkedOutsideDir, { recursive: true });
+    writeFileSync(join(linkedOutsideDir, "sent.json"), "do-not-delete");
+    symlinkSync(linkedOutsideDir, join(machineDir, "call-sound.retired-link"));
+
+    await runStartupAdmission({ dataDir, machineDir, stateDir });
+
+    expect(existsSync(cleanSpool)).toBe(false);
+    expect(existsSync(join(mixedSpool, "202612280102-2"))).toBe(false);
+    expect(readFileSync(join(mixedSpool, "user-note.txt"), "utf8")).toBe(
+      "keep"
+    );
+    expect(readFileSync(outsideFile, "utf8")).toBe("keep-me");
+    expect(readFileSync(join(linkedOutsideDir, "sent.json"), "utf8")).toBe(
+      "do-not-delete"
+    );
+  });
+
+  test("convertChatMarks backs up legacy archiveKinds, preserves existing filters, is idempotent, and ignores corrupt JSON", async () => {
+    const dir = mk();
+    const marksPath = join(dir, "chat-marks.json");
+
+    // 1. Corrupt JSON -> needsChatMarksConversion is false and file stays untouched.
+    writeFileSync(marksPath, "{broken");
+    expect(needsChatMarksConversion(marksPath)).toBe(false);
+    await convertChatMarks(marksPath);
+    expect(readFileSync(marksPath, "utf8")).toBe("{broken");
+
+    // 2. Legacy archiveKinds: [] -> drops archiveKinds without adding cf_business, creates backup.
+    writeFileSync(
+      marksPath,
+      JSON.stringify({
+        archiveKinds: [],
+        changed: [],
+        chats: {},
+        people: {},
+        seq: 0,
+        sources: {},
+      })
+    );
+    expect(needsChatMarksConversion(marksPath)).toBe(true);
+    await convertChatMarks(marksPath);
+    expect(needsChatMarksConversion(marksPath)).toBe(false);
+    const parsed = ChatMarksFile.parse(
+      JSON.parse(readFileSync(marksPath, "utf8"))
+    );
+    expect(parsed.filters).toBeUndefined();
+    const backupsAfterFirst = readdirSync(dir).filter((f) =>
+      f.startsWith("chat-marks.json.before-conversion-")
+    );
+    expect(backupsAfterFirst).toHaveLength(1);
+    // Second run is a strict no-op (no duplicate backup).
+    await convertChatMarks(marksPath);
+    expect(
+      readdirSync(dir).filter((f) =>
+        f.startsWith("chat-marks.json.before-conversion-")
+      )
+    ).toEqual(backupsAfterFirst);
   });
 });

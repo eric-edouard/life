@@ -116,8 +116,8 @@ const unreadableTxt = (name: string) => {
   return file;
 };
 const quiet = () => [
-  spyOn(console, "log").mockImplementation(() => undefined),
-  spyOn(console, "error").mockImplementation(() => undefined),
+  spyOn(process.stdout, "write").mockImplementation(() => true),
+  spyOn(process.stderr, "write").mockImplementation(() => true),
 ];
 
 test("a dry run of a WhatsApp export Life can't read exits 2", async () => {
@@ -467,15 +467,17 @@ test("a newer export lands beside the older and only what changed is asked, read
   const quota = spyOn(schedule, "spareQuota").mockResolvedValue(undefined);
   const textCalls: { askOnce: (opts: AskOnceOptions) => Promise<unknown> } =
     models;
-  const ask = spyOn(textCalls, "askOnce").mockImplementation(async (opts) => ({
-    conversations: (
-      opts.input as { conversations: { id: string }[] }
-    ).conversations.map((c) => ({
-      id: c.id,
-      keep: true,
-      why: "About family.",
-    })),
-  }));
+  const ask = spyOn(textCalls, "askOnce").mockImplementation((opts) =>
+    Promise.resolve({
+      conversations: (
+        opts.input as { conversations: { id: string }[] }
+      ).conversations.map((c) => ({
+        id: c.id,
+        keep: true,
+        why: "About family.",
+      })),
+    })
+  );
   const asked = () =>
     ask.mock.calls
       .flatMap(
@@ -579,15 +581,17 @@ test("import-batches-recheck-spend: reserve reached after a batch preserves its 
   );
   const textCalls: { askOnce: (opts: AskOnceOptions) => Promise<unknown> } =
     models;
-  const ask = spyOn(textCalls, "askOnce").mockImplementation(async (opts) => ({
-    conversations: (
-      opts.input as { conversations: { id: string }[] }
-    ).conversations.map((c) => ({
-      id: c.id,
-      keep: true,
-      why: "About a made-up friend.",
-    })),
-  }));
+  const ask = spyOn(textCalls, "askOnce").mockImplementation((opts) =>
+    Promise.resolve({
+      conversations: (
+        opts.input as { conversations: { id: string }[] }
+      ).conversations.map((c) => ({
+        id: c.id,
+        keep: true,
+        why: "About a made-up friend.",
+      })),
+    })
+  );
   let guards = 0;
   const guard = (engine: unknown) => {
     expect(engine).toBe("claude");

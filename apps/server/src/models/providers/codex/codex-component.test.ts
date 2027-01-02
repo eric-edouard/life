@@ -117,21 +117,25 @@ describe("codex metadata", () => {
     const { root } = dir;
     const bytes = Buffer.from("not a release");
     await expect(
-      latestCodexVersion(async () =>
-        Response.json({ name: "@openai/codex", version: "0.2.0-beta" })
+      latestCodexVersion(() =>
+        Promise.resolve(
+          Response.json({ name: "@openai/codex", version: "0.2.0-beta" })
+        )
       )
     ).rejects.toThrow();
     await expect(
-      latestCodexVersion(async () => Response.redirect(tarball))
+      latestCodexVersion(() => Promise.resolve(Response.redirect(tarball)))
     ).rejects.toThrow();
     await expect(
-      downloadCodex(root, version, async () =>
-        metadata(bytes, `${tarball}?secret`)
+      downloadCodex(root, version, () =>
+        Promise.resolve(metadata(bytes, `${tarball}?secret`))
       )
     ).rejects.toThrow("identity");
     await expect(
-      downloadCodex(root, version, async (url) =>
-        url === tarball ? new Response("other") : metadata(bytes)
+      downloadCodex(root, version, (url) =>
+        Promise.resolve(
+          url === tarball ? new Response("other") : metadata(bytes)
+        )
       )
     ).rejects.toThrow("integrity");
   });
@@ -155,10 +159,10 @@ const fixture = async (
   };
   const binary = { identity, sourcePath: "fixture", stagedPath: path };
   const options: Options = {
-    confirm: async () => binary,
+    confirm: () => Promise.resolve(binary),
     root,
-    latest: async () => version,
-    download: async () => "fixture",
+    latest: () => Promise.resolve(version),
+    download: () => Promise.resolve("fixture"),
     stage: async (
       _: string,
       folder: string
@@ -269,7 +273,7 @@ describe("codex recovery", () => {
     await expect(
       installCodex("update", {
         ...options,
-        latest: async () => "2.0.0",
+        latest: () => Promise.resolve("2.0.0"),
         check: offline,
       })
     ).rejects.toThrow("offline");

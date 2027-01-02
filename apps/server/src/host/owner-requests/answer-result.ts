@@ -4,6 +4,7 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { cardMoved, notDone } from "../../core/refused";
 import { readAccessStatuses } from "../../memory/asks/access";
+import { browserNeedOf } from "../../memory/asks/needs";
 import type {
   BubbleEdit,
   StartAgent,
@@ -45,6 +46,11 @@ import { isOwnersApp } from "../connector/tool-call";
 import { QUICK_MS, ticksLimitMsOf } from "../matters/correct-matter";
 import { endCardSendInFlight } from "../messaging/card-sends-in-flight";
 import { freshenChannel } from "../messaging/chat-sync";
+import {
+  closeOwnerBrowser,
+  isBrowserPopupOpen,
+  releaseOwnerBrowser,
+} from "../platform/browser-sessions";
 import { clearComputerHandoff } from "../platform/computer-handoffs";
 import {
   checkMessagesAutomation,
@@ -191,6 +197,11 @@ async function answer(
     wordsReadAt,
     report
   );
+  const browserNeed =
+    known === undefined ? undefined : browserNeedOf(known.needs);
+  if (browserNeed?.mode === "page" && isBrowserPopupOpen(browserNeed.browser)) {
+    throw notDone("close the new window first before answering this card.");
+  }
   const {
     answer: asRead,
     check,
@@ -231,7 +242,13 @@ async function answer(
     fromScheduled,
     heldNow: call.heldNow,
     isOwnerVerified:
-      via === "connector" && isOwnersApp(call) && a.ownerVerified === true
+      via === "connector" &&
+      a.ownerVerified === true &&
+      (proposed?.options.some(
+        (o) => o.unlocksHost === true && a.options.includes(o.id)
+      ) === true
+        ? call.isHisPhone === true
+        : isOwnersApp(call))
         ? true
         : undefined,
     look: lookForDone,
@@ -266,6 +283,11 @@ async function answer(
       act !== "look"
     ) {
       clearComputerHandoff(ref);
+    }
+    if (browserNeed?.mode === "page") {
+      await closeOwnerBrowser(browserNeed.browser);
+    } else if (browserNeed?.mode === "captcha") {
+      await releaseOwnerBrowser(browserNeed.browser);
     }
     return await ownerRequestResult(ref, answerKey);
   }

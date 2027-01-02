@@ -170,7 +170,9 @@ const isEndingFilter = (f: EventFilter) =>
     Boolean(f.quantity) &&
     f.above !== undefined &&
     f.below !== undefined) ||
-    (Boolean(f.person || f.chat) && isEndingText(f.text_matches)));
+    (((f.person !== undefined && f.person !== "") ||
+      (f.chat !== undefined && f.chat !== "")) &&
+      isEndingText(f.text_matches)));
 
 /** Whether `pattern` names ending words: not blank, and not matching any text (a pattern that matches "" does). */
 function isEndingText(pattern: string | undefined) {

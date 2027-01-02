@@ -50,10 +50,15 @@ function fieldsOf(e: MatterEvent): string[] {
     case "step_reopened": {
       return [`step:${e.step}`];
     }
-    default: {
-      return [];
+    case "opened":
+    case "owner_note":
+    case "revised":
+    case "split":
+    case "step": {
+      break;
     }
   }
+  return [];
 }
 
 /** Whether an ending of `by` may replace one already proved by `proof`: only his, over Life's or his own other word. */

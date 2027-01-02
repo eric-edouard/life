@@ -1,6 +1,10 @@
 import { clock, MIN } from "../../../../core/clock";
 import { AGENT_SERVICE_ID } from "../../../../core/life-names";
 import { TRAILING_GREETING } from "../../../../core/wake-words";
+import {
+  isAcceleratedCut,
+  isSettledAfter,
+} from "../../../../voice-server/voice-server-speech";
 import type { Store } from "../../../../voice-server/voice-store";
 import { parseTurnRef, writeMarks } from "../../../../voice-server/voice-turns";
 import { ask, readAskForRef } from "../../../acts/asks";
@@ -15,7 +19,6 @@ import {
   markOfTurns,
   readHeardTurns,
   spansIn,
-  speechIn,
   takeOutPressed,
   turnsSaidOf,
   twinAskOf,
@@ -72,16 +75,20 @@ export const hear = async (
     return tail ? [tail] : [];
   });
   let retryAt: number | undefined;
-  const accelerated = speechIn(store, conversation, from) === "accelerated";
   const last = turns.at(-1);
+  const lastJobId = last ? parseTurnRef(last.ref)?.jobId : undefined;
+  const accelerated =
+    last !== undefined &&
+    last.who !== "other" &&
+    lastJobId !== undefined &&
+    !isSettledAfter(store, { conversation, jobId: lastJobId }) &&
+    isAcceleratedCut(store, lastJobId);
   const holdUntil = (deadline: number) => {
     retryAt = Math.min(retryAt ?? deadline, deadline);
   };
   if (
     accelerated &&
-    last &&
     last.at >= from &&
-    last.who !== "other" &&
     TRAILING_GREETING.test(last.text) &&
     now < Date.parse(last.end) + MIN
   ) {

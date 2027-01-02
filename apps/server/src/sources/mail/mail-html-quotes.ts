@@ -171,7 +171,10 @@ const skipTagAt = (
     return { isBlockEnd: true, next: gt + 1, stop: true };
   }
   const skipped = SKIP_BLOCK_TAG.exec(tag)?.groups?.tag;
-  const next = skipped ? containerEndOf(html, skipped, gt + 1) : gt + 1;
+  const next =
+    skipped !== undefined && skipped !== ""
+      ? containerEndOf(html, skipped, gt + 1)
+      : gt + 1;
   return { isBlockEnd, next, stop: false };
 };
 

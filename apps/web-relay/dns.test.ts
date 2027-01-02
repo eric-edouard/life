@@ -1,5 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 
+import { z } from "zod";
+
 import { CAA_NONE, porkbunDns } from "./dns";
 
 const real = globalThis.fetch;
@@ -7,23 +9,47 @@ afterEach(() => {
   globalThis.fetch = real;
 });
 
+const StringRecord = z.record(z.string(), z.string());
+const parseBody = (init?: RequestInit): Record<string, string> =>
+  StringRecord.parse(
+    JSON.parse(typeof init?.body === "string" ? init.body : "{}")
+  );
+const urlStringOf = (input: string | URL | Request): string => {
+  if (typeof input === "string") {
+    return input;
+  }
+  return input instanceof URL ? input.href : input.url;
+};
+const stubFetch = (
+  handler: (url: string, init?: RequestInit) => Promise<Response>
+): typeof fetch =>
+  Object.assign(
+    (input: string | URL | Request, init?: RequestInit) =>
+      handler(urlStringOf(input), init),
+    { preconnect: real.preconnect }
+  );
+
 /** Porkbun as the calls made (and their bodies), answering each path with `answers[its longest matching prefix]`. */
 function fakePorkbun(
   answers: Record<string, object>,
   bodies: Record<string, string>[] = []
 ) {
   const calls: string[] = [];
-  globalThis.fetch = ((url: string, init?: RequestInit) => {
+  globalThis.fetch = stubFetch((url, init) => {
     const path = url.split("/dns/")[1] ?? "";
     calls.push(path);
-    bodies.push(JSON.parse(`${init?.body ?? "{}"}`));
+    bodies.push(parseBody(init));
     const [prefix] = Object.keys(answers)
       .filter((p) => path.startsWith(p))
       .sort((a, b) => b.length - a.length);
     return Promise.resolve(
-      Response.json((prefix && answers[prefix]) ?? { status: "ERROR" })
+      Response.json(
+        (prefix !== undefined && prefix !== ""
+          ? answers[prefix]
+          : undefined) ?? { status: "ERROR" }
+      )
     );
-  }) as typeof fetch;
+  });
   return calls;
 }
 
@@ -123,10 +149,10 @@ test("a name gets the wildcard's addresses beside its CAA record, and loses any 
     },
   });
   const fake = globalThis.fetch;
-  globalThis.fetch = ((url: string, init?: RequestInit) => {
-    bodies.push(JSON.parse(`${init?.body ?? "{}"}`));
+  globalThis.fetch = stubFetch((url, init) => {
+    bodies.push(parseBody(init));
     return fake(url, init);
-  }) as typeof fetch;
+  });
   await porkbunDns("k", "s").setNameRecords("sam", CAA_NONE);
   expect(calls.filter((c) => !c.startsWith("retrieve"))).toEqual([
     "create/hostedbyme.app",
@@ -135,7 +161,7 @@ test("a name gets the wildcard's addresses beside its CAA record, and loses any 
   ]);
   expect(
     bodies
-      .filter((b) => b.type)
+      .filter((b) => b.type !== undefined && b.type !== "")
       .map(({ content, name, type }) => ({ content, name, type }))
   ).toEqual([
     { content: "203.0.113.7", name: "sam", type: "A" },
@@ -170,7 +196,10 @@ test("relay-empty-name-apex: porkbunDns refuses an empty or malformed name befor
 
 test("relay-txt-wait: a TXT lookup that never answers gives up after its wait, as no record", async () => {
   const dns = porkbunDns("k", "s", {
-    resolveTxt: () => new Promise(() => undefined),
+    resolveTxt: () =>
+      new Promise(() => {
+        // Never settles.
+      }),
     txtWaitMs: 1,
   });
   expect(await dns.txt("_hostedbyme.example.com")).toEqual([]);

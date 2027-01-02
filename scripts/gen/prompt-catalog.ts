@@ -93,12 +93,12 @@ export const CATALOG: Record<string, Entry> = {
     subgroup: "Cards",
     when: 'An agent opens the `admin` need\'s page with `fetch("ask/admin")` (`needPageOf`, `memory/asks/needs.ts`).',
   },
-  "ask-captcha-page": {
+  "ask-browser-page": {
     frame: "brief",
     input:
       "Fills: the longest wait in minutes (`{{minutes}}`), the owner's name (`{{owner}}`).",
     subgroup: "Cards",
-    when: 'An agent opens the `captcha` need\'s page with `fetch("ask/captcha")` (`needPageOf`, `memory/asks/needs.ts`).',
+    when: 'An agent opens the `browser` need\'s page with `fetch("ask/browser")` (`needPageOf`, `memory/asks/needs.ts`).',
   },
   "ask-access-page": {
     frame: "brief",

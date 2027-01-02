@@ -20,25 +20,22 @@ struct ComputerScreenPage: View {
             ActionProof
         >
     let refreshItems: @MainActor () async -> ReadOutcome
-    let savedCards: ComputerScreenSavedCards
     /// The card as he last saw it here; nil: opened from Settings.
     let presentation: ComputerScreenPresentation?
     @State private var view: ComputerScreenView
     @State private var picture = ComputerScreenPicture()
     @State private var hands: ComputerScreenHands
     @State private var focus: ComputerScreenFocus
-    @State private var cardFill = ComputerScreenCardFill()
     @State private var bars = ComputerScreenFocusTransform.Bars()
     @State private var pageHeight: CGFloat = 0
     @State private var isAnswering = false
     @State private var failure: ComputerScreenDone.Failure?
     @State private var outcome: ComputerScreenOutcome.Words?
-    @State private var isOutcomePresented = false
-    @State private var canMoveOnByTap = false
     @State private var closeGate = ComputerScreenCloseGate()
     @Environment(ThreadRequests.self) private var cards
     @Environment(Toasts.self) private var toasts
     @Environment(OutsideThreadDoor.self) private var door
+    @Environment(\.hasTrailingSideBar) private var hasTrailingSideBar
     @Environment(\.scenePhase) private var scenePhase
 
     nonisolated private struct LayoutMetrics: Equatable, Sendable {
@@ -53,14 +50,12 @@ struct ComputerScreenPage: View {
             @escaping @MainActor (AnswerRequest, @escaping @MainActor (ActionState<ActionProof>) -> Void) async ->
             ActionState<ActionProof>,
         refreshItems: @escaping @MainActor () async -> ReadOutcome,
-        savedCards: ComputerScreenSavedCards,
         close: @escaping () -> Void
     ) {
         self.close = close
         self.presentation = presentation
         self.answerRequest = answerRequest
         self.refreshItems = refreshItems
-        self.savedCards = savedCards
         let view = ComputerScreenView(api: api)
         _view = State(initialValue: view)
         _hands = State(initialValue: ComputerScreenHands(view: view))
@@ -107,12 +102,7 @@ struct ComputerScreenPage: View {
                 }
             }
             if let outcome {
-                ComputerScreenOutcome(
-                    words: outcome,
-                    isPresented: isOutcomePresented,
-                    canMoveOnByTap: canMoveOnByTap,
-                    moveOn: { moveOn() }
-                )
+                ComputerScreenOutcome(words: outcome) { moveOn() }
             }
         }
         .motion(Motion.standard, value: view.phase)
@@ -126,7 +116,7 @@ struct ComputerScreenPage: View {
             pageHeight = $0.height
         }
         .safeAreaBar(edge: .top) {
-            if outcome == nil {
+            if outcome == nil, !hasTrailingSideBar || presentation != nil {
                 top.transition(.opacity.animation(Motion.leave))
             }
         }
@@ -135,19 +125,23 @@ struct ComputerScreenPage: View {
                 bottom.transition(.opacity.animation(Motion.leave))
             }
         }
+        .toolbar(hasTrailingSideBar && outcome == nil ? .visible : .hidden, for: .navigationBar)
+        .toolbar {
+            if hasTrailingSideBar, outcome == nil {
+                CloseItem(accessibilityID: AID.computerScreenClose, close: close)
+            }
+        }
         .task {
             view.draw = { picture.draw($0) }
             view.open()
         }
         .task(id: isFollowingCard) { await followCard() }
-        .task(id: outcome) { await leaveAfterOutcome() }
         .onChange(of: view.screen) { _, screen in if let screen { focus.saw(screen) } }
         .onChange(of: view.phase) { _, phase in
             // A screen he only watches is still in use.
             UIApplication.shared.isIdleTimerDisabled = phase == .live
             if phase != .live {
                 hands.isTyping = false
-                cardFill.letGo()
             }
         }
         .onChange(of: scenePhase) { _, phase in
@@ -157,6 +151,7 @@ struct ComputerScreenPage: View {
             UIApplication.shared.isIdleTimerDisabled = false
             leave()
         }
+        .ensuringNavigationStack()
     }
 
     private var top: some View {
@@ -165,8 +160,12 @@ struct ComputerScreenPage: View {
                 ComputerScreenCardBar(title: presentation.title, viewCard: viewCard)
             }
             Spacer(minLength: 0)
-            ComputerScreenKey(label: GlanceCopy.close, action: close) { Glyph(.close, size: Metrics.CompactTab.icon) }
+            if !hasTrailingSideBar {
+                ComputerScreenKey(label: GlanceCopy.close, action: close) {
+                    Glyph(.close, size: Metrics.CompactTab.icon)
+                }
                 .accessibilityIdentifier(AID.computerScreenClose)
+            }
         }
         .padding(.horizontal, Metrics.Spacing.l)
     }
@@ -175,12 +174,12 @@ struct ComputerScreenPage: View {
         VStack(spacing: Metrics.Spacing.xs) {
             if view.phase == .live, let screen = view.screen {
                 ComputerScreenKeys(
-                    view: view, hands: hands, screen: screen, focus: focus, cardFill: cardFill,
-                    savedCards: savedCards, isForCard: presentation != nil)
+                    view: view, hands: hands, screen: screen, focus: focus,
+                    isForCard: presentation != nil)
             }
             if let presentation, !hands.isTyping, view.phase == .live || isAnswering || failure != nil {
                 ComputerScreenDone(
-                    label: presentation.done?.label, isNext: !view.canFillCard || cardFill.step == .filled,
+                    label: presentation.done?.label, isNext: true,
                     isAnswering: isAnswering, failure: failure, answer: answer, viewCard: viewCard)
             }
         }
@@ -268,58 +267,17 @@ struct ComputerScreenPage: View {
         leave()
     }
 
-    private func leaveAfterOutcome() async {
-        guard let outcome else { return }
-        do {
-            try await Task.sleep(for: ComputerScreenOutcomeTiming.leaveDelay)
-            isOutcomePresented = true
-            try await Task.sleep(for: ComputerScreenOutcomeTiming.tapUnlockFromPresented)
-            canMoveOnByTap = true
-            let total = ComputerScreenOutcomeTiming.holdDuration(
-                hasReason: outcome.line != nil,
-                isScreenReaderRunning: UIAccessibility.isVoiceOverRunning)
-            let remaining = total - ComputerScreenOutcomeTiming.tapUnlockAfter
-            if remaining > .zero {
-                try await Task.sleep(for: remaining)
-            }
-            moveOn()
-        } catch {
-            return
-        }
-    }
-
     /// Single-close guard: pops the finished card page underneath when it matches, then closes the cover once.
     private func moveOn(popUnderlyingCard: Bool = true) {
         guard closeGate.take() else { return }
         if popUnderlyingCard, let ref = presentation?.cardRef {
-            _ = door.dismissHiddenPages { page in
-                isUnderlyingCard(page, ref: ref)
-            }
+            door.dismissCard(ref, in: cards)
         }
         close()
     }
 
-    private func isUnderlyingCard(_ page: OutsideThread, ref: String) -> Bool {
-        guard case .ask(let askPage) = page else { return false }
-        let matches: (String) -> Bool = { candidate in
-            candidate == ref || cards.latestRef(from: candidate) == ref
-        }
-        if let resolvedRef = cards.resolutions[askPage.id]?.ref, matches(resolvedRef) { return true }
-        if cards.openRef(onTop: [askPage.id]) == ref { return true }
-        switch askPage.kind {
-        case .ref(let pageRef, _, _):
-            return matches(pageRef)
-        case .notification(_, let kept, _, _):
-            guard let kept, let decoded = OwnerRequestNotification.decodeRequestForOwner(kept) else { return false }
-            return matches(decoded.ref)
-        case .evidence, .voices, .people:
-            return false
-        }
-    }
-
     /// Tells the computer, given the few seconds iOS leaves an app that goes.
     private func leave() {
-        cardFill.letGo()
         guard view.phase == .live || view.phase == .connecting else { return }
         let awake = Awake()
         awake.id = UIApplication.shared.beginBackgroundTask(withName: "computer screen end") { awake.end() }

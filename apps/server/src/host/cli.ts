@@ -299,7 +299,10 @@ export async function runCli(
   const command = userArgs.find((a) => !a.startsWith("-"));
   setLogProcess(command);
   // Pre-parse refusal: registered agents are refused before parsing or running any owner-write command.
-  if (process.env[UNDER_AGENT_ENV] && isPreParseOwnerWrite(userArgs)) {
+  if (
+    (process.env[UNDER_AGENT_ENV] ?? "") !== "" &&
+    isPreParseOwnerWrite(userArgs)
+  ) {
     console.error("refused: Life's own agents never write as him");
     return 2;
   }
@@ -332,6 +335,13 @@ export async function main(
   const rawArgs = process.argv.slice(2);
   // Pre-init short-circuit for parked-Mac satellite mode: runs BEFORE primary secrets, plugins, or Voice init.
   if (rawArgs[0] === "satellite") {
+    if (
+      (process.env[UNDER_AGENT_ENV] ?? "") !== "" &&
+      isPreParseOwnerWrite(rawArgs)
+    ) {
+      process.stderr.write("refused: Life's own agents never write as him\n");
+      process.exit(2);
+    }
     setLogDir(satellitePaths(SATELLITE_ROOT).logDir);
     const code = await runSatelliteCli(rawArgs.slice(1));
     if (code !== 0) {

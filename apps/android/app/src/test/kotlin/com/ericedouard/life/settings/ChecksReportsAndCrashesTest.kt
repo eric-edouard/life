@@ -583,7 +583,7 @@ class ChecksReportsAndCrashesTest {
         assertEquals("android", sync.platform)
         assertNull(PhoneReport.pendantSyncState("bad", "old", "ahead", 1.0))
 
-        val tracker = com.ericedouard.life.settings.phone.UiFailureTracker("10000001")
+        val tracker = com.ericedouard.life.connector.UiFailureTracker("10000001")
         assertEquals(1, tracker.record("updates", "shown")!!.attempt)
         assertEquals(1, tracker.record("updates", "retry")!!.attempt)
         assertEquals(1, tracker.record("updates", "shown")!!.attempt)

@@ -98,7 +98,7 @@ function sourceKeyOf(address: string) {
   }
   const [head = "", tail] = address.split("::");
   const left = head ? head.split(":") : [];
-  const right = tail ? tail.split(":") : [];
+  const right = tail !== undefined && tail !== "" ? tail.split(":") : [];
   const groups = [
     ...left,
     ...Array.from({ length: 8 - left.length - right.length }, () => "0"),

@@ -1,7 +1,6 @@
 import LifeTransport
 import LifeUI
 import LifeWire
-import MacLink
 import SwiftUI
 
 /// One shared inline browser-turn step on a card (`POST /browser-turn`): used identically by a sign-in's CAPTCHA
@@ -18,17 +17,9 @@ struct BrowserTurnStep: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.isTopLayer) private var isTopLayer
 
-    /// The look on its way: one at a time, finished though he leaves the card.
-    @State private var look: Task<Void, Never>?
-    /// The picture, decoded once as its look lands.
-    @State private var image: UIImage?
-    /// A look his computer takes longer over: the site is checking what he did.
-    @State private var isChecking = false
-
-    private static let checksAfter: Duration = .seconds(2)
-    private static let waitsForAction: Duration = .milliseconds(100)
-    private static let waitsPerLook = 10
-    private static let pictureMaxPixels = 2048
+    @State private var looks = BrowserTurnLooks()
+    /// Kept while it fades, and its room before the first.
+    @State private var lastNotLanded = "That drag didn’t land. Try again."
 
     static func caption(_ site: String) -> String {
         "Your taps go to \(site), open in Life’s browser on your computer."
@@ -36,57 +27,47 @@ struct BrowserTurnStep: View {
 
     var body: some View {
         let isFollowed: Bool = scenePhase == .active && isTopLayer && paired != nil
-        Text("Solve the CAPTCHA to continue").font(.bodyStrong).foregroundStyle(Palette.fg)
+        heading
         BrowserTurnSurface(
-            view: turn.view, image: image, actions: turn.actions, isChecking: isChecking,
+            view: turn.view, image: looks.image, actions: turn.actions, isChecking: looks.isSlow,
             onPress: { turn.press(x: $0, y: $1) },
             onDrag: { turn.drag(fromX: $0, fromY: $1, toX: $2, toY: $3) }
         )
         .accessibilityLabel("CAPTCHA from \(site)")
         .accessibilityIdentifier(AID.signInCaptcha(requestForOwner.ref))
-        .task(id: isFollowed) { if isFollowed { await follow() } }
-    }
-
-    private func follow() async {
-        await look?.value
-        while turn.isActive, !turn.isDone, !Task.isCancelled, let paired {
-            let next = Task { await lookOnce(for: paired) }
-            look = next
-            await next.value
-            for _ in 0..<Self.waitsPerLook where turn.actions.isEmpty && turn.isActive && !turn.isDone {
-                do { try await Task.sleep(for: Self.waitsForAction) } catch { return }
-            }
+        .onChange(of: turn.actions) { _, now in looks.giveWay(to: now) }
+        .task(id: isFollowed) {
+            guard isFollowed, let paired else { return }
+            await looks.follow(
+                $turn, of: requestForOwner, send: { try await life.browserTurn($0, for: paired) },
+                onEnded: { onEnded?($0, $1) })
         }
     }
 
-    private func lookOnce(for paired: PairedLife) async {
-        let action = turn.actions.first
-        let slow = Task {
-            do { try await Task.sleep(for: Self.checksAfter) } catch { return }
-            isChecking = true
+    /// The step's line, whose place a tap that didn't land takes: both keep their room, so the picture never moves and
+    /// nothing covers it. One is gone before the other comes.
+    private var heading: some View {
+        let notLanded = turn.notLanded
+        return ZStack(alignment: .topLeading) {
+            Text("Solve the CAPTCHA to continue").foregroundStyle(Palette.fg)
+                .opacity(notLanded == nil ? 1 : 0).accessibilityHidden(notLanded != nil)
+                .motion(notLanded == nil ? Motion.follows : Motion.leave, value: notLanded == nil)
+            Text(notLanded ?? lastNotLanded).foregroundStyle(Palette.flag)
+                .opacity(notLanded == nil ? 0 : 1).accessibilityHidden(notLanded == nil)
+                .motion(notLanded == nil ? Motion.leave : Motion.follows, value: notLanded == nil)
         }
-        defer {
-            slow.cancel()
-            isChecking = false
-        }
-        do {
-            let answer = try await life.browserTurn(
-                BrowserTurn.LookRequest(
-                    ref: requestForOwner.ref, cardVersion: requestForOwner.cardVersion, action: action),
-                for: paired)
-            if let picture = answer.view?.picture {
-                image = await ImageDecoding.image(picture, maxPixels: Self.pictureMaxPixels)
-            }
-            turn.finishLook(answer: answer, after: action)
-            if !turn.isActive, let outcome = turn.endedOutcome {
-                onEnded?(outcome, answer.why.isEmpty ? nil : answer.why)
-            }
-        } catch {
-            let failure = MCPError.of(error)
-            turn.failLook(failure, after: action)
-            if !turn.isActive, let outcome = turn.endedOutcome {
-                onEnded?(outcome, failure.reason)
-            }
+        .font(.bodyStrong)
+        .fixedSize(horizontal: false, vertical: true)
+        .onChange(of: notLanded) { if let notLanded { lastNotLanded = notLanded } }
+        .announces(notLanded)
+    }
+}
+
+extension View {
+    /// Says `words` aloud as they come.
+    func announces(_ words: String?) -> some View {
+        onChange(of: words) {
+            if let words { AccessibilityNotification.Announcement(words).post() }
         }
     }
 }

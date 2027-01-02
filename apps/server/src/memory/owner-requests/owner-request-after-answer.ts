@@ -95,8 +95,11 @@ export function rateSubmittedRequest(
   };
   appendJsonl(OWNER_REQUESTS, Rated, [line]);
   // On the matter it was folded into, if it was.
-  const matter = d.matter && readMergedInto()(d.matter);
-  if (matter) {
+  const matter =
+    typeof d.matter === "string" && d.matter !== ""
+      ? readMergedInto()(d.matter)
+      : undefined;
+  if (typeof matter === "string" && matter !== "") {
     recordMatterControl(
       matter,
       { feedback: mark && FEEDBACK_OF_MARK[mark], kind: "feedback" },
@@ -176,7 +179,12 @@ function withdrawAnswerInTurn(
   if (isActRunningOf(d, act)) {
     throw notDone(`the ${act} his answer started is still running.`);
   }
-  const added = removed && d.added?.eventId === removed ? undefined : d.added;
+  const added =
+    typeof removed === "string" &&
+    removed !== "" &&
+    d.added?.eventId === removed
+      ? undefined
+      : d.added;
   const done = d.end ?? added ?? d.doneSeen;
   if (done) {
     throw notDone(
@@ -185,7 +193,10 @@ function withdrawAnswerInTurn(
   }
   // Only its sent message, deleted, is undone.
   const { send } = d;
-  if (send && !(unsent && send.eventId === unsent)) {
+  if (
+    send &&
+    !(typeof unsent === "string" && unsent !== "" && send.eventId === unsent)
+  ) {
     throw notDone(
       "his answer sent the draft; only deleting that message undoes it."
     );
@@ -195,8 +206,8 @@ function withdrawAnswerInTurn(
     id,
     kind: "answer-withdrawn",
     schemaVersion: OWNER_REQUESTS_VERSION,
-    ...(removed ? { removed } : {}),
-    ...(unsent ? { unsent } : {}),
+    ...(typeof removed === "string" && removed !== "" ? { removed } : {}),
+    ...(typeof unsent === "string" && unsent !== "" ? { unsent } : {}),
   };
   appendJsonl(OWNER_REQUESTS, AnswerWithdrawn, [line]);
   log("requestForOwner.answered", {

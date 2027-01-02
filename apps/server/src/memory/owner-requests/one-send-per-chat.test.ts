@@ -74,7 +74,7 @@ function maiChat() {
     name: "whatsapp",
     read: () => events,
     send: {
-      block: async () => down,
+      block: () => Promise.resolve(down),
       holds: (chats: string[]) => chats,
       keysOf: (c: string) => (c === PHONE_JID ? [PHONE_JID, LID] : [c]),
       limitMs: () => limitMs,
@@ -84,7 +84,7 @@ function maiChat() {
         }
         return id;
       },
-      refusal: async () => undefined,
+      refusal: () => Promise.resolve(undefined),
       send: (
         d: Outgoing,
         _txn: string,
@@ -157,7 +157,7 @@ const agentCard = (
   submitOwnerRequest(
     asker,
     {
-      ...(subject ? { subject } : {}),
+      ...(typeof subject === "string" && subject !== "" ? { subject } : {}),
       context: "A made-up reason to ask.",
       deadline: new Date(now.getTime() + DAY).toISOString(),
       draft: {
@@ -192,7 +192,9 @@ function answer(id: string, { held = false, steps = [] as string[] } = {}) {
             release = () => sendDraft(d, txn, opts).then(resolve, reject);
           })
         : sendDraft(d, txn, opts),
-    onStep: (s) => steps.push(s),
+    onStep: (s) => {
+      steps.push(s);
+    },
     via: "connector",
   });
   return { done, release: () => release(), steps };

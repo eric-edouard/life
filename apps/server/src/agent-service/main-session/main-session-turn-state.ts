@@ -8,6 +8,7 @@ import type { NotificationSound } from "../../core/notification-sound";
 import { notDone } from "../../core/refused";
 import { hasDeletedSince } from "../../memory/corrections/corrections";
 import {
+  ASSISTANT_ASK_HELD,
   DELETED_HELD,
   TURNED_AWAY,
 } from "../../memory/owner-requests/owner-request-delivery";
@@ -349,17 +350,25 @@ export function sendHoldOf(
   const state = turn === undefined ? undefined : turnsIn(db).get(turn);
   const holding = (state && hisWordMatchOf(state, said)?.holding) ?? [];
   const isOneRequest = new Set(holding.map((w) => foldedOf(w.text))).size === 1;
-  const entries = (isOneRequest ? holding.slice(-1) : holding).map((w) =>
-    entryOfScope(db, w.ask)
-  );
+  const selected = isOneRequest ? holding.slice(-1) : holding;
+  const entries = selected.map((w) => entryOfScope(db, w.ask));
   return () => {
     try {
       if (entries.length === 0) {
         return TURNED_AWAY;
       }
+      if (
+        selected.some((w) => w.isFromConnectedAssistant === true) ||
+        state?.words.some((w) => w.isFromConnectedAssistant === true) === true
+      ) {
+        return ASSISTANT_ASK_HELD;
+      }
       for (const id of entries) {
         if (id === undefined) {
           return TURNED_AWAY;
+        }
+        if (isAssistantEntry(db, id)) {
+          return ASSISTANT_ASK_HELD;
         }
         const why = requestSendHoldOf(db, id);
         if (why !== undefined) {

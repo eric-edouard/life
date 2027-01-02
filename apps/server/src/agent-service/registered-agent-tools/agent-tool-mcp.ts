@@ -153,14 +153,14 @@ const grantedAssignmentOf = (
 ): { s: AssignmentRow; turn: ReturnType<typeof turnOf> & object } => {
   const turn = turnOf(agentService.db, grant.turnId);
   const s = assignmentOf(agentService.db, grant.assignmentId);
-  const isValid =
-    turn !== null &&
-    turn.ended_at === null &&
-    turn.agent_id === id &&
-    s !== null &&
-    s.closed_at === null &&
-    (s.matter_id ?? undefined) === (grant.subjectId ?? undefined);
-  if (!(isValid && turn && s)) {
+  if (
+    turn === null ||
+    turn.ended_at !== null ||
+    turn.agent_id !== id ||
+    s === null ||
+    s.closed_at !== null ||
+    (s.matter_id ?? undefined) !== (grant.subjectId ?? undefined)
+  ) {
     throw notDone("this turn's authority has ended.");
   }
   return { s, turn };
@@ -270,7 +270,7 @@ export function registeredAgentToolServer(
       name: w.name,
       run: (args, _s, _turn, caller) => w.run(args, caller),
       says:
-        hasReads && page
+        hasReads && typeof page === "string" && page !== ""
           ? [`${roleLine}${line}`, page]
           : `${roleLine}${wholeTextOf(line, page)}`,
       // The main session's newest words are its own turn's; a worker's may wait unread.

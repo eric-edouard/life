@@ -376,10 +376,6 @@ test("matter-gate-index-cost: ten years of closed matters leave one warm gate ca
       .get();
     expect(counts?.matters).toBe(3651);
     expect(counts?.closures).toBe(1);
-    console.info(
-      "matter-gate-index-cost",
-      JSON.stringify({ ...counts, events: 7303 })
-    );
   } finally {
     db.close();
   }
