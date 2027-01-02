@@ -320,6 +320,10 @@ struct RootView: View {
                 showShare()
             }
         }
+        // Something only the computer can allow first: the sheet shows it, wherever Unlock was tapped.
+        .onChange(of: life.unlock.gate) { _, gate in
+            if PhoneServices.canUnlockComputer, gate != nil { door.open(.computerUnlock, zoom: .system) }
+        }
         .onChange(of: activeSurface) { _, surface in
             if scenePhase == .active { life.enterSurface(surface) }
         }
@@ -406,6 +410,16 @@ struct RootView: View {
         // A draft for the chat he is looking at lands on it: no banner says so again.
         .onAppear {
             life.readScreenInFront = { [door, cards] in door.screenInFront(cards: cards) }
+            life.askForUnlockPassword = { [door, unlock = life.unlock] in
+                guard !unlock.isAwaitingPassword else { return false }
+                unlock.isAwaitingPassword = true
+                // However the sheet goes, the door says so, once.
+                await withCheckedContinuation { gone in
+                    door.open(.computerUnlock, zoom: .system) { gone.resume() }
+                }
+                unlock.isAwaitingPassword = false
+                return unlock.hasPassword
+            }
             thread.onLiveVoiceAct = { startLiveVoice(askedIn: $0) }
             // The phone he is looking at hears better than the pendant. Never the Mac app, which would answer too.
             if PhoneServices.takesSpokenLiveVoice {

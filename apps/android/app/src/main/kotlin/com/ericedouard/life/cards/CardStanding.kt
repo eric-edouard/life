@@ -88,9 +88,9 @@ fun RequestForOwner.multiSelectRows(
 fun RequestForOwner.initialTicks(rows: List<Option>): Set<String> =
     recommended?.takeIf { pick -> rows.any { it.id == pick } }?.let(::setOf).orEmpty()
 
-/** Binary non-multiSelect answers share one equal-width row (A118). */
+/** Binary non-multiSelect answers share one equal-width row (A118). Unlock takes the whole width, as on iPhone: its line doesn't fit under half. */
 fun isYesNoRow(options: List<Option>, isMultiSelect: Boolean): Boolean =
-    !isMultiSelect && options.size == 2
+    !isMultiSelect && options.size == 2 && options.none { it.unlocksHost }
 
 /** A reply to someone else's Life, waiting for his yes (`reply_to_peer`): Send answer, then Don't share beside Later. */
 val RequestForOwner.isReplyToALife: Boolean

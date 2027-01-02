@@ -356,9 +356,13 @@ extension LifeStore {
         }
     }
 
-    /// One try at unlocking his computer: a card's Unlock (`answerTapped`) answers only on `.unlocked`.
+    /// One try at unlocking his computer: a card's Unlock (`answerTapped`) answers only on `.unlocked`. A phone without
+    /// the computer's password asks for it first, and goes on once it is kept.
     func unlockHostOutcome() async -> HostUnlockOutcome {
         if settings.value == nil { await refreshSettings() }
+        if PhoneServices.canUnlockComputer, !isOutOfReach, unlock.state(settings.value).needsPassword {
+            guard await askForUnlockPassword() else { return .cancelled }
+        }
         // Held through a try: leaving the app mid-unlock must not drop the answer.
         let awake = Awake()
         awake.id = UIApplication.shared.beginBackgroundTask(withName: "unlock") { awake.end() }

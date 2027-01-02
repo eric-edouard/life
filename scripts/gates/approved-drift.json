@@ -104,11 +104,11 @@
   },
   {
     "after": [
-      "\"/^\\\\{\\\"click\\\":\\\"(agent-accounts|messaging-sign-in|move-life|open-life|pair-an-app|quit|set-up-life|teach-your-voice)\\\"\\\\}$/\""
+      "\"/^\\\\{\\\"click\\\":\\\"(agent-accounts|connect-google|messaging-sign-in|move-life|open-life|pair-an-app|quit|set-up-life|teach-your-voice)\\\"\\\\}$/\""
     ],
     "before": ["\"/^\\\\{\\\"click\\\":\\\"(pair-an-app|quit)\\\"\\\\}$/\""],
     "key": "const:CLICK",
-    "ruling": "12 Dec 2026 owner instruction to ship the debt backlog (#3106). #2878 adds a separate Set up Life action to the Windows tray. The owner approved on 20 Dec 2026 (\"Yes approve\") #3860 adding Agent accounts…, the Mac menu bar's entry, which opens setup's agents page. Pair an app and Quit remain available. Then the owner's pick of 22 Dec 2026 (setup teaches Life your voice through the pendant, design option A, #4633): the tray opens the voice step. The owner said yes on 23 Dec 2026 (\"Yes to all six decisions\"): the tray opens Life's window (Open Life, #4748). Then, on 23 Dec 2026, decided for him, not his own pick or words on this click: he had told the coordinator at 02:43 that day \"Feel free to make recommended decisions on my behalf\". A click on a tray row that is broken or waits on him sends the same open-life: Life's window holds its fix. A row the window can't fix has no click. The Mac's menu shows the fix in the row itself instead. Then 25 Dec 2026 (plan/2026-12-25-platform-parity.md W2-D2, PR #5756): closes Windows tray parity with Mac's inline messaging sign-in action by adding `messaging-sign-in`. Then 25 Dec 2026 (Move Life UI, PR #5784 / #5804): adds `move-life` tray action."
+    "ruling": "12 Dec 2026 owner instruction to ship the debt backlog (#3106). #2878 adds a separate Set up Life action to the Windows tray. The owner approved on 20 Dec 2026 (\"Yes approve\") #3860 adding Agent accounts…, the Mac menu bar's entry, which opens setup's agents page. Pair an app and Quit remain available. Then the owner's pick of 22 Dec 2026 (setup teaches Life your voice through the pendant, design option A, #4633): the tray opens the voice step. The owner said yes on 23 Dec 2026 (\"Yes to all six decisions\"): the tray opens Life's window (Open Life, #4748). Then, on 23 Dec 2026, decided for him, not his own pick or words on this click: he had told the coordinator at 02:43 that day \"Feel free to make recommended decisions on my behalf\". A click on a tray row that is broken or waits on him sends the same open-life: Life's window holds its fix. A row the window can't fix has no click. The Mac's menu shows the fix in the row itself instead. Then 25 Dec 2026 (plan/2026-12-25-platform-parity.md W2-D2, PR #5756): closes Windows tray parity with Mac's inline messaging sign-in action by adding `messaging-sign-in`. Then 25 Dec 2026 (Move Life UI, PR #5784 / #5804): adds `move-life` tray action. Then 2 Jan 2027 (setup guidance audit, the independently reviewed plan at git blob 8fd726a7134c, not his own words on this click): adds `connect-google`, so a Google row without Gmail, which Life's window has no fix for, opens setup's sources page."
   },
   {
     "after": null,
@@ -1745,10 +1745,10 @@
     "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
   },
   {
-    "after": ["sha256:50bb5dc9f0686a65"],
+    "after": ["sha256:2329996aa91f29f9"],
     "before": ["sha256:e0fc1d6ab3763b06"],
     "key": "tool:read_settings",
-    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Omitted control metadata on reads without key in read_settings (PR #4398, noted in coordinator update 9). The owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 2 and PR 7; #4702 and #4717): the help lists the facts the settings pictures read. Owner, 23 Dec 2026, 06:59 UTC, the Settings thread (e00b8bcb): \"I think there should be a global thing like finish your setup if they haven't finished their setup\" (#4915): the help names `setupSteps`, what setup still lacks. Then 28 Dec 2026 (Mac Catalyst M07b, PR #6200): `pairedApps` includes `isMacApp?` and `yesterday` is available to his phone or Mac app. Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes. The owner's recording privacy settings of 28 Dec 2026 (docs/plans/2026-12-28-recording-privacy.md, D1, D11, D14; \"yes, add them, get the plan re-reviewed then start step 2\"): the choice's route, the New voices routes, and what a computer lacks for My conversations. Then 28 Dec 2026 (#6396, 6b30d240b): Messaging notifications & settings M1 adds `messaging.messageNotifications` and `messaging.groupNotifications`."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Omitted control metadata on reads without key in read_settings (PR #4398, noted in coordinator update 9). The owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 2 and PR 7; #4702 and #4717): the help lists the facts the settings pictures read. Owner, 23 Dec 2026, 06:59 UTC, the Settings thread (e00b8bcb): \"I think there should be a global thing like finish your setup if they haven't finished their setup\" (#4915): the help names `setupSteps`, what setup still lacks. Then 28 Dec 2026 (Mac Catalyst M07b, PR #6200): `pairedApps` includes `isMacApp?` and `yesterday` is available to his phone or Mac app. Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes. The owner's recording privacy settings of 28 Dec 2026 (docs/plans/2026-12-28-recording-privacy.md, D1, D11, D14; \"yes, add them, get the plan re-reviewed then start step 2\"): the choice's route, the New voices routes, and what a computer lacks for My conversations. Then 28 Dec 2026 (#6396, 6b30d240b): Messaging notifications & settings M1 adds `messaging.messageNotifications` and `messaging.groupNotifications`. The owner requested setup recovery on 2 Jan 2027 (plan/2027-01-02-setup-recovery.md). Distinguish a failed check from a confirmed need for setup so agents and apps offer help only for a known cause. Help text only."
   },
   {
     "after": null,
@@ -2742,10 +2742,10 @@
     "ruling": "Owner ruling 18 Dec 2026, \"Old agents are nuked\": tool-result rewriting had no runtime caller on the embedded T3 and was removed."
   },
   {
-    "after": ["sha256:afc1886da3313171"],
+    "after": ["sha256:d1db9b28d6c4b667"],
     "before": ["sha256:2a4402a4cc002d50"],
     "key": "tool:read_integrations",
-    "ruling": "Owner authorized the reviewed #4458 repair on 21 Dec 2026. Shorter setup summary for the tool list. The full page and permissions are unchanged. The owner said yes on 23 Dec 2026 (\"Yes to all six decisions\"): the credits requirement names `isUnread`, a balance that couldn’t be read (#4778). Approved by the Unblocker (thread 3e4de0be) under the owner's delegation of 23 Dec 2026 (\"Feel free to make recommended decisions on my behalf\"), not the owner's own ruling (#4930): `howFarBack` choices show no price while a source just turned on is still counted. Undo: restore the old help text and drop this part. Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes."
+    "ruling": "Owner authorized the reviewed #4458 repair on 21 Dec 2026. Shorter setup summary for the tool list. The full page and permissions are unchanged. The owner said yes on 23 Dec 2026 (\"Yes to all six decisions\"): the credits requirement names `isUnread`, a balance that couldn’t be read (#4778). Approved by the Unblocker (thread 3e4de0be) under the owner's delegation of 23 Dec 2026 (\"Feel free to make recommended decisions on my behalf\"), not the owner's own ruling (#4930): `howFarBack` choices show no price while a source just turned on is still counted. Undo: restore the old help text and drop this part. Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes. The owner requested setup recovery on 2 Jan 2027 (plan/2027-01-02-setup-recovery.md). Distinguish a failed check from a confirmed need for setup so agents and apps offer help only for a known cause. The tool now names the two existing ways to open that setup, fixAt and openStep. Help text only."
   },
   {
     "after": ["sha256:4f878c30efa2dc8e"],
@@ -2826,10 +2826,10 @@
     "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change. Then 28 Dec 2026 (Mac Catalyst M07b, PR #6200): paired Mac apps join owner chat acts (`isOwnersApp`), updating help text from phone's Life app to phone or Mac app. Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes."
   },
   {
-    "after": ["sha256:316080dd0c18c543"],
+    "after": ["sha256:edb64cadafe26fb3"],
     "before": ["sha256:c2298b91ee8ae013"],
     "key": "tool:open_mac_setup_step",
-    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes. Then the owner, 1 Jan 2027, asking for the pairing code from a phone: \"You can get me the QR code and show it to me here\" (plan/2027-01-01-permissions-early-and-known.md): the help says a step's window may be shown to the owner as a picture the agent doesn't look at; text only, minting unchanged."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes. Then the owner, 1 Jan 2027, asking for the pairing code from a phone: \"You can get me the QR code and show it to me here\" (plan/2027-01-01-permissions-early-and-known.md): the help says a step's window may be shown to the owner as a picture the agent doesn't look at; text only, minting unchanged. The owner requested setup recovery on 2 Jan 2027 (plan/2027-01-02-setup-recovery.md). Distinguish a failed check from a confirmed need for setup so agents and apps offer help only for a known cause. Help text only."
   },
   {
     "after": ["sha256:27bd270767c10a63"],
@@ -4082,5 +4082,11 @@
     "before": ["1"],
     "key": "refusal:Not done: what your answer started is under way, or its agent already acted on it.",
     "ruling": "29 Dec 2026 (#6456, 747c409baf): moved from hand-thrown Error('Not done: ...') to typed notDone(...) in apps/server/src/host/owner-requests/answer-undo.ts; exact same refusal text at runtime."
+  },
+  {
+    "after": ["[\"done\",\"needed\",\"waiting\",\"broken\",\"unknown\"]"],
+    "before": ["[\"done\",\"needed\",\"waiting\",\"broken\"]"],
+    "key": "const:MAC_STEP_STATUSES",
+    "ruling": "The owner requested setup recovery on 2 Jan 2027 (plan/2027-01-02-setup-recovery.md). Distinguish a failed check from a confirmed need for setup so agents and apps offer help only for a known cause. An unread account check can return unknown for the computer setup step."
   }
 ]

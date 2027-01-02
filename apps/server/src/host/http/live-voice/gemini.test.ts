@@ -443,6 +443,7 @@ describe("Gemini live voice", () => {
     expect(exchanges.splice(0)).toEqual([exchange("Stop.", "Okay.")]);
 
     // An answer that arrives while it speaks is told after a cut, which completes late: still Life's words, not its own.
+    await says(heard("And Tom?"));
     await calls("ask_life");
     await says(done);
     await says(heard("Nice."), sound, said("It is, "));

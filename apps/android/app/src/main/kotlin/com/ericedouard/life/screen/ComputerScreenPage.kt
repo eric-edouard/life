@@ -265,7 +265,7 @@ data class ComputerScreenPage(val launch: ComputerScreenLaunch? = null) : Page {
         val bottomScrimDp = with(density) { (bottomBarHeightPx.toDp() + SCRIM_EXTRA_DP).coerceAtMost(maxScrimDp) }
 
         val canUnlock = view.phase == ComputerScreenView.Phase.Ended(ComputerScreen.Ending.Locked) &&
-            app.store.unlockStore.state(app.store.settingsModel.view) is UnlockState.Ready
+            app.store.unlockStore.state(app.store.settingsModel.view).let { it is UnlockState.Ready || it.needsPassword }
 
         Box(
             Modifier

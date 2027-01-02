@@ -38,6 +38,9 @@ class Answers(
     beat: suspend () -> Unit = { delay(1_000) },
     private val submitTyped: TypedSubmitCall? = null,
 ) {
+    /** An unlock card asks for the computer's password first (`HostUnlock.needsSetUp`). */
+    val needsUnlockSetUp: Boolean get() = unlock.needsSetUp
+
     private val runs = ActionRuns<String>(pairing(), now, beat = beat)
     private val taps = AnswerTaps(records)
     private val queue = AnswerQueue(records, now)

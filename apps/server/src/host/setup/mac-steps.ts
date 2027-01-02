@@ -74,8 +74,10 @@ export const macStepsOf = (): MacStep[] =>
 
 /** An integration's state as a step's: connecting counts as done (nothing read yet is no fault). */
 export const macStepStatusOf = (
-  state: IntegrationState | undefined
+  integration: { state: IntegrationState; isUnread?: true } | undefined
 ): MacStepStatus => {
+  if (integration?.isUnread === true) return "unknown";
+  const state = integration?.state;
   if (state && isWorkingOrConnecting(state)) {
     return "done";
   }
@@ -141,7 +143,8 @@ const statusOf = ({ state }: SetupStepFact): MacStepStatus =>
 
 /**
  * Each step's status now, by id: from the integrations (the AI, Google, each network), the voice server's key, the
- * backup, a paired phone, the connector's public address and the access statuses; `waiting` while a step opened on his
+ * backup, a paired phone, the connector's public address and the access statuses; `unknown` when the AI's or Google's
+ * check could not answer; `waiting` while a step opened on his
  * Mac still stands as it was then (an hour at most).
  */
 export async function readMacStepStatuses(
@@ -151,6 +154,7 @@ export async function readMacStepStatuses(
   readIntegrations: () => Promise<
     readonly {
       id: string;
+      isUnread?: true;
       state: IntegrationState;
       canReconnectFromPhone?: boolean;
       needsSignIn?: boolean;
@@ -187,7 +191,7 @@ export async function readMacStepStatuses(
       : undefined,
   ]);
   const stateOf = (id: string) =>
-    macStepStatusOf(integrations.find((i) => i.id === id)?.state);
+    macStepStatusOf(integrations.find((i) => i.id === id));
   const opened = readJson<Opened>(OPENED) ?? {};
   const isPermissionRequired = (
     permission: NonNullable<MacStep["permission"]>
@@ -313,7 +317,8 @@ export async function readMacStepStatuses(
         const isWaiting =
           o !== undefined &&
           status !== "done" &&
-          o.was === status &&
+          // A check that could not answer shows no change.
+          (o.was === status || (o.was !== "done" && status === "unknown")) &&
           now - o.at < WAIT_AT_MOST;
         return [s.id, isWaiting ? "waiting" : status] as const;
       })

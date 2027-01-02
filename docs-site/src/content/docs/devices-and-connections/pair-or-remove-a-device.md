@@ -35,7 +35,7 @@ Opening the Mac app on the same Mac running Life pairs it locally without a QR c
 1. Install Life on the new phone. On the old one, open **Settings**, **Phone**, **Move to a new phone** and tap **Show the code**. Confirm it's you, then scan the code with the new phone. A phone restored from a backup needs this too. Without the old phone, use the QR code from your computer, as above.
 2. Allow Bluetooth, notifications and the other permissions again when Life asks, or in the phone's own settings.
 3. If you use a pendant, [move it to the new phone](../voice-and-recordings/set-up-a-pendant.md#move-it-to-a-new-phone).
-4. Add your saved logins and cards again, and the computer password if you use Unlock. They never leave the old phone.
+4. Add your saved logins and cards again. If you use Unlock, type your computer's password once when setup asks. They never leave the old phone. If you choose **Not now**, Life asks again when you tap **Unlock**.
 5. On the new phone, remove the old one as below. Until then it keeps full access and its notifications.
 
 ## Remove a device or lost phone

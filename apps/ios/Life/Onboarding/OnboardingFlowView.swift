@@ -121,7 +121,8 @@ struct OnboardingFlowView: View {
 
     /// Pages with their own "Not now" button hide the duplicate top-right Later chip, and an active update has none.
     private func canLeave(_ page: SetupPage, _ walk: SetupWalk) -> Bool {
-        (![.health, .notifications, .place, .recordingPrivacy, .logins].contains(page) || onboarding.wasNotAsked(page))
+        (![.health, .notifications, .place, .recordingPrivacy, .logins, .unlock].contains(page)
+            || onboarding.wasNotAsked(page))
             && walk.standing(page) != .lit && !isUpdatingPendant
     }
 
@@ -133,9 +134,11 @@ struct OnboardingFlowView: View {
             pageView(page, walk).id(page)
         case .day:
             DayFinale(walk: walk, hasPlayed: $hasPlayedDay, setUp: setUp, finish: finish)
-                .onChange(of: walk.hasUnresolvedHostVoiceOrPendant) { wasUnresolved, isUnresolved in
-                    // The computer answered late while on the finale: advance to any newly opened pendant/voice/privacy step.
-                    if wasUnresolved, !isUnresolved, walk.next(after: visited.last, later: onboarding.later) != nil {
+                // The computer answered late while on the finale: advance once to any newly opened step.
+                .onChange(of: [walk.hasUnresolvedHostVoiceOrPendant, walk.standing(.unlock) == .absent]) { was, now in
+                    if zip(was, now).contains(where: { $0 && !$1 }),
+                        walk.next(after: visited.last, later: onboarding.later) != nil
+                    {
                         advance(from: visited.last)
                     }
                 }
@@ -153,6 +156,7 @@ struct OnboardingFlowView: View {
         case .voice: VoicePage(walk: walk, isLit: isLit, leave: leave)
         case .recordingPrivacy: DayRecordingPrivacy(leave: leave)
         case .logins: DayLoginsPage(isLit: isLit, hasImports: life.vaultAdditions > 0, leave: leave)
+        case .unlock: DayUnlockPage(isLit: isLit, setUp: life.askForUnlockPassword, leave: leave)
         case .awake, .backup, .past, .answers, .google, .chats, .plate: EmptyView()
         }
     }

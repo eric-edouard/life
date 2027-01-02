@@ -1,7 +1,6 @@
 import { readAgentChoices } from "../../agent-service-reads/agent-choices";
 import { cached } from "../../core/cached";
 import { clock } from "../../core/clock";
-import { wasLastAccountsReadFailed } from "../../core/gog";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { OUTPUTS } from "../../core/outputs";
@@ -15,7 +14,6 @@ import type {
   SetupStepState,
 } from "../../wire/settings/setup-step-catalog";
 import { SETUP_STEPS } from "../../wire/settings/setup-step-catalog";
-import { GOOGLE_UNCHECKED_WHY } from "../integrations/integration-health";
 import type { Integration } from "../integrations/integrations";
 import {
   integrationsNow,
@@ -49,14 +47,14 @@ const unknown: SetupStepFact = { state: "unknown" };
 
 /** Google's: signed out after it was signed in is broken; a check that failed says nothing of him. Pure. */
 export function googleStepOf(
-  google: Pick<Integration, "state" | "why"> | undefined,
+  google: Pick<Integration, "state" | "why" | "isUnread"> | undefined,
   accounts: readonly { isUnchecked?: true; valid: boolean }[],
   isUnread: boolean
 ): SetupStepFact {
   if (google?.state === "working") {
     return done(true);
   }
-  if (!google || isUnread || google.why === GOOGLE_UNCHECKED_WHY) {
+  if (!google || isUnread || google.isUnread === true) {
     return unknown;
   }
   if (google.state === "off") {
@@ -328,7 +326,7 @@ const readFacts = async (
     google: googleStepOf(
       integration("google"),
       reads?.google ?? [],
-      wasLastAccountsReadFailed()
+      !reads || reads.googleUnread === true
     ),
     ...pendantStepsOf({
       hasBeenHeard: reads?.turn.ok === true && Boolean(reads.turn.value),

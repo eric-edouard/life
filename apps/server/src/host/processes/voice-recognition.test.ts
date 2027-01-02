@@ -121,8 +121,12 @@ test("what recognition is doing reads as one state", async () => {
       voiceRecognitionOf(v(o), {
         isAnswering: () => Promise.resolve(isAnswering),
       });
-    expect(await read({}, true)).toEqual({ state: "ready" });
+    expect(await read({}, true)).toEqual({
+      mode: "recognition",
+      state: "ready",
+    });
     expect(await read({})).toEqual({
+      mode: "recognition",
       line: "Preparing voice recognition…",
       state: "downloading",
     });
@@ -305,7 +309,13 @@ test("speech-models-consent: fresh Mac requires consent, existing installed Mac 
         { ...base, speakers: false, speechModelsConsent: true },
         { isAnswering: () => Promise.resolve(true) }
       )
-    ).toEqual({ state: "ready" });
+    ).toEqual({ mode: "full", state: "ready" });
+    expect(
+      await voiceRecognitionOf(
+        { ...base, speakers: false, speechModelsConsent: true },
+        { isAnswering: () => Promise.resolve(false) }
+      )
+    ).toMatchObject({ mode: "full", state: "downloading" });
 
     const consented = { ...base, speechModelsConsent: true };
     expect(isSpeechModelAllowed(consented, "full")).toBe(true);

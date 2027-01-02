@@ -6,7 +6,7 @@ $env:PSModulePath = $PSHOME + '\Modules'
 # Life's tray: the Windows supervisor's menu (the Mac's menu bar here). It reads the supervisor's menu on its stdin, one
 # JSON line ("rows" of text, dot and line, whether anything is broken, and any pending "update" offer), draws it, shows
 # a nonblocking native update prompt when offered or reopened from the menu, and writes its clicks/decisions on stdout,
-# one JSON line each: {"click":"open-life"}, {"click":"messaging-sign-in"}, {"click":"agent-accounts"}, {"click":"set-up-life"}, {"click":"pair-an-app"}, {"click":"quit"},
+# one JSON line each: {"click":"open-life"}, {"click":"messaging-sign-in"}, {"click":"agent-accounts"}, {"click":"connect-google"}, {"click":"set-up-life"}, {"click":"pair-an-app"}, {"click":"quit"},
 # {"click":"teach-your-voice"}, {"click":"failure-retry:<id>"}, {"click":"failure-dismiss:<id>"},
 # {"recordings":{"action":"export"|"import","path":"..."}} or {"update":{"action":"accept"|"later","version":"..."}}. Run by the supervisor, never by hand.
 # The supervisor writes its menu every minute; silent for three, it is frozen, and the menu offers "Restart Life" itself.
@@ -546,6 +546,8 @@ function Show($line) {
       $incomingHandoffs += $row
     } elseif (Prop $row 'signIn') {
       $item.add_Click({ Click 'messaging-sign-in' })
+    } elseif (Prop $row 'connectsGoogle') {
+      $item.add_Click({ Click 'connect-google' })
     } elseif (Prop $row 'opensLife') {
       $item.add_Click({ Click 'open-life' })
     }

@@ -127,10 +127,20 @@ type ConversationPage =
 export const readThreadForVoice = (): Promise<ConversationPage> =>
   readLifeConversation({ isForProvider: true });
 
-/** One entry of his chat in plain words: what he asked, or said to a voice, and the answer. Empty when it holds neither. */
+/** One entry of his chat in plain words: what he asked and Life's answer, or what a voice alone heard and answered. Empty when it holds neither. */
 function exchangeTextOf(item: ConversationItem): string {
   if (item.kind !== "entry") return "";
-  const asked = speechWordsOf(item.words ?? item.voiceExchange?.heard ?? "");
+  if (item.voiceExchange !== undefined) {
+    const heard = speechWordsOf(item.voiceExchange.heard);
+    const said = speechWordsOf(item.answer ?? "");
+    return [
+      ...(heard.length > 0 ? [`Heard by voice alone: ${heard}`] : []),
+      ...(said.length > 0
+        ? [`Voice replied (not verified or performed by Life): ${said}`]
+        : []),
+    ].join("\n");
+  }
+  const asked = speechWordsOf(item.words ?? "");
   const answered = speechWordsOf(item.answer ?? "");
   return [
     ...(asked.length > 0 ? [`Asked: ${asked}`] : []),

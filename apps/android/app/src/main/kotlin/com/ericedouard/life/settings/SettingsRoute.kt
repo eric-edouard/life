@@ -52,6 +52,7 @@ import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.small
 import com.ericedouard.life.ui.title
 import com.ericedouard.life.unlock.UnlockPage
+import com.ericedouard.life.unlock.UnlockState
 import com.ericedouard.life.update.HostUpdates
 import com.ericedouard.life.update.UpdateRow
 import com.ericedouard.life.update.updateWords
@@ -167,7 +168,7 @@ private fun Home(app: App) {
                 broken.forEach { item ->
                     CardRow(item, app.store.answers) { item.card?.let(app::openFix) ?: app.pages.open(CardPage(item.ref)) }
                 }
-                SetupRow(app.setup)
+                SetupRow(app.setup, needsUnlockPassword = app.store.unlockStore.state(view) is UnlockState.NoPassword)
             }
             val marked = needs.alerts.firstOrNull()?.thing
             for (area in SettingsArea.entries) {

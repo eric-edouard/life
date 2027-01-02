@@ -229,17 +229,25 @@ fun DictationStatusBar(
         }
         state.problem != null -> {
             val problem = state.problem!!
+            val setup = LocalSpeechSetup.current
+            val isSetupLeft = setup?.isLeft
+            var isSettingUp by remember { mutableStateOf(false) }
+            if (setup != null && problem is Dictation.Problem.HostOff) {
+                setup.KeepRead()
+                if (isSettingUp) setup.Sheet { isSettingUp = false }
+            }
             Column(
                 modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    problem.line.split("\n").forEachIndexed { index, line ->
+                    problem.shownLine(isSetupLeft).split("\n").forEachIndexed { index, line ->
                         BasicText(line, style = small(if (index == 0) brand.ink else brand.muted))
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    problem.fixLabel?.let { label ->
+                    if (problem.offersSetup(isSetupLeft)) Pill("Set up", primary = false) { isSettingUp = true }
+                    else problem.fixLabel?.let { label ->
                         Pill(label, primary = false) {
                             dictation.fix {
                                 context.startActivity(

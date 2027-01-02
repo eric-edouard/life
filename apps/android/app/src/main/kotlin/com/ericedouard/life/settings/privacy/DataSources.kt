@@ -46,7 +46,7 @@ import com.ericedouard.life.settings.isOn
 import com.ericedouard.life.settings.items
 import com.ericedouard.life.settings.networks.estimateHistory
 import com.ericedouard.life.settings.phone.ComputerStepSheet
-import com.ericedouard.life.settings.phone.GoogleSignInSheet
+import com.ericedouard.life.settings.phone.PhoneSignInSheet
 import com.ericedouard.life.settings.phone.isLifeReached
 import com.ericedouard.life.settings.text
 import com.ericedouard.life.shell.PageFrame
@@ -338,13 +338,13 @@ private fun GoogleSignIn(app: App, address: String, close: () -> Unit) {
     if (isAtComputer) {
         ComputerStepSheet(app, "google", opensAtOnce = true, close = close)
     } else {
-        GoogleSignInSheet(
+        PhoneSignInSheet(
             app,
             ComputerMomentWords(
                 title = address.ifEmpty { "Which Google address?" }, lead = "Google’s own page opens next, on this phone.",
                 doneTitle = address.ifEmpty { "Account added" }, doneLead = "",
             ),
-            address, atComputer = { isAtComputer = true }, close,
+            address, atComputer = { isAtComputer = true }, close = close,
         )
     }
 }

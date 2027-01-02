@@ -10,7 +10,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Pure JVM port of iOS `SetupWalkTests.swift` plus explicit no-unlock-step guard (#5407/#5446). All data is synthetic. */
+/** Pure JVM port of iOS `SetupWalkTests.swift`. All data is synthetic. */
 class SetupWalkTest {
     private val allIds = listOf(
         "power", "backup", "how_far_back", "agents", "google", "pendant", "transcription", "owner_voice", "messaging",
@@ -68,10 +68,19 @@ class SetupWalkTest {
     private fun open(walk: SetupWalk): List<SetupPage> =
         SetupPage.entries.filter { walk.standing(it) == SetupWalk.Standing.Open }
 
-    @Test fun noUnlockStepExists() {
-        assertFalse(SetupPage.entries.any { it.id == "unlock" })
-        assertNull(SetupPage.of("unlock"))
-        assertEquals(14, SetupPage.entries.size)
+    /** The computer's password never leaves the phone it was typed on: a new one is asked for it, where he uses Unlock. */
+    @Test fun unlockIsAskedForOnlyWhereItIsUsed() {
+        val missing = walk(steps(), phone = allPhone + ("unlock" to false))
+        assertEquals(listOf(SetupPage.Unlock), open(missing))
+        assertEquals(SetupPage.Unlock, missing.next(after = SetupPage.Logins, later = emptySet()))
+        assertNull(missing.next(after = SetupPage.Logins, later = setOf(SetupPage.Unlock)))
+        assertEquals(SetupWalk.Standing.Lit, walk(steps(), phone = allPhone + ("unlock" to true)).standing(SetupPage.Unlock))
+        // Its switch off, Windows, no biometrics, or not read yet.
+        assertEquals(SetupWalk.Standing.Absent, walk(steps()).standing(SetupPage.Unlock))
+    }
+
+    @Test fun thePhonesOwnPagesKeepTheirOrder() {
+        assertEquals(SetupPage.entries.indexOf(SetupPage.Logins) + 1, SetupPage.entries.indexOf(SetupPage.Unlock))
         assertEquals(SetupPage.entries.indexOf(SetupPage.Voice) + 1, SetupPage.entries.indexOf(SetupPage.RecordingPrivacy))
         assertEquals(SetupPage.entries.indexOf(SetupPage.RecordingPrivacy) + 1, SetupPage.entries.indexOf(SetupPage.Logins))
     }

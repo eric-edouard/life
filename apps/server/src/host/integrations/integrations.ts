@@ -3,12 +3,16 @@
 
 import { existsSync } from "node:fs";
 
-import { cached, cachedNonBlockingState } from "../../core/cached";
+import {
+  cached,
+  cachedNonBlockingState,
+  forgetCached,
+} from "../../core/cached";
 import { clock, daysBefore, MIN } from "../../core/clock";
 import type { Engine } from "../../core/engine";
 import {
   readAccountsShortOfGrant,
-  readGoogleAccounts,
+  readGoogleAccountsResult,
   readGoogleConsentRevision,
 } from "../../core/gog";
 import { isOn } from "../../core/outputs";
@@ -49,12 +53,14 @@ import type {
   IntegrationTerms,
   Requirement,
 } from "../../wire/integration";
+import { FIXED_MAC_STEPS } from "../../wire/settings/mac-step-catalog";
 import { takesOwnKeys } from "../bridges/app-keys";
-import { latestBridgeChecks } from "../bridges/bridge-check";
+import { bridgeChecksNow, latestBridgeChecks } from "../bridges/bridge-check";
 import { hasBridgeFiles, isHomeserverInstalled } from "../bridges/bridges";
 import { readPairedApps } from "../connector/oauth-store";
 import { wantsSignIn } from "../health/networks-to-sign-in";
 import { safe } from "../health/safe-read";
+import { hostPlatform } from "../platform/host-platform";
 import { readFullDiskAccess } from "../platform/mac-access";
 import { archiveFailing } from "../processes/archive";
 import { voiceStatus } from "../processes/voice";
@@ -66,12 +72,13 @@ import {
 } from "./backfill-estimate";
 import type {
   IntegrationFacts,
+  IntegrationHealth,
   IntegrationState,
   MetRequirement,
 } from "./integration-health";
 import {
   archiveWhyOf,
-  googleMissingOf,
+  googleProblemOf,
   integrationHealthOf,
   PHONE_SILENT_MS,
   quietestAt,
@@ -132,10 +139,13 @@ const newestOf = async () =>
  * each source's read state. No Google, voice server or AI reads, so a process that only needs the networks calls no
  * one else.
  */
-export async function readNetworkIntegrationReads(now: Date) {
+export async function readNetworkIntegrationReads(
+  now: Date,
+  readBridges = latestBridgeChecks
+) {
   const [failingStores, bridgeChecks, newest, mac] = await Promise.all([
     cached("failing", 15_000, async () => new Map(await archiveFailing())),
-    latestBridgeChecks(),
+    readBridges(),
     newestOf(),
     // What each source still lacks and Full Disk Access: each a disk read, so read once per window.
     cached("integration mac", 5000, () => {
@@ -170,23 +180,32 @@ export async function readNetworkIntegrationReads(now: Date) {
 }
 
 /** What the integration facts read, each cached (the snapshot's reads hold the same, under the same cache keys). */
-export async function readIntegrationReads(now: Date) {
+export async function readIntegrationReads(
+  now: Date,
+  readBridges = latestBridgeChecks
+) {
   const revision = readGoogleConsentRevision();
   const [network, life, turn, google] = await Promise.all([
-    readNetworkIntegrationReads(now),
+    readNetworkIntegrationReads(now, readBridges),
     cached("voice-server", 30_000, () => safe(readVoiceServerStatus)),
     cached("turn", 3000, () => safe(newestTurn)),
-    // Who is signed in with Google: gog's own list, read once per 5 minutes and no accounts when it fails.
     // Never write `gog-accounts.json` from a read-only integrations probe.
-    readGoogleAccounts(undefined, { persist: false }),
+    readGoogleAccountsResult(undefined, { persist: false }),
   ]);
   // Only while Google is set: one cheap read per service per working account proves Google granted what gog asked for
   // (his consent screen lets him untick any, #1667); its answers are dropped. Keep them 6 hours, unless the
   // accounts, validity or consent revision change.
   const accountsShortOfGrant = isGoogleSet(network.on)
-    ? await readAccountsShortOfGrant(google, revision)
+    ? await readAccountsShortOfGrant(google.accounts, revision)
     : [];
-  return { ...network, accountsShortOfGrant, google, life, turn };
+  return {
+    ...network,
+    accountsShortOfGrant,
+    google: google.accounts,
+    ...(google.failed && { googleUnread: true as const }),
+    life,
+    turn,
+  };
 }
 export type IntegrationReads = Omit<
   Awaited<ReturnType<typeof readIntegrationReads>>,
@@ -204,7 +223,9 @@ export type FactReads = Omit<
 > & {
   bridgeFiles?: ReadonlySet<Network["name"]>;
   storeAbsent?: Map<string, boolean>;
-} & Partial<Pick<IntegrationReads, "google" | "life" | "turn">>;
+} & Partial<
+    Pick<IntegrationReads, "google" | "googleUnread" | "life" | "turn">
+  >;
 
 /** What a source takes as an integration: its own terms', then its bridge's (its keys, its sign-in). */
 export function requirementsOf(d: Descriptor): readonly Requirement[] {
@@ -301,10 +322,21 @@ export const isHiddenInSetupOf = (d: Descriptor, r: IntegrationReads) =>
   d.setupBy !== undefined ||
   ((d.imported === true || d.retired === true) && !r.on.has(d.name));
 
+function requirementOf(
+  r: Requirement,
+  name: string,
+  reads: FactReads
+): MetRequirement {
+  const done = isDoneOf(r, name, reads);
+  return r.kind === "sign_in" && r.with === "google" && reads.googleUnread
+    ? { ...r, done, isUnread: true }
+    : { ...r, done };
+}
+
 interface BaseFacts {
   missing: string | undefined;
   on: boolean;
-  requirements: (Requirement & { done: boolean })[];
+  requirements: MetRequirement[];
 }
 
 const pendantFactsOf = (
@@ -398,10 +430,7 @@ export function integrationFactsOf(
   const base: BaseFacts = {
     missing: r.missing.get(d.name),
     on: r.on.has(d.name),
-    requirements: requirementsOf(d).map((x) => ({
-      ...x,
-      done: isDoneOf(x, d.name, r),
-    })),
+    requirements: requirementsOf(d).map((x) => requirementOf(x, d.name, r)),
   };
   return d.kind === "voice"
     ? pendantFactsOf(base, d, r)
@@ -434,6 +463,9 @@ export interface HowFarBack {
 
 /** An integration as every surface shows it: its terms, its state now, and why when it waits on him or is broken. */
 export interface Integration {
+  /** A settings link only navigates. A computer step opens through open_mac_setup_step on request. */
+  fixAt?: string;
+  openStep?: string;
   /** Optional visual metadata (accent colour and symbol) supplied by a built-in or plugin source. */
   appearance?: IntegrationAppearance;
   /** The backfill's line for a source: "reading 2019, about 3 hours left", or its paused import's. */
@@ -457,6 +489,8 @@ export interface Integration {
   isHiddenInSetup?: true;
   /** On a messaging integration: true while the homeserver isn't installed, so its first sign-in downloads it first. */
   isHomeserverMissing?: true;
+  /** One of the checks could not answer. No action was established. */
+  isUnread?: true;
   name: string;
   /** On a messaging integration: true only when its bridge needs app keys or sign-in (never missing FDA or a down store). */
   needsSignIn?: true;
@@ -473,26 +507,77 @@ export interface Integration {
   why?: string;
 }
 
+type IntegrationInput = Omit<
+  Integration,
+  | "canReconnectFromPhone"
+  | "fixAt"
+  | "openStep"
+  | "isHiddenInSetup"
+  | "isUnread"
+  | "privacy"
+  | "requirements"
+  | "state"
+  | "storeAbsent"
+  | "value"
+  | "why"
+> & {
+  facts: IntegrationFacts;
+  isHiddenInSetup?: boolean;
+  terms: IntegrationTerms;
+};
+
+/** Only offer steps this computer can open. Older phones can all open the network list. */
+function setupRouteOf(
+  o: IntegrationInput,
+  h: IntegrationHealth,
+  setupPage: (page: string) => boolean
+): Pick<Integration, "fixAt" | "openStep"> {
+  if (h.isUnread || o.isHiddenInSetup === true) return {};
+  if (h.remedy === "google")
+    return { fixAt: "life://open?screen=settings/privacy/google-accounts" };
+  if (h.remedy !== undefined && h.remedy !== "network") {
+    const step = FIXED_MAC_STEPS.find((s) => s.id === h.remedy);
+    return step && setupPage(step.page ?? "") ? { openStep: step.id } : {};
+  }
+  if (
+    o.group !== "messaging" ||
+    o.facts.kind !== "source" ||
+    (h.remedy !== "network" && h.state !== "off")
+  )
+    return {};
+  switch (o.setup) {
+    case "unknown":
+    case "off":
+    case "connected":
+      return {};
+    case "offered":
+    case "finish":
+    case "sign_in_again":
+      if (o.canAddFromPhone || o.facts.canReconnectFromPhone) {
+        return {
+          fixAt: "life://open?screen=settings/phone/messaging-networks",
+        };
+      }
+      break;
+    case "needs_keys":
+    case undefined:
+      break;
+  }
+  return o.needsSignIn &&
+    !o.facts.canReconnectFromPhone &&
+    setupPage("messaging")
+    ? { openStep: o.id }
+    : {};
+}
+
 /** One integration built from its terms and facts, its state decided once (`integrationHealthOf`). */
 export function integrationOf(
-  o: Omit<
-    Integration,
-    | "canReconnectFromPhone"
-    | "isHiddenInSetup"
-    | "privacy"
-    | "requirements"
-    | "state"
-    | "storeAbsent"
-    | "value"
-    | "why"
-  > & {
-    facts: IntegrationFacts;
-    isHiddenInSetup?: boolean;
-    terms: IntegrationTerms;
-  }
+  o: IntegrationInput,
+  setupPage = hostPlatform.setupPage
 ): Integration {
   const h = integrationHealthOf(o.facts);
   return {
+    ...setupRouteOf(o, h, setupPage),
     ...(o.appearance ? { appearance: o.appearance } : {}),
     ...(o.backfill ? { backfill: o.backfill } : {}),
     ...(o.bridgeLinked === undefined ? {} : { bridgeLinked: o.bridgeLinked }),
@@ -508,6 +593,7 @@ export function integrationOf(
     id: o.id,
     ...(o.isHiddenInSetup ? { isHiddenInSetup: true } : {}),
     ...(o.isHomeserverMissing ? { isHomeserverMissing: true } : {}),
+    ...(h.isUnread === true && { isUnread: true as const }),
     name: o.name,
     ...(o.needsSignIn ? { needsSignIn: true } : {}),
     privacy: o.terms.privacy,
@@ -914,7 +1000,10 @@ export const networkIntegrationsOf = (
           ...(setup === "offered" && { canAddFromPhone: true }),
           ...(reads.bridgeFiles?.has(n.name) === true && { canRemove: true }),
           bridgeLinked: b?.signedIn === true,
-          facts,
+          facts:
+            setup === "offered" && facts.kind === "source"
+              ? { ...facts, canAddFromPhone: true }
+              : facts,
           group: "messaging",
           icon: n.name,
           id: `network:${n.name}`,
@@ -952,6 +1041,8 @@ export function aiFactsOf(
       ...terms.requirements.map((r) => ({
         ...r,
         done: isEngineDoneOf(r, check),
+        ...((r.kind === "install" || r.kind === "sign_in") &&
+          check.isUnread && { isUnread: true as const }),
         ...(r.kind === "credits" &&
           check.credits === null &&
           check.isKeyRefused !== true &&
@@ -962,6 +1053,7 @@ export function aiFactsOf(
 }
 
 export interface IntegrationsDeps {
+  readBridges?: typeof latestBridgeChecks;
   /** Optional read of what memory holds per source (default `readMemoryHoldings`). */
   readMemoryHoldings?: () => Map<string, Holding> | null;
   /** Optional AI engine readiness probe (default keeps cached `readEngineCheck`). */
@@ -1011,6 +1103,16 @@ const readVoiceStatusFor = (
     ? cached("voice", 15_000, () => voiceStatus())
     : deps.voiceStatus();
 
+/** Before advising on setup, bypass stale setup-window probes. Google checks already follow consent revisions. */
+export const readAgentIntegrations = () => {
+  forgetCached("integration mac");
+  return integrationsNow(clock(), {
+    readBridges: bridgeChecksNow,
+    readEngineCheck,
+    voiceStatus,
+  });
+};
+
 /**
  * Every integration now, in the order a user meets them: the AI, voice, Google, each source on this system, payments
  * while they are on, then each messaging network. Served to the host app's setup window and the phone.
@@ -1026,7 +1128,7 @@ export async function integrationsNow(
   const from = settings().backfillFrom;
   const [reads, engineCheck, portraitCheck, state, paused, paymentsRead, v] =
     await Promise.all([
-      readIntegrationReads(now),
+      readIntegrationReads(now, deps.readBridges),
       readEngineCheckFor(engine, deps),
       portraitEngine === engine
         ? undefined
@@ -1093,12 +1195,10 @@ export async function integrationsNow(
   const voiceAnswering = "answering" in v && v.answering === true;
   const voice = integrationOf({
     facts: {
-      answering: voiceAnswering && speechNeedsSetup === undefined,
+      answering: voiceAnswering,
       kind: "voice",
-      line:
-        voiceAnswering && speechNeedsSetup !== undefined
-          ? speechNeedsSetup
-          : v.line,
+      line: v.line,
+      speechNeedsSetup,
       on: !!voiceSource && reads.on.has(voiceSource.name),
       requirements: [],
     },
@@ -1108,16 +1208,14 @@ export async function integrationsNow(
     name: "Voice",
     terms: VOICE_TERMS,
   });
-  const missing = googleMissingOf(reads.google, reads.accountsShortOfGrant);
   const google = integrationOf({
     facts: {
       kind: "google",
-      missing,
+      ...googleProblemOf(reads.google, reads.accountsShortOfGrant),
       on: isGoogleSet(reads.on),
-      requirements: GOOGLE_TERMS.requirements.map((x) => ({
-        ...x,
-        done: isDoneOf(x, "google", reads),
-      })),
+      requirements: GOOGLE_TERMS.requirements.map((x) =>
+        requirementOf(x, "google", reads)
+      ),
     },
     group: "sources",
     icon: "google",
@@ -1156,6 +1254,7 @@ export async function integrationsNow(
     currentSettings.aiDeferred
       ? {
           ...ai,
+          ...(hostPlatform.setupPage("ai") && { openStep: "ai" }),
           name: "AI account",
           icon: "ai",
           state: "off",

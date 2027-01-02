@@ -1,0 +1,65 @@
+{
+  "base": "e2e/opening.json",
+  "earlier": null,
+  "version": "opening-1",
+  "items": [
+    {
+      "at": "2026-11-18T10:00:00.000Z",
+      "requestForOwner": {
+        "about": [],
+        "agent": null,
+        "asker": "planner",
+        "at": "2026-11-18T10:00:00.000Z",
+        "cardVersion": "0000000000000000",
+        "clips": [],
+        "context": "Your agent is waiting for it.",
+        "deadline": "2026-11-22T10:00:00.000Z",
+        "draft": null,
+        "group": "agent question",
+        "isPlan": false,
+        "kind": "agent question",
+        "likelyPeople": [],
+        "links": [],
+        "onMatters": [],
+        "onSilence": null,
+        "ask": "Unlock your computer",
+        "changed": null,
+        "doneSeen": null,
+        "doneSeenBy": "tap",
+        "edits": null,
+        "gathered": null,
+        "notSent": null,
+        "options": [
+          {
+            "id": "unlock",
+            "label": "Unlock",
+            "takes": null,
+            "verifiesOwner": true,
+            "unlocksHost": true
+          },
+          {
+            "id": "no",
+            "label": "Not now",
+            "takes": null,
+            "plainNo": true
+          }
+        ],
+        "plan": null,
+        "recommended": "unlock",
+        "replaces": null,
+        "revised": null,
+        "revision": null,
+        "isWaitingOnOwner": true,
+        "pushId": "push-dec_000000000001",
+        "question": "Unlock your computer?",
+        "ref": "dec_000000000001",
+        "title": "Unlock your computer"
+      },
+      "isOpen": true,
+      "kind": "ask",
+      "later": null,
+      "ref": "dec_000000000001",
+      "state": "needs_you"
+    }
+  ]
+}
