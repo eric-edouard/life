@@ -323,10 +323,7 @@ struct UnlockSheet: View {
         let retryStage = back ?? .setup
         picked = .saving
         Task {
-            let result = await life.unlock.save(typed, turnOn: turnOn)
-            // Replacing a missing item need not change Unlock's remembered flag.
-            vault.revision += 1
-            switch result {
+            switch await life.unlock.save(typed, turnOn: turnOn) {
             // A tap on Unlock waits for it, and goes on by itself.
             case .kept: if life.unlock.isAwaitingPassword { close() } else { picked = .saved }
             case .cancelled: picked = back

@@ -119,9 +119,24 @@ public final class UnlockStore {
         displayState(view, hasBiometry: hasBiometry, isMissing: link != nil && !hasPassword)
     }
 
+    /// Metadata for labels only. Ignore a read overtaken by a save or a different pairing.
+    public private(set) var displayedPassword: Bool?
+    @ObservationIgnored private var presenceRead = 0
+
+    public func refreshPasswordPresence() async {
+        guard let link else { displayedPassword = false; return }
+        presenceRead += 1
+        let read = presenceRead
+        let token = beginRead()
+        let kept = await passwords.readPresence(for: link)
+        guard token == beginRead(), read == presenceRead else { return }
+        if displayedPassword != kept { displayedPassword = kept }
+    }
+
     /// The injected device supplies both display and action checks in synthetic runs.
-    public func displayState(_ view: SettingsView?, biometry: PhoneBiometry, isMissing: Bool) -> UnlockState {
-        displayState(view, hasBiometry: device.hasBiometry?() ?? biometry.available, isMissing: isMissing)
+    public func displayState(_ view: SettingsView?, biometry: PhoneBiometry) -> UnlockState {
+        displayState(
+            view, hasBiometry: device.hasBiometry?() ?? biometry.available, isMissing: displayedPassword == false)
     }
 
     /// Rendering uses the last metadata read. A tap still calls state(_:) with fresh device checks.
@@ -141,6 +156,7 @@ public final class UnlockStore {
         // Another computer's, or an unpaired one's, goes with its password.
         defaults.set(kept.filter { $0.key == link }, forKey: Self.memoryKey)
         if self.link != link || link == nil {
+            displayedPassword = nil
             revision += 1
             awaitingServerOn = false
             (phase, trouble, gate) = (.idle, nil, nil)
@@ -223,7 +239,11 @@ public final class UnlockStore {
         guard requested == beginRead() else { return .cancelled }
         if let why = await turnOn() { return .refused(why) }
         guard requested == beginRead() else { return .cancelled }
-        guard passwords.keep(password, for: link) else { return .notKept }
+        guard passwords.keep(password, for: link) else {
+            await refreshPasswordPresence()
+            return .notKept
+        }
+        displayedPassword = true
         // Invalidate every read begun before the save completed, including ones started during turnOn.
         revision += 1
         keep { $0.saved() }
@@ -237,6 +257,7 @@ public final class UnlockStore {
         guard let link, expected == nil || link == expected, passwords.forget(link) else { return false }
         revision += 1
         awaitingServerOn = false
+        displayedPassword = false
         memory.forgot(nil)
         persistMemory(for: link)
         trouble = nil

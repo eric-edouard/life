@@ -32,15 +32,13 @@ final class VaultStore {
         let cards: Int?
         let biometry: PhoneBiometry
         let computer: String?
-        let password: Bool?
 
         @concurrent nonisolated static func read(
-            logins: SavedLogins, cards: SavedCards, password: MacPassword, computer: String?
+            logins: SavedLogins, cards: SavedCards, computer: String?
         ) async -> Status {
-            let kept: Bool? = if let computer { await password.readPresence(for: computer) } else { false }
             return Status(
                 logins: logins.available()?.count, cards: cards.available()?.count,
-                biometry: .current, computer: computer, password: kept)
+                biometry: .current, computer: computer)
         }
     }
 
@@ -51,8 +49,9 @@ final class VaultStore {
         readNumber += 1
         let number = readNumber
         let computer = life?.pairedComputer
-        let next = await Status.read(
-            logins: savedLogins, cards: savedCards, password: macPassword, computer: computer)
+        async let password: Void? = life?.unlock.refreshPasswordPresence()
+        let next = await Status.read(logins: savedLogins, cards: savedCards, computer: computer)
+        _ = await password
         guard number == readNumber, life?.pairedComputer == computer else { return }
         if status != next { status = next }
     }
@@ -60,7 +59,7 @@ final class VaultStore {
     func unlockStatus(_ settings: SettingsView?) -> UnlockState {
         guard let life, let status, status.computer == life.pairedComputer else { return .unknown }
         return life.unlock.displayState(
-            settings, biometry: status.biometry, isMissing: status.password == false)
+            settings, biometry: status.biometry)
     }
 
     @ObservationIgnored private weak var life: LifeStore?

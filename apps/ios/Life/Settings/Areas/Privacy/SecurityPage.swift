@@ -131,7 +131,7 @@ struct SecurityPage: View {
             mark: .key, id: AID.settingsRow("codes"),
             zooming: { door.openSettings(.codes, zoom: .from($0)) }
         )
-        let logins = vault.status?.logins.map { $0 + (vault.status?.password == true ? 1 : 0) }
+        let logins = vault.status?.logins.map { $0 + (life.unlock.displayedPassword == true ? 1 : 0) }
         let cards = vault.status?.cards
         SettingsRowButton(
             title: "Your Vault",
