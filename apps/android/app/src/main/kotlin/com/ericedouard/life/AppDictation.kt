@@ -86,6 +86,7 @@ internal fun App.createDictationEngine(): Dictation {
         onCancel = { store.scope.launch { store.composerUpload(engine)?.reset() } },
     ).apply {
         configure(Dictation.Target.Composer, suspending = false)
+        earlierRecoveryTarget = { draftEdits.earlierAnswerTarget(it) }
         settled = { store.reportDictationFailure(speech.trace, it.code) }
     }
     return engine
