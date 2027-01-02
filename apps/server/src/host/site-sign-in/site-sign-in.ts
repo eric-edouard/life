@@ -1,13 +1,13 @@
 import { z } from "zod";
 
 import { clock } from "../../core/clock";
-import type { CaptchaPicture, CaptchaPress } from "../platform/captcha";
+import type { BrowserTurnAction, BrowserView } from "../platform/browser-view";
 import {
   findCaptcha,
-  lookAtCaptcha,
+  lookAtCaptchaView,
   shapeForCaptcha,
   unshapeForCaptcha,
-} from "../platform/captcha";
+} from "../platform/browser-view";
 import type { SignedInPage } from "./signed-in-page";
 import type { SiteBrowser, SiteBrowserOptions } from "./site-browser";
 import { launchSiteBrowser } from "./site-browser";
@@ -48,10 +48,10 @@ interface SiteSession {
   readonly origin: string;
   /** The page, for the task's reads once signed in (`signed-in-page.ts`). */
   readonly page: SignedInPage;
-  /** Presses the CAPTCHA the page shows, if `press` is of its picture as it is now, and gives its next picture; solved, goes on with the sign-in and says what it came to. */
-  solveCaptcha: (
-    press?: CaptchaPress
-  ) => Promise<SiteSignInResult & { captcha?: CaptchaPicture }>;
+  /** Sends a hit-tested press or drag to the CAPTCHA the page shows and returns its next view; solved, goes on with the sign-in and says what it came to. */
+  handleCaptcha: (
+    action?: BrowserTurnAction
+  ) => Promise<SiteSignInResult & { view?: BrowserView }>;
 }
 
 interface SiteSignIn extends Omit<
@@ -503,14 +503,14 @@ const signInOnSite = async ({
       await b.close();
       return result;
     }
-    const solveCaptcha: SiteSession["solveCaptcha"] = async (press) => {
+    const handleCaptcha: SiteSession["handleCaptcha"] = async (action) => {
       if (b.isClosed()) {
         return { outcome: "unknown", why: "the sign-in browser closed" };
       }
       try {
-        const captcha = await lookAtCaptcha(b, press, b.isClosed);
-        if (captcha !== undefined) {
-          return { ...CAPTCHA_NEEDED, captcha };
+        const view = await lookAtCaptchaView(b, action, b.isClosed);
+        if (view !== undefined) {
+          return { ...CAPTCHA_NEEDED, view };
         }
         await unshapeForCaptcha(b);
         return await hold(
@@ -550,7 +550,7 @@ const signInOnSite = async ({
     };
     return {
       ...result,
-      session: { close: b.close, enterCode, origin, page, solveCaptcha },
+      session: { close: b.close, enterCode, handleCaptcha, origin, page },
     };
   } catch (error: unknown) {
     await b.close();

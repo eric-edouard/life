@@ -52,7 +52,7 @@ class SignInPictures : Pictures() {
         val asked = JsonObject(card.getValue("requestForOwner").jsonObject + ("needs" to needs))
         MadeUpLife(
             mapOf("read_life_conversation" to MadeUpDay.thread(listOf(JsonObject(card + ("requestForOwner" to asked))))),
-            plain = mapOf("/sign-in/captcha" to CAPTCHA),
+            plain = mapOf("/browser-turn" to CAPTCHA),
         )
     }) {
         tap(CAPTCHA_TITLE)
@@ -203,7 +203,7 @@ class SignInPictures : Pictures() {
         val asked = JsonObject(card.getValue("requestForOwner").jsonObject + ("needs" to needs))
         return MadeUpLife(
             mapOf("read_life_conversation" to MadeUpDay.thread(listOf(JsonObject(card + ("requestForOwner" to asked))))),
-            plain = mapOf("/sign-in" to answer, "/sign-in/captcha" to CAPTCHA, "/sign-in/matches" to matches, "/vault/1password" to NO_VAULT),
+            plain = mapOf("/sign-in" to answer, "/browser-turn" to CAPTCHA, "/sign-in/matches" to matches, "/vault/1password" to NO_VAULT),
         )
     }
 
@@ -211,7 +211,7 @@ class SignInPictures : Pictures() {
         const val NO_VAULT = """{"connected":false,"opFound":true,"opSupported":true}"""
         val CAPTCHA by lazy {
             val picture = InstrumentationRegistry.getInstrumentation().context.assets.open("captcha.jpg").use { Base64.encodeToString(it.readBytes(), Base64.NO_WRAP) }
-            """{"outcome":"captchaNeeded","why":"the site shows a CAPTCHA","captcha":{"generation":"made-up","width":360,"height":520,"picture":"$picture"}}"""
+            """{"outcome":"waiting","why":"the site shows a CAPTCHA","view":{"generation":"made-up","width":360,"height":520,"picture":"$picture"}}"""
         }
         const val CAPTCHA_TITLE = "example.com is showing a CAPTCHA"
         const val TITLE = "A login for the train site"

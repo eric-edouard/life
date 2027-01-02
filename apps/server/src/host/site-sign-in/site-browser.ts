@@ -12,7 +12,7 @@ import { errorOf } from "../../core/log-line";
 import { verifyLifeBrowser } from "../platform/browser-binary";
 import type { Listen, Send } from "../platform/browser-pipe";
 import { attachToPage, pipeOf } from "../platform/browser-pipe";
-import { isCaptchaUrl } from "../platform/captcha";
+import { isCaptchaUrl } from "../platform/browser-view";
 import { makeThrowawayProfile } from "../platform/throwaway-profile";
 
 // The browser Life signs in with and reads his kept sign-ins in: Life's own, invisible, on a pipe
@@ -20,7 +20,7 @@ import { makeThrowawayProfile } from "../platform/throwaway-profile";
 // itself refuses, at the network and for every target (the page, a popup, a frame, a worker), any HTTP request but an
 // https GET to another origin, and any page load of another origin for its whole life (a form's `action`, a redirect, a
 // downgrade to http, a frame, a popup). One exception, on a card's sign-in alone (`allowsCaptcha`): the CAPTCHA companies
-// Life knows (`captcha.ts`) load their widget in a frame of the page and answer it. A WebSocket is outside that guard: only the site's own scripts open one, and
+// Life knows (`browser-view.ts`) load their widget in a frame of the page and answer it. A WebSocket is outside that guard: only the site's own scripts open one, and
 // those could as well forward his login from the site's own server. It gets none of Life's environment. A fresh profile
 // is deleted once it stopped, on every path; a kept one (`BrowserProfileStore`) stays, its cookies written first.
 

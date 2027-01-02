@@ -621,25 +621,25 @@ import SwiftUI
             // His card's sign-in form: the password asks a code, the code signs him in and the card settles (the
             // scenario's next step). A password that says so meets a made-up CAPTCHA first, solved by one press on it. Only
             // the field names are logged, never a value.
-            case "/sign-in", "/sign-in/captcha", "/sign-in/code", "/sign-in/1password":
+            case "/sign-in", "/browser-turn", "/sign-in/code", "/sign-in/1password":
                 let body = request.httpBody ?? request.httpBodyStream.map(Self.read) ?? Data()
                 let fields = Self.object(body) ?? [:]
                 log(["signIn": url.path(), "fields": fields.keys.sorted()])
                 if fields["password"] as? String == "captcha-first" {
                     return Self.json(["outcome": "captchaNeeded", "why": "the site shows a CAPTCHA"])
                 }
-                if url.path() == "/sign-in/captcha", fields["press"] == nil {
+                if url.path() == "/browser-turn", fields["action"] == nil {
                     let picture = Self.contents(of: held.fixtures.appending(path: "e2e/files/captcha.jpg")) ?? Data()
                     return Self.json([
-                        "outcome": "captchaNeeded", "why": "the site shows a CAPTCHA",
-                        "captcha": [
+                        "outcome": "waiting", "why": "the site shows a CAPTCHA",
+                        "view": [
                             "generation": "made-up", "width": 360, "height": 520,
                             "picture": picture.base64EncodedString(),
                         ] as [String: Any],
                     ])
                 }
                 // A public page's: solving it is all its card asks.
-                if url.path() == "/sign-in/captcha", fields["ref"] as? String == "dec_00000000ca9c" {
+                if url.path() == "/browser-turn", fields["ref"] as? String == "dec_00000000ca9c" {
                     Self.advance(from: step, in: held.dir)
                     return Self.json(["outcome": "solved", "why": ""])
                 }

@@ -14,9 +14,11 @@
     "ui",
     "voice"
   ],
+  "browserturn": ["connector", "ui"],
   "cards": [
     "answers",
     "blocks",
+    "browserturn",
     "connector",
     "dictation",
     "evidence",
@@ -266,7 +268,15 @@
     "ui",
     "update"
   ],
-  "signin": ["answers", "connector", "settings", "shell", "toasts", "ui"],
+  "signin": [
+    "answers",
+    "browserturn",
+    "connector",
+    "settings",
+    "shell",
+    "toasts",
+    "ui"
+  ],
   "spokenask": ["connector", "thread", "ui"],
   "thread": [
     "answers",

@@ -52,6 +52,7 @@ struct SignInForm: View {
     @Environment(OutsideThreadDoor.self) private var door
 
     @State private var flow: SiteSignIn.Flow = SiteSignIn.Flow()
+    @State private var browserTurn: BrowserTurn.Flow = BrowserTurn.Flow()
     @State private var account: String?
     @State private var password: String = ""
     @State private var code: String = ""
@@ -81,7 +82,7 @@ struct SignInForm: View {
                 case .captcha: captchaStep
                 case .code: codeStep
                 }
-                if let said = flow.said {
+                if let said = flow.said ?? (flow.step == .captcha ? browserTurn.said : nil) {
                     Text(said).font(.line).foregroundStyle(Palette.flag)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier(AID.signInSaid(requestForOwner.ref))
@@ -192,7 +193,14 @@ struct SignInForm: View {
     }
 
     @ViewBuilder private var captchaStep: some View {
-        CaptchaStep(requestForOwner: requestForOwner, site: site, paired: paired, flow: $flow, life: life)
+        BrowserTurnStep(
+            requestForOwner: requestForOwner, site: site, paired: paired, turn: $browserTurn, life: life,
+            onEnded: { outcome, why in
+                flow.finishBrowserTurn(outcome: outcome, why: why)
+                if flow.step == .login { code = "" }
+                focusAgain(after: .captcha)
+            }
+        )
         startOver
     }
 
@@ -200,13 +208,14 @@ struct SignInForm: View {
         Button("Start over") {
             life.dropPendingLogin()
             code = ""
+            browserTurn.stop()
             flow.startOver()
         }
         .buttonStyle(.pill(.quiet, size: .compact))
     }
 
     private var caption: String {
-        if flow.step == .captcha { return CaptchaStep.caption(site) }
+        if flow.step == .captcha { return BrowserTurnStep.caption(site) }
         let base =
             need.interactive == true
             ? "Your password goes only to \(site), through your computer. Signing in lets Life act on \(site) for this task. Life keeps your password only if you tap Save, on this \(DestinationCopy.phone)."
@@ -302,6 +311,7 @@ struct SignInForm: View {
             do {
                 let answer: SiteSignIn.Answer = try await call()
                 flow.finish(answer: answer, from: from)
+                if flow.step == .captcha { browserTurn = BrowserTurn.Flow() }
                 if flow.step == .login { code = "" }
                 focusAgain(after: from)
             } catch {

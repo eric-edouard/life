@@ -3,17 +3,19 @@ title: Website sign-in
 description: Signing an agent in to an HTTPS website through a temporary browser without exposing your password or two-factor code.
 code:
   - apps/server/src/host/site-sign-in/*.ts
-  - apps/server/src/host/platform/captcha.ts
+  - apps/server/src/host/platform/browser-view.ts
+  - apps/server/src/host/http/browser-turn-routes.ts
   - apps/server/src/host/http/sign-in-routes.ts
   - apps/server/src/agent-service/registered-agent-tools/signed-in-site-read.ts
   - apps/ios/Life/Items/SignInForm.swift
-  - apps/ios/Life/Items/CaptchaPicture.swift
-  - apps/ios/Life/Items/CaptchaStep.swift
+  - apps/ios/Life/Items/BrowserTurnSurface.swift
+  - apps/ios/Life/Items/BrowserTurnStep.swift
   - prompts/ask-captcha-page.v*.md
   - apps/ios/Kit/Sources/MacLink/LoginImport.swift
   - apps/ios/Life/LoginImport/**
   - apps/ios/LoginImport/**
   - apps/ios/Life/Settings/Areas/VaultPage.swift
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/browserturn/**
   - apps/android/app/src/main/kotlin/com/ericedouard/life/signin/**
 ---
 

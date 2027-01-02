@@ -4,16 +4,17 @@ import LifeWire
 import MacLink
 import SwiftUI
 
-/// The CAPTCHA a site shows in Life's browser on his computer, for him to solve on the card (his "Allow, on the card" of
-/// 31 Dec 2026): a sign-in's (`SignInForm`) or a public page's (`PageCaptcha`). Its picture is asked again about once a
-/// second and at once after each press, while he looks at it, until `flow` leaves the step.
-struct CaptchaStep: View {
+/// One shared inline browser-turn step on a card (`POST /browser-turn`): used identically by a sign-in's CAPTCHA
+/// (`SignInForm`) and a public page's CAPTCHA (`PageBrowserTurn`). Polls about once a second and immediately after
+/// every tap or drag while visible, keeping the picture stable until the turn finishes.
+struct BrowserTurnStep: View {
     let requestForOwner: RequestForOwner
     let site: String
     /// The Life the card was opened for: every look goes there or nowhere.
     let paired: PairedLife?
-    @Binding var flow: SiteSignIn.Flow
+    @Binding var turn: BrowserTurn.Flow
     let life: LifeStore
+    var onEnded: ((BrowserTurn.Outcome, String?) -> Void)? = nil
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.isTopLayer) private var isTopLayer
 
@@ -25,7 +26,7 @@ struct CaptchaStep: View {
     @State private var isChecking = false
 
     private static let checksAfter: Duration = .seconds(2)
-    private static let waitsForPress: Duration = .milliseconds(100)
+    private static let waitsForAction: Duration = .milliseconds(100)
     private static let waitsPerLook = 10
     private static let pictureMaxPixels = 2048
 
@@ -36,9 +37,11 @@ struct CaptchaStep: View {
     var body: some View {
         let isFollowed: Bool = scenePhase == .active && isTopLayer && paired != nil
         Text("Solve the CAPTCHA to continue").font(.bodyStrong).foregroundStyle(Palette.fg)
-        CaptchaPicture(captcha: flow.captcha, image: image, presses: flow.presses, isChecking: isChecking) {
-            flow.press(x: $0, y: $1)
-        }
+        BrowserTurnSurface(
+            view: turn.view, image: image, actions: turn.actions, isChecking: isChecking,
+            onPress: { turn.press(x: $0, y: $1) },
+            onDrag: { turn.drag(fromX: $0, fromY: $1, toX: $2, toY: $3) }
+        )
         .accessibilityLabel("CAPTCHA from \(site)")
         .accessibilityIdentifier(AID.signInCaptcha(requestForOwner.ref))
         .task(id: isFollowed) { if isFollowed { await follow() } }
@@ -46,18 +49,18 @@ struct CaptchaStep: View {
 
     private func follow() async {
         await look?.value
-        while flow.step == .captcha, !flow.isDone, !Task.isCancelled, let paired {
+        while turn.isActive, !turn.isDone, !Task.isCancelled, let paired {
             let next = Task { await lookOnce(for: paired) }
             look = next
             await next.value
-            for _ in 0..<Self.waitsPerLook where flow.presses.isEmpty && flow.step == .captcha {
-                do { try await Task.sleep(for: Self.waitsForPress) } catch { return }
+            for _ in 0..<Self.waitsPerLook where turn.actions.isEmpty && turn.isActive && !turn.isDone {
+                do { try await Task.sleep(for: Self.waitsForAction) } catch { return }
             }
         }
     }
 
     private func lookOnce(for paired: PairedLife) async {
-        let press = flow.presses.first
+        let action = turn.actions.first
         let slow = Task {
             do { try await Task.sleep(for: Self.checksAfter) } catch { return }
             isChecking = true
@@ -67,57 +70,65 @@ struct CaptchaStep: View {
             isChecking = false
         }
         do {
-            let answer = try await life.solveCaptcha(
-                SiteSignIn.CaptchaLook(
-                    ref: requestForOwner.ref, cardVersion: requestForOwner.cardVersion, press: press), for: paired)
-            if let picture = answer.captcha?.picture {
+            let answer = try await life.browserTurn(
+                BrowserTurn.LookRequest(
+                    ref: requestForOwner.ref, cardVersion: requestForOwner.cardVersion, action: action),
+                for: paired)
+            if let picture = answer.view?.picture {
                 image = await ImageDecoding.image(picture, maxPixels: Self.pictureMaxPixels)
             }
-            flow.finishLook(answer: answer, after: press)
+            turn.finishLook(answer: answer, after: action)
+            if !turn.isActive, let outcome = turn.endedOutcome {
+                onEnded?(outcome, answer.why.isEmpty ? nil : answer.why)
+            }
         } catch {
-            flow.failLook(MCPError.of(error), after: press)
+            let failure = MCPError.of(error)
+            turn.failLook(failure, after: action)
+            if !turn.isActive, let outcome = turn.endedOutcome {
+                onEnded?(outcome, failure.reason)
+            }
         }
     }
 }
 
-/// A public page's CAPTCHA on the card of the agent that reads it (`captcha` need): solved, Life closes the card and the
-/// agent goes on; ended, why, and another look for as long as the card is open.
-struct PageCaptcha: View {
+/// A public page's browser turn on the card of the agent that reads it (`captcha` need): solved, Life closes the card
+/// and the agent goes on; ended, why, and another look for as long as the card is open.
+struct PageBrowserTurn: View {
     let requestForOwner: RequestForOwner
     let site: String
     let life: LifeStore
-    @State private var flow = SiteSignIn.Flow(step: .captcha)
+    @State private var turn = BrowserTurn.Flow()
     @State private var paired: PairedLife?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-            if flow.isDone {
+            if turn.isDone {
                 HStack(spacing: Metrics.Spacing.xs) {
                     Glyph(.tick, size: 14).accessibilityHidden(true)
                     Text("Done. Life is reading the site again.")
                 }
                 .font(.line).foregroundStyle(Palette.ok)
             } else {
-                if flow.step == .captcha {
-                    CaptchaStep(
-                        requestForOwner: requestForOwner, site: site, paired: paired, flow: $flow, life: life)
+                if turn.isActive {
+                    BrowserTurnStep(
+                        requestForOwner: requestForOwner, site: site, paired: paired, turn: $turn, life: life)
                 }
-                if let said = flow.said {
+                if let said = turn.said {
                     Text(said).font(.line).foregroundStyle(Palette.flag)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier(AID.signInSaid(requestForOwner.ref))
                 }
-                if flow.step != .captcha {
-                    Button("Try again") { flow = SiteSignIn.Flow(step: .captcha) }
+                if !turn.isActive {
+                    Button("Try again") { turn = BrowserTurn.Flow() }
                         .buttonStyle(.pill(.quiet, size: .compact))
                 }
             }
         }
         // Whole above Life's field, like a draft he edits.
-        .isEditedDraft(flow.step == .captcha && !flow.isDone)
+        .isEditedDraft(turn.isActive && !turn.isDone)
         .onAppear { if paired == nil { paired = life.pairedLife } }
         // Life closed the card, or it changed: the card as it is now.
-        .onChange(of: flow.isDone || flow.step != .captcha) { _, isOver in
+        .onChange(of: turn.isDone || !turn.isActive) { _, isOver in
             if isOver { refresh() }
         }
     }

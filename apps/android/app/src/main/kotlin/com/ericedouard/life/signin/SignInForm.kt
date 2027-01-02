@@ -33,6 +33,10 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.answers.Need
+import com.ericedouard.life.browserturn.BrowserTurnSnapshot
+import com.ericedouard.life.browserturn.BrowserTurnStep
+import com.ericedouard.life.browserturn.SOLVE_THE_CAPTCHA
+import com.ericedouard.life.browserturn.browserTurnCaption
 import com.ericedouard.life.settings.SwitchRow
 import com.ericedouard.life.settings.fieldColors
 import com.ericedouard.life.signin.SiteSignIns.Flow
@@ -132,8 +136,23 @@ fun SignInForm(
             )
             if (password.text.isNotBlank() && !isOutOfReach) Pill("Sign in", primary = true, Modifier.fillMaxWidth(), onClick = ::send)
         } else if (flow.step == Step.Captcha) {
-            CaptchaStep(ref, site, flow, signIns) { Pill("Start over", primary = false) { signIns.startOver(ref) } }
-            BasicText(captchaCaption(site), style = small(brand.muted))
+            BrowserTurnStep(
+                ref = ref,
+                site = site,
+                snapshot = BrowserTurnSnapshot(
+                    view = flow.view,
+                    actions = flow.actions,
+                    isChecking = flow.isChecking,
+                    isDone = flow.isDone,
+                    isActive = true,
+                    said = flow.said,
+                    cardVersion = flow.cardVersion,
+                ),
+                onFollow = { signIns.followBrowserTurn(ref) },
+                onPress = { x, y -> signIns.pressBrowserTurn(ref, x, y) },
+                onDrag = { fx, fy, tx, ty -> signIns.dragBrowserTurn(ref, fx, fy, tx, ty) },
+            ) { Pill("Start over", primary = false) { signIns.startOver(ref) } }
+            BasicText(browserTurnCaption(site), style = small(brand.muted))
             return@Column
         } else {
             TextField(

@@ -3,12 +3,14 @@ import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 
 import { clock } from "../../core/clock";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import type { Send } from "./browser-pipe";
 
-// A site's CAPTCHA in a browser of Life's, for the owner to solve from his phone or Mac app: whether one waits, a picture
-// of its box and a press inside it. Life never solves, scores or skips one, and never hides that its browser is automated.
-// A picture stays in memory: never a log, a file, a model or a record (`plan/2026-12-30-life-browser.md`, "CAPTCHA from
-// the phone").
+// One CDP viewport and input engine for every moment the owner acts directly in a browser of Life's from his phone or
+// Mac app. `scope: "captcha"` clips strictly to a listed CAPTCHA provider frame (`DOM.getFrameOwner`) and allows only
+// hit-tested presses and drags inside that frame (`DOM.getNodeForLocation`); Life never solves, scores or skips one,
+// and never hides that its browser is automated. Pictures stay in memory: never a log, a file, a model or a record.
 
 /** The CAPTCHA companies Life knows: the exact hosts and path their widget loads from, and the page's field its answer lands in. */
 const PROVIDERS = [
@@ -67,8 +69,11 @@ const JPEG_QUALITY = 60;
 const PICTURE_SCALE = 2;
 /** Chrome drops a press on a frame in a frame for a moment after Life looked at the page. */
 const PRESS_READY_MS = 150;
-/** What the page needs to show a press. */
+/** What the page needs to show a press or drag. */
 const PRESS_SETTLE_MS = 350;
+/** Smooth mouse steps across a drag (slider CAPTCHAs). */
+const DRAG_STEPS = 10;
+const DRAG_STEP_MS = 15;
 /** The longest a page on its way to the next is looked at again. */
 const STEADY_MS = 8000;
 const POLL_MS = 400;
@@ -85,14 +90,14 @@ export interface Captcha {
   box: Box;
   /** Its frame's. */
   id: string;
-  /** Changes with the page's document or the box: a press on an older picture is refused. */
+  /** Changes with the page's document or the box: an action on an older picture is refused. */
   key: string;
   /** Its puzzle is open, not only its checkbox. */
   isPuzzle: boolean;
 }
 
-/** One picture of what he presses, `width` by `height` in the page's own points (its pixels are twice that). */
-export interface CaptchaPicture {
+/** One picture of what he acts on, `width` by `height` in the page's own points (its pixels are twice that). */
+export interface BrowserView {
   generation: string;
   height: number;
   /** JPEG, base64. */
@@ -100,15 +105,25 @@ export interface CaptchaPicture {
   width: number;
 }
 
-/** His press on the picture `generation`, in the picture's own points. */
-export interface CaptchaPress {
-  generation: string;
-  x: number;
-  y: number;
-}
+/** One action the owner sends to a CAPTCHA-scoped browser turn, in the picture's own points. */
+export type BrowserTurnAction =
+  | {
+      generation: string;
+      kind: "press";
+      x: number;
+      y: number;
+    }
+  | {
+      fromX: number;
+      fromY: number;
+      generation: string;
+      kind: "drag";
+      toX: number;
+      toY: number;
+    };
 
 /** A page of a browser of Life's. */
-export interface CaptchaPage {
+export interface BrowserViewPage {
   send: Send;
   session: string;
 }
@@ -219,7 +234,7 @@ const nodesOf = (node: FrameNode): FrameNode[] => [
 const framesOf = async ({
   send,
   session,
-}: CaptchaPage): Promise<{
+}: BrowserViewPage): Promise<{
   document: string;
   frames: { id: string; url: string }[];
 }> => {
@@ -248,7 +263,7 @@ const framesOf = async ({
 
 /** Frame `id`'s box as the page shows it, or undefined when it shows none: hidden, solved, gone or another page's. */
 const boxOf = async (
-  { send, session }: CaptchaPage,
+  { send, session }: BrowserViewPage,
   id: string,
   field: string
 ): Promise<Box | undefined> => {
@@ -282,7 +297,7 @@ const boxOf = async (
 
 /** The CAPTCHA the page waits on, its open puzzle first; undefined when it shows none or it is solved. */
 export const findCaptcha = async (
-  page: CaptchaPage
+  page: BrowserViewPage
 ): Promise<Captcha | undefined> => {
   const { document, frames } = await framesOf(page);
   const known = frames.flatMap(({ id, url }) => {
@@ -311,7 +326,7 @@ export const findCaptcha = async (
 export const shapeForCaptcha = async ({
   send,
   session,
-}: CaptchaPage): Promise<void> => {
+}: BrowserViewPage): Promise<void> => {
   await send("Emulation.setDeviceMetricsOverride", VIEWPORT, session);
 };
 
@@ -319,15 +334,15 @@ export const shapeForCaptcha = async ({
 export const unshapeForCaptcha = async ({
   send,
   session,
-}: CaptchaPage): Promise<void> => {
+}: BrowserViewPage): Promise<void> => {
   await send("Emulation.clearDeviceMetricsOverride", {}, session);
 };
 
 /** The picture of `captcha`'s box alone, nothing else of the page. */
 const pictureOfCaptcha = async (
-  { send, session }: CaptchaPage,
+  { send, session }: BrowserViewPage,
   { box, key }: Captcha
-): Promise<CaptchaPicture> => {
+): Promise<BrowserView> => {
   // A picture is cut from the document, the box is where the viewport shows it.
   const { cssVisualViewport: at } = Layout.parse(
     await send("Page.getLayoutMetrics", {}, session)
@@ -357,72 +372,154 @@ const pictureOfCaptcha = async (
   };
 };
 
-/** Whether `x`, `y` is a point of the picture. */
+/** Whether `(x, y)` is a finite point inside `captcha`'s picture. */
 const isInPicture = (
   { box }: Captcha,
   { x, y }: { x: number; y: number }
-): boolean => x >= 0 && y >= 0 && x < box.width && y < box.height;
+): boolean =>
+  Number.isFinite(x) &&
+  Number.isFinite(y) &&
+  x >= 0 &&
+  y >= 0 &&
+  x < box.width &&
+  y < box.height;
 
-/** His press at `x`, `y` of the picture, sent only where Chrome would give it to the CAPTCHA, not to what clips or covers it. */
-const pressCaptcha = async (
-  { send, session }: CaptchaPage,
-  { box, id }: Captcha,
-  { x, y }: { x: number; y: number }
-): Promise<void> => {
-  await delay(PRESS_READY_MS);
-  const { cssVisualViewport: view } = Layout.parse(
-    await send("Page.getLayoutMetrics", {}, session)
-  );
-  // Chrome looks at whole points of the document only: the press goes to the very one it looked at.
-  const spot = {
-    x: Math.floor(box.x + x + view.pageX),
-    y: Math.floor(box.y + y + view.pageY),
-  };
+/** Verifies every document spot in `spots` hits `captcha`'s own frame (not site chrome covering or clipping it). */
+const allHitCaptcha = async (
+  { send, session }: BrowserViewPage,
+  { id }: Captcha,
+  spots: readonly { x: number; y: number }[]
+): Promise<boolean> => {
   try {
-    const [owner, hit, tree] = await Promise.all([
+    const [owner, tree, ...hits] = await Promise.all([
       send("DOM.getFrameOwner", { frameId: id }, session),
-      send("DOM.getNodeForLocation", spot, session),
       send("Page.getFrameTree", {}, session),
+      ...spots.map((spot) => send("DOM.getNodeForLocation", spot, session)),
     ]);
-    // Run apart, the CAPTCHA is its frame's element. On a page of its company's own address, Chrome looks inside it.
+    const ownerNode = PageNode.parse(owner).backendNodeId;
     const captcha = nodesOf(FrameTree.parse(tree).frameTree).find(
       ({ frame }) => frame.id === id
     );
     const inside = captcha === undefined ? [] : nodesOf(captcha);
-    const { backendNodeId, frameId } = Hit.parse(hit);
-    if (
-      backendNodeId !== PageNode.parse(owner).backendNodeId &&
-      !inside.some(({ frame }) => frame.id === frameId)
-    ) {
+    return hits.every((hit) => {
+      const { backendNodeId, frameId } = Hit.parse(hit);
+      return (
+        backendNodeId === ownerNode ||
+        inside.some(({ frame }) => frame.id === frameId)
+      );
+    });
+  } catch {
+    return false;
+  }
+};
+
+/** Sends a hit-tested press or drag inside `captcha`'s frame, guaranteeing `mouseReleased` on every drag exit. */
+const actOnCaptcha = async (
+  page: BrowserViewPage,
+  captcha: Captcha,
+  action: BrowserTurnAction
+): Promise<void> => {
+  const { box } = captcha;
+  const { send, session } = page;
+  await delay(PRESS_READY_MS);
+  const { cssVisualViewport: view } = Layout.parse(
+    await send("Page.getLayoutMetrics", {}, session)
+  );
+  const toSpot = (x: number, y: number) => ({
+    x: Math.floor(box.x + x + view.pageX),
+    y: Math.floor(box.y + y + view.pageY),
+  });
+  const toView = (spot: { x: number; y: number }) => ({
+    x: spot.x - view.pageX,
+    y: spot.y - view.pageY,
+  });
+
+  if (action.kind === "press") {
+    const spot = toSpot(action.x, action.y);
+    if (!(await allHitCaptcha(page, captcha, [spot]))) {
       return;
     }
-  } catch {
-    // The frame is gone, or nothing is there.
+    const at = toView(spot);
+    const button = { button: "left", clickCount: 1, ...at };
+    await send(
+      "Input.dispatchMouseEvent",
+      { type: "mouseMoved", ...at },
+      session
+    );
+    await send(
+      "Input.dispatchMouseEvent",
+      { type: "mousePressed", ...button },
+      session
+    );
+    await send(
+      "Input.dispatchMouseEvent",
+      { type: "mouseReleased", ...button },
+      session
+    );
+    await delay(PRESS_SETTLE_MS);
     return;
   }
-  const at = { x: spot.x - view.pageX, y: spot.y - view.pageY };
-  const button = { button: "left", clickCount: 1, ...at };
+
+  // Drag: both start and end must hit the CAPTCHA frame before any mousePressed fires.
+  const startSpot = toSpot(action.fromX, action.fromY);
+  const endSpot = toSpot(action.toX, action.toY);
+  if (!(await allHitCaptcha(page, captcha, [startSpot, endSpot]))) {
+    return;
+  }
+  const from = toView(startSpot);
+  const to = toView(endSpot);
+  let last = from;
   await send(
     "Input.dispatchMouseEvent",
-    { type: "mouseMoved", ...at },
+    { type: "mouseMoved", ...from },
     session
   );
   await send(
     "Input.dispatchMouseEvent",
-    { type: "mousePressed", ...button },
+    { button: "left", clickCount: 1, type: "mousePressed", ...from },
     session
   );
-  await send(
-    "Input.dispatchMouseEvent",
-    { type: "mouseReleased", ...button },
-    session
-  );
+  try {
+    for (let step = 1; step <= DRAG_STEPS; step += 1) {
+      const ratio = step / DRAG_STEPS;
+      last = {
+        x: from.x + (to.x - from.x) * ratio,
+        y: from.y + (to.y - from.y) * ratio,
+      };
+      await send(
+        "Input.dispatchMouseEvent",
+        { button: "left", buttons: 1, type: "mouseMoved", ...last },
+        session
+      );
+      await delay(DRAG_STEP_MS);
+    }
+  } finally {
+    await send(
+      "Input.dispatchMouseEvent",
+      { button: "left", clickCount: 1, type: "mouseReleased", ...last },
+      session
+    ).catch((error: unknown): void => {
+      log("run.error", {
+        ...errorOf(error),
+        step: "browser-view.drag-release",
+      });
+    });
+  }
   await delay(PRESS_SETTLE_MS);
 };
 
+const isActionInPicture = (
+  captcha: Captcha,
+  action: BrowserTurnAction
+): boolean =>
+  action.kind === "press"
+    ? isInPicture(captcha, action)
+    : isInPicture(captcha, { x: action.fromX, y: action.fromY }) &&
+      isInPicture(captcha, { x: action.toX, y: action.toY });
+
 /** The CAPTCHA the page still shows; none only when two looks in a row say so: a widget drawn again, or a page on its way to the next, shows none for a moment. */
 const findSteadyCaptcha = async (
-  page: CaptchaPage,
+  page: BrowserViewPage,
   isClosed: () => boolean
 ): Promise<Captcha | undefined> => {
   const until = clock().getTime() + STEADY_MS;
@@ -444,19 +541,19 @@ const findSteadyCaptcha = async (
   }
 };
 
-/** The CAPTCHA's picture now, after his `press` if it is on the picture as it still is; undefined once the page shows none. */
-export const lookAtCaptcha = async (
-  page: CaptchaPage,
-  press: CaptchaPress | undefined,
+/** The CAPTCHA's picture now, after his `action` if it is on the picture as it still is; undefined once the page shows none. */
+export const lookAtCaptchaView = async (
+  page: BrowserViewPage,
+  action: BrowserTurnAction | undefined,
   isClosed: () => boolean
-): Promise<CaptchaPicture | undefined> => {
+): Promise<BrowserView | undefined> => {
   let captcha = await findSteadyCaptcha(page, isClosed);
   if (
-    press !== undefined &&
-    captcha?.key === press.generation &&
-    isInPicture(captcha, press)
+    action !== undefined &&
+    captcha?.key === action.generation &&
+    isActionInPicture(captcha, action)
   ) {
-    await pressCaptcha(page, captcha, press);
+    await actOnCaptcha(page, captcha, action);
     captcha = await findSteadyCaptcha(page, isClosed);
   }
   return captcha === undefined
@@ -471,7 +568,7 @@ const Focus = z.object({
 /** Whether the page has the keyboard, and the address of the frame in it that does. */
 const FOCUS = "[document.hasFocus(), document.activeElement?.src ?? '']";
 
-/** Whether a key pressed now would go into a CAPTCHA: one Chrome runs apart, or one in page `targetId` itself. */
+/** Agent-deny guard: whether a key pressed now would go into a CAPTCHA frame. Never use as an owner-allow gate. */
 export const isCaptchaFocused = async (
   send: Send,
   targetId: string

@@ -86,39 +86,42 @@ class SiteSignInsTest {
         assertNull(signIns.flows.value["dec_1"])
     }
 
-    @Test fun aCaptchaTakesEveryPressInOrderThenTheSignInGoesOn() = with { life, signIns, says ->
+    @Test fun aBrowserTurnTakesEveryPressAndDragInOrderThenTheSignInGoesOn() = with { life, signIns, says ->
         fun look(generation: String) =
-            """{"outcome":"captchaNeeded","why":"the site shows a CAPTCHA","captcha":{"generation":"$generation","width":300,"height":400,"picture":"AAEC"}}"""
+            """{"outcome":"waiting","why":"the site shows a CAPTCHA","view":{"generation":"$generation","width":300,"height":400,"picture":"AAEC"}}"""
         suspend fun until(what: (Flow) -> Boolean) = withTimeout(10_000) { signIns.flows.first { what(it.getValue("dec_1")) }.getValue("dec_1") }
         signIns.open(card)
         says(200, """{"outcome":"captchaNeeded","why":"the site shows a CAPTCHA"}""")
         signIns.signIn("dec_1", need, null, "hunter2")
         assertEquals(Step.Captcha to null, signIns.settled().let { it.step to it.said })
-        signIns.pressCaptcha("dec_1", 1.0, 1.0)
-        assertTrue("no picture, no press", signIns.flows.value.getValue("dec_1").presses.isEmpty())
+        signIns.pressBrowserTurn("dec_1", 1.0, 1.0)
+        assertTrue("no picture, no action", signIns.flows.value.getValue("dec_1").actions.isEmpty())
         says(200, look("a"))
-        val following = launch { signIns.followCaptcha("dec_1") }
-        until { it.captcha?.generation == "a" }
+        val following = launch { signIns.followBrowserTurn("dec_1") }
+        until { it.view?.generation == "a" }
         sent.clear()
-        signIns.pressCaptcha("dec_1", 10.0, 20.0)
-        signIns.pressCaptcha("dec_1", 30.0, 40.0)
-        until { it.presses.isEmpty() }
-        fun pressed() = sent.toList().filter { "press" in it.second }
+        signIns.pressBrowserTurn("dec_1", 10.0, 20.0)
+        signIns.dragBrowserTurn("dec_1", 15.0, 25.0, 140.0, 25.0)
+        until { it.actions.isEmpty() }
+        fun acted() = sent.toList().filter { "\"action\"" in it.second }
         assertEquals(
-            listOf("""{"generation":"a","x":10.0,"y":20.0}""", """{"generation":"a","x":30.0,"y":40.0}""").map {
-                "/sign-in/captcha" to """{"ref":"dec_1","cardVersion":"v1","press":$it}"""
+            listOf(
+                """{"kind":"press","generation":"a","x":10.0,"y":20.0}""",
+                """{"kind":"drag","generation":"a","fromX":15.0,"fromY":25.0,"toX":140.0,"toY":25.0}""",
+            ).map {
+                "/browser-turn" to """{"ref":"dec_1","cardVersion":"v1","action":$it}"""
             },
-            pressed(),
+            acted(),
         )
-        // Out of reach, his computer still holds it: the picture stays, and a press that may have gone is never sent again.
+        // Out of reach, his computer still holds it: the picture stays, and an action that may have gone is never sent again.
         life.signIn = { path, body -> sent += path to body; error("the connection is cut") }
-        signIns.pressCaptcha("dec_1", 50.0, 60.0)
-        val cut = until { it.said != null && it.presses.isEmpty() }
-        assertEquals(Step.Captcha to "a", cut.step to cut.captcha?.generation)
+        signIns.pressBrowserTurn("dec_1", 50.0, 60.0)
+        val cut = until { it.said != null && it.actions.isEmpty() }
+        assertEquals(Step.Captcha to "a", cut.step to cut.view?.generation)
         says(200, """{"outcome":"codeNeeded","why":"the site asks for a one-use code"}""")
-        assertEquals(Triple(Step.Code, null, null), until { it.step == Step.Code }.let { Triple(it.step, it.said, it.captcha) })
+        assertEquals(Triple(Step.Code, null, null), until { it.step == Step.Code }.let { Triple(it.step, it.said, it.view) })
         following.join()
-        assertEquals(3, pressed().size)
+        assertEquals(3, acted().size)
         assertFalse("the password is asked and sent once", sent.any { it.first == "/sign-in" })
     }
 
@@ -128,16 +131,16 @@ class SiteSignInsTest {
         signIns.signIn("dec_1", need, null, "hunter2")
         signIns.settled()
         says(409, "this CAPTCHA is closed: start the sign-in again.")
-        signIns.followCaptcha("dec_1")
+        signIns.followBrowserTurn("dec_1")
         assertEquals(Step.Login to "This CAPTCHA is closed: start the sign-in again.", signIns.flows.value.getValue("dec_1").let { it.step to it.said })
     }
 
     @Test fun aPublicPagesCaptchaIsSolvedOnItsOwnCard() = with { _, signIns, says ->
         signIns.open(card, Step.Captcha)
         says(200, """{"outcome":"solved","why":""}""")
-        signIns.followCaptcha("dec_1")
+        signIns.followBrowserTurn("dec_1")
         assertTrue(signIns.flows.value.getValue("dec_1").isDone)
-        assertEquals(listOf("/sign-in/captcha"), sent.map { it.first })
+        assertEquals(listOf("/browser-turn"), sent.map { it.first })
     }
 
     @Test fun whatDidNotSignHimInSaysWhyAndNothingGoesAgain() = with { life, signIns, says ->
