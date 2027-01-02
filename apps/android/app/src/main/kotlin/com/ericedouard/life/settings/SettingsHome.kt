@@ -182,7 +182,12 @@ fun pluginSymbolDrawable(raw: String?): Int? = when (raw?.trim()) {
     val isNotSetUp: Boolean get() = setup == Setup.Finish || setup == Setup.NeedsKeys || setup == Setup.Offered
     /** It was signed in and is no longer. */
     val hasStopped: Boolean get() = needsSignIn == true && !isOff && !isNotSetUp
-    val needsFullDiskAccess: Boolean get() = requirements.any { it.kind == "permission" && it.check == "full_disk_access" && it.done == false }
+    /** Confirmed missing: a check that couldn't be read proves no refusal. */
+    val needsFullDiskAccess: Boolean
+        get() = requirements.any { it.kind == "permission" && it.check == "full_disk_access" && it.done == false && it.isUnread != true }
+    /** Life couldn't check it, so neither a refusal nor a grant may be claimed. */
+    val isFullDiskAccessUnread: Boolean
+        get() = requirements.any { it.kind == "permission" && it.check == "full_disk_access" && it.isUnread == true }
     /** The messaging network it is; null for anything else. */
     val network: String? get() = id.removePrefix("network:").takeIf { it != id }
 
