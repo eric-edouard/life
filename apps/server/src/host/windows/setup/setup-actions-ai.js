@@ -19,9 +19,10 @@ import {
 /**
  * @typedef {import("./setup-state.js").SetupPageState} SetupPageState
  * @typedef {{ code: number, error?: string, out: string }} CommandOut
+ * @typedef {{ controller?: AbortController, fix?: string, needsSavedAI?: boolean, run: () => Promise<unknown>, since?: number, t?: string, wait?: string, why?: string }} AiFlowLine
  * @typedef {{
  *   S: SetupPageState,
- *   codex: { codexLines: () => unknown[] },
+ *   codex: { codexLines: () => AiFlowLine[] },
  *   command: (args: string[], input?: string, onLine?: (line: string) => void, signal?: AbortSignal) => Promise<CommandOut>,
  *   draw: () => void,
  *   go: (by: number) => void,
@@ -66,12 +67,13 @@ export function createSetupAiActions(ctx) {
    * @param {number} seconds
    * @param {AbortSignal} [signal] */
   async function waitFor(test, seconds, signal) {
+    const isAborted = () => signal?.aborted === true;
     for (let waited = 0; waited < seconds; waited += 3) {
-      if (signal?.aborted === true) {
+      if (isAborted()) {
         return false;
       }
       await readState();
-      if (signal && signal.aborted) {
+      if (isAborted()) {
         return false;
       }
       if (test()) {
@@ -175,11 +177,11 @@ export function createSetupAiActions(ctx) {
 
   /**
    * @param {string} choice
-   * @returns {{ controller?: AbortController, fix?: string, needsSavedAI?: boolean, run: () => Promise<unknown>, since?: number, t?: string, wait?: string, why?: string }[]}
+   * @returns {AiFlowLine[]}
    */
   function aiLines(choice) {
     if (choice === "codex") {
-      return /** @type {any} */ (codex.codexLines());
+      return codex.codexLines();
     }
     if (choice === "claude") {
       return createClaudeLines({ command, draw });
@@ -343,7 +345,7 @@ export function createSetupAiActions(ctx) {
       /** @type {unknown} */ (aiPicks())
     );
     if (
-      (S.flows.ai !== undefined && S.flows.ai.running) ||
+      S.flows.ai?.running === true ||
       picks.every((pick) => pick.id !== choice)
     ) {
       return;
@@ -487,7 +489,7 @@ export function createSetupAiActions(ctx) {
       /** @type {unknown} */ (aiIntegration())
     );
     if (
-      (S.flows.ai !== undefined && S.flows.ai.running) ||
+      S.flows.ai?.running === true ||
       picks.every((pick) => pick.id !== choice) ||
       aiCardStatusOf(S, memoryAi?.state, choice) === "In use"
     ) {
@@ -567,7 +569,7 @@ export function createSetupAiActions(ctx) {
       S.app?.started !== false ||
       S.ai !== null ||
       S.flows.ai?.running === true ||
-      S.confirmingDeepSeek
+      S.confirmingDeepSeek === true
     )
       return;
     S.saveWhy = await saveAiPick(true);

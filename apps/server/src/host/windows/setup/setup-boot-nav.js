@@ -27,7 +27,7 @@ import {
  * @typedef {{
  *   S: SetupPageState,
  *   abortStreamsOutside: (page: string) => void,
- *   applyComputerProbe: () => void,
+ *   applyComputerProbe: (computer: { code: number, out: string }, drawnMark: string) => boolean,
  *   clearFarTimer: () => void,
  *   command: (args: string[], input?: string, onLine?: (line: string) => void, signal?: AbortSignal) => Promise<{ code: number, error?: string, out: string }>,
  *   computerScreen: {
@@ -43,8 +43,9 @@ import {
  *     hideCode: (clear?: boolean) => void,
  *     maybeAutoShowCode: () => void,
  *     readBackupCheck: () => Promise<void>,
- *     readFolders: (refresh?: boolean, by?: number) => void,
+ *     readFolders: (refresh?: boolean, by?: number) => Promise<void>,
  *     readFrom: () => Promise<void>,
+ *     readUnsavedKey: () => Promise<void>,
  *     readVoiceKey: () => Promise<void>,
  *     readWebStatus: () => Promise<void>,
  *     showCode: () => Promise<void>,
@@ -369,7 +370,7 @@ export function createSetupBootNav(ctx) {
     } else if (S.current === "pair") {
       enterPair(S.app);
     } else if (S.current === "backup") {
-      actions.readFolders(false, by);
+      void actions.readFolders(false, by);
     } else if (S.current === "far") {
       startFarTimer();
     }
@@ -401,7 +402,7 @@ export function createSetupBootNav(ctx) {
     }
     reportStep(dest);
     if (dest === "backup") {
-      actions.readFolders(false, 1);
+      void actions.readFolders(false, 1);
     } else if (dest === "pair") {
       enterPair(S.app);
     }

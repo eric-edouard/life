@@ -219,7 +219,7 @@ const forwardCommandLine = (
   // A line a command prints to open a page: this server opens it, and the page shows that it did.
   const opened = line.startsWith("open: ") ? line.slice(6).trim() : "";
   if (opened.startsWith("https://")) {
-    openInBrowser(opened);
+    void openInBrowser(opened);
   }
   send(line);
 };
@@ -467,7 +467,7 @@ export function serveSetup(
     onMutate?.();
   };
   const app = new Hono()
-    .use(async (c, next): Promise<Response | undefined> => {
+    .use(async (c, runNext): Promise<Response | undefined> => {
       if (!isOwnHost(c.req.header("host"), port)) {
         return text("not this address", 421);
       }
@@ -482,7 +482,7 @@ export function serveSetup(
       if (!isAdmitted()) {
         return text("Life is still updating its data. Try again shortly.", 503);
       }
-      await next();
+      await runNext();
       if (c.req.path === "/status/overview") {
         const consent = settings().reporting?.diagnostics;
         if (Array.isArray(consent))
@@ -660,7 +660,7 @@ export function serveSetup(
       qr = undefined;
       speech.cancel();
       overview.close();
-      return server.stop(true);
+      void server.stop(true);
     },
     keepSpeech: () => speech.keepSpeech(),
     open: openAt,

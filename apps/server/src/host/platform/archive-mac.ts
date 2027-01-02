@@ -15,7 +15,9 @@ export const appsToOpen = (
   stores: Archived[] = keptStores()
 ) =>
   stores
-    .flatMap((s) => (s.store.app ? [s.store.app] : []))
+    .flatMap((s) =>
+      s.store.app !== undefined && s.store.app !== "" ? [s.store.app] : []
+    )
     .filter(
       (app) =>
         !running.includes(app) && now - (opened.get(app) ?? 0) >= REOPEN_MS
@@ -23,7 +25,9 @@ export const appsToOpen = (
 
 export const keepAppsOpen = async () => {
   const apps = new Set(
-    keptStores().flatMap((s) => (s.store.app ? [s.store.app] : []))
+    keptStores().flatMap((s) =>
+      s.store.app !== undefined && s.store.app !== "" ? [s.store.app] : []
+    )
   );
   for (const app of openedAt.keys()) {
     if (!apps.has(app)) {

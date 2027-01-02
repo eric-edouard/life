@@ -1,4 +1,3 @@
-import type { Pointer } from "bun:ffi";
 import { expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -19,8 +18,7 @@ import {
 // The supervisor's job object (`job-object.ts`): its children end with it however it ends. kernel32 is Windows'; here
 // a fake records each call, so what the job is made with and what each child's handle goes through is checked anywhere.
 
-const handle = (n: number) => n as Pointer;
-const JOB = handle(100);
+const JOB = BigInt(100);
 
 /** A kernel32 that records its calls; `refuse` names the one call that fails. */
 function fakeKernel(refuse?: keyof JobKernel) {
@@ -41,7 +39,7 @@ function fakeKernel(refuse?: keyof JobKernel) {
     },
     open: (pid) => {
       calls.push(`open ${pid}`);
-      return refuse === "open" ? null : handle(pid + 1000);
+      return refuse === "open" ? null : BigInt(pid + 1000);
     },
     setLimits: (job, info) => {
       const flags = new DataView(info.buffer).getUint32(LIMIT_FLAGS_AT, true);
@@ -171,7 +169,7 @@ test.skipIf(!WINDOWS)(
     const job = windowsJob();
     try {
       expect(job.add(child.pid)).toBe("contained");
-      child.stdin.write("go\n");
+      void child.stdin.write("go\n");
       await child.stdin.flush();
       expect(await within(10_000, () => existsSync(pidFile))).toBe(true);
       const grandchildPid = Number(readFileSync(pidFile, "utf8"));

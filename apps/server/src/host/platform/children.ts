@@ -169,7 +169,7 @@ export async function onLines(
  */
 export function containOrEnd(
   pid: number,
-  add: (pid: number) => Containment = supervisorJob.add,
+  add: (pid: number) => Containment = (p) => supervisorJob.add(p),
   end: (pid: number) => void = (p) => stopChild({ pid: p })
 ): Containment {
   const containment = add(pid);
@@ -298,7 +298,7 @@ export function startChild(name: string, args: string[]): Child {
     containOrEnd(child.pid),
     clock().toISOString()
   );
-  if (line) {
+  if (line !== undefined) {
     writeSync(logFile, `${line}\n`);
   }
   // `Bun.spawn` keeps its own copy of the descriptor: this one would stay open, one per restart.
@@ -370,4 +370,6 @@ export function stopChild(
 
 /** Setup's address, optionally targeting one page; the local key stays in its fragment. */
 export const setupPageUrlOf = (url: string, step?: string) =>
-  step ? `${url}&step=${encodeURIComponent(step)}` : url;
+  step !== undefined && step !== ""
+    ? `${url}&step=${encodeURIComponent(step)}`
+    : url;

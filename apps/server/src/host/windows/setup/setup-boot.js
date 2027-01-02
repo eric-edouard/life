@@ -95,7 +95,9 @@ export function createSetupBoot(ctx) {
   function initSpeechChoice() {
     if (
       S.computer === null ||
+      S.computer === undefined ||
       S.computer === false ||
+      S.computer.speech === null ||
       S.computer.speech === undefined ||
       typeof S.computer.speech !== "object" ||
       S.speechChoice !== ""
@@ -330,7 +332,7 @@ export function createSetupBoot(ctx) {
         !isBackupSet(S) &&
         !isKeyUnread(S)
       ) {
-        actions.readFolders(true);
+        void actions.readFolders(true);
       }
       if (shownStep() === "address" && isWebAddressSettling(S)) {
         void actions
