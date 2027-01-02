@@ -50,7 +50,10 @@ says macOS may ask after a restart, and offers the fix only where it can run.
 offers Stop asking. The approval adds the line to the volume Life already uses. Nothing in Life waits for it.
 
 **The limit that stays:** a helper Mac, or someone who never pairs a phone, keeps macOS's window after each restart. Life opens its
-files without it. If the volume role trial finds a role that hides the volume without an administrator, this step goes.
+files without it.
+
+**No volume role instead.** Without an administrator, macOS 15 and 26 accept only Backup, Time Machine Sidecar and Enterprise Data
+(hosted Macs, 2 Jan). Those are Apple's own, and Time Machine or a managed account could act on them.
 
 No password field in Life's own Mac window: macOS 27 refuses the line from its own dialog, and teaching people to type an
 administrator password into an app window is a bad habit to start.
@@ -157,8 +160,8 @@ macOS), not an administrator, Windows Home, a disk that isn't NTFS. Setup goes o
 ## Trials before building
 
 - [ ] macOS 26 and 27, clean: the volume made at first launch with no dialog, then an unattended restart.
-- [ ] Whether an APFS volume role hides the volume from the sign-in dialog without an administrator. If so, drop the password step.
-  A first run on disk images proved nothing: the plain control showed no dialog either. Only a real restart can tell.
+- [x] Whether an APFS volume role hides the volume from the sign-in dialog without an administrator. Dropped: see "No volume role instead".
+  A hosted Mac shows no dialog even for a plain volume when its disks are read again. Only a real restart can tell.
 - [x] Windows: the first EFS use shows Windows' own "back up your key" notice.
 - [x] Windows: the exported certificate opens the files for an account that never had the key. Refused before the import, refused with a
   wrong password, readable after (hosted Windows, 2 Jan 2027).
@@ -194,8 +197,8 @@ macOS), not an administrator, Windows Home, a disk that isn't NTFS. Setup goes o
 - [x] The key: made once, reused by the backup, given to each paired phone by itself · #6967; setup hides it then
 - [ ] Life.app's own copy in iCloud Keychain, after its trial
 - [x] Windows · #6969
-- [ ] Mac · first launch, Stop asking
+- [x] Mac · first launch, Stop asking · #6992
 - [ ] The phone hands the key to a new computer (own PR)
-- [ ] Setup and Settings words, on iPhone, Mac, Android and Windows
-- [ ] `docs/SECURITY.md`, `PRIVACYANDSECURITY.md`, public docs, `docs/product.md`
+- [x] Setup and Settings words, on iPhone, Mac, Android and Windows · #6992
+- [x] `docs/SECURITY.md`, `PRIVACYANDSECURITY.md`, public docs, `docs/product.md`
 - [ ] Strict review and clean-machine proof
