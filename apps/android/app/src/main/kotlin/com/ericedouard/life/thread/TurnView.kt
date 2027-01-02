@@ -38,6 +38,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,12 +84,15 @@ import com.ericedouard.life.settings.livesScene
 import kotlinx.coroutines.launch
 import com.ericedouard.life.settings.OwnWordsPage
 import com.ericedouard.life.settings.SettingsPath
+import com.ericedouard.life.settings.WhileInFront
 import com.ericedouard.life.settings.openSettings
+import com.ericedouard.life.settings.phone.AiSignInSheet
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.CopyButton
 import com.ericedouard.life.ui.DesignBasic
 import com.ericedouard.life.ui.LocalDesign
 import com.ericedouard.life.ui.LocalOpenLink
+import com.ericedouard.life.ui.MIN_TOUCH_TARGET_DP
 import com.ericedouard.life.ui.MarkdownWords
 import com.ericedouard.life.ui.Motion
 import com.ericedouard.life.ui.NewWords
@@ -101,13 +105,17 @@ import com.ericedouard.life.ui.comesAfter
 import com.ericedouard.life.ui.copier
 import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.isReducedMotion
+import com.ericedouard.life.ui.keepsRoomOnly
 import com.ericedouard.life.ui.shimmer
 import com.ericedouard.life.ui.sized
 import com.ericedouard.life.ui.small
 import com.ericedouard.life.voice.OwnerVoiceAddedLine
 import com.ericedouard.life.voice.OwnerVoiceConfirmControl
 import com.ericedouard.life.voice.OwnerVoiceRecovery
+import com.ericedouard.life.voice.OwnerVoiceStatus
+import com.ericedouard.life.voice.RecordVoicePage
 import com.ericedouard.life.voice.VoiceClip
+import com.ericedouard.life.voice.VoiceSampleMode
 import java.time.Instant
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -765,18 +773,72 @@ private fun Ending(
             Failure(entry.failure)
         }
         when {
-            isNoVoiceProfile || isVoiceConfirmed || (voiceClip != null && voicePairingId != null) || entry.spokenTurn != null -> {}
+            isNoVoiceProfile -> if (isLatest) VoiceForFailedAsk(app, entry)
+            isVoiceConfirmed || (voiceClip != null && voicePairingId != null) || entry.spokenTurn != null -> {}
             entry.action == FailureAction.AGENTS_SETTINGS -> Pill("Settings › AI usage", primary = false) {
                 app.openSettings(SettingsOpening(listOf(SettingsPath.Area(SettingsArea.AiUsage))))
             }
-            entry.action == FailureAction.AI_ACCOUNTS -> Pill("AI accounts on your computer", primary = false, onClick = app::openAccountsOnComputer)
-            entry.action == FailureAction.SIGN_IN -> Pill("Sign in on your computer", primary = false, onClick = app::openAccountsOnComputer)
-            !isLatest -> {}
-            entry.isInterrupted -> Pill("Continue", primary = false) { app.thread.continueAsk(entry.id) }
-            entry.canAskAgain -> Pill("Try again", primary = false) { app.thread.askAgain(entry.id) }
-            // What the pendant heard is his to read before it is asked again.
-            entry.isSpoken && entry.words.isNotEmpty() && !entry.isBlocked -> Pill("Edit and ask again", primary = false) { app.write(entry.words) }
+            entry.action == FailureAction.AI_ACCOUNTS || entry.action == FailureAction.SIGN_IN -> AccountForFailedAsk(app, entry, isLatest)
+            isLatest -> AskAgain(app, entry)
         }
+    }
+}
+
+/** The way to the AI account a failed ask needs, then the same ask again, on his tap alone. */
+@Composable
+private fun AccountForFailedAsk(app: App, entry: ThreadEntry, isLatest: Boolean) {
+    val settings = app.store.settingsModel
+    val scope = rememberCoroutineScope()
+    val status = settings.view?.macStep("agents")?.status
+    var wasMissing by rememberSaveable(entry.id) { mutableStateOf(false) }
+    var isSigningIn by remember(entry.id) { mutableStateOf(false) }
+    val step = FailedAskAccountStep.of(entry, status, wasMissing, isLatest)
+    val computer = if (entry.action == FailureAction.SIGN_IN) "Sign in on your computer" else "AI accounts on your computer"
+    if (isLatest) WhileInFront { settings.refresh() }
+    LaunchedEffect(step) { if (step == FailedAskAccountStep.SignInHere) wasMissing = true }
+    Box {
+        // The longest label holds the row's room, so a late read moves nothing at any text size.
+        Pill(computer, primary = false, Modifier.keepsRoomOnly(true)) {}
+        when (step) {
+            FailedAskAccountStep.SignInHere -> Pill("Sign in", primary = false) { isSigningIn = true }
+            FailedAskAccountStep.AtComputer -> Pill(computer, primary = false, onClick = app::openAccountsOnComputer)
+            FailedAskAccountStep.Repaired -> AskAgain(app, entry)
+        }
+    }
+    if (isSigningIn) {
+        AiSignInSheet(app) {
+            isSigningIn = false
+            scope.launch { settings.refresh() }
+        }
+    }
+}
+
+/**
+ * Under "Life doesn't know your voice yet": Record your voice while his computer says none is set up, then his words to
+ * read and ask again. Anything else it says, or a failed read, offers nothing. Its room is held, so a read moves nothing.
+ */
+@Composable
+private fun VoiceForFailedAsk(app: App, entry: ThreadEntry) {
+    val pairing by app.store.voicePairingIdFlow.collectAsStateWithLifecycle()
+    if (pairing != null) WhileInFront { app.voice.readStatus() }
+    val status = app.voice.status
+    Box(Modifier.heightIn(min = MIN_TOUCH_TARGET_DP.dp)) {
+        when {
+            pairing != null && OwnerVoiceRecovery.canRecordMissingVoice(entry.failure, status) ->
+                Pill("Record your voice", primary = false) { app.pages.open(RecordVoicePage(VoiceSampleMode.Phrase, pairing)) }
+            status?.state == OwnerVoiceStatus.State.Ready -> AskAgain(app, entry)
+        }
+    }
+}
+
+/** Continue for an ask cut short, else the same words again, or in the field to read first. */
+@Composable
+private fun AskAgain(app: App, entry: ThreadEntry) {
+    when (entry.again) {
+        ThreadEntry.Again.Continue -> Pill("Continue", primary = false) { app.thread.continueAsk(entry.id) }
+        ThreadEntry.Again.TryAgain -> Pill("Try again", primary = false) { app.thread.askAgain(entry.id) }
+        ThreadEntry.Again.Edit -> Pill("Edit and ask again", primary = false) { app.write(entry.words) }
+        null -> {}
     }
 }
 

@@ -412,3 +412,18 @@ private func assertPlainCopy(_ text: String, sourceLocation: SourceLocation = #_
     #expect(oldHostAttempts.withLock { $0 } == 1)
     #expect(oldHost == .hidden)
 }
+
+@Test func onlyAVoiceKnownMissingOffersRecording() {
+    let missing = "Life doesn’t know your voice yet. Teach it in Life’s setup on your computer."
+    #expect(OwnerVoiceRecovery.canRecordMissingVoice(failure: missing, status: .init(state: .needed)))
+    #expect(
+        !OwnerVoiceRecovery.canRecordMissingVoice(
+            failure: missing, status: .init(state: .needed, takesRecordings: false)))
+    #expect(!OwnerVoiceRecovery.canRecordMissingVoice(failure: missing, status: nil))
+    for state in [OwnerVoiceState.ready, .unavailable, .retry, .busy, .unknown] {
+        #expect(!OwnerVoiceRecovery.canRecordMissingVoice(failure: missing, status: .init(state: state)))
+    }
+    #expect(
+        !OwnerVoiceRecovery.canRecordMissingVoice(
+            failure: OwnerVoiceRecovery.refusalMessage, status: .init(state: .needed)))
+}
