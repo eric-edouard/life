@@ -1,15 +1,11 @@
 import { daysBefore } from "../../core/clock";
 import type { SourceEvent } from "../../records/source";
 import type { Unit } from "../../records/unit";
-import type {
-  PaymentCardNeed,
-  PaymentEvidenceCard,
-  PaymentQrNeed,
-  PaymentTextNeed,
-} from "../asks/payment-card-prose";
+import type { RequestNeed, RequestNeedOf } from "../asks/needs";
+import { isPaymentCard } from "../asks/needs";
+import type { PaymentEvidenceCard } from "../asks/payment-card-prose";
 import {
   isAccountNeed,
-  isPaymentCard,
   isQrNeed,
   isTextNeed,
   needExtraProseOf,
@@ -65,7 +61,7 @@ const RECENT_UNIT_DAYS = 7;
 
 /** Account checks extracted from a `kind: "text"` need (both `label` and `text`, scoped to payment cards or explicit bank cues). */
 const textNeedChecksOf = (
-  need: PaymentTextNeed,
+  need: RequestNeedOf<"text">,
   isPayment: boolean
 ): AccountCheck[] => {
   const shouldIncludeNumbers = isPayment || hasExplicitBankCue(need);
@@ -327,7 +323,7 @@ const readLiveSourceText = (rawRef: string): LiveSource => {
 
 /** Verifies one QR need against its cited live non-deleted message/file ref (and verbatim payload when set). */
 const qrNeedProblemOf = (
-  qr: PaymentQrNeed,
+  qr: RequestNeedOf<"qr">,
   resolve: (ref: string) => LiveSource
 ): string | undefined => {
   if (qr.ref === undefined || qr.ref.length === 0) {
@@ -413,7 +409,7 @@ const sourceResolverOf = (): ((ref: string) => LiveSource) => {
 /** Collects all deduplicated `life:` refs cited in `card.context` and `qr` needs. */
 const citedRefsOf = (
   card: PaymentEvidenceCard,
-  qrNeeds: readonly PaymentQrNeed[]
+  qrNeeds: readonly RequestNeedOf<"qr">[]
 ): string[] => [
   ...new Set([
     ...lifeRefsOf(card.context ?? ""),
@@ -467,7 +463,7 @@ const readPaymentEvidenceProblem = (
 
 /** Whether a single need on a closed card stays safe to display after provenance checking. */
 const isSafeClosedNeed = (
-  need: PaymentCardNeed,
+  need: RequestNeed,
   ctx: {
     citedRefs: readonly string[];
     isPayment: boolean;
@@ -476,10 +472,7 @@ const isSafeClosedNeed = (
   }
 ): boolean => {
   if (isQrNeed(need)) {
-    const sourceChecks =
-      need.source === undefined
-        ? []
-        : proseAccountChecksOf(need.source, ctx.isPayment);
+    const sourceChecks = proseAccountChecksOf(need.source, ctx.isPayment);
     return (
       qrNeedProblemOf(need, ctx.resolve) === undefined &&
       sourceChecks.every((c) =>

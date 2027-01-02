@@ -1,0 +1,33 @@
+{
+  "answers": [],
+  "items": [],
+  "name": "Backup saved key row stays still when reach drops, returns, and status updates",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_design_catalog": "wire/life/read_design_catalog.json",
+        "read_instructions": "wire/life/read_instructions.json",
+        "read_life_conversation": "wire/life/read_life_conversation.json",
+        "read_registered_agents": "wire/life/read_registered_agents.json",
+        "read_settings": "wire/life/read_settings.json"
+      },
+      "up": [
+        "a"
+      ]
+    },
+    {
+      "up": []
+    },
+    {
+      "reads": {
+        "read_settings": "e2e/read_settings_speech_ready.json"
+      },
+      "up": [
+        "a"
+      ]
+    }
+  ]
+}

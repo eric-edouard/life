@@ -77,6 +77,7 @@ const NAMED_JOB_TIMEOUTS = {
   "watch.style-refresh": HOUR / 2,
   "watch.today": HOUR / 2,
   "watch.todo-list": undefined,
+  "watch.unlock-asks": MIN,
   "watch.voice-naming": undefined,
   "watch.withdraw": POLL_GRACE_MINUTES * MIN,
 } satisfies Record<string, number | undefined>;

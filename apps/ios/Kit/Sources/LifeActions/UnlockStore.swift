@@ -185,7 +185,14 @@ public final class UnlockStore {
         if let token, token != beginRead() { return }
         if let setting = view.setting(UnlockState.settingKey), !setting.isUnavailable {
             awaitingServerOn = false
-            if !setting.value.isOn && memory.hasPassword { keep { $0.forgot(nil) } }
+            if !setting.value.isOn && memory.hasPassword {
+                keep { $0.forgot(nil) }
+            } else if setting.value.isOn && !memory.hasPassword && memory.again == nil,
+                let link, passwords.isKept(for: link)
+            {
+                // A same-phone reinstall wipes UserDefaults while the Face ID-guarded Keychain item survives.
+                keep { $0.saved() }
+            }
         }
         // Only a read that says open: one that couldn't tell leaves the red card.
         guard host.isLocked == false else { return }

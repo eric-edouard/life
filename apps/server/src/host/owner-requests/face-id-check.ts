@@ -40,6 +40,8 @@ export type FaceIdResult =
 export interface FaceIdWaitOptions {
   hasPhone?: () => boolean;
   now?: () => Date;
+  /** Optional hook run on each poll while the card is still open (e.g. settling an unlock card once unlocked). */
+  onPoll?: (id: string, now: Date) => Promise<void>;
   pollMs?: number;
   sleep?: (ms: number) => Promise<void>;
   waitMs?: number;
@@ -170,6 +172,7 @@ export async function waitForFaceId(
   id: string,
   {
     now = clock,
+    onPoll,
     pollMs = FACE_ID_POLL_MS,
     sleep = (ms: number) => Bun.sleep(ms),
     waitMs = FACE_ID_WAIT_MS,
@@ -202,6 +205,11 @@ export async function waitForFaceId(
           ok: false,
           requestForOwner: id,
         })
+      );
+    }
+    if (onPoll) {
+      await onPoll(id, current).catch((e: unknown) =>
+        log("run.error", { ...errorOf(e), id, step: "face-id.poll" })
       );
     }
     d = readSubmittedRequestById(id, current);

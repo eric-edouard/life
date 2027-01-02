@@ -86,7 +86,7 @@ final class CaptureStore {
         }
     }
     var hasKnownPendant = {
-        dropAnotherPhonesPendant()
+        reconcileRememberedPendant()
         return UserDefaults.standard.string(forKey: knownDeviceKey) != nil
     }()
     /// Source-store incidents still open (replay conflicts, rotted bytes, held pages). A conflict or rotted
@@ -162,11 +162,41 @@ final class CaptureStore {
         UserDefaults.standard.set(id.uuidString, forKey: Self.knownDeviceKey)
         UserDefaults.standard.set(kind?.rawValue, forKey: Self.knownKindKey)
         UserDefaults.standard.set((kind ?? Self.pairedKind).deviceID(for: id), forKey: Self.lastDeviceIDKey)
+        Keychain.app.save(RememberedPendant(id: id, kind: kind?.rawValue).encoded, account: RememberedPendant.account)
     }
     nonisolated private static let savedRecordingModeKey = "pendantRecordingMode"
     /// The same stamp in the settings, which a backup or a transfer carries to a new iPhone, and in the Keychain's
     /// this-device-only items, which stay (`PendantStamp`).
     private static let stampKey = "pendantPhoneStamp"
+
+    /// Reconciles the remembered pendant on launch: drops one restored from another iPhone's backup, mirrors a proven
+    /// same-phone pairing into device-only Keychain for older installs, and recovers it after a same-phone reinstall.
+    private static func reconcileRememberedPendant() {
+        #if DEBUG
+            if FakeScenario.selected != nil { return }
+        #endif
+        dropAnotherPhonesPendant()
+        let defaults = UserDefaults.standard
+        if let id = pairedPeripheral {
+            // Backfill only once the stamp proves this pendant belongs to this physical iPhone.
+            if defaults.string(forKey: stampKey) != nil,
+                case .missing = Keychain.app.lookUp(RememberedPendant.account)
+            {
+                Keychain.app.save(
+                    RememberedPendant(id: id, kind: defaults.string(forKey: knownKindKey)).encoded,
+                    account: RememberedPendant.account)
+            }
+            return
+        }
+        guard case .found(let raw) = Keychain.app.lookUp(RememberedPendant.account),
+            let remembered = RememberedPendant.parse(raw)
+        else { return }
+        defaults.set(remembered.id.uuidString, forKey: knownDeviceKey)
+        defaults.set(remembered.kind, forKey: knownKindKey)
+        let kind = remembered.kind.flatMap(DeviceKind.init(rawValue:)) ?? .limitless
+        defaults.set(kind.deviceID(for: remembered.id), forKey: lastDeviceIDKey)
+        stampPairedPeripheral()
+    }
 
     /// A pendant another iPhone paired, restored here with its settings: its Bluetooth id means nothing on this phone.
     /// Its source id is kept, so a backup it left still uploads.
@@ -183,6 +213,7 @@ final class CaptureStore {
         UserDefaults.standard.removeObject(forKey: knownDeviceKey)
         UserDefaults.standard.removeObject(forKey: savedRecordingModeKey)
         UserDefaults.standard.removeObject(forKey: stampKey)
+        Keychain.app.delete(RememberedPendant.account)
     }
 
     /// Marks the pendant just connected as this phone's.

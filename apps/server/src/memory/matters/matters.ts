@@ -161,14 +161,17 @@ const retiredOf = (
   );
 };
 
-/** Computes retired observation ids for a hydrated observation slice (matching `recordsOf`'s re-read succession + `inheritEndings`). */
-export function retiredObservationIdsOf(
+type StepBookNow = Awaited<ReturnType<typeof readStepBookInputs<Shown>>>["now"];
+type RetirementSlice = Pick<
+  StepBookNow,
+  "all" | "observations" | "statusInputs"
+> & { extraAtById?: StepBookNow["extraAtById"] };
+
+function foldObservationRetirements(
   people: People,
-  now: Pick<
-    Awaited<ReturnType<typeof readStepBookInputs<Shown>>>["now"],
-    "all" | "observations" | "statusInputs"
-  >
-): ReadonlySet<string> {
+  now: RetirementSlice,
+  episodes: readonly Episode[] = []
+) {
   const { statusInputs } = now;
   const observations = succeedsOf(
     now.observations,
@@ -176,12 +179,22 @@ export function retiredObservationIdsOf(
       READ_AGAIN.includes(observationStatusOf(o, statusInputs).state)
     )
   );
-  const atOf = new Map<string, string>(observations.map((o) => [o.id, o.at]));
-  const reopenedAt = reopenedAtOf(people.corrections);
+  const atOf = new Map<string, string>([
+    ...episodes.map((e): [string, string] => [e.id, episodeAt(e)]),
+    ...observations.map((o): [string, string] => [o.id, o.at]),
+    ...(now.extraAtById ?? []),
+  ]);
   const retired = retiredOf(observations, now.all, people, statusInputs, atOf);
-  inheritEndings(retired, observations, reopenedAt);
-  return new Set(retired.keys());
+  inheritEndings(retired, observations, reopenedAtOf(people.corrections));
+  return { observations, retired };
 }
+
+/** Computes retired observation ids for a hydrated observation slice (matching `recordsOf`'s re-read succession + `inheritEndings`). */
+export const retiredObservationIdsOf = (
+  people: People,
+  now: RetirementSlice
+): ReadonlySet<string> =>
+  new Set(foldObservationRetirements(people, now).retired.keys());
 
 /** The records every matter's steps and open owner steps are read from, as they stand on `today`: indexed step/actionable observations, step episodes, ledger. Kept until their stamp moves. */
 export async function readMatterRecords(
@@ -227,27 +240,17 @@ export async function readMatterRecords(
 const recordsOf = (
   people: People,
   episodes: Episode[],
-  now: Awaited<ReturnType<typeof readStepBookInputs<Shown>>>["now"],
+  now: StepBookNow,
   ledger: ReturnType<typeof readLedger>
 ): Omit<MatterRecords, "observations"> & {
   episodes: typeof episodes;
   observations: ReturnType<typeof succeedsOf<Shown>>;
 } => {
-  const { statusInputs } = now;
-  const observations = succeedsOf(
-    now.observations,
-    now.all.filter((o) =>
-      READ_AGAIN.includes(observationStatusOf(o, statusInputs).state)
-    )
+  const { observations, retired } = foldObservationRetirements(
+    people,
+    now,
+    episodes
   );
-  const atOf = new Map<string, string>([
-    ...episodes.map((e): [string, string] => [e.id, episodeAt(e)]),
-    ...observations.map((o): [string, string] => [o.id, o.at]),
-    ...now.extraAtById,
-  ]);
-  const reopenedAt = reopenedAtOf(people.corrections);
-  const retired = retiredOf(observations, now.all, people, statusInputs, atOf);
-  inheritEndings(retired, observations, reopenedAt);
   return {
     episodeOf: readBy(episodes),
     episodes,

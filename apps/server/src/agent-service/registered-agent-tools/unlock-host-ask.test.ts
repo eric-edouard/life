@@ -21,8 +21,11 @@ import {
 } from "../../host/owner-requests/face-id-check";
 import type { UnlockHost } from "../../host/owner-requests/unlock-host-ask";
 import {
+  ALREADY_UNLOCKED_WHY,
   askOwnerToUnlockHost,
   unlockRequestOf,
+  withdrawOpenUnlockAsks,
+  withdrawOpenUnlockAsksIfUnlocked,
 } from "../../host/owner-requests/unlock-host-ask";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import { VERIFIES_OWNER_ONLY_REFUSAL } from "../../memory/owner-requests/request-submission";
@@ -330,5 +333,214 @@ describe("ask_owner_to_unlock_host", () => {
         hasPhone: () => true,
       })
     ).rejects.toThrow("is no unlock ask");
+  });
+
+  test("already unlocked before asking: asks no card, withdraws any stale open unlock card, and returns unlocked at once", async () => {
+    const stale = await askUnlockCard();
+    const other = await submitOwnerRequest(OWNER_ASKER, {
+      context: "Ordinary question",
+      deadline: new Date(clock().getTime() + FACE_ID_DEADLINE_MS).toISOString(),
+      onSilence: null,
+      options: [
+        { id: "yes", label: "Yes" },
+        { icon: "no", id: "no", label: "No" },
+      ],
+      push: "now",
+      question: "Keep this open?",
+      recommended: "yes",
+      title: "Ordinary card",
+    });
+    const before = readAll().size;
+    const res = await askOwnerToUnlockHost(
+      { why: "Click Submit in Chrome" },
+      caller(),
+      {
+        ...host(() => false),
+        hasPhone: () => false,
+        isOn: () => false,
+        waitMs: 5000,
+      }
+    );
+    expect(res).toEqual({ status: "unlocked" });
+    expect(readAll().size).toBe(before);
+    expect(readAll().get(stale.id)?.withdrawn?.why).toBe(ALREADY_UNLOCKED_WHY);
+    expect(readAll().get(other.id)?.withdrawn).toBeUndefined();
+  });
+
+  test("unlocked while waiting or before ref resume: withdraws card promptly and returns unlocked; re-lock after withdrawal returns withdrawn", async () => {
+    let isLocked: boolean | null = true;
+    let nowMs = clock().getTime();
+    let polls = 0;
+    const pending = await askUnlockCard(new Date(nowMs));
+
+    // Unlocks during the wait loop: withdraws card and returns `unlocked` promptly without waiting out `waitMs`.
+    const waited = await askOwnerToUnlockHost({ ref: pending.id }, caller(), {
+      ...host(() => isLocked),
+      hasPhone: () => true,
+      lockPollMs: 1000,
+      now: () => new Date(nowMs),
+      pollMs: 500,
+      sleep: (ms) => {
+        polls += 1;
+        nowMs += ms;
+        if (polls === 2) {
+          isLocked = false;
+        }
+        return Promise.resolve();
+      },
+      waitMs: 50_000,
+    });
+    expect(waited).toEqual({ ref: pending.id, status: "unlocked" });
+    expect(polls).toBeLessThanOrEqual(3);
+    expect(readAll().get(pending.id)?.withdrawn?.why).toBe(
+      ALREADY_UNLOCKED_WHY
+    );
+
+    // Resuming the already-withdrawn card while still unlocked still reports `unlocked`.
+    expect(
+      await askOwnerToUnlockHost({ ref: pending.id }, caller(), {
+        ...host(() => false),
+        hasPhone: () => false,
+        waitMs: 0,
+      })
+    ).toEqual({ ref: pending.id, status: "unlocked" });
+
+    // If the computer re-locked (or lock screen is unreadable) since withdrawal, never claim `unlocked`.
+    for (const locked of [true, null] as const) {
+      expect(
+        await askOwnerToUnlockHost({ ref: pending.id }, caller(), {
+          ...host(() => locked),
+          hasPhone: () => true,
+          waitMs: 0,
+        })
+      ).toEqual({
+        ref: pending.id,
+        status: "withdrawn",
+        why: ALREADY_UNLOCKED_WHY,
+      });
+    }
+
+    // Immediate ref resume when still open but computer already unlocked settles in 0 polls, even without a phone.
+    const open = await askUnlockCard();
+    expect(
+      await askOwnerToUnlockHost({ ref: open.id }, caller(), {
+        ...host(() => false),
+        hasPhone: () => false,
+        waitMs: 0,
+      })
+    ).toEqual({ ref: open.id, status: "unlocked" });
+    expect(readAll().get(open.id)?.withdrawn?.why).toBe(ALREADY_UNLOCKED_WHY);
+  });
+
+  test("withdrawOpenUnlockAsksIfUnlocked: skips lock read when none open, ignores true/null, withdraws only unlock cards on false", async () => {
+    let lockReads = 0;
+    const readLocked = (value: boolean | null) => () => {
+      lockReads += 1;
+      return Promise.resolve(value);
+    };
+
+    // No open unlock card: never spawns a lock read.
+    expect(await withdrawOpenUnlockAsksIfUnlocked(readLocked(false))).toEqual(
+      []
+    );
+    expect(lockReads).toBe(0);
+
+    const unlockCard = await askUnlockCard();
+    const normalCard = await submitOwnerRequest(OWNER_ASKER, {
+      context: "Ordinary",
+      deadline: new Date(clock().getTime() + FACE_ID_DEADLINE_MS).toISOString(),
+      onSilence: null,
+      options: [
+        { id: "yes", label: "Yes" },
+        { icon: "no", id: "no", label: "No" },
+      ],
+      push: "now",
+      question: "Ordinary?",
+      recommended: "yes",
+      title: "Ordinary",
+    });
+
+    // Locked or unreadable (`null`): leaves open unlock card untouched.
+    expect(await withdrawOpenUnlockAsksIfUnlocked(readLocked(true))).toEqual(
+      []
+    );
+    expect(await withdrawOpenUnlockAsksIfUnlocked(readLocked(null))).toEqual(
+      []
+    );
+    expect(lockReads).toBe(2);
+    expect(readAll().get(unlockCard.id)?.withdrawn).toBeUndefined();
+
+    // Unlocked (`false`): withdraws only the unlock card.
+    expect(await withdrawOpenUnlockAsksIfUnlocked(readLocked(false))).toEqual([
+      unlockCard.id,
+    ]);
+    expect(readAll().get(unlockCard.id)?.withdrawn?.why).toBe(
+      ALREADY_UNLOCKED_WHY
+    );
+    expect(readAll().get(normalCard.id)?.withdrawn).toBeUndefined();
+  });
+
+  test("race guard: phone's verified unlock answer after ALREADY_UNLOCKED_WHY withdrawal settles idempotently; unverified/non-phone/note callers are still refused", async () => {
+    const card = await askUnlockCard();
+    await withdrawOpenUnlockAsks();
+    expect(readAll().get(card.id)?.withdrawn?.why).toBe(ALREADY_UNLOCKED_WHY);
+
+    // Phone's verified single-option unlock answer returns settled result instead of `no_longer_open`.
+    const res = await answerWithResult(
+      card.id,
+      {
+        cardVersion: card.cardVersion,
+        options: ["unlock"],
+        ownerVerified: true,
+      },
+      phone
+    );
+    expect(res).toMatchObject({
+      changed: { requestForOwner: card.id, state: "withdrawn" },
+      ref: card.id,
+    });
+
+    // Unverified, non-phone, note-bearing, or decline answers are still refused.
+    await expect(
+      answerWithResult(
+        card.id,
+        { cardVersion: card.cardVersion, options: ["unlock"] },
+        phone
+      )
+    ).rejects.toThrow("no longer open");
+    await expect(
+      answerWithResult(
+        card.id,
+        {
+          cardVersion: card.cardVersion,
+          options: ["unlock"],
+          ownerVerified: true,
+        },
+        {
+          isMacApp: true,
+          reader: { clientId: "mac-client", kind: "app" as const },
+          report: () => undefined,
+        }
+      )
+    ).rejects.toThrow("no longer open");
+    await expect(
+      answerWithResult(
+        card.id,
+        {
+          cardVersion: card.cardVersion,
+          note: "extra words",
+          options: ["unlock"],
+          ownerVerified: true,
+        },
+        phone
+      )
+    ).rejects.toThrow("no longer open");
+    await expect(
+      answerWithResult(
+        card.id,
+        { cardVersion: card.cardVersion, options: ["decline"] },
+        phone
+      )
+    ).rejects.toThrow("no longer open");
   });
 });

@@ -1,21 +1,12 @@
 import type { Database } from "bun:sqlite";
-import { existsSync } from "node:fs";
 
 import {
   CJK_OR_THAI,
   CJK_OR_THAI_RUNS,
   ftsMatchQueryOf,
 } from "./fts-dual-table";
-import type {
-  IndexedScreenRow,
-  ScreenIndexSearchOptions,
-} from "./screen-words-store";
-import {
-  openIndex,
-  rangeClauseOf,
-  SCREEN_WORDS_SEARCH,
-  syncIndex,
-} from "./screen-words-store";
+import type { ScreenIndexSearchOptions } from "./screen-words-store";
+import { openSyncedScreenIndex, rangeClauseOf } from "./screen-words-store";
 
 interface ParsedQueryTerms {
   latinTerms: string[];
@@ -185,22 +176,11 @@ export function searchScreenWordsIndex(
     return [];
   }
 
-  const indexPath = options.path ?? SCREEN_WORDS_SEARCH;
-  let first: IndexedScreenRow | undefined;
-  options.readRows({ afterId: 0 }, (row) => {
-    first = row;
-    return "stop";
-  });
-  if (!first && !existsSync(indexPath)) {
+  const db = openSyncedScreenIndex(options);
+  if (!db) {
     return [];
   }
-
-  const db = openIndex(indexPath);
   try {
-    const hasRows = syncIndex(db, options);
-    if (!hasRows) {
-      return [];
-    }
     return runIndexedQuery(db, parsed, ranges, options.limit);
   } finally {
     db.close();

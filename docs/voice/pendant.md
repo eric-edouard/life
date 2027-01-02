@@ -234,7 +234,7 @@ timing notes.
 | Hold ~2 s                                           | Recording on/off. The Pendant does this itself; the app only reflects it, never reverses it                                                                                                                                                     |
 | Hold until red, release                             | Recovery mode; hold again until off to leave                                                                                                                                                                                                    |
 | Hold until red, release, hold until off, then press | 🟢 Restart: keeps every page; red ×3 until the phone sets the clock. A Pendant that stopped advertising after a link timeout came back at once. The "Pendant not answering" notice gives these steps                                            |
-| Press, then press-and-hold through purple           | **Factory reset: deletes unsynced audio.** Never a recovery step: only the guide that frees it from another phone (`PendantFreeing`) says it, after its cost                                                                                                                                                                                |
+| Press, then press-and-hold through purple           | Release once purple goes out. **Factory reset: deletes unsynced audio.** Never a recovery step: only the guide that frees it from another phone (`PendantFreeing`) says it, after its cost                                                                                                                                                                                |
 
 | Light             | Meaning                                                                |
 | ----------------- | ---------------------------------------------------------------------- |
@@ -245,6 +245,7 @@ timing notes.
 | Red ×3, repeated  | Clock needs a sync before recording can restart; reconnecting fixes it |
 | Red ×10, repeated | Storage full; sync fully                                               |
 | Red ×4 every 5 s  | Temperature out of range                                               |
+| Steady red, unplugged | Recovery mode; hold 10+ s until it goes off                        |
 | Breathing red     | Microphone failed to start; restart                                    |
 | Very fast red     | Device init error; recovery mode, then exit                            |
 

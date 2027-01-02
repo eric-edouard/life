@@ -6,11 +6,9 @@ import type { LedgerEntry } from "../../records/ledger-entry";
 import { isListed } from "../../records/ledger-entry";
 import type { ModelAnalysisResult } from "../../records/model-analysis-result";
 import { DAY_RECORD_READ } from "../../records/model-analysis-result";
-import { KEEP_AT } from "../../records/unit";
 import { voiceServerMissing } from "../../voice-server/voice-server-call";
 import { deletionsNow, readCorrections } from "../corrections/corrections";
 import {
-  isDeleted,
   isGone,
   isHiddenUntilRedone,
   shownKeyOf,
@@ -39,11 +37,10 @@ import { readStays, stayOf, where as whereOf } from "../people/places";
 import type { People } from "../people/read-people";
 import { placementOf, readPeople } from "../people/read-people";
 import { READS, readRepliesOfMonths } from "../people/read-replies";
-import type { IndexRow, UnitRow } from "../search/index-rows";
+import type { UnitRow } from "../search/index-rows";
 import {
-  COLUMNS,
-  CURRENT,
   observationLine,
+  readVisibleObservations,
   withIndex,
 } from "../search/index-rows";
 import { lifeNamesOfEpisodes, lifeNamesOfTurns } from "../search/named-by-life";
@@ -212,21 +209,18 @@ const assembleDayParts = (args: AssembleDayPartsArgs): DayParts | string => {
     spans: args.spans,
     stays: args.stays,
   };
-  const visible = {
-    channel: visibleSourceSqlOf("o.channel"),
-    source: visibleSourceSqlOf("source"),
-  };
+  const visibleSource = visibleSourceSqlOf("source");
   return withIndex((db) => {
     const of = shownEpisode(args.byEpisode, new Set(args.episodes));
     const facts = Map.groupBy(
-      db
-        .query<IndexRow & { unit: string }, [string, string]>(
-          `select ${COLUMNS} from observations o where o.date = ? and o.importance >= ${KEEP_AT} and ${CURRENT}
-           and ${visible.channel.sql} order by o.importance desc, o.at`
-        )
-        .all(args.date, ...visible.channel.args)
-        .filter((f) => !isDeleted(f, deleted)),
-      (f) => of(f.unit)
+      readVisibleObservations(
+        db,
+        "where o.date = ?",
+        args.date,
+        "o.importance desc, o.at",
+        deleted
+      ),
+      (f) => (f.unit === undefined ? undefined : of(f.unit))
     );
     const factNames = args.withLifeNames
       ? lifeNamesOfTurns(
@@ -249,9 +243,9 @@ const assembleDayParts = (args: AssembleDayPartsArgs): DayParts | string => {
     };
     const units = db
       .query<UnitRow, [string, string]>(
-        `select id, date, source, title, topics, importance from units where date = ? and ${visible.source.sql} order by source, title`
+        `select id, date, source, title, topics, importance from units where date = ? and ${visibleSource.sql} order by source, title`
       )
-      .all(args.date, ...visible.source.args)
+      .all(args.date, ...visibleSource.args)
       .filter((u) => !isGone(u.id, deleted));
     return {
       actions: args.actions,

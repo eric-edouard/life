@@ -1,3 +1,4 @@
+import Synchronization
 @testable import LifeTransport
 import Foundation
 import Testing
@@ -12,8 +13,10 @@ import Testing
 @Test func theKeychainServiceAndAccountsKeepTheirNames() {
     #expect(Keychain(appID: "com.example.life").service == "com.example.life.server")
     #expect(DeviceToken.account == "device-token")
+    #expect(DeviceToken.pairingAccount == "voice-pairing")
     #expect(LifeToken.account == "life-tokens")
     #expect(MacLinkSecret.account == "mac-link-secret")
+    #expect(RememberedPendant.account == "pendant-peripheral")
 }
 
 @Test func theDefaultsKeysKeepTheirNames() throws {
@@ -45,4 +48,62 @@ import Testing
     #expect(token.macLink == nil && token.paired == nil)
     #expect(token.lastServerID == "https://voice.example.test")
     #expect(defaults.integer(forKey: "recordingCursor") == 42)
+}
+
+@Test func voicePairingSurvivesWipedDefaultsAndClearsOnForget() throws {
+    let suite = "voice-reinstall-\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let items = Mutex<[String: String]>([:])
+    func makeStore() -> DeviceToken {
+        DeviceToken(
+            defaults: defaults,
+            readKeychain: { account in items.withLock { $0[account] } },
+            saveKeychain: { value, account in
+                items.withLock { $0[account] = value }
+                return true
+            },
+            deleteKeychain: { account in items.withLock { $0[account] = nil } }
+        )
+    }
+    let server = try #require(URL(string: "http://127.0.0.1:46200/voice"))
+    let mac = String(repeating: "b2", count: 32)
+    let macLink = try #require(MacLinkAddress(mac: mac, relay: "https://relay.example.test/"))
+    #expect(makeStore().pair(Pairing(server: server, macLink: macLink)))
+
+    defaults.removePersistentDomain(forName: suite)
+    let reinstalled = makeStore()
+    #expect(reinstalled.paired == server)
+    #expect(reinstalled.macLink == macLink)
+    #expect(defaults.url(forKey: DeviceToken.serverKey) == server)
+
+    reinstalled.clear()
+    defaults.removePersistentDomain(forName: suite)
+    #expect(makeStore().paired == nil)
+    #expect(makeStore().macLink == nil)
+}
+
+@Test func legacyVoicePairingMirrorsIntoKeychainOnUpgrade() throws {
+    let suite = "voice-mirror-\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let items = Mutex<[String: String]>([:])
+    let store = DeviceToken(
+        defaults: defaults,
+        readKeychain: { account in items.withLock { $0[account] } },
+        saveKeychain: { value, account in
+            items.withLock { $0[account] = value }
+            return true
+        },
+        deleteKeychain: { account in items.withLock { $0[account] = nil } }
+    )
+    let server = try #require(URL(string: "http://127.0.0.1:46200/voice"))
+    let mac = String(repeating: "c3", count: 32)
+    defaults.set(server, forKey: DeviceToken.serverKey)
+    defaults.set([mac, "https://relay.example.test/"], forKey: DeviceToken.macLinkKey)
+
+    store.mirrorIfNeeded()
+    defaults.removePersistentDomain(forName: suite)
+    #expect(store.paired == server)
+    #expect(store.macLink == MacLinkAddress(mac: mac, relay: "https://relay.example.test/"))
 }

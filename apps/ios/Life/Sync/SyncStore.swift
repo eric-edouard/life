@@ -133,6 +133,7 @@ final class SyncStore {
         self.library = library
         self.server = server
         self.pairedServerID = server == nil ? nil : DeviceToken.app.pinned?.serverID
+        if server != nil { DeviceToken.app.mirrorIfNeeded() }
     }
 
     #if DEBUG

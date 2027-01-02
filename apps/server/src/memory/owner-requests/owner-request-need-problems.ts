@@ -9,6 +9,7 @@ import {
   adminNeedOf,
   BROWSER_TURN_MINUTES,
   eventOf,
+  isPaymentCard,
   payeeNamesOf,
 } from "../asks/needs";
 import { isBankTextNeed } from "../asks/payment-text";
@@ -299,11 +300,7 @@ export function lookProblemOf(
 
 /** What breaks a payment card's rules (`doneSeenBy: "payment"`, `fetch("ask/payment")`); false when nothing does. */
 function paymentProblemOf(ask: z.infer<typeof Ask>) {
-  const isPayment =
-    ask.doneSeenBy === "payment" ||
-    ask.needs?.some(
-      (n) => n.kind === "amount" || n.kind === "account" || n.kind === "qr"
-    ) === true;
+  const isPayment = isPaymentCard(ask);
   if (
     ask.doneSeenBy === "payment" &&
     ask.needs?.filter((n) => n.kind === "amount").length !== 1

@@ -36,7 +36,8 @@ public enum PendantFreeing: Equatable, Sendable, CaseIterable {
             "On \(holder), open Life’s Pendant page. Keep the pendant close until nothing is waiting. Then turn off Bluetooth there."
         case .warn:
             "It answers only the phone it was paired with. This erases what it hasn’t sent, and Life can’t tell how much that is."
-        case .press: "Do it quickly. Keep holding through red. Let go at purple. Blue means it’s free."
+        case .press:
+            "Unplug it. Already steady red? First hold until it goes dark. Then be quick: keep holding through red and purple, and let go once the purple goes out. Blue means it’s free."
         case .staysRed:
             "The two presses were too far apart. Hold for 10 seconds, until the red goes. Then try again, faster."
         }
