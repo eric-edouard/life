@@ -662,6 +662,16 @@ async function answer(
     known,
     fromScheduled !== undefined
   );
+  if (
+    open.runtimeApproval !== undefined &&
+    (open.state === "withdrawn" ||
+      open.state === "lapsed" ||
+      Date.parse(open.deadline) <= wordsReadAt.getTime())
+  ) {
+    throw notDone(
+      "This approval request expired. Use Continue task to resume."
+    );
+  }
   const {
     act,
     closing,

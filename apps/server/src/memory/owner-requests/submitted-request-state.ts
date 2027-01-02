@@ -248,6 +248,8 @@ function withLine(
       const { revision: _stopped, ...rest } = d;
       return rest;
     }
+    case "runtime-approval-continued":
+      return d.continuedAt ? d : { ...d, continuedAt: l.at };
     default:
       // Only `ended` is left: the lines kept by their field went above.
       return d.end ? d : { ...d, end: l as Ended };

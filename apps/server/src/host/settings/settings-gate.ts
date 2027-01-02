@@ -639,14 +639,21 @@ export async function changeSettingOf(
   /** True only when a verified paired phone or Mac app sent a direct UI tap via `change_setting`. */
   isPairedOwnerTap = false
 ): Promise<ChangedSetting[]> {
-  if (changes.some((c) => c.key === "agentAccess")) {
-    if (!isPairedOwnerTap || from !== "tap") {
-      throw notDone(
-        "Only your tap in Life Settings on your phone or Mac can change Access for new agent work."
-      );
-    }
-    if (changes.length !== 1) {
-      throw notDone("Change Access for new agent work on its own.");
+  const agentAccessChange = changes.find((c) => c.key === "agentAccess");
+  if (agentAccessChange) {
+    const isSetupChoice =
+      from === "setup" &&
+      !isFromConnectedAssistant &&
+      (agentAccessChange.value === "full" || agentAccessChange.value === "ask");
+    if (!isSetupChoice) {
+      if (!isPairedOwnerTap || from !== "tap") {
+        throw notDone(
+          "Only your tap in Life Settings on your phone or Mac can change Access for new agent work."
+        );
+      }
+      if (changes.length !== 1) {
+        throw notDone("Change Access for new agent work on its own.");
+      }
     }
     if (acceptsRetention !== undefined) {
       throw notDone(

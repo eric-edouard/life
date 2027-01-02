@@ -9,6 +9,7 @@ import {
   MAIN_SESSION_PATH,
   PLUGIN_CHAT_PATH,
   PROVIDER_SETUP_PATH,
+  RUNTIME_APPROVAL_CONTINUE_PATH,
   T3_CLAIM_AND_ARM_PATH,
   T3_OWNER_PAIRING_PATH,
   T3_RELEASE_CLAIM_PATH,
@@ -112,6 +113,7 @@ describe("agent tool port admission", () => {
         T3_OWNER_PAIRING_PATH,
         T3_RELEASE_CLAIM_PATH,
         PROVIDER_SETUP_PATH,
+        RUNTIME_APPROVAL_CONTINUE_PATH,
       ].toSorted()
     );
     expect(await unguardedOf(AGENT_TOOL_PORT_ROUTES)).toEqual([]);

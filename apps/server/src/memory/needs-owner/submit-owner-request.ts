@@ -77,6 +77,7 @@ import {
 } from "../owner-requests/sign-in-refusals";
 import type {
   Delivered,
+  RuntimeApproval,
   SubmittedRequestDetails,
   SubmittedRequestForOwner,
 } from "../owner-requests/submitted-request-events";
@@ -89,6 +90,7 @@ import {
   withdrawnOf,
 } from "../owner-requests/submitted-request-events";
 import {
+  askerStateOf,
   STEP_DELETED,
   isSendingOf,
   isPendingOrHeld,
@@ -288,6 +290,8 @@ export interface AgentChecks {
 interface Held {
   /** Internally reserved for a plugin action saved before its card becomes visible. */
   requestId?: string;
+  /** Stamped by Life on T3 runtime approval cards (`agentAccess: "ask"`). */
+  runtimeApproval?: RuntimeApproval;
   /** Agent acknowledged a recent-owner-mail warning and still wants to submit this mail draft. */
   acknowledgeRecentMail?: boolean;
   /** What else refuses this asker's card, read from its raw arguments, reported with the rest in the one refusal (`parseAsk`): an agent's missing `ask` or `recommended`. */
@@ -526,6 +530,7 @@ async function submitRequestForOwner(
     prefer,
     resolveReviewFiles,
     requestId,
+    runtimeApproval,
     seen = cardsSeenNow(),
     seenUpTo,
     silent,
@@ -731,6 +736,7 @@ async function submitRequestForOwner(
         ...(contests !== undefined && contests !== "" ? { contests } : {}),
         ...(draft ? { draft } : {}),
         ...(plugin ? { plugin } : {}),
+        ...(runtimeApproval ? { runtimeApproval } : {}),
         ...(reviewFiles !== undefined && reviewFiles.length > 0
           ? { reviewFiles }
           : {}),
@@ -799,6 +805,47 @@ async function submitRequestForOwner(
           now
         )
       ),
+    };
+  });
+}
+
+/** Atomically records `runtime-approval-continued` on an expired or withdrawn runtime approval card (idempotent). */
+export function markRuntimeApprovalContinued(
+  id: string,
+  now = clock()
+): Promise<{
+  alreadyContinued: boolean;
+  card: SubmittedRequestForOwner;
+  runtimeApproval: RuntimeApproval;
+}> {
+  return inOwnerRequestsTurn(() => {
+    const card = readAll().get(id);
+    if (!card || card.runtimeApproval === undefined) {
+      throw notDone("This card is not a runtime approval request.");
+    }
+    const effective = askerStateOf(card, now);
+    if (effective !== "lapsed" && effective !== "withdrawn") {
+      throw notDone("This approval request is not expired.");
+    }
+    if (card.continuedAt !== undefined) {
+      return {
+        alreadyContinued: true,
+        card,
+        runtimeApproval: card.runtimeApproval,
+      };
+    }
+    appendJsonl(OWNER_REQUESTS, SubmittedRequestEvent, [
+      {
+        at: now.toISOString(),
+        id,
+        kind: "runtime-approval-continued",
+        schemaVersion: OWNER_REQUESTS_VERSION,
+      },
+    ]);
+    return {
+      alreadyContinued: false,
+      card: { ...card, continuedAt: now.toISOString() },
+      runtimeApproval: card.runtimeApproval,
     };
   });
 }

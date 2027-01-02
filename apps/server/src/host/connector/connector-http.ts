@@ -192,6 +192,7 @@ export const PLUGIN_CHAT_PATH = "/plugin-chat";
 export const PROVIDER_SETUP_PATH = "/t3-providers";
 /** The agent tool server's path where the gateway leaves what a voice answered without asking Life (`LiveVoiceExchange`), by the local key. */
 export const LIVE_VOICE_EXCHANGE_PATH = "/live-voice-exchange";
+export const RUNTIME_APPROVAL_CONTINUE_PATH = "/runtime-approval/continue";
 /** The path on the agent tool server where his own T3 app's pairing credential is issued, by the local key. */
 export const T3_OWNER_PAIRING_PATH = "/t3-pair";
 /** Embedded T3 host-turn-admission loopback endpoints, guarded by the per-launch shared bearer secret. */

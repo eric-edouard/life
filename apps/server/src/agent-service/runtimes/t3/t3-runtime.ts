@@ -142,10 +142,13 @@ const whyOf = (error: unknown) => errorOf(error).error;
 
 /** What every server start runs for Life: the tool doors and the send guard as T3's tool hooks. */
 export function prepareT3Settings(): Promise<T3LifeSettings> {
-  const agentSettings = settings().agentService;
+  const current = settings();
+  const agentSettings = current.agentService;
   return Promise.resolve({
     autoUpdateProviders: agentSettings?.autoUpdateProviders ?? false,
     backgroundCompaction: agentSettings?.backgroundCompaction ?? true,
+    hostMaxRuntimeMode:
+      current.agentAccess === "ask" ? "approval-required" : null,
     keepAwake: agentSettings?.keepAwake ?? true,
     mcpServers: toolDoorsOf(),
     promptSuggestions: agentSettings?.promptSuggestions ?? true,
@@ -494,6 +497,7 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
         syncedSettings: {
           autoUpdateProviders: prepared.autoUpdateProviders ?? false,
           backgroundCompaction: prepared.backgroundCompaction ?? true,
+          hostMaxRuntimeMode: prepared.hostMaxRuntimeMode ?? null,
           keepAwake: prepared.keepAwake ?? true,
           promptSuggestions: prepared.promptSuggestions ?? true,
         },
@@ -627,14 +631,18 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
     if (r.isSyncingSettings) {
       return;
     }
-    const agentSettings = settings().agentService;
+    const current = settings();
+    const agentSettings = current.agentService;
     const autoUpdateProviders = agentSettings?.autoUpdateProviders ?? false;
     const backgroundCompaction = agentSettings?.backgroundCompaction ?? true;
+    const hostMaxRuntimeMode: "approval-required" | null =
+      current.agentAccess === "ask" ? "approval-required" : null;
     const keepAwake = agentSettings?.keepAwake ?? true;
     const promptSuggestions = agentSettings?.promptSuggestions ?? true;
     if (
       r.syncedSettings.autoUpdateProviders === autoUpdateProviders &&
       r.syncedSettings.backgroundCompaction === backgroundCompaction &&
+      r.syncedSettings.hostMaxRuntimeMode === hostMaxRuntimeMode &&
       r.syncedSettings.keepAwake === keepAwake &&
       r.syncedSettings.promptSuggestions === promptSuggestions
     ) {
@@ -646,6 +654,7 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
         patch: {
           autoUpdateProviders,
           backgroundCompactionEnabled: backgroundCompaction,
+          hostMaxRuntimeMode,
           keepAwakeWhileAgentsWork: keepAwake,
           promptSuggestionsEnabled: promptSuggestions,
         },
@@ -653,6 +662,7 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
       r.syncedSettings = {
         autoUpdateProviders,
         backgroundCompaction,
+        hostMaxRuntimeMode,
         keepAwake,
         promptSuggestions,
       };

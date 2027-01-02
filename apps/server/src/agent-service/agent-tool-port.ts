@@ -5,6 +5,7 @@ import {
   PLUGIN_CHAT_PATH,
   PLUGIN_CHAT_SEND_BODY,
   PROVIDER_SETUP_PATH,
+  RUNTIME_APPROVAL_CONTINUE_PATH,
   T3_CLAIM_AND_ARM_PATH,
   T3_OWNER_PAIRING_PATH,
   T3_RELEASE_CLAIM_PATH,
@@ -13,6 +14,7 @@ import {
 import { liveVoiceExchangeFetch } from "./main-session/live-voice-exchange";
 import { mainSessionFetch } from "./main-session/main-session-requests";
 import { pluginChatFetch } from "./main-session/plugin-chat";
+import { runtimeApprovalContinueFetch } from "./owner-requests/runtime-approval-continue";
 import { agentToolRequestHandler } from "./registered-agent-tools/agent-tool-server";
 import { isolatedProviderRequest } from "./registered-agent-tools/isolated-provider";
 import { admissionOf } from "./runtimes/agent-tool-port-requests";
@@ -90,6 +92,7 @@ export const AGENT_TOOL_PORT_ROUTES: ReadonlyMap<string, AgentToolPortRoute> =
   new Map<string, AgentToolPortRoute>([
     [LIVE_VOICE_EXCHANGE_PATH, liveVoiceExchangeFetch],
     [MAIN_SESSION_PATH, mainSessionFetch],
+    [RUNTIME_APPROVAL_CONTINUE_PATH, runtimeApprovalContinueFetch],
     [
       PLUGIN_CHAT_PATH,
       (service, req, server) => {

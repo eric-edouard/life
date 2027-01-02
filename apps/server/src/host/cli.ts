@@ -556,12 +556,14 @@ export function buildProgram(
     .option("--language <language>")
     .option("--never-sleep <bool>")
     .option("--draft-replies <bool>")
+    .option("--agent-access <mode>")
     .option("--email <email>", "", collect, [])
     .option("--phone <phone>", "", collect, [])
     .action(
       setExit(
         slot,
         async (v: {
+          agentAccess?: string;
           draftReplies?: string;
           email: string[];
           engine: string[];
@@ -579,19 +581,24 @@ export function buildProgram(
             v.neverSleep === undefined ||
             v.neverSleep === "true" ||
             v.neverSleep === "false";
+          const validAgentAccess =
+            v.agentAccess === undefined ||
+            v.agentAccess === "full" ||
+            v.agentAccess === "ask";
           if (
             !(
               typeof v.name === "string" &&
               v.name.length > 0 &&
               choice &&
               validNeverSleep &&
+              validAgentAccess &&
               (v.draftReplies === undefined ||
                 v.draftReplies === "true" ||
                 v.draftReplies === "false")
             )
           ) {
             console.error(
-              `usage: bun life init --name <name> --engine ${ENGINE_CHOICES.join("|")}|later [--language English] [--never-sleep true|false] [--draft-replies true|false] [--email a]… [--phone +33…]…`
+              `usage: bun life init --name <name> --engine ${ENGINE_CHOICES.join("|")}|later [--language English] [--never-sleep true|false] [--draft-replies true|false] [--agent-access full|ask] [--email a]… [--phone +33…]…`
             );
             return 2;
           }
@@ -623,6 +630,9 @@ export function buildProgram(
             v.language,
             neverSleep,
             {
+              ...(v.agentAccess === "ask" || v.agentAccess === "full"
+                ? { agentAccess: v.agentAccess }
+                : {}),
               draftReplies: v.draftReplies !== "false",
               capableLocalVoice:
                 !hostPlatform.speech && hostPlatform.isCapableHere(),

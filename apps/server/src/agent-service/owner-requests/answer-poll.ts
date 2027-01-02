@@ -277,6 +277,10 @@ export async function pollAnswers(agentService: AgentService) {
         name,
         read.events.flatMap((e) => {
           const card = cards.get(e.data.id);
+          // Runtime approval cards are answered in-turn by the T3 approval bridge, never via a queued wake.
+          if (card?.runtimeApproval !== undefined) {
+            return [];
+          }
           // Its worker read the outcome in its own turn, so it is not woken; he is told.
           if (
             name === OWNER_REQUEST_ANSWERED &&

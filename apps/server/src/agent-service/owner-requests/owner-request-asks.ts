@@ -310,7 +310,25 @@ export const withdrawOrphanedRequests = async (
   const owners = requestAssignmentsOf(db, pending);
   const deletions = pending.length > 0 ? deletionsNow() : undefined;
   const matterNow = deletions ? readMergedInto(deletions) : undefined;
+  const isOpenTurn = (turnId: number | undefined): boolean =>
+    turnId !== undefined &&
+    db
+      .query<{ id: number }, [number]>(
+        "select id from turn where id = ? and ended_at is null"
+      )
+      .get(turnId) !== null;
   const orphans = pending.flatMap((d) => {
+    if (d.runtimeApproval !== undefined) {
+      return isOpenTurn(d.runtimeApproval.turnId)
+        ? []
+        : [
+            {
+              asker: d.asker,
+              d,
+              why: "its turn ended on restart",
+            },
+          ];
+    }
     const ownerId = owners.get(d.id);
     if (isDurableMatterCard(db, d, ownerId, matterNow, deletions)) {
       return [];
@@ -319,11 +337,17 @@ export const withdrawOrphanedRequests = async (
     const isStopped = agentOf(db, s?.agent_id ?? "")?.status === "stopped";
     const isClosed = Boolean(s?.closed_at);
     return isStopped || isClosed
-      ? [{ d, why: isStopped ? "he stopped its agent" : "its agent finished" }]
+      ? [
+          {
+            asker: AGENT_SERVICE_ID,
+            d,
+            why: isStopped ? "he stopped its agent" : "its agent finished",
+          },
+        ]
       : [];
   });
-  for (const { d, why } of orphans) {
-    await submitOwnerRequest(AGENT_SERVICE_ID, {
+  for (const { asker, d, why } of orphans) {
+    await submitOwnerRequest(asker, {
       agent: d.agent,
       why,
       withdraw: d.id,
