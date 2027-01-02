@@ -162,7 +162,7 @@ private fun BrowserTurnSurface(
         Modifier.widthIn(max = width.dp).fillMaxWidth().aspectRatio((width / height).toFloat())
             .clip(RoundedCornerShape(Brand.control)).background(brand.card)
             .semantics { contentDescription = words }
-            .pointerInput(width, isWaiting) {
+            .pointerInput(width, height, isWaiting) {
                 if (isWaiting) return@pointerInput
                 val dragThresholdPx = 8.dp.toPx()
                 awaitEachGesture {
