@@ -342,9 +342,10 @@ public actor AppleThenHost {
         trace.missing = await phone.prepare()
         let modelWait: Duration = limits.modelWait
         var kept: Dictation.Written? = doubtful.map { .init(text: $0.text, isUnsure: true) }
+        var keptDoubt: Doubt? = doubtful?.doubt
         var hostError: (any Error)?
         var late: AppleHearingFailure?
-        var isPhoneDone = false
+        var isPhoneDone = doubtful?.doubt == .mild
         try await withThrowingTaskGroup(of: Help.self) { group in
             if let host {
                 group.addTask {
@@ -370,8 +371,19 @@ public actor AppleThenHost {
                 switch help {
                 case .computer(.success(let written)):
                     trace.computer = .heard
-                    kept = written
-                    return
+                    if !written.isUnsure {
+                        kept = written
+                        return
+                    }
+                    // An unsure computer answer replaces strong-doubt sound-alikes (without preempting an arriving
+                    // phone model), but never replaces fuller mild-doubt phone words.
+                    if kept == nil || keptDoubt == .strong
+                        || Self.wordCount(written.text) > Self.wordCount(kept?.text ?? "")
+                    {
+                        kept = written
+                        keptDoubt = nil
+                    }
+                    if isPhoneDone { return }
                 case .computer(.failure(let error)):
                     try Task.checkCancellation()
                     note(error)
@@ -379,8 +391,14 @@ public actor AppleThenHost {
                     if isPhoneDone { return }
                 case .phone(let heard?):
                     let doubt: Doubt = .of(heard, pcm16kMono: pcm)
-                    kept = .init(text: heard.text, isUnsure: doubt != .sure)
-                    guard doubt != .sure, host != nil, hostError == nil else { return }
+                    let phoneWritten: Dictation.Written = .init(text: heard.text, isUnsure: doubt != .sure)
+                    if !phoneWritten.isUnsure || kept == nil || keptDoubt == .strong
+                        || (doubt == .mild && Self.wordCount(phoneWritten.text) >= Self.wordCount(kept?.text ?? ""))
+                    {
+                        kept = phoneWritten
+                        keptDoubt = doubt
+                    }
+                    guard doubt != .sure, host != nil, hostError == nil, trace.computer == .notAsked else { return }
                     // Words in hand wait for the computer no longer than they would have had they come at once.
                     isPhoneDone = true
                     let limit = wait(over: doubt)
@@ -391,8 +409,13 @@ public actor AppleThenHost {
                 case .enough:
                     trace.computer = .timedOut
                     return
-                case .phone(nil): break
-                case .phoneFailed(let error): late = error
+                case .phone(nil):
+                    isPhoneDone = true
+                    if trace.computer != .notAsked { return }
+                case .phoneFailed(let error):
+                    late = error
+                    isPhoneDone = true
+                    if trace.computer != .notAsked { return }
                 }
             }
         }
@@ -420,6 +443,10 @@ public actor AppleThenHost {
             throw AppleDictationError.modelUnavailable
         case let error?: throw HostFailure(error)
         }
+    }
+
+    private static func wordCount(_ text: String) -> Int {
+        text.split(whereSeparator: \.isWhitespace).count
     }
 
     private var wholeWait: Duration { hasAnswered ? limits.hostWait : min(limits.hostWait, limits.silentHostWait) }

@@ -92,6 +92,8 @@ export function heldRecordings(heldMs = HELD_MS) {
 }
 
 interface DictationOptions {
+  /** Words from the fast composer pass, kept if diarized fallback routes no turn and returns fewer words. */
+  composerText?: string;
   isPreview?: boolean;
   /** The composer's own recording, heard on from its last preview; never the pendant's "Hey Life" words. */
   isResumable?: boolean;
@@ -101,6 +103,9 @@ interface DictationOptions {
   received?: { bytes: number; bodyMs: number };
   signal?: AbortSignal;
 }
+
+const wordCount = (text: string): number =>
+  text.trim().length === 0 ? 0 : text.trim().split(/\s+/).length;
 type Hearing = (
   bytes: Uint8Array,
   seconds: number,
@@ -222,9 +227,22 @@ function routedDictation({
         route: "local",
         seconds,
       });
+      // No turn routed to MAI: if Parakeet could not write any phrase here, hold back sound-alike garbage.
+      if (
+        options?.phrases !== undefined &&
+        options.phrases.length > 0 &&
+        !options.phrases.some(isWrittenPhrase)
+      ) {
+        return { text: "" };
+      }
+      const bestText =
+        options?.composerText !== undefined &&
+        wordCount(options.composerText) > wordCount(said.text)
+          ? options.composerText
+          : said.text;
       // A phrase in another language brought it here, but every turn was judged local: Parakeet's words for it.
       return {
-        text: said.text,
+        text: bestText,
         ...(options?.phrases ? { unsure: true as const } : {}),
       };
     }
@@ -311,6 +329,10 @@ export const composerDictation = ({
             };
       }
       const { phrases, words } = result.answer;
+      const composerText = words
+        .map((w) => w.text)
+        .join(" ")
+        .trim();
       // One stretch in another language is enough for a final's turn by turn hearing, where MAI hears it.
       if (
         routedFinal &&
@@ -320,6 +342,7 @@ export const composerDictation = ({
       ) {
         return await routedFinal(bytes, seconds, since, {
           ...options,
+          composerText,
           phrases,
         });
       }
@@ -334,12 +357,7 @@ export const composerDictation = ({
         totalMs: Math.round(performance.now() - since),
       });
       return {
-        text: isSupported
-          ? words
-              .map((w) => w.text)
-              .join(" ")
-              .trim()
-          : "",
+        text: isSupported ? composerText : "",
         ...(isPreview ? { words } : {}),
         ...(!isPreview && isSupported && !phrases.every(isWrittenPhrase)
           ? { unsure: true as const }

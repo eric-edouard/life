@@ -41,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -283,9 +284,15 @@ internal fun LiveWords(draft: String, heard: String, maxLines: Int, modifier: Mo
     val style = body(Brand.current.ink)
     val scroll = rememberScrollState()
     LaunchedEffect(scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }
-    val height = with(LocalDensity.current) { style.lineHeight.toDp() * maxLines }
-    Box(modifier.fillMaxWidth().heightIn(max = height).verticalScroll(scroll)) {
-        BasicText(if (draft.isBlank()) heard else "$draft\n$heard", style = style)
+    val combined = when {
+        draft.isBlank() -> heard
+        draft.last().isWhitespace() -> "$draft$heard"
+        else -> "$draft $heard"
+    }
+    val inset = 2.dp
+    val height = with(LocalDensity.current) { style.lineHeight.toDp() * maxLines } + inset * 2
+    Box(modifier.fillMaxWidth().heightIn(max = height).clipToBounds().verticalScroll(scroll)) {
+        BasicText(combined, modifier = Modifier.padding(vertical = inset), style = style)
     }
 }
 
