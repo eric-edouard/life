@@ -74,8 +74,9 @@ extension BrowserTurn {
                 let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
                 components.scheme?.lowercased() == "https",
                 components.user == nil, components.password == nil,
-                let rawHost = components.percentEncodedHost, !rawHost.isEmpty,
-                isPublicDomain(rawHost)
+                // Require valid IDNA, then check the DNS spelling without turning Punycode into percent escapes.
+                components.host?.isEmpty == false,
+                let encodedHost = components.encodedHost, isPublicDomain(encodedHost)
             else { return nil }
             return url
         }

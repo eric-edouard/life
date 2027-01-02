@@ -111,3 +111,17 @@ Complete the third tier of the approved unified one-checkout design (`dec_a1c86b
   - Kotlin JVM tests for `CheckoutCookieHeader` formatting (host-only vs domain, `;`/`\r`/`\n` rejection, expires/secure/httpOnly/sameSite) + `Need.Browser.inAppCheckout` decoding.
   - Hosted `portable.yml` (`group=static`) and `android.yml` on exact PR head.
 - **Honest real-device gap:** Live Apple Pay sheet (`WKWebView`), Android Google Pay (`WebView` + Google Wallet Console registration), and live bank 3DS checks still require testing on real phones once a build containing this PR is installed.
+
+## Apple checkout host validation, 2027-01-02
+
+The handoff, navigation and popup checks share `BrowserTurn.CheckoutPolicy.publicHTTPSURL`.
+Foundation turns a valid Punycode label into percent escapes in `percentEncodedHost`.
+Require a nonempty decoded `host`, then apply the existing public DNS rules to `encodedHost`.
+In a Foundation probe, `encodedHost` preserved explicit escapes for a letter, a dot and a
+Unicode label. The existing ban on `%` in a host therefore covers all three cases.
+Keep the original URL, cookie policy and all existing refusal cases.
+
+The shared validator now performs both checks. Regression tests cover string handoffs and
+URL navigation with an international suffix, an international site name and escaped paths
+and queries. They also cover malformed Punycode, explicit host escapes and local suffixes
+on international names. These checks open no sites.
