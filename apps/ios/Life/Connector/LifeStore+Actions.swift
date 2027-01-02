@@ -152,15 +152,17 @@ extension LifeStore {
             switch await unlockHostOutcome() {
             case .unlocked: request.ownerVerified = true
             case .cancelled: return false
-            case .failed(let why):
-                await failAnswer(request, ActionFailure(reason: why, retry: .allowed))
+            case .failed(let why, let missing):
+                var failure = ActionFailure(reason: why, retry: .allowed)
+                failure.missing = missing
+                await failAnswer(request, failure)
                 return false
             }
         } else if let requestForOwner, requestForOwner.verifiesOwner(for: request) {
             if let refusal = await Self.verifyDeviceOwner(reason: PhoneServices.ownerReason) {
                 var failure = ActionFailure(
                     reason: refusal.line(setPasscode: PhoneServices.setPasscode), retry: .allowed)
-                failure.isPasscodeMissing = refusal == .noPasscode
+                failure.missing = refusal == .noPasscode ? .passcode : nil
                 await failAnswer(request, failure)
                 return false
             }
@@ -205,15 +207,17 @@ extension LifeStore {
         return (false, nil)
     }
 
-    /// Back in the app: a card that said this device has no passcode stops saying so once it has one. Asks him nothing.
-    func refreshPasscode() async {
-        guard runs.cardAnswers.keys.contains(where: { runs.isPasscodeMissing(.answer(ref: $0)) }),
-            await Self.hasPasscode()
-        else { return }
-        runs.passcodeWasSet { .answer(ref: $0) }
+    /// Back in the app: what said this device has no passcode, Face ID or Touch ID stops saying so once it has. Asks him
+    /// nothing.
+    func refreshProtection() async {
+        unlock.cameBack()
+        guard runs.cardAnswers.keys.contains(where: { runs.missing(.answer(ref: $0)) != nil }) else { return }
+        let hasPasscode = await Self.hasPasscode()
+        runs.protectionAdded(keyOf: { .answer(ref: $0) }) { $0 == .passcode ? hasPasscode : unlock.hasBiometry }
     }
 
-    @concurrent nonisolated private static func hasPasscode() async -> Bool {
+    /// Whether this device can check its owner now; shows nothing.
+    @concurrent nonisolated static func hasPasscode() async -> Bool {
         LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: nil)
     }
 

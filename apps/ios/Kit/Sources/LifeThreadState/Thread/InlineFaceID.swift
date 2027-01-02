@@ -13,8 +13,10 @@ public struct InlineFaceID: Equatable, Sendable {
     public let ref: String
     public let cardVersion: String
     public private(set) var phase: Phase = .waiting
-    /// Why the last check did not pass, until the next.
+    /// Why the last check did not pass, until the next or until it no longer holds.
     public private(set) var refusal: OwnerCheckRefusal?
+    /// The last refusal he could act on: once it is no longer said, its line keeps its room so nothing moves.
+    public private(set) var heldRefusal: OwnerCheckRefusal?
     /// A device-owner check or its answer is under way: never a second at once.
     public var isPrompting: Bool { phase == .confirming }
 
@@ -31,7 +33,13 @@ public struct InlineFaceID: Equatable, Sendable {
     public mutating func ended(isVerified: Bool, refusal: OwnerCheckRefusal? = nil) {
         guard isPrompting else { return }
         self.refusal = refusal
+        if let refusal, refusal.hasRemedy { heldRefusal = refusal }
         phase = isVerified ? .verified : .notConfirmed
+    }
+
+    /// This device has a passcode now: only the line goes. Nothing is checked until he taps Try again.
+    public mutating func passcodeWasSet() {
+        if refusal == .noPasscode { refusal = nil }
     }
 
     /// How this device confirms it is its owner: the row's glyph follows it; the words never name it.

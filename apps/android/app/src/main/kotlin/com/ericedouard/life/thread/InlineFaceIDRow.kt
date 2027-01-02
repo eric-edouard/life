@@ -19,6 +19,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -29,9 +30,11 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.ericedouard.life.R
 import com.ericedouard.life.cards.SecuritySettingsPill
+import com.ericedouard.life.cards.isSet
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body
+import com.ericedouard.life.ui.keepsRoomOnly
 import com.ericedouard.life.ui.small
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -40,6 +43,7 @@ import kotlinx.coroutines.launch
  * In-place biometric check on a live Ask Life answer (`InlineFaceIDRow.swift`, row A097).
  * Launches Android's framework `BiometricPrompt` automatically once while `RESUMED`;
  * verified shows a calm sage tick and fades out after 0.8s; cancel/error shows "Not confirmed" + "Try again".
+ * Try again and what stands under it keep their room while they are not offered, so a tap moves nothing.
  */
 @Composable
 internal fun InlineFaceIDRow(
@@ -50,6 +54,7 @@ internal fun InlineFaceIDRow(
     val check = live.faceID ?: return
     val brand = Brand.current
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current
     var isGone by remember(check.ref) { mutableStateOf(false) }
 
@@ -67,6 +72,7 @@ internal fun InlineFaceIDRow(
 
     LaunchedEffect(check.ref, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            check.protectionAdded { it.isSet(context) }
             confirmIfReady()
         }
     }
@@ -99,15 +105,20 @@ internal fun InlineFaceIDRow(
                 }
                 BasicText(
                     check.line,
+                    // The pill takes its width first: the words wrap, never the pill.
+                    Modifier.weight(1f, fill = false),
                     style = body(if (check.phase == InlineFaceID.Phase.Confirming) brand.muted else brand.ink),
                 )
-                if (check.phase == InlineFaceID.Phase.NotConfirmed) {
-                    Pill("Try again", primary = false) { check.retry() }
-                }
+                Pill("Try again", primary = false, Modifier.keepsRoomOnly(check.phase != InlineFaceID.Phase.NotConfirmed)) { check.retry() }
             }
-            check.refusal?.takeIf { check.phase == InlineFaceID.Phase.NotConfirmed }?.let { refusal ->
-                BasicText(refusal.why, style = small(brand.flag))
-                if (refusal.missing != null) SecuritySettingsPill()
+            check.heldRefusal?.let { held ->
+                Column(
+                    Modifier.keepsRoomOnly(check.phase != InlineFaceID.Phase.NotConfirmed || check.refusal != held),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    BasicText(held.why, style = small(brand.flag))
+                    if (held.missing != null) SecuritySettingsPill()
+                }
             }
         }
     }

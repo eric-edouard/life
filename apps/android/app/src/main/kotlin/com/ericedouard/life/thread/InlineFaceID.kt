@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.ericedouard.life.answers.OwnerCheck
+import com.ericedouard.life.answers.PhoneProtection
 
 /**
  * Biometric check confirmed in place on a live Ask Life answer (`InlineFaceID.swift`, row A097).
@@ -23,8 +24,19 @@ class InlineFaceID(val ref: String, val cardVersion: String) {
     var refusal by mutableStateOf<OwnerCheck.Outcome.NotPassed?>(null)
         private set
 
+    /** The last `refusal`: once it is no longer said, its line keeps its room so nothing moves. */
+    var heldRefusal by mutableStateOf<OwnerCheck.Outcome.NotPassed?>(null)
+        private set
+
     fun refused(why: OwnerCheck.Outcome.NotPassed) {
-        if (isPrompting && (why.missing != null || why.isLockout)) refusal = why
+        if (!isPrompting || (why.missing == null && !why.isLockout)) return
+        refusal = why
+        heldRefusal = why
+    }
+
+    /** Back in the app with what it lacked: only the line goes. Nothing is checked until he taps Try again. */
+    fun protectionAdded(isSet: (PhoneProtection) -> Boolean) {
+        if (refusal?.missing?.let(isSet) == true) refusal = null
     }
 
     /** Whether to launch the biometric prompt now: only while `Confirming` and none is running. */

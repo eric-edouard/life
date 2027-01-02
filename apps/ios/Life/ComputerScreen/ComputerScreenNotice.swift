@@ -92,7 +92,7 @@ struct ComputerScreenNotice: View {
             switch await settingsActions.unlockHostOutcome() {
             case .unlocked: open()
             case .cancelled: break
-            case .failed(let why): failure = why
+            case .failed(let why, _): failure = why
             }
         }
     }

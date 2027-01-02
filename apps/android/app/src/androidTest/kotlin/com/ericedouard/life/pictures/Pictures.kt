@@ -291,6 +291,9 @@ class Walk(private val device: UiDevice, private val life: MadeUpLife?) {
 
     fun back() { device.pressBack() }
 
+    /** Another app is in front. */
+    fun waitForApp(name: String) = waitFor(name) { device.currentPackageName == name }
+
     /** Drawn again between found and tapped, it is found again. */
     private fun click(what: BySelector, words: String) {
         repeat(TRIES) {

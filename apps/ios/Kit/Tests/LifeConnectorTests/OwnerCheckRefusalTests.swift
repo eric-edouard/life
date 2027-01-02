@@ -31,21 +31,28 @@ import Testing
     #expect(PhoneBiometry(type: .touchID, canEvaluate: false, error: .passcodeNotSet).passcodePage.contains("Touch ID"))
 }
 
-/// A passcode set since ends that refusal alone, and sends nothing: the card is his to tap again.
-@MainActor @Test func aPasscodeSetSinceForgetsOnlyThatRefusal() async {
+/// What was set up since ends the refusal for want of it alone, and sends nothing: the card is his to tap again.
+@MainActor @Test func aProtectionSetSinceForgetsOnlyThatRefusal() async {
     let runs = ActionRuns<String>()
-    for (ref, isPasscodeMissing) in [("dec_passcode", true), ("dec_cancelled", false)] {
+    let refusals: [(String, DeviceProtection?)] = [
+        ("dec_passcode", .passcode), ("dec_unlock", .biometrics), ("dec_cancelled", nil),
+    ]
+    for (ref, missing) in refusals {
         var failure = ActionFailure(reason: "Nothing was sent.", retry: .allowed)
-        failure.isPasscodeMissing = isPasscodeMissing
+        failure.missing = missing
         let request = AnswerRequest(ref: ref, options: ["confirm"], cardVersion: "v1")
         await runs.performAnswer(request, under: ref, tap: nil) { [failure] emit in
             emit(.started)
             emit(.failed(failure))
         }
     }
-    #expect(runs.isPasscodeMissing("dec_passcode") && !runs.isPasscodeMissing("dec_cancelled"))
-    runs.passcodeWasSet { $0 }
+    runs.protectionAdded(keyOf: { $0 }) { _ in false }
+    #expect(runs.missing("dec_passcode") == .passcode && runs.missing("dec_cancelled") == nil)
+    runs.protectionAdded(keyOf: { $0 }) { $0 == .passcode }
     #expect(runs["dec_passcode"] == nil && runs.cardAnswer(on: "dec_passcode") == nil)
+    #expect(runs.missing("dec_unlock") == .biometrics && runs.cardAnswer(on: "dec_unlock") != nil)
+    runs.protectionAdded(keyOf: { $0 }) { $0 == .biometrics }
+    #expect(runs["dec_unlock"] == nil && runs.cardAnswer(on: "dec_unlock") == nil)
     #expect(runs["dec_cancelled"] != nil && runs.cardAnswer(on: "dec_cancelled") != nil)
 }
 
@@ -56,4 +63,31 @@ import Testing
     #expect(first && check.phase == .notConfirmed && check.refusal == .noPasscode)
     let again = check.begin()
     #expect(again && check.refusal == nil)
+}
+
+/// The line keeps its room from his tap on, whatever the next check says; only a refusal he can act on is said there.
+@Test func anInlineCheckKeepsTheRoomOfItsLine() {
+    var check = InlineFaceID(ref: "dec_1", cardVersion: "v1")
+    _ = check.begin()
+    check.ended(isVerified: false, refusal: .cancelled)
+    #expect(check.heldRefusal == nil)
+    _ = check.begin()
+    check.ended(isVerified: false, refusal: .noPasscode)
+    _ = check.begin()
+    #expect(check.refusal == nil && check.heldRefusal == .noPasscode)
+    check.ended(isVerified: false, refusal: .cancelled)
+    #expect(check.refusal == .cancelled && check.heldRefusal == .noPasscode)
+}
+
+/// Back with a passcode set, only the line goes: no check runs until his tap. Another reason stays.
+@Test func aPasscodeSetSinceEndsOnlyTheInlineLine() {
+    var check = InlineFaceID(ref: "dec_1", cardVersion: "v1")
+    _ = check.begin()
+    check.ended(isVerified: false, refusal: .noPasscode)
+    check.passcodeWasSet()
+    #expect(check.refusal == nil && check.phase == .notConfirmed && !check.isPrompting)
+    let again = check.begin()
+    check.ended(isVerified: false, refusal: .lockedOut)
+    check.passcodeWasSet()
+    #expect(again && check.refusal == .lockedOut)
 }

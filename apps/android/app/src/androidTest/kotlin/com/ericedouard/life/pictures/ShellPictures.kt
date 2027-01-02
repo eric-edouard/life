@@ -63,9 +63,9 @@ class ShellPictures : Pictures() {
         tap(CONFIRM)
         tap("It's me")
         tap("Open security settings")
-        waitFor("Android's settings") { device.currentPackageName == "com.android.settings" }
+        waitForApp("com.android.settings")
         withScreenLock {
-            device.pressBack()
+            back()
             waitFor("the card without its line") { has("It's me") && !has("Set a screen lock") && !has("Open security settings") }
             check(answers.isEmpty()) { "It sent $answers" }
             tap("It's me")

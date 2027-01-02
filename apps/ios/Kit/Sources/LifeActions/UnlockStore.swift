@@ -98,7 +98,13 @@ public final class UnlockStore {
         (self.unlockedFor, self.busyFor) = (unlockedFor, busyFor)
     }
 
-    public var hasBiometry: Bool { device.hasBiometry() }
+    /// His returns to the app: what he set up in Settings meanwhile redraws each page that asks `hasBiometry`.
+    private var returns = 0
+    public var hasBiometry: Bool {
+        _ = returns
+        return device.hasBiometry()
+    }
+    public func cameBack() { returns += 1 }
     public var isBusy: Bool { phase != .idle && phase != .unlocked }
 
     /// This iPhone keeps the paired computer's password. Known without asking the computer.
@@ -224,7 +230,9 @@ public final class UnlockStore {
     public func run(api: any LifeAPI, isOutOfReach: Bool, state: UnlockState) async -> HostUnlockOutcome {
         if isBusy { return .failed("Still unlocking…") }
         if isOutOfReach { return end(.outOfReach) }
-        guard case .ready = state, let link else { return .failed(state.whyNot) }
+        guard case .ready = state, let link else {
+            return .failed(state.whyNot, missing: state == .noBiometry ? .biometrics : nil)
+        }
         (phase, trouble, gate) = (.looking, nil, nil)
         settling?.cancel()
         var slow: Task<Void, Never>?

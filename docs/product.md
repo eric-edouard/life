@@ -469,13 +469,13 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   or Android's own prompt (fingerprint, face or screen lock) in the Android app, and
   answers with `ownerVerified: true`, while cancelling or failing sends nothing and says why under the card. With no passcode or
   screen lock, known from the system alone, the line says where to set one; Android adds "Open security settings" (iOS gives apps no link
-  there). Back with one set, the line goes and the card waits for a new tap and a new check. Android also says when the card changed or Life went out of reach meanwhile. Out of reach, `It's me` goes and the card
+  there). Back with one set, the line goes and the card waits for a new tap and a new check. An Unlock refused for want of Face ID, Touch ID or a fingerprint does the same. Android also says when the card changed or Life went out of reach meanwhile. Out of reach, `It's me` goes and the card
   reads "Confirming needs your computer." Any other app gets the server's refusal ("Confirm on your phone or Mac. …", then where to update).
 - Asked during his own Ask Life ask typed on his iPhone (not spoken, not Siri, not a worker's), the check is confirmed in
   place on the live answer. Life streams a `face_id` line with the card's `ref` and `cardVersion`. The row waits for
   his Confirm tap before showing the system sheet. Opening or resuming Life never starts a check. While confirming,
   the device's glyph pulses beside "Confirming it's you". Passed, the glyph becomes a tick, "Verified", and the row fades after about 0.8 s as the answer streams; not
-  recognised or cancelled, "Not confirmed" with one glass Try again, and under it what to do with no passcode or after too many tries. No card shows in his thread and no push goes while
+  recognised or cancelled, "Not confirmed" with one glass Try again, and under it what to do with no passcode or after too many tries. That line goes once he is back with a passcode or screen lock set, and only his Try again checks anew. Try again and the line keep their room, so nothing moves. No card shows in his thread and no push goes while
   it is handled there; still open after about 20 s (`FACE_ID_INLINE_GRACE_MS`: he left), the card is delivered and
   pushed as above. Android has no check in place yet: there the card comes once those 20 s are over.
 - An unlock ask card ("Unlock your computer", `Unlock`, `Not now`): `Unlock` (`unlocksHost`) runs Unlock from iPhone
