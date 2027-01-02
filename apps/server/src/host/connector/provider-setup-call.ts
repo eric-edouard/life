@@ -23,7 +23,7 @@ function refusedSetupReason(): string {
   try {
     const current = settings();
     if (isAgentServicePaused(current)) {
-      return "Automatic work is off. You can turn it on in Settings › Automation.";
+      return "Automatic work is off. You can turn it on in Settings › Automation in the Life app.";
     }
     if (!isAgentServiceEnabled(current)) {
       return "Choose an AI account in Set up Life on your computer.";

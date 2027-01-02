@@ -1,10 +1,10 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
 import { createServer } from "node:net";
 
-import { setSettings } from "../../core/settings";
+import * as preferences from "../../core/settings";
 import { callProviderSetup } from "./provider-setup-call";
 
-afterEach(() => setSettings({ agentService: null }));
+afterEach(() => preferences.setSettings({ agentService: null }));
 
 test("provider-setup-reply: a refusal did nothing; a 504, a dropped answer and an unreadable one may have", async () => {
   let asked = 0;
@@ -53,7 +53,9 @@ test("provider-setup-reply: a dropped socket is lost without retry or technical 
       socket.destroy();
     });
   });
-  await new Promise<void>((resolve) => drop.listen(0, "127.0.0.1", resolve));
+  await new Promise<void>((resolve) => {
+    drop.listen(0, "127.0.0.1", resolve);
+  });
   const address = drop.address();
   if (address === null || typeof address === "string") {
     throw new Error("expected tcp address");
@@ -66,7 +68,9 @@ test("provider-setup-reply: a dropped socket is lost without retry or technical 
     });
     expect(dropped).toBe(1);
   } finally {
-    await new Promise<void>((resolve) => drop.close(() => resolve()));
+    await new Promise<void>((resolve) => {
+      drop.close(() => resolve());
+    });
   }
 });
 
@@ -80,21 +84,34 @@ test("provider-setup-reply: a refused connection distinguishes first setup, a pa
   const closedUrl = `http://127.0.0.1:${unused.port}/`;
   await unused.stop(true);
 
-  setSettings({ agentService: null });
+  preferences.setSettings({ agentService: null });
   expect(await callProviderSetup("done", closedUrl)).toEqual({
     kind: "refused",
     why: "Choose an AI account in Set up Life on your computer.",
   });
 
-  setSettings({ agentService: { off: true } });
+  preferences.setSettings({ agentService: { off: true } });
   expect(await callProviderSetup("done", closedUrl)).toEqual({
     kind: "refused",
-    why: "Automatic work is off. You can turn it on in Settings › Automation.",
+    why: "Automatic work is off. You can turn it on in Settings › Automation in the Life app.",
   });
 
-  setSettings({ agentService: {} });
+  preferences.setSettings({ agentService: {} });
   expect(await callProviderSetup("done", closedUrl)).toEqual({
     kind: "refused",
     why: "Life couldn’t reach your agents.",
   });
+
+  const read = spyOn(preferences, "settings").mockImplementation(() => {
+    throw new Error("unreadable");
+  });
+  try {
+    expect(await callProviderSetup("done", closedUrl)).toEqual({
+      kind: "refused",
+      why: "Life couldn’t reach your agents.",
+    });
+    expect(read).toHaveBeenCalled();
+  } finally {
+    read.mockRestore();
+  }
 });
