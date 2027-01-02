@@ -13,6 +13,7 @@ import {
   Drawing,
   Header,
   kindHrefOf,
+  Section,
   StatusChip,
   slugOf,
   statusOf,
@@ -409,21 +410,6 @@ const DISCLOSURE: Record<string, Record<string, unknown>[]> = {
     { phase: "undone" },
   ],
 };
-
-function Section({
-  children,
-  title,
-}: {
-  children: React.ReactNode;
-  title: string;
-}) {
-  return (
-    <section className="flex flex-col gap-3">
-      <h2 className="text-heading text-muted m-0 font-semibold">{title}</h2>
-      {children}
-    </section>
-  );
-}
 
 function ComponentLink({ kind, value }: { kind: string; value: unknown }) {
   const link = componentLinkOf(kind, { props: value });

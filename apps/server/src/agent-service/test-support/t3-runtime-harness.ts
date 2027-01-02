@@ -1,6 +1,7 @@
 import "../../test-data/only-in-tests";
 import { expect } from "bun:test";
 
+import { READS_THREAD_PREFIXES } from "../../agent-service-reads/t3-thread-class";
 import type { Agent } from "../contracts/contract";
 import type { T3Client, T3Instructions } from "../runtimes/t3/t3-client";
 import { T3CallFailed } from "../runtimes/t3/t3-client";
@@ -98,7 +99,7 @@ export function fakeT3Runtime(
           .filter((id) => o.unlisted?.includes(id) !== true)
           .map(listed),
         settings: {
-          hostedWebSearchOffThreads: ["life-reads-"],
+          hostedWebSearchOffThreads: [...READS_THREAD_PREFIXES],
           personalConfig: false,
           toolHooks: [{ argv: ["guard"], event: "preToolUse" }],
         },

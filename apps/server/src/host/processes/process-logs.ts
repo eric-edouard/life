@@ -14,7 +14,7 @@ import { basename, join } from "node:path";
 
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { LOGS, MACHINE_DIR, WINDOWS } from "../../core/platform";
+import { LOGS, MACHINE_DIR } from "../../core/platform";
 import { hostPlatform } from "../platform/host-platform";
 
 const LOG_END = /\.log$/;
@@ -90,7 +90,9 @@ function rotateLog(path: string) {
   try {
     fd = openSync(
       path,
-      WINDOWS ? constants.O_RDWR : constants.O_RDWR + constants.O_NOFOLLOW
+      hostPlatform.hasPosixFilesystem
+        ? constants.O_RDWR + constants.O_NOFOLLOW
+        : constants.O_RDWR
     );
   } catch (e) {
     // Gone since the listing, or a link.

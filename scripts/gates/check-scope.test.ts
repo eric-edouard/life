@@ -417,6 +417,7 @@ test("non-production-diff-runs-gate-tests: gate code runs lint, types and its te
     "SECURITY.md",
     "PRIVACYANDSECURITY.md",
     "docs/SECURITY.md",
+    "docs/security/what-leaves.md",
   ]) {
     const checks = nonProduction([file]);
     expect(checks["what leaves"]).toStrictEqual(["what leaves"]);

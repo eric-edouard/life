@@ -44,7 +44,8 @@ export interface SourcesRead {
     checking: readonly string[];
     down: readonly string[];
   };
-  engine: { id: Engine; label: string };
+  /** A null value means he deferred choosing a memory AI. */
+  engine: { id: Engine; label: string } | null;
   /** The Google accounts signed in; absent when they could not be read. */
   google?: {
     accounts: readonly {
@@ -609,7 +610,10 @@ function savedFactsOf(r: SourcesRead, s: MapSource): OverviewNode["facts"] {
 }
 
 /** Where what Life reads goes to be understood, by the AI he chose. */
-export const aiWordsOf = ({ id, label }: SourcesRead["engine"]) =>
+export const aiWordsOf = ({
+  id,
+  label,
+}: NonNullable<SourcesRead["engine"]>) =>
   id === "openrouter"
     ? `${openRouterMemoryStatus()} (OpenRouter)`
     : `your AI, ${label}`;
@@ -623,6 +627,14 @@ const TRANSCRIBED = {
 };
 
 function privacyOf(r: SourcesRead, s: MapSource) {
+  if (r.engine === null) {
+    if (s.kind === "voice") {
+      return `${TRANSCRIBED[r.transcriber]} The text isn’t sent to a memory AI until you choose one.`;
+    }
+    return s.kind === "photos"
+      ? "Your photos never leave this Mac. No written description is sent to a memory AI until you choose one."
+      : "It stays on this Mac. Life doesn’t send what it reads to a memory AI until you choose one.";
+  }
   const ai = aiWordsOf(r.engine);
   if (s.kind === "voice") {
     return `${TRANSCRIBED[r.transcriber]} The text goes to ${ai}.`;

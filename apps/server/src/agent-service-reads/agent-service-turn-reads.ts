@@ -13,6 +13,7 @@ import {
   openTurn,
 } from "./agent-service-read";
 import { WITHOUT_RESULT } from "./agent-service-schema";
+import { isReadsThread, READS_THREAD } from "./t3-thread-class";
 
 // The agent service store's turns as spending reads them (`host/health/spending.ts`, the nightly's token rows), and how long handed work
 // takes (`estimateOf`): beside `agent-service-read.ts`, read-only. A turn keeps its matter at claim.
@@ -316,7 +317,7 @@ export const isReadsSession = (
   agentId: string,
   session: string
 ): boolean =>
-  session.startsWith("life-reads-") ||
+  isReadsThread(session) ||
   db
     .query(
       "select 1 from session where agent_id = ? and ref = ? and (is_reads = 1 or why_ended = ?) limit 1"
@@ -335,14 +336,18 @@ export const assignmentSessionOf = (
   isReads: boolean
 ): { link: string; ref: string } | null =>
   db
-    .query<{ link: string; ref: string }, [string, string, number, string]>(
+    .query<
+      { link: string; ref: string },
+      [string, string, number, string, string]
+    >(
       `select s.ref, s.link from session s
        where s.agent_id = ?1 and s.runtime = ?2 and s.ended_at is null
-         and (case when s.is_reads = 1 or s.why_ended = 'reads' or s.ref like 'life-reads-%' then 1 else 0 end) = ?3
+         and (case when s.is_reads = 1 or s.why_ended = 'reads' or s.ref like ?5 then 1 else 0 end) = ?3
          and exists (select 1 from turn t where t.agent_id = s.agent_id and t.session = s.ref and t.assignment_id = ?4 and t.begun_at is not null)
        order by s.rowid desc limit 1`
     )
-    .get(agentId, runtime, isReads ? 1 : 0, assignmentId) ?? null;
+    .get(agentId, runtime, isReads ? 1 : 0, assignmentId, `${READS_THREAD}%`) ??
+  null;
 
 /** When a turn last ran to its end (`ran`) and last failed, by its matter and its agent's runtime. */
 export const lastEndsByMatter = (db: Database) =>

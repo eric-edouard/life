@@ -1,6 +1,7 @@
 import { sessionOpeningOf } from "../../agent-service-reads/agent-reads";
 import { isSessionClearOfDeletions } from "../../agent-service-reads/deleted-content-sessions";
 import { undeliveredWork } from "../../agent-service-reads/handed-work-reads";
+import { isIsolatedThread } from "../../agent-service-reads/t3-thread-class";
 import type { Exchange } from "../../agent-service-reads/thread-reads";
 import {
   exchangesBefore,
@@ -228,10 +229,6 @@ export function missedExchangesOf(
 export const isIsolatedAccess = (): boolean =>
   readSettings().agentAccess === "isolated";
 
-/** Whether a native session ref belongs to an isolated worker (`life-isolated-` prefix). */
-const isIsolatedSessionRef = (ref: string | null | undefined): boolean =>
-  typeof ref === "string" && ref.startsWith("life-isolated-");
-
 /**
  * Whether main session `session` may go on: not isolated, not ended since it opened (`endFullSession`) and holding none
  * of the words he deleted (`isSessionClearOfDeletions`: nothing can take them out of its history). A changed brief ends
@@ -242,7 +239,7 @@ export const isSessionCurrent = (
   agent: string,
   session: string
 ): boolean =>
-  !isIsolatedSessionRef(session) &&
+  !isIsolatedThread(session) &&
   sessionOpeningOf(db, agent, session) !== undefined &&
   isSessionClearOfDeletions(db, agent, session);
 
@@ -260,7 +257,7 @@ export async function sessionForAsk(
   if (a.session === null || a.session === "") {
     return { ref: null };
   }
-  if (isolated || isIsolatedSessionRef(a.session)) {
+  if (isolated || isIsolatedThread(a.session)) {
     return { ref: null };
   }
   const now = await runtime.session(a.session).catch(() => null);

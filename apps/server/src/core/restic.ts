@@ -1,5 +1,9 @@
 // Shared restic exit-code interpretation, snapshot qualification and retention arguments for Life and Voice.
 
+import { z } from "zod";
+
+import { HOUR } from "./clock";
+
 // An older restic's words for a repository that isn't there; 0.17 on answers exit 10.
 const NO_REPOSITORY = /repository does not exist|unable to open config file/i;
 
@@ -153,6 +157,57 @@ export function parseResticSummary(stdout: string): ResticSummary | undefined {
     }
   }
   return undefined;
+}
+
+/** A snapshot entry returned by `restic snapshots --json`. */
+export const ResticSnapshot = z.object({
+  id: z.string().min(1),
+  original: z.string().optional(),
+  time: z.string().optional(),
+});
+export type ResticSnapshot = z.infer<typeof ResticSnapshot>;
+
+const ResticSnapshotList = z.array(ResticSnapshot);
+const timeOf = (s: ResticSnapshot) =>
+  s.time !== undefined ? Date.parse(s.time) || 0 : 0;
+
+/** Parses `restic snapshots --json` stdout, sorted newest-first by `time` (undefined on malformed JSON). */
+export function parseResticSnapshots(
+  stdout: string
+): ResticSnapshot[] | undefined {
+  try {
+    const parsed = ResticSnapshotList.safeParse(JSON.parse(stdout));
+    return parsed.success
+      ? parsed.data.toSorted((a, b) => timeOf(b) - timeOf(a))
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Lists and parses `restic snapshots --json` sorted newest-first; returns undefined on non-zero exit or bad JSON. */
+export async function listResticSnapshots(
+  resticBin: string,
+  env: Record<string, string | undefined>,
+  filter: { host: string; tags: string },
+  runExec: (
+    cmd: string[],
+    options: { env: Record<string, string | undefined>; timeout: number }
+  ) => Promise<{ code: number; stdout: string }>
+): Promise<ResticSnapshot[] | undefined> {
+  const listed = await runExec(
+    [
+      resticBin,
+      "snapshots",
+      "--json",
+      "--host",
+      filter.host,
+      "--tag",
+      filter.tags,
+    ],
+    { env, timeout: HOUR }
+  );
+  return listed.code === 0 ? parseResticSnapshots(listed.stdout) : undefined;
 }
 
 /**

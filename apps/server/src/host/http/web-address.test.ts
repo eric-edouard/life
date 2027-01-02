@@ -12,6 +12,7 @@ import { parseJsonlLine } from "../../core/jsonl";
 import { SECRET_DIRS, writePrivate } from "../../core/secret";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { SCOPE } from "../connector/oauth";
+import { readWebAddressState } from "../connector/web-address-state";
 import type { Verify } from "./auth";
 import { admittedPort } from "./auth";
 import { createStatusReads, setupLines } from "./status-reads";
@@ -20,7 +21,6 @@ import {
   claimPendingTransfer,
   hourly,
   randomNameOf,
-  readWebAddressState,
   startWebAddress,
   webAddressRoutes,
   webAddressStatus,

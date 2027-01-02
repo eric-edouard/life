@@ -169,11 +169,11 @@ struct UnlockSheetLook: View {
 /// Under Unlock from iPhone's switch: where it stands, opening its sheet.
 struct UnlockSetupRow: View {
     @Environment(ReadStore<SettingsView>.self) private var settings
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeSettingsActions.self) private var settingsActions
     @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
-        let state = life.unlock.state(settings.value)
+        let state = settingsActions.unlockState(for: settings.value)
         if state != .unknown {
             SettingsRowButton(
                 title: "Unlock", detail: state.summary, zooming: { door.open(.computerUnlock, zoom: .from($0)) })

@@ -1,3 +1,4 @@
+import { rolePolicyOf } from "../../agent-service-reads/agent-role-policy";
 import type {
   AssignmentRow,
   TurnRow,
@@ -275,15 +276,14 @@ export function spendingStopInTurn(
             ? row
             : null;
         })();
+  const role = agentOf(db, agent)?.role;
   if (
     !t ||
     t.stopped_spending !== null ||
     HIS_ASK_CAUSES.includes(t.cause) ||
-    (t.cause === "answer" && agentOf(db, agent)?.role === "main") ||
-    // It can ask no card: its next look waits instead (`wake`).
-    agentOf(db, agent)?.role === "reminders" ||
-    agentOf(db, agent)?.role === "plugin_chat" ||
-    agentOf(db, agent)?.role === "host_update"
+    (t.cause === "answer" && role === "main") ||
+    // Reserved non-main roles cannot submit a spending-stop card.
+    rolePolicyOf(role)?.bypassSpendingStop === true
   ) {
     return null;
   }

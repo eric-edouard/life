@@ -21,6 +21,8 @@ import { z } from "zod";
 const NOT_SETTINGS: Record<string, string> = {
   "openrouter.mayKeepCopy":
     "Per-model permission recorded only with a tap on a model.",
+  "host.autoSignIn":
+    "toggled only from his paired phone or Mac app via `/vault/1password/auto-sign-in`, never through `change_setting`",
   "host.pluggedInOnly":
     "Scope of host.neverSleep chosen in the Mac power window, never an independent grant",
   aiDeferred:

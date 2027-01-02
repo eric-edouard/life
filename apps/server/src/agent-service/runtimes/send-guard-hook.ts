@@ -89,10 +89,10 @@ try {
   ) {
     process.env.LIFE_CODE_DIR = codeRoot;
   }
+  const { isPluginChatThread } =
+    await import("../../agent-service-reads/t3-thread-class");
   const { agentActOf } = await import("./action-classifier");
   const {
-    NO_TOOLS_THREAD,
-    PLUGIN_READS_THREAD,
     delegationRefusalOf,
     mainHelperRefusalOf,
     providerAskRefusalOf,
@@ -107,11 +107,9 @@ try {
   const call = guardedCallOf(raw);
   if (raw.event === "postToolUse") {
     try {
-      const act =
-        raw.threadId.startsWith(PLUGIN_READS_THREAD) ||
-        raw.threadId.startsWith(NO_TOOLS_THREAD)
-          ? undefined
-          : agentActOf(call);
+      const act = isPluginChatThread(raw.threadId)
+        ? undefined
+        : agentActOf(call);
       if (act) {
         recordAgentAct({ ...act, session: rootSessionOf(raw.threadId) });
       }

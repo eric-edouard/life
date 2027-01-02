@@ -12,6 +12,7 @@ import {
   MAX_ACTIVE,
   openAssignmentsOf,
 } from "./agent-service-read";
+import { READS_THREAD } from "./t3-thread-class";
 
 // A move's reads of the agent service's store (decision 78; its transitions are `agent-service/moves/agent-moves.ts`'s): its row, where it
 // stands (`movePhaseOf`, worked out, never stored), its turns, the sentences the phone shows, and what the fold leaves.
@@ -246,16 +247,17 @@ export const parkedSessionOf = (
   runtime: string
 ) =>
   db
-    .query<ParkedSession, [string, string, string]>(
+    .query<ParkedSession, [string, string, string, string]>(
       `select s.ref, s.link,
         (select m.from_model from move m where m.agent_id = s.agent_id and m.from_runtime = s.runtime and m.moved_at is not null order by (m.from_session = s.ref) desc, m.moved_at desc limit 1) as model,
         (select m.from_options from move m where m.agent_id = s.agent_id and m.from_runtime = s.runtime and m.moved_at is not null order by (m.from_session = s.ref) desc, m.moved_at desc limit 1) as options
-      from session s where s.agent_id = ? and s.runtime = ? and s.why_ended = 'runtime' and s.is_reads = 0 and s.ref not like 'life-reads-%' and s.ended_at >= ?
+      from session s where s.agent_id = ? and s.runtime = ? and s.why_ended = 'runtime' and s.is_reads = 0 and s.ref not like ? and s.ended_at >= ?
       order by s.ended_at desc, s.rowid desc limit 1`
     )
     .get(
       agentId,
       runtime,
+      `${READS_THREAD}%`,
       new Date(clock().getTime() - PARKED_FOR).toISOString()
     ) ?? null;
 

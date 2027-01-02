@@ -2,9 +2,10 @@ import { ProtocolError } from "@modelcontextprotocol/server";
 import { Command, CommanderError } from "commander";
 
 import { drainReporting } from "../core/developer-reporting";
-import { log, setLogDir, tendHeap } from "../core/log";
+import { log, setLogDir } from "../core/log";
 import { errorOf, setLogProcess } from "../core/log-line";
 import { loadSignInKeys } from "../core/secret";
+import { tendHeap } from "../core/tend-heap";
 import { OWNER_WRITES, UNDER_AGENT_ENV } from "../core/write-allowlists";
 import { PollParams } from "../events/events";
 import type { PluginCapability } from "../plugins/contract";
@@ -428,7 +429,7 @@ export async function main(
     void crashed(e);
   };
   process.on("uncaughtException", onCrash).on("unhandledRejection", onCrash);
-  tendHeap(userArgs[0]);
+  tendHeap(userArgs[0], (fields) => log("perf.heap", fields));
 
   try {
     prepareVoiceSecrets();

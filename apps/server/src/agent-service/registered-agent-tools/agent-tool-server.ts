@@ -5,6 +5,7 @@ import {
   assignmentOf,
   turnOf,
 } from "../../agent-service-reads/agent-service-read";
+import { isPluginReadsThread } from "../../agent-service-reads/t3-thread-class";
 import { DOOR_PATH, parseSpend } from "../../core/agent-tool-wire";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
@@ -22,7 +23,6 @@ import {
   TURN_CREDENTIAL_PREFIX,
   verifyTurnCredential,
 } from "../runtimes/session-tool-credentials";
-import { PLUGIN_READS_THREAD } from "../runtimes/tool-guard";
 import type { AgentService } from "../store/agent-service-writes";
 import { readsServerOf, registeredAgentToolServer } from "./agent-tool-mcp";
 import { isReadsDoorOnly } from "./registered-agent-tool";
@@ -73,7 +73,7 @@ export function authenticateAgentRequest(
     !t ||
     t.ended_at !== null ||
     (isReadsDoorOnly(a) &&
-      t.session?.startsWith(PLUGIN_READS_THREAD) !== true) ||
+      (t.session === null || !isPluginReadsThread(t.session))) ||
     t.agent_id !== id ||
     t.assignment_id !== grant.assignmentId ||
     !s ||

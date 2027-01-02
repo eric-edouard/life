@@ -6,9 +6,10 @@ import { z } from "zod";
 
 import { clock } from "../../core/clock";
 import { sha256Hasher } from "../../core/hash";
-import { log, tendHeap } from "../../core/log";
+import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { LOGS } from "../../core/platform";
+import { tendHeap } from "../../core/tend-heap";
 import {
   detectFriendlyComputerName,
   parseSatellitePairKey,
@@ -400,7 +401,7 @@ export async function runSatelliteCli(
       return res === "ok" ? 0 : 1;
     }
     case "run": {
-      tendHeap("satellite");
+      tendHeap("satellite", (fields) => log("perf.heap", fields));
       const ac = new AbortController();
       process.on("SIGINT", () => ac.abort());
       process.on("SIGTERM", () => ac.abort());

@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 
 import { shortMatterTitleOf } from "../../agent-service-reads/agent-label";
 import { activeAgentIdForBrief } from "../../agent-service-reads/agent-reads";
+import { rolePolicyOf } from "../../agent-service-reads/agent-role-policy";
 import {
   activeProjectOwnerOf,
   agentChangeOf,
@@ -161,14 +162,9 @@ function apply(
 ): { error: string } | { id: string } {
   const { db } = agentService;
   const id = c.agent ?? "";
-  // Reserved internal agents (`reminders`, `peers`, `host_update`) are never steered by `change_registered_agent`.
+  // Reserved internal roles are never steered by `change_registered_agent`.
   const role = agentOf(db, id)?.role;
-  if (
-    role === "reminders" ||
-    role === "peers" ||
-    role === "plugin_chat" ||
-    role === "host_update"
-  ) {
+  if (rolePolicyOf(role)?.isSteerable === false) {
     return { error: `no registered agent ${id}` };
   }
   const refusal = (allowed: string[]) =>

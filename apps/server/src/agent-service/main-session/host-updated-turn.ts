@@ -2,13 +2,9 @@ import type { Database } from "bun:sqlite";
 
 import {
   HOST_UPDATED_CAUSE,
-  openAssignmentsOf,
-  openTurn,
   readHostUpdateWork,
-  runtimeOf,
 } from "../../agent-service-reads/agent-service-read";
 import { clock, SECOND } from "../../core/clock";
-import { newId } from "../../core/hash";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { isOn } from "../../core/outputs";
@@ -21,17 +17,16 @@ import type { PrePromptRefusal } from "../../wire/main-session-wire";
 import { presentPrePromptRefusal } from "../../wire/main-session-wire";
 import { closeTurnToolAccess } from "../agent-turns/active-turns";
 import { runAgentTurn } from "../agent-turns/run-agent-turn";
-import { standingAgentOf } from "../assignments/role-agents";
+import {
+  closeStaleRoleAssignments,
+  ensureStandingAgent,
+  openEphemeralRoleAssignment,
+} from "../assignments/role-agents";
 import { sessionAgentFor } from "../assignments/session-agent";
 import type { RunEnd } from "../contracts/contract";
 import { runtimeFor } from "../runtimes/runtime-for";
 import type { AgentService } from "../store/agent-service-writes";
 import { closeOpenAssignment, writing } from "../store/agent-service-writes";
-import {
-  addAssignment,
-  insertAgent,
-  setAgentRuntime,
-} from "../store/agent-session-writes";
 import { oweThreadPush } from "../store/thread-push-queue";
 import { insertHostUpdatedEntry } from "../store/thread-writes";
 import type { PendingHostUpdatedEvent } from "./host-updated-state";
@@ -81,34 +76,6 @@ const PERMANENT_REFUSALS = new Set([
   "account_mismatch",
   "isolated_unavailable",
 ]);
-
-/** Ensures the dedicated hidden reserved `host_update` agent exists and follows the default runtime when idle. */
-function ensureHostUpdateAgent(db: Database) {
-  const runtime = runtimeOf({ role: "host_update" });
-  const standing = standingAgentOf(db, "host_update");
-  if (standing) {
-    if (
-      runtime !== undefined &&
-      standing.runtime !== runtime &&
-      openTurn(db, standing.id) === null
-    ) {
-      writing(db, () => setAgentRuntime(db, standing.id, runtime));
-      return standingAgentOf(db, "host_update");
-    }
-    return standing;
-  }
-  if (runtime === undefined) {
-    return undefined;
-  }
-  writing(db, () =>
-    insertAgent(db, {
-      brief: readHostUpdateRules(),
-      role: "host_update",
-      runtime,
-    })
-  );
-  return standingAgentOf(db, "host_update");
-}
 
 /** Reads optional owner situation + running matters context with a bounded wait; never throws or holds the turn. */
 async function readBoundedUpdateContext(
@@ -196,21 +163,6 @@ export type HostUpdatedTurnOutcome =
   | { kind: "retry_scheduled" }
   | { instructionId: string; kind: "suppressed" };
 
-function closeStaleHostUpdateAssignments(db: Database, agentId: string): void {
-  if (openTurn(db, agentId) !== null) {
-    return;
-  }
-  const rows = openAssignmentsOf(db, agentId);
-  if (rows.length === 0) {
-    return;
-  }
-  writing(db, () => {
-    for (const row of rows) {
-      closeOpenAssignment(db, row.id, { outcome: "stale_cleanup" });
-    }
-  });
-}
-
 /**
  * Runs a due pending `host_updated` event on the dedicated hidden reserved `"host_update"` agent (`power: "reads"`,
  * `life-reads-` thread). Never holds or fails the caller; guarantees bounded waits and deterministic fallbacks.
@@ -257,7 +209,10 @@ export async function runPendingHostUpdatedTurn(
   };
   const pushed: { entryId: number | null } = { entryId: null };
   try {
-    const agent = ensureHostUpdateAgent(db);
+    const agent = ensureStandingAgent(db, "host_update", {
+      brief: readHostUpdateRules,
+      followRuntime: true,
+    });
     const runtime = agent ? runtimeFor(agentService, agent.runtime) : undefined;
     if (!agent || !runtime) {
       pushed.entryId = writing(db, () => postFallbackInTx(db, pending));
@@ -270,21 +225,13 @@ export async function runPendingHostUpdatedTurn(
     // Read context before opening an assignment, and close any orphaned assignment left by an earlier crash.
     const contextText = await readBoundedUpdateContext(agentService);
     const prompt = buildHostUpdatedPrompt(pending.payload, contextText);
-    closeStaleHostUpdateAssignments(db, agent.id);
 
     // Open assignment with `openedBy: "agent_service"` (NEVER `"owner"`), keeping power pinned to `"reads"`.
-    const newAssignmentId = newId("asg");
+    const newAssignmentId = openEphemeralRoleAssignment(db, agent.id, {
+      staleOutcome: "stale_cleanup",
+      waitReason: HOST_UPDATED_CAUSE,
+    });
     assignmentId = newAssignmentId;
-    writing(db, () =>
-      addAssignment(db, {
-        agentId: agent.id,
-        id: newAssignmentId,
-        matter: null,
-        openedAt: clock().toISOString(),
-        openedBy: "agent_service",
-        waitReason: HOST_UPDATED_CAUSE,
-      })
-    );
 
     const chunks: string[] = [];
     const seenWorkingIds = new Set<string>();
@@ -551,7 +498,7 @@ export function checkAndTriggerHostUpdated(agentService: AgentService): void {
       work.agentId !== "" &&
       !inFlight.has(db)
     ) {
-      closeStaleHostUpdateAssignments(db, work.agentId);
+      closeStaleRoleAssignments(db, work.agentId, "stale_cleanup");
     }
     const recorded = recordVerifiedHostUpdate(db);
     if (recorded !== undefined || (work !== null && work.pending > 0)) {

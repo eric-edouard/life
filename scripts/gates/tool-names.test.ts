@@ -295,10 +295,16 @@ test("tool names in shipped skills, descriptions, MCP instructions and prompts a
 });
 
 listedTest("tool names in the glossary are registered", () => {
-  const unregistered = toolReferencesOf(
-    readCode("docs/glossary.md"),
-    registered
-  ).filter((name) => !registered.has(name));
+  const glossary = repoFiles(
+    LIFE_CODE_DIR,
+    ["docs/glossary.md", "docs/glossary"],
+    [".md"]
+  )
+    .map((file) => readCode(file))
+    .join("\n");
+  const unregistered = toolReferencesOf(glossary, registered).filter(
+    (name) => !registered.has(name)
+  );
   expect(unregistered).toEqual([]);
 });
 
