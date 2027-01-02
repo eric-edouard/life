@@ -1198,25 +1198,6 @@
       "value": null
     },
     {
-      "caption": "Full folder path",
-      "control": {
-        "kind": "text"
-      },
-      "default": null,
-      "info": {
-        "default": "Not set, so agents keep their notes in Life's internal folder and nothing is committed.",
-        "effect": "After every turn, Life saves agent notes and commits them inside that folder. Changing the path asks you to confirm first.",
-        "title": "Agent notes folder",
-        "what": "The full path to a git folder on your Mac where agents keep their home and each task's notes."
-      },
-      "isChanged": false,
-      "key": "agentService.agentsRepo",
-      "label": "Agent notes folder",
-      "rules": ["leaves"],
-      "section": "agents",
-      "value": null
-    },
-    {
       "caption": "Never read into memory",
       "control": {
         "kind": "text"

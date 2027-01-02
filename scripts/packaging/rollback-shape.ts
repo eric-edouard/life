@@ -20,7 +20,7 @@ const server = [
   "host/connector/activity-binding.ts",
   "host/connector/activity-direct.ts",
   "host/design/design-basics.ts",
-  "host/updates/{convert-agent-notes,convert-chat-marks,convert-retired-plugin-icons,startup-admission}.ts",
+  "host/updates/{convert-chat-marks,convert-retired-plugin-icons,startup-admission}.ts",
   "memory/communication-styles/style-wants.ts",
   "memory/matters/convert-daily-todo-limit.ts",
   "memory/matters/convert-instructions-v2.ts",

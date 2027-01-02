@@ -462,14 +462,6 @@ everything…):
 - `archive/`: the databases of [registered archive sources](../apps/server/src/host/backups/export.ts) and the archive media folder. Other databases in that directory and files referenced only by an external cache path need separate recovery copies.
 - `manifest.json`: every file's sha256, what each part holds, what a new install is given by hand (`leftOut`: the secrets, by name), and a project's files that could not be copied (`projectFilesLeftOut`: a socket, an unreadable file, a store that won't open or count), so one never stops the backup; `bun life export` names those files.
 
-Back up the external agent notes folder (`agentService.agentsRepo`) separately. At the first installed start after
-upgrade or an older restore, Life checks it under the agent service lock. For a local repository with commits,
-Life verifies and unpacks a bundle, writes dated entries to each folder’s `log/history-before-YYYY-MM.md` and
-checks the pages before moving `.git`. T3’s own turn checkpoints stay in the bundle only. Changes spanning folders go in the root log once. Automatic turns count
-toward the total. The original index and history (`notes.git`) and `notes.bundle` stay in
-`state/migrations-backup/agent-notes-*/`, outside exports. Clone the bundle into a separate folder to read past drafts.
-Repositories with remotes stay in place. Life moves empty local project metadata into the same backup area.
-
 Passages (`memory/passages.sqlite`) are derived source text, rebuilt with `bun life memory passages`; vectors are
 re-embedded. Neither is an archive store or a secret. Excluding these caches also excludes their WAL/SHM sidecars;
 stores kept in the export are copied consistently with SQLite's `VACUUM INTO`.

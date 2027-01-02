@@ -14,8 +14,7 @@ import {
   storeVersionOf,
 } from "../../agent-service-reads/agent-service-shape";
 import { realTime } from "../../core/clock";
-import { IS_COMPILED_HELPER } from "../../core/helper-environment";
-import { oneAtATimeAcross, serviceLock } from "../../core/lock";
+import { oneAtATimeAcross } from "../../core/lock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import {
@@ -53,7 +52,6 @@ import {
   writeUpdateChecksPolicy,
 } from "../health/update-checks-policy";
 import { hostPlatform } from "../platform/host-platform";
-import { convertAgentNotes, notesReceipt } from "./convert-agent-notes";
 import {
   chatMarksOf,
   convertChatMarks,
@@ -334,9 +332,6 @@ async function runAdmissionSteps(
   const needChatMarks = needsChatMarksConversion(chatMarksPath);
   // A restored backup is converted by the start that follows it.
   const needLiveVoice = !staged && needsLiveVoiceConversion(stateDir);
-  // Only an installed host may follow a configured external folder. Never a checkout or staged restore.
-  const needNotes =
-    !staged && IS_COMPILED_HELPER && !existsSync(notesReceipt(stateDir));
   const needPluginIcons = needsPluginIconConversion(dataDir);
   const storeState = agentServiceStoreStateOf(storePath);
   const needAgentService = storeState === "needs_migration";
@@ -362,7 +357,6 @@ async function runAdmissionSteps(
     Number(needInstructions) +
     Number(needChatMarks) +
     Number(needLiveVoice) +
-    Number(needNotes) +
     Number(needPluginIcons) +
     Number(needAgentService);
 
@@ -571,26 +565,6 @@ async function runAdmissionSteps(
         stateDir,
         storePath,
       });
-      step += 1;
-      heartbeat?.update({ step });
-    }
-
-    if (needNotes) {
-      try {
-        await convertAgentNotes({
-          dataDir,
-          lock: serviceLock("agent-service"),
-          notes: settingsRes.settings.agentService?.agentsRepo,
-          now,
-          stateDir,
-        });
-      } catch {
-        // Keep paths, subjects and git diagnostics private. No receipt means retry at the next start.
-        log("run.error", {
-          step: "agent-notes",
-          error: "Agent notes conversion deferred",
-        });
-      }
       step += 1;
       heartbeat?.update({ step });
     }

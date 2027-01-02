@@ -164,7 +164,6 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
       "apps/server/src/agent-service-reads/agent-service-schema.ts",
       "apps/server/src/agent-service-reads/agent-service-shape.ts",
       "apps/server/src/agent-service/store/store-step.ts",
-      "apps/server/src/host/updates/convert-agent-notes.ts",
       "apps/server/src/host/updates/convert-chat-marks.ts",
       "apps/server/src/memory/matters/convert-daily-todo-limit.ts",
       "apps/server/src/memory/matters/convert-instructions-v2.ts",

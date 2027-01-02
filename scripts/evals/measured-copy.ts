@@ -14,7 +14,7 @@ export const COPIES = join(MACHINE_DIR, "replay");
 
 /**
  * A measured copy's settings, rewritten in place at `file`: no writer outward (his to-do list, calendars, mail,
- * backup), no connector of his (a copy's is served on loopback, never his tunnel) and no agents repo.
+ * backup), no connector of his (a copy's is served on loopback, never his tunnel).
  */
 export function writeMeasuredSettings(file: string) {
   const {
@@ -26,9 +26,6 @@ export function writeMeasuredSettings(file: string) {
     todoList: _t,
     ...kept
   } = readJson<Record<string, unknown>>(file) ?? {};
-  if (typeof kept.agentService === "object" && kept.agentService !== null) {
-    kept.agentService = { ...kept.agentService, agentsRepo: undefined };
-  }
   writeJson(file, kept);
 }
 

@@ -238,6 +238,18 @@ function convertMail(raw: unknown) {
   return true;
 }
 
+/** Retire the automatic Git setting without resolving or opening the configured path. */
+function dropAgentNotesFolder(raw: unknown) {
+  if (
+    !isObject(raw) ||
+    !isObject(raw.agentService) ||
+    !("agentsRepo" in raw.agentService)
+  )
+    return false;
+  delete raw.agentService.agentsRepo;
+  return true;
+}
+
 function dropPaymentsBackend(raw: unknown) {
   if (!isObject(raw) || !isObject(raw.payments) || !("backend" in raw.payments))
     return false;
@@ -269,6 +281,7 @@ const convertSettings = (raw: unknown) =>
     dropRetiredVoiceTranscriber,
     dropVoiceListensToCalls,
     convertMail,
+    dropAgentNotesFolder,
     dropPaymentsBackend,
     convertSiriDefault,
   ]

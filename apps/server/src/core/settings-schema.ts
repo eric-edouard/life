@@ -238,16 +238,11 @@ export const Settings = z
      * areas), what a worker for a matter in it starts on (`selection`) and which T3 instances may see its work
      * (`allowed`): a turn on a matter whose scope leaves its instance out is refused before the prompt, and so is a task
      * it delegates elsewhere (`scopeRefusalOf`, `memory/matters/matter-scope.ts`).
-     * `agentsRepo`: absolute path of the optional agent notes folder. Matter work notes live in the matter log.
      * `claudeLogin`: the Claude Code login folder (`CLAUDE_CONFIG_DIR`) Life's own claude engine calls (pipeline, quota,
      * evals: `models/providers/claude.ts`) run on. Left out, Claude Code's default login (`~/.claude`). `email` is retired and read by nothing: the next write of the key drops it, then it leaves the schema.
      */
     agentService: z
       .object({
-        agentsRepo: z
-          .string()
-          .refine(isAbsolute, "an absolute path")
-          .optional(),
         claudeLogin: z
           .object({
             configDir: z.string().refine(isAbsolute, "an absolute path"),

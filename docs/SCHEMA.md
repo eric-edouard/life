@@ -805,11 +805,6 @@ point at units that no longer exist (the agreement figure counts them as "not in
 how stored unit ids are made ships an old→new id map applied to `labels.jsonl` in the same commit**; a new recipe for
 new units only, every stored id kept (conversation-days beside the stored chapters), is not one.
 
-## Agent notes folder
-
-`agentService.agentsRepo` is the optional absolute path to the agent notes folder. Matter work notes live in `matter-log.jsonl`.
-A successful startup check writes `state/agent-notes-migrated.json` with the conversion time (`at`). See [backups](operations.md) for recovery.
-
 ## migrations.jsonl
 
 The renames of stored names Life has written into this data, one line each, append-only: `{schemaVersion: 1, name,
