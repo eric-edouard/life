@@ -161,6 +161,47 @@ test("only suggest a Google address known to need a sign-in", async () => {
   }
 });
 
+test("a slow Google check still offers the available AI accounts", async () => {
+  const signIn = createPhoneSignIn({
+    ...deps,
+    googleAccounts: () => Promise.withResolvers<never>().promise,
+  });
+  expect(await signIn.offer()).toEqual({
+    accounts: [{ id: "codex", label: "Codex" }],
+  });
+});
+
+test("losing the account service preserves Google setup and reports the failed start", async () => {
+  const signIn = createPhoneSignIn({
+    ...deps,
+    providers: () =>
+      Promise.resolve({ kind: "lost", why: "Account check failed" }),
+  });
+  expect(await signIn.offer()).toEqual({
+    accounts: [],
+    googleAddress: "ana@example.test",
+  });
+  await expect(
+    signIn.start({ what: "agents", account: "codex" })
+  ).rejects.toThrow("Account check failed");
+});
+
+test("a missing or now unavailable account cannot replace another pending sign-in", async () => {
+  const signIn = createPhoneSignIn(deps);
+  const started = Started.parse(
+    await signIn.start({ account: "codex", what: "agents" })
+  );
+  asked.length = 0;
+  for (const account of ["removed", "claudeAgent"]) {
+    expect(await signIn.start({ account, what: "agents" })).toEqual({
+      atComputer: true,
+    });
+  }
+  expect(asked).toEqual(["list", "list"]);
+  await signIn.cancel(started.flow);
+  expect(asked.at(-1)).toBe("cancel-sign-in");
+});
+
 test("computer-sign-in-finishes: the page's end reaches the program waiting for it, once", async () => {
   const call = app(PHONE);
   const offer: unknown = await (await call("/computer-sign-in")).json();
@@ -256,6 +297,7 @@ test.each([
           op: z.string(),
         })
         .parse(JSON.parse(body));
+      if (op === "list") return providers(body);
       if (op === "cancel-sign-in" && flowId !== undefined)
         cancelled.push(flowId);
       if (op === "sign-in-state") checks.push(flowId);
@@ -314,7 +356,23 @@ test("computer-sign-in-lapses: an old or cancelled sign-in takes nothing", async
 });
 
 test("computer-sign-in-device-code: what can't be caught stays on the computer, and is cancelled", async () => {
-  const call = app(PHONE);
+  const call = app(
+    PHONE,
+    createPhoneSignIn({
+      ...deps,
+      providers: (body) => {
+        if (
+          z.object({ op: z.string() }).parse(JSON.parse(body)).op === "list"
+        ) {
+          return Promise.resolve({
+            kind: "done",
+            json: [{ canSignIn: true, instanceId: "device", label: "Device" }],
+          });
+        }
+        return providers(body);
+      },
+    })
+  );
   asked.length = 0;
   const start = await call("/computer-sign-in/start", {
     account: "device",
@@ -373,7 +431,13 @@ test("computer-sign-in-two-starts: the second ends the first before asking for i
   asked.length = 0;
   const ask = { account: "codex", what: "agents" } as const;
   await Promise.all([signIn.start(ask), signIn.start(ask)]);
-  expect(asked).toEqual(["sign-in", "cancel-sign-in", "sign-in"]);
+  expect(asked).toEqual([
+    "list",
+    "sign-in",
+    "list",
+    "cancel-sign-in",
+    "sign-in",
+  ]);
 });
 
 /** A sign-in that never shows its page, and only its first reply names the flow. */
@@ -383,6 +447,7 @@ const pageless = (isReadable: boolean) => {
     ...deps,
     providers: (body) => {
       const { op } = z.object({ op: z.string() }).parse(JSON.parse(body));
+      if (op === "list") return providers(body);
       ops.push(op);
       if (op === "sign-in-state" && !isReadable) {
         return Promise.reject(new Error("away"));
