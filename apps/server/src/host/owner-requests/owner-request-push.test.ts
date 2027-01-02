@@ -48,18 +48,37 @@ const later = (days: number) => new Date(clock().getTime() + days * DAY);
 const card = (
   n: number,
   kind: "agent question" | "voice" | "person" | "name" = "agent question"
-) =>
-  ({
-    deadline: kind === "agent question" ? later(2).toISOString() : null,
-    draft: null,
-    group: kind === "person" ? "guessed person" : kind,
-    kind,
-    pushId: n.toString(16).padStart(16, "0"),
-    question: "Pay Kit's invoice?",
-    ref: `dec_${n}`,
-    subject: null,
-    title: "It is due.",
-  }) as checks.OpenRequestForOwner;
+): checks.OpenRequestForOwner => ({
+  about: [],
+  asker: kind === "agent question" ? "planner" : "life",
+  at: kind === "agent question" ? clock().toISOString() : null,
+  cardVersion: "0000000000000000",
+  clips: [],
+  confirm: [],
+  context: null,
+  deadline: kind === "agent question" ? later(2).toISOString() : null,
+  draft: null,
+  goal: null,
+  group: kind === "person" ? "guessed person" : kind,
+  isWaitingOnOwner: true,
+  kind: kind === "name" ? "person" : kind,
+  lifeLinks: [],
+  likelyPeople: [],
+  links: [],
+  matter: null,
+  notSent: null,
+  onMatters: [],
+  onSilence: null,
+  options: [],
+  pushId: n.toString(16).padStart(16, "0"),
+  question: "Pay Kit's invoice?",
+  ref: `dec_${n}`,
+  ridesOn: { matterIds: [], matters: 0, observations: 0, pages: 0 },
+  said: null,
+  since: null,
+  subject: null,
+  title: "It is due.",
+});
 const cards = (
   n: number,
   kind?: "agent question" | "voice" | "person" | "name"
@@ -334,12 +353,11 @@ test("while a run holds the lock a new request still pushes, from its own lines 
   open = [
     ...cards(2),
     {
-      group: "agent question",
-      kind: "agent question",
+      ...card(99),
       pushId: pushIdOf(id),
       ref: id,
     },
-  ] as checks.OpenRequestForOwner[];
+  ];
   held.mockReturnValue(false);
   await pushNewRequestsIfChanged();
   expect(push).toHaveBeenCalledTimes(1);
@@ -383,9 +401,12 @@ test("typed-card-never-pushes: his typed card is asked and silently delivered in
   );
   expect(append).toHaveBeenCalledTimes(1);
   expect(
-    (
-      (append.mock.calls[0]?.[2] ?? []) as { kind: string; silent?: true }[]
-    ).map((l) => [l.kind, l.silent])
+    (append.mock.calls[0]?.[2] ?? []).map((l: unknown) => [
+      typeof l === "object" && l !== null && "kind" in l ? l.kind : undefined,
+      typeof l === "object" && l !== null && "silent" in l
+        ? l.silent
+        : undefined,
+    ])
   ).toEqual([
     ["asked", undefined],
     ["delivered", true],
@@ -409,9 +430,9 @@ test("a look while a run holds the lock removes nothing and keeps what the last 
   held.mockReturnValue(true);
   await ask();
   await pushNewRequestsIfChanged();
-  expect(push.mock.calls.flat()).not.toContainEqual(
-    expect.objectContaining({ removed: expect.anything() })
-  );
+  expect(
+    push.mock.calls.flat().some((p) => p !== undefined && "removed" in p)
+  ).toBe(false);
   held.mockReturnValue(false);
   open = cards(2);
   await pushNewRequestsIfChanged();
@@ -726,8 +747,8 @@ test('a project\'s "never push" reaches the push of a card on a matter of that p
     ...cards(1),
     {
       ...card(7),
-      matter: { id: "matter_00000000c701" },
-    } as checks.OpenRequestForOwner,
+      matter: { id: "matter_00000000c701", name: "Deposit" },
+    },
   ];
   await pushNewRequestsForOwner();
   expect(push.mock.calls.map(([p]) => p)).toEqual([
@@ -797,8 +818,9 @@ const marked = (
 // draft-ready-off-for-muted-chat: an agent's draft into a chat he set to `off` (or muted in Life) stays in the open requests and
 // never pushes; a `quiet` chat's pushes passive. Both card paths: the whole look and, while a run holds the lock, the
 // requests’ own lines.
-for (const lock of ["free", "held"] as const) {
-  test(`draft-ready-off-for-muted-chat: off and muted chats push nothing, a quiet one passive (lock ${lock})`, async () => {
+test.each(["free", "held"] as const)(
+  "draft-ready-off-for-muted-chat: off and muted chats push nothing, a quiet one passive (lock %s)",
+  async (lock) => {
     rmSync(CHAT_MARKS, { force: true });
     open = cards(1);
     await pushNewRequestsForOwner();
@@ -846,5 +868,5 @@ for (const lock of ["free", "held"] as const) {
         pushId: pushIdOf(asked[3] ?? ""),
       },
     ]);
-  });
-}
+  }
+);

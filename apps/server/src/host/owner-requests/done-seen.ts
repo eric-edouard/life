@@ -47,9 +47,11 @@ import {
 /** How often the watcher looks while a payment card is open: the payments channel's own beat. */
 const LOOK_EVERY = 5 * MIN;
 
-const PAYMENTS = EVENT_CHANNELS.find(
-  (c) => c.name === "payments"
-) as EventChannel;
+const paymentsChannel = EVENT_CHANNELS.find((c) => c.name === "payments");
+if (!paymentsChannel) {
+  throw new Error("missing payments event channel");
+}
+const PAYMENTS: EventChannel = paymentsChannel;
 
 /** The filter that sees `d`'s payment by its amount: money out of exactly its `amount` need, in its own currency. */
 function doneSeenFilterOf(
@@ -104,7 +106,9 @@ export async function readSeenDone(
   const events = await channel.read(now);
   const claimed = new Set(
     agentQuestionsNow().flatMap((d) =>
-      d.doneSeen?.state === "seen" && d.doneSeen.eventId
+      d.doneSeen?.state === "seen" &&
+      d.doneSeen.eventId !== undefined &&
+      d.doneSeen.eventId !== ""
         ? [d.doneSeen.eventId]
         : []
     )
@@ -131,10 +135,13 @@ export async function readSeenDone(
     const left = ofAmount.get(d.id)?.filter((e) => !claimed.has(e.eventId));
     const [only] = left ?? [];
     if (only && left?.length === 1) {
+      const paidAt = only.at ?? only.day;
       found.set(d.id, {
         eventId: only.eventId,
-        ...(only.at || only.day ? { paidAt: only.at ?? only.day } : {}),
-        ...(only.payee ? { payee: only.payee } : {}),
+        ...(paidAt !== "" ? { paidAt } : {}),
+        ...(only.payee !== undefined && only.payee !== ""
+          ? { payee: only.payee }
+          : {}),
         state: "maybe",
       });
     }
@@ -217,18 +224,18 @@ export async function lookForPaymentsDone(now = clock().getTime()) {
     const seenDone = await readSeenDone(open, now);
     // Each line in the owner-requests turn, on a card still open then (`recordDoneSeenIfOpen`); one refused busy waits for the next look.
     await Promise.allSettled(
-      open.map(({ doneSeen: was, id }) => {
+      open.flatMap(({ doneSeen: was, id }) => {
         const found = seenDone.get(id);
         if (!found) {
           // A `maybe` whose payment another card took (or that is no longer its only one) is taken back.
           return was?.state === "maybe"
-            ? recordDoneSeenIfOpen(id, { state: "not_found" })
-            : undefined;
+            ? [recordDoneSeenIfOpen(id, { state: "not_found" })]
+            : [];
         }
         // A `maybe` is put to him once, not every look.
         return was?.state === found.state && was.eventId === found.eventId
-          ? undefined
-          : recordDoneSeenIfOpen(id, found);
+          ? []
+          : [recordDoneSeenIfOpen(id, found)];
       })
     );
   } catch (e) {
@@ -301,16 +308,16 @@ export async function lookForAccessDone(read = readAccessNow, now = clock()) {
     }
     const statuses = await read();
     await Promise.allSettled(
-      open.map((d) => {
+      open.flatMap((d) => {
         const need = accessOf(d.needs);
         if (need === undefined) {
-          return undefined;
+          return [];
         }
         const steps = accessStepsOf(need.steps, statuses);
         const next = steps.find((step) => step.status !== "done");
         if (next === undefined) {
           clearComputerHandoff(d.id);
-          return recordDoneSeenIfOpen(d.id, { state: "seen" });
+          return [recordDoneSeenIfOpen(d.id, { state: "seen" })];
         }
         if (liveHandoffIds.has(d.id)) {
           updateComputerHandoff(d.id, {
@@ -323,7 +330,7 @@ export async function lookForAccessDone(read = readAccessNow, now = clock()) {
             })),
           });
         }
-        return undefined;
+        return [];
       })
     );
     if (liveMessagesHandoffIds.length > 0) {

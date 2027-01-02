@@ -10,7 +10,10 @@ import { editDraftByHand } from "../../memory/needs-owner/hand-edit";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import { typedRequestOf } from "../../memory/owner-requests/request-submission";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
-import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
+import {
+  OWNER_REQUESTS,
+  OWNER_REQUESTS_VERSION,
+} from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { keepAskFile } from "../../test-data/keep-ask-file";
 import {
@@ -36,7 +39,11 @@ afterEach(() => {
   rmSync(OWNER_REQUESTS, { force: true });
 });
 
-const uploaded = async (bytes: string, name: string, type = "image/jpeg") => {
+const uploaded = async (
+  bytes: string,
+  name: string,
+  type = "image/jpeg"
+): Promise<string> => {
   const { id } = await keepAskFile(bytes);
   const draft = await withDraftFilesOf(
     {
@@ -46,15 +53,51 @@ const uploaded = async (bytes: string, name: string, type = "image/jpeg") => {
     },
     undefined
   );
-  return draft?.files?.[0] as string;
+  const file = draft?.files?.[0];
+  if (file === undefined) {
+    throw new Error("missing draft file");
+  }
+  return file;
 };
 
 /** A card naming `path` in its draft, in `state`. */
-const card = (path: string, state: SubmittedRequestForOwner["state"]) =>
-  ({
-    draft: { files: [{ path }] },
-    state,
-  }) as unknown as SubmittedRequestForOwner;
+const card = (
+  path: string,
+  state: SubmittedRequestForOwner["state"],
+  more: Partial<SubmittedRequestForOwner> = {}
+): SubmittedRequestForOwner => ({
+  asker: "agent_service",
+  at: NOW.toISOString(),
+  context: "Draft file test",
+  deadline: at(60 * MIN).toISOString(),
+  draft: {
+    channel: "line",
+    chat: "!kit:life.local",
+    files: [
+      {
+        mime: "image/jpeg",
+        name: basename(path),
+        path,
+        sha256: "0".repeat(64),
+        size: 1,
+      },
+    ],
+    to: "Kit",
+  },
+  id: "dec_000000000001",
+  kind: "asked",
+  links: [],
+  onSilence: null,
+  options: [
+    { id: "send", label: "Send", outgoing: true },
+    { id: "drop", label: "Drop" },
+  ],
+  question: "Send this?",
+  schemaVersion: OWNER_REQUESTS_VERSION,
+  state,
+  title: "Draft file test",
+  ...more,
+});
 
 test("an upload is copied to draft-files/<sha256>/<name>, its name kept and safe, an extension from its type when it has none", async () => {
   const path = await uploaded("made-up photo", "IMG_2041.jpg");
@@ -107,28 +150,24 @@ test("the sweep keeps a file copied a minute ago and one a card holds, and remov
 
 test("an answered card holds its files only while its send is in flight; a non-send answer, sent back or lapsed one holds none", async () => {
   setSystemTime(at(-2 * 60 * MIN));
-  const paths = await Promise.all(
-    ["sending", "dropped", "sent-back", "lapsed"].map((n) =>
-      uploaded(`${n} photo`, `${n}.jpg`)
-    )
-  );
+  const [sending, dropped, sentBack, lapsed] = await Promise.all([
+    uploaded("sending photo", "sending.jpg"),
+    uploaded("dropped photo", "dropped.jpg"),
+    uploaded("sent-back photo", "sent-back.jpg"),
+    uploaded("lapsed photo", "lapsed.jpg"),
+  ]);
   setSystemTime(at(MIN));
-  const answered = (path: string, option: string) =>
-    ({
-      answer: { at: NOW.toISOString(), options: [option] },
-      draft: { channel: "line", chat: "!kit:life.local", files: [{ path }] },
-      options: [
-        { id: "send", label: "Send", outgoing: true },
-        { id: "drop", label: "Drop" },
-      ],
-      state: "answered",
-    }) as unknown as SubmittedRequestForOwner;
-  const [sending, dropped, sentBack, lapsed] = paths as [
-    string,
-    string,
-    string,
-    string,
-  ];
+  const answered = (path: string, option: string): SubmittedRequestForOwner =>
+    card(path, "answered", {
+      answer: {
+        at: NOW.toISOString(),
+        id: "dec_000000000001",
+        kind: "answered",
+        options: [option],
+        schemaVersion: OWNER_REQUESTS_VERSION,
+        via: "connector",
+      },
+    });
   expect(
     sweepDraftFiles(() => [
       answered(sending, "send"),

@@ -59,8 +59,10 @@ export async function writeWaitChecks(
       wait: m.watch ?? null,
     })),
     open: open.length,
-    openWithoutNextLook: open.filter((m) => !(m.nextLook ?? m.watch?.until))
-      .length,
+    openWithoutNextLook: open.filter((m) => {
+      const next = m.nextLook ?? m.watch?.until;
+      return next === undefined || next === "";
+    }).length,
   });
   return { failed: res.failed.length };
 }
@@ -71,15 +73,16 @@ export async function lookAt(
   opts: { limit?: number; moves?: boolean; parallel?: number } = {},
   readers?: ObserverReaders
 ) {
-  const picked = opts.moves
-    ? readOpenMatters(deletionsNow())
-        .filter(
-          (m) =>
-            isOpenMatter(m) &&
-            m.steps.some((s) => isOwedByHim(s.kind ?? "to_do") && !s.ending)
-        )
-        .map((m) => m.id)
-    : ids;
+  const picked =
+    opts.moves === true
+      ? readOpenMatters(deletionsNow())
+          .filter(
+            (m) =>
+              isOpenMatter(m) &&
+              m.steps.some((s) => isOwedByHim(s.kind ?? "to_do") && !s.ending)
+          )
+          .map((m) => m.id)
+      : ids;
   const only = picked.slice(0, opts.limit ?? picked.length);
   const lanes = Math.min(Math.max(1, opts.parallel ?? 4), only.length);
   const results = await Promise.all(

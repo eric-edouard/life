@@ -1,6 +1,8 @@
 import { expect, spyOn, test } from "bun:test";
 import { appendFileSync, rmSync } from "node:fs";
 
+import { z } from "zod";
+
 import { appendJsonl } from "../../core/jsonl";
 import { recentEvents } from "../../core/log";
 import { pushIdOf } from "../../core/push-id";
@@ -27,7 +29,7 @@ import {
   noReads,
   pushed,
   updates,
-  useAppointmentCalendar,
+  useAppointmentCalendar as setupAppointmentCalendar,
   writeNightAppointments,
 } from "../../test-data/appointments-calendar-test-harness";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
@@ -40,7 +42,7 @@ import {
   syncAppointments,
 } from "./appointments-calendar";
 
-useAppointmentCalendar();
+setupAppointmentCalendar();
 
 const appointment = (over: Partial<Appointment> = {}): Appointment => ({
   allDay: false,
@@ -97,6 +99,18 @@ test("an unconfirmed appointment is marked (Life); confirming it changes its eve
     from: "2026-11-17",
     to: "2026-11-20",
   });
+});
+
+test("an agreed appointment with a null link omits the meeting link line", () => {
+  const draft = appointmentDraft(
+    {
+      ...appointment(),
+      agreed: { link: null, unit: "u_1" },
+    },
+    false
+  );
+  expect(draft.text).not.toContain("Meeting link:");
+  expect(draft.text).toContain("Agreed in u_1.");
 });
 
 test("an event Life wrote and no longer lists is a refusal only when Google says it is gone", async () => {
@@ -232,14 +246,13 @@ test("one draft per meeting: the night's and the arrival's of one start are one,
     unit: "unit_0000000000aa",
     zone: "UTC",
   });
-  const night = [
-    appointment({
-      end: "2031-03-12 11:00",
-      id: "apt_000000000011",
-      start: "2031-03-12 10:00",
-      zone: "UTC",
-    }),
-  ];
+  const firstNight = appointment({
+    end: "2031-03-12 11:00",
+    id: "apt_000000000011",
+    start: "2031-03-12 10:00",
+    zone: "UTC",
+  });
+  const night = [firstNight];
   const arrivals = [
     arrival("apt_0000000000aa", "2031-03-12 10:00", "2031-03-12 11:00"),
     // Ended at 08:00 today, read late: never written.
@@ -291,10 +304,7 @@ test("one draft per meeting: the night's and the arrival's of one start are one,
   expect(held.map((a) => a.id)).toEqual(["apt_000000000011"]);
   // Its own id's night first: a second night of the same start never takes it.
   const two = plannedOf(
-    [
-      night[0] as Appointment,
-      { ...(night[0] as Appointment), id: "apt_0000000000aa" },
-    ],
+    [firstNight, { ...firstNight, id: "apt_0000000000aa" }],
     arrivals,
     new Map(),
     () => true,
@@ -305,7 +315,7 @@ test("one draft per meeting: the night's and the arrival's of one start are one,
     ["apt_0000000000aa", true],
   ]);
   // Past the arrival's window, its event's mark keeps it agreed, link and all.
-  const [kept = night[0] as Appointment] = plannedOf(
+  const [kept = firstNight] = plannedOf(
     night,
     [],
     new Map([["apt_000000000011", { link: "https://meet.example.com/x" }]]),
@@ -314,9 +324,7 @@ test("one draft per meeting: the night's and the arrival's of one start are one,
   );
   const draft = appointmentDraft(kept, false);
   expect(draft.text).toContain("Meeting link: https://meet.example.com/x");
-  expect(draft.hash).not.toBe(
-    appointmentDraft(night[0] as Appointment, false).hash
-  );
+  expect(draft.hash).not.toBe(appointmentDraft(firstNight, false).hash);
   // A whole day: the same day in another zone is another meeting, never joined.
   const day = { allDay: true, end: "2031-06-01", start: "2031-06-01" };
   const apart = plannedOf(
@@ -463,11 +471,14 @@ test("his Remove holds in another calendar; his Undo is its own outcome, whateve
   agreed("2031-03-12 10:00", ["whatsapp|m1"]);
   await syncAppointments(NOW);
   const [event, e] = [...events][0] ?? [];
-  const id = e?.props.lifeAppointment ?? "";
+  if (event === undefined || !e) {
+    throw new Error("missing created event");
+  }
+  const id = e.props.lifeAppointment ?? "";
   // An agent confirmed it with him.
-  events.set(event ?? "", {
-    ...(e as NonNullable<typeof e>),
-    props: { ...e?.props, lifeConfirmed: "yes" },
+  events.set(event, {
+    ...e,
+    props: { ...e.props, lifeConfirmed: "yes" },
   });
   expect(await removeAppointment(id, NOW)).toEqual({ result: "removed" });
   setSettings({
@@ -481,7 +492,7 @@ test("his Remove holds in another calendar; his Undo is its own outcome, whateve
   agreed("2031-03-13 10:00", ["whatsapp|m2"]);
   const { create } = fake;
   fake.create = (f, props) =>
-    f.summary?.includes("Coffee") && props.lifeAppointment !== id
+    f.summary?.includes("Coffee") === true && props.lifeAppointment !== id
       ? Promise.reject(new Error("gog calendar create: offline"))
       : create(f, props);
   expect(await restoreAppointment(id, NOW)).toEqual({ result: "restored" });
@@ -514,13 +525,16 @@ test("a night-only appointment he confirmed comes back confirmed after his Remov
   ]);
   await syncAppointments(NOW);
   const [event, e] = [...events][0] ?? [];
+  if (event === undefined || !e) {
+    throw new Error("missing created event");
+  }
   expect(e).toMatchObject({
     busy: false,
     summary: "(Life) Session at the clinic",
   });
-  events.set(event ?? "", {
-    ...(e as NonNullable<typeof e>),
-    props: { ...e?.props, lifeConfirmed: "yes" },
+  events.set(event, {
+    ...e,
+    props: { ...e.props, lifeConfirmed: "yes" },
   });
   expect(await removeAppointment("apt_000000000001", NOW)).toEqual({
     result: "removed",
@@ -540,9 +554,22 @@ test("remove_or_restore_life_appointment is his token's only; read_life_calendar
   agreed("2031-03-12 10:00", ["whatsapp|m1"]);
   await syncAppointments(NOW);
   const id = [...events.values()][0]?.props.lifeAppointment ?? "";
-  const call = async (name: string, args: object, over = {}) =>
-    (await rpc(await token(over), "tools/call", { arguments: args, name })).json
-      .result;
+  const ToolResult = z.object({
+    content: z.array(z.object({ text: z.string() })),
+    isError: z.boolean().optional(),
+  });
+  const call = async (name: string, args: object, over = {}) => {
+    const res = await rpc(await token(over), "tools/call", {
+      arguments: args,
+      name,
+    });
+    const body: unknown = res.json;
+    return ToolResult.parse(
+      typeof body === "object" && body !== null && "result" in body
+        ? body.result
+        : undefined
+    );
+  };
   const byAgent = await call("remove_or_restore_life_appointment", {
     action: "remove",
     appointment: id,
@@ -552,7 +579,8 @@ test("remove_or_restore_life_appointment is his token's only; read_life_calendar
   const read = await call("read_life_calendar_appointment", {
     pushId: pushIdOf(id),
   });
-  expect(JSON.parse(read.content[0].text)).toMatchObject({
+  const readText = read.content[0]?.text ?? "";
+  expect(JSON.parse(readText)).toMatchObject({
     appointment: id,
     link: "https://meet.example.com/kit-lou",
     removedAt: null,
@@ -560,14 +588,10 @@ test("remove_or_restore_life_appointment is his token's only; read_life_calendar
   });
   // Its push's id is keyed by this run's secret: the fixture holds a steady one.
   const steadyPush = (text: string) => ({
-    ...JSON.parse(text),
+    ...z.record(z.string(), z.unknown()).parse(JSON.parse(text)),
     pushId: "0123456789abcdef",
   });
-  expectWire(
-    "read_life_calendar_appointment",
-    steadyPush(read.content[0].text),
-    true
-  );
+  expectWire("read_life_calendar_appointment", steadyPush(readText), true);
   expect(
     (
       await call("read_life_calendar_appointment", {
@@ -581,18 +605,16 @@ test("remove_or_restore_life_appointment is his token's only; read_life_calendar
     { action: "remove", appointment: id },
     { agent: undefined }
   );
-  expect(JSON.parse(mine.content[0].text)).toEqual({ result: "removed" });
-  expectWire(
-    "remove_or_restore_life_appointment_removed",
-    mine.content[0].text
-  );
+  const mineText = mine.content[0]?.text ?? "";
+  expect(JSON.parse(mineText)).toEqual({ result: "removed" });
+  expectWire("remove_or_restore_life_appointment_removed", mineText);
   // Removed from the push: its sheet opens as removed.
   const removed = await call("read_life_calendar_appointment", {
     appointment: id,
   });
   expectWire(
     "read_life_calendar_appointment_removed",
-    steadyPush(removed.content[0].text),
+    steadyPush(removed.content[0]?.text ?? ""),
     true
   );
 });

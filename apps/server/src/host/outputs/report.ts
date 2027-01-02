@@ -63,10 +63,16 @@ export interface Night {
   /** The matters that ended on the night's day (`doneOf`), and how: what got done, whoever closed it. */
   done: { name: string; relation: string }[];
   /** The days whose episodes were read again, and how many episodes they hold. */
-  episodes: Result<typeof episodes>;
-  extracted: Result<typeof extract>;
+  episodes: Pick<
+    Result<typeof episodes>,
+    "agreement" | "episodes" | "model" | "people" | "read" | "units"
+  >;
+  extracted: Pick<Result<typeof extract>, "model" | "read">;
   /** The files the night read (`describeFiles`): its failed calls and missing tools never fail the night. */
-  files?: Result<typeof describeFiles>;
+  files?: Pick<
+    Result<typeof describeFiles>,
+    "copied" | "described" | "failed" | "missing" | "read"
+  >;
   /** The first day of the window the night read, to its own day. */
   from: string;
   /** The importance-3 page lines among `observed` not retired, each with its observation (`id`) and its home page's name (`page`). */
@@ -75,7 +81,10 @@ export interface Night {
   marked: { name: string; relation: string }[];
   /** Observations that show and whose source line was first cited since the last good night (`newSince`): hand runs' included. */
   observed: number;
-  paged: Result<typeof pages> | null;
+  paged: Pick<
+    Result<typeof pages>,
+    "changes" | "corrections" | "dropped" | "model"
+  > | null;
   /** His engine's quota as the night ended (`quotaLine`), when it has one. */
   quota?: string;
   /** What waits on his word (`readRequestsForNightReport`: all but the ending checks), in their order (`requestOrderOf`): every one, none left out. */
@@ -113,26 +122,27 @@ function waitingRow(c: RequestForOwner) {
       c.question,
       ...(c.draft ? draftWords(c.draft) : []),
       ...(first && c.options.length > 1 ? [`Recommended: ${first.label}`] : []),
-      ...(c.deadline ? [`by ${localTime(c.deadline)}`] : []),
+      ...(c.deadline !== null && c.deadline !== ""
+        ? [`by ${localTime(c.deadline)}`]
+        : []),
       `asked by ${c.asker}`,
-      ...(c.session ? [c.session] : []),
+      ...(c.session !== undefined && c.session !== "" ? [c.session] : []),
     ].join(" · "),
   };
 }
 
 /** One row of a section as text. */
-function textLine(s: Section) {
-  switch (s.kind) {
-    case "observations":
-      return s.list.map((f) => `- ${f.text} [${f.page}]`);
-    case "changes":
-      return s.list.map(
-        (c) =>
-          `- ${c.page}: +${c.added} added, ${c.moved} moved to Earlier, ${c.removed} removed`
-      );
-    default:
-      return s.list.map((p) => `- ${p.name}: ${p.relation}`);
+function textLine(s: Section): string[] {
+  if (s.kind === "observations") {
+    return s.list.map((f) => `- ${f.text} [${f.page}]`);
   }
+  if (s.kind === "changes") {
+    return s.list.map(
+      (c) =>
+        `- ${c.page}: +${c.added} added, ${c.moved} moved to Earlier, ${c.removed} removed`
+    );
+  }
+  return s.list.map((p) => `- ${p.name}: ${p.relation}`);
 }
 
 /** The text of a digest: the HTML's plain alternative. */
@@ -171,7 +181,7 @@ function watcherLine() {
   if (h && isWatcherPolling(h)) {
     return "the watcher is polling";
   }
-  return `the watcher is NOT POLLING (last good poll ${h?.lastOkAt ? localTime(h.lastOkAt) : "never"}), so its store, read as it stands, may lag`;
+  return `the watcher is NOT POLLING (last good poll ${h?.lastOkAt !== undefined && h.lastOkAt !== null && h.lastOkAt !== "" ? localTime(h.lastOkAt) : "never"}), so its store, read as it stands, may lag`;
 }
 
 /** The report of a night that committed. */
@@ -223,7 +233,7 @@ export function successReport(day: string, ms: number, n: Night) {
         : []),
       n.archive,
       n.backup,
-      ...(n.quota ? [n.quota] : []),
+      ...(n.quota !== undefined && n.quota !== "" ? [n.quota] : []),
       ...(n.screen ? [n.screen] : []),
       ...n.spent,
       "Failures: none",
@@ -238,7 +248,7 @@ export function successReport(day: string, ms: number, n: Night) {
         kind: "pairs",
         list: lifeRequests.map((c) => ({
           name: c.question,
-          relation: `${c.context ? `${c.context} · ` : ""}${ridesText(c.ridesOn)}`,
+          relation: `${c.context !== null && c.context !== "" ? `${c.context} · ` : ""}${ridesText(c.ridesOn)}`,
         })),
         title: "Checks",
       },
@@ -314,18 +324,20 @@ function alert(
 }
 
 /** The alert for an action that failed: his words are in it, so he can do the thing by hand. */
-export const actFailedReport = (a: LedgerEntry) =>
-  alert(a.at, "Life action", {
+export const actFailedReport = (a: LedgerEntry) => {
+  const title = typeof a.after.title === "string" ? a.after.title : a.target;
+  return alert(a.at, "Life action", {
     failure: { error: a.error ?? "", step: `${a.kind} ${a.target}` },
     notes: [
       `You said: “${a.instruction?.quote}”`,
       `Do it by hand, after a look at what is already there. Details: derived/log, memory/ledger.jsonl (${a.id})`,
     ],
-    preheader: `Could not ${a.kind} “${a.after.title ?? a.target}”: ${a.error}`,
+    preheader: `Could not ${a.kind} “${title}”: ${a.error}`,
     stats: [{ label: "at", value: time(a.at) }],
-    subject: `could not ${a.kind}: ${a.after.title ?? a.target}`,
+    subject: `could not ${a.kind}: ${title}`,
     verdict: "FAILED",
   });
+};
 
 /** The alert for to-dos a deletion could not take off his list, each by its title and why: the deletion stands, so he takes them off by hand. */
 export const todosLeftReport = (
@@ -360,7 +372,7 @@ export const redCards = (cards: readonly Card[]) =>
 
 /** A past card's alert key: one a day per problem; a crash loop's, on the day of its last crash. */
 export const alertKeyOf = (c: Pick<Card, "at" | "id" | "word">, now: Date) =>
-  isCrashLoopCard(c) && c.at
+  isCrashLoopCard(c) && c.at !== undefined && c.at !== null && c.at !== ""
     ? `alert/${c.id}/loop/${localDate(c.at)}`
     : `alert/${c.id}/${c.word}/${dayNow(now)}`;
 
@@ -388,7 +400,8 @@ export async function unsent(keys: string[]) {
   sent ??= new Set(
     (await recentEvents<{ key: string }>(8, "email.sent")).map((e) => e.key)
   );
-  return keys.filter((k) => !sent?.has(k));
+  const seen = sent;
+  return keys.filter((k) => !seen.has(k));
 }
 
 /** The cards among `cards` whose alert has not gone out yet. */

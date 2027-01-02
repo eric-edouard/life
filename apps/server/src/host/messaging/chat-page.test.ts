@@ -149,7 +149,7 @@ async function pagedIds(
     const p: Page = await page({ ...ask, before, limit });
     ids.push(...p.messages.map((m) => m.id));
     before = p.earlier;
-    if (!before) {
+    if (before === null || before === "") {
       return ids;
     }
   }

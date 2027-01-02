@@ -11,7 +11,7 @@ const requestWebAddress = async (ask?: object): Promise<0 | 1> => {
     ...(ask ? { body: JSON.stringify(ask), method: "POST" } : {}),
   });
   if (!(res.ok && res.body)) {
-    console.error(await res.text());
+    process.stderr.write(`${await res.text()}\n`);
     return 1;
   }
   // One JSON line per stage (`{"stage":…}`) on a pick, then the answer's line.
@@ -20,7 +20,9 @@ const requestWebAddress = async (ask?: object): Promise<0 | 1> => {
     process.stdout.write(chunk);
     printed += Buffer.from(chunk).toString("utf8");
   }
-  return printed.trimEnd().split("\n").at(-1)?.startsWith('{"error"') ? 1 : 0;
+  return printed.trimEnd().split("\n").at(-1)?.startsWith('{"error"') === true
+    ? 1
+    : 0;
 };
 
 /** Builds `bun life web-address` (`status|check|pick|change|own-domain`). Zero options on `web-address` itself. */

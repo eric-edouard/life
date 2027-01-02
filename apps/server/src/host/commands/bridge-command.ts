@@ -1,3 +1,6 @@
+import type { Interface } from "node:readline/promises";
+import { createInterface } from "node:readline/promises";
+
 import { Command } from "commander";
 
 import { forgetCached } from "../../core/cached";
@@ -58,27 +61,61 @@ function drawQr(data: string) {
   );
 }
 
+const writeOut = (line: string): void => {
+  process.stdout.write(`${line}\n`);
+};
+
+const writeErr = (line: string): void => {
+  process.stderr.write(`${line}\n`);
+};
+
+type ReadLine = (label: string) => Promise<string>;
+
+function createLineReader(): { readLine: ReadLine; close: () => void } {
+  let state: { rl: Interface; lines: AsyncIterator<string> } | undefined;
+  return {
+    readLine: async (label: string): Promise<string> => {
+      process.stdout.write(`${label} `);
+      if (!state) {
+        const rl = createInterface({ input: process.stdin });
+        state = { rl, lines: rl[Symbol.asyncIterator]() };
+      }
+      const next = await state.lines.next();
+      return next.done === true ? "" : next.value;
+    },
+    close: (): void => {
+      state?.rl.close();
+      state = undefined;
+    },
+  };
+}
+
 async function add(n: Network): Promise<void> {
   const { needsKeys: keys } = await ensureBridgeAdded(n);
   if (!keys) {
-    console.log(`${n.label} bridge running.`);
+    writeOut(`${n.label} bridge running.`);
   }
-  if (!(keys || (await readBlock(n.name)))) {
-    console.log(`${n.label} is linked already.`);
+  const block = keys ? undefined : await readBlock(n.name);
+  if (!keys && (block === undefined || block === "")) {
+    writeOut(`${n.label} is linked already.`);
   } else if (process.stdin.isTTY) {
     await link(n);
   } else if (keys && takesOwnKeys(n)) {
-    console.log(
+    writeOut(
       `${n.label} needs your own keys first: bun life bridge link ${n.name}`
     );
   } else {
-    console.log(`Link it in a terminal: bun life bridge link ${n.name}`);
+    writeOut(`Link it in a terminal: bun life bridge link ${n.name}`);
   }
 }
 
-function ask(name: string, isHidden: boolean): string {
+async function ask(
+  name: string,
+  isHidden: boolean,
+  readLine: ReadLine
+): Promise<string> {
   if (!isHidden) {
-    return prompt(`${name}:`) ?? "";
+    return await readLine(`${name}:`);
   }
   // Ctrl-C still ends the CLI, its echo given back first.
   const abort = (): never => {
@@ -88,29 +125,29 @@ function ask(name: string, isHidden: boolean): string {
   process.once("SIGINT", abort);
   hostPlatform.setTerminalEcho(false);
   try {
-    return prompt(`${name}:`) ?? "";
+    return await readLine(`${name}:`);
   } finally {
     hostPlatform.setTerminalEcho(true);
     process.off("SIGINT", abort);
-    console.log("");
+    writeOut("");
   }
 }
 
 function show(step: LoginStep): void {
-  if (step.instructions) {
-    console.log(step.instructions);
+  if (step.instructions !== undefined && step.instructions !== "") {
+    writeOut(step.instructions);
   }
   const shown = step.display_and_wait;
-  if (shown?.type === "qr" && shown.data) {
+  if (shown?.type === "qr" && shown.data !== undefined && shown.data !== "") {
     drawQr(shown.data);
-  } else if (shown?.data) {
-    console.log(shown.data);
+  } else if (shown?.data !== undefined && shown.data !== "") {
+    writeOut(shown.data);
   }
 }
 
-async function signIn(step: CookieStep) {
+async function signIn(step: CookieStep, readLine: ReadLine) {
   if (hasSignInBrowser()) {
-    console.log(
+    writeOut(
       `Sign in to ${step.url} in the window that opens; it closes by itself once you're in.`
     );
     const controller = new AbortController();
@@ -126,7 +163,7 @@ async function signIn(step: CookieStep) {
     }
   }
   // Read from the clipboard: a copied request is several lines, longer than a terminal line can hold.
-  prompt(
+  await readLine(
     `${NO_SIGN_IN_BROWSER}\nOr, signed in at ${step.url} in another browser: developer tools → Network, reload, right-click a request to it → Copy as cURL, then press Enter.`
   );
   return cookieValues(
@@ -135,72 +172,85 @@ async function signIn(step: CookieStep) {
   );
 }
 
-async function readAnswers(step: LoginStep) {
+async function readAnswers(step: LoginStep, readLine: ReadLine) {
   if (step.type !== "cookies") {
-    return Object.fromEntries(
-      (step.user_input?.fields ?? []).map((f) => [
+    const entries: [string, string][] = [];
+    for (const f of step.user_input?.fields ?? []) {
+      entries.push([
         f.id,
-        ask(f.name ?? f.id, f.type === "password"),
-      ])
-    );
+        await ask(f.name ?? f.id, f.type === "password", readLine),
+      ]);
+    }
+    return Object.fromEntries(entries);
   }
-  const found = await signIn(step.cookies ?? {});
+  const found = await signIn(step.cookies ?? {}, readLine);
   for (const f of (step.cookies?.fields ?? []).filter(
-    (x): boolean | undefined => x.required && !found.has(x.id)
+    (x): boolean => x.required === true && !found.has(x.id)
   )) {
-    found.set(f.id, ask(f.id, true));
+    found.set(f.id, await ask(f.id, true, readLine));
   }
   return Object.fromEntries(found);
 }
 
 async function link(n: Network, flow?: string): Promise<void> {
-  const pending = await pendingAppKeys(n);
-  const carried = carriedKeysFor(n, pending);
-  if (carried) {
-    await saveAppKeys(n, carried);
-  } else if (pending.length > 0) {
-    console.log(
-      `${n.label} needs your own keys, from ${n.appKeys?.opens}. ${n.appKeys?.hint}`
-    );
-    const answers = Object.fromEntries(
-      pending.map(({ path }) => {
-        const key = path.split(".").pop() as string;
-        return [path, ask(key, n.appKeys?.secret.includes(path) ?? false)];
-      })
-    );
-    await saveAppKeys(n, answers);
+  const reader = createLineReader();
+  try {
+    const pending = await pendingAppKeys(n);
+    const carried = carriedKeysFor(n, pending);
+    if (carried) {
+      await saveAppKeys(n, carried);
+    } else if (pending.length > 0) {
+      writeOut(
+        `${n.label} needs your own keys, from ${n.appKeys?.opens}. ${n.appKeys?.hint}`
+      );
+      const entries: [string, string][] = [];
+      for (const { path } of pending) {
+        const key = path.split(".").at(-1) ?? path;
+        entries.push([
+          path,
+          await ask(
+            key,
+            n.appKeys?.secret.includes(path) ?? false,
+            reader.readLine
+          ),
+        ]);
+      }
+      await saveAppKeys(n, Object.fromEntries(entries));
+    }
+    const chosen = flow ?? n.loginFlow;
+    writeOut(`Linking ${n.label} (${chosen})…`);
+    let step = await startLogin(n.name, chosen);
+    while (step.type !== "complete") {
+      show(step);
+      const answers = await readAnswers(step, reader.readLine);
+      const next = await submitLoginStep(n.name, step, answers);
+      rememberForm(n, step.step_id, answers, next);
+      step = next;
+    }
+    if (afterLinked(n)) {
+      writeOut(`${n.label} is on: Life copies it from now on.`);
+    }
+    writeOut(`${n.label} linked.`);
+  } finally {
+    reader.close();
   }
-  const chosen = flow ?? n.loginFlow;
-  console.log(`Linking ${n.label} (${chosen})…`);
-  let step = await startLogin(n.name, chosen);
-  while (step.type !== "complete") {
-    show(step);
-    const answers = await readAnswers(step);
-    const next = await submitLoginStep(n.name, step, answers);
-    rememberForm(n, step.step_id, answers, next);
-    step = next;
-  }
-  if (afterLinked(n)) {
-    console.log(`${n.label} is on: Life copies it from now on.`);
-  }
-  console.log(`${n.label} linked.`);
 }
 
 async function remove(n: Network): Promise<void> {
   const result = await removeMessagingNetwork(n.name);
   if (result.logoutWarning !== undefined) {
-    console.error(`logout: ${result.logoutWarning}`);
+    writeErr(`logout: ${result.logoutWarning}`);
   }
-  console.log(`${n.label} removed; what Life archived of it stays.`);
+  writeOut(`${n.label} removed; what Life archived of it stays.`);
 }
 
 const readNetworkArgument = (name: string): Network | undefined => {
   const n = NETWORKS.find((x): boolean => x.name === name);
   if (!n) {
-    console.error(
+    writeErr(
       `usage: bun life bridge [status] | add|link|remove <${NETWORKS.map((x): Network["name"] => x.name).join("|")}> [flow]`
     );
-    return;
+    return undefined;
   }
   return n;
 };
@@ -220,7 +270,7 @@ export function buildBridgeCommand(slot: ExitSlot): Command {
     // A removal whose files another program held is tried again: its folder is what is left of it.
     const isHere = verb === "remove" ? hasBridgeFiles(n) : isAdded(n);
     if (verb !== "add" && !isHere) {
-      console.error(`${n.label} isn't added: bun life bridge add ${n.name}`);
+      writeErr(`${n.label} isn't added: bun life bridge add ${n.name}`);
       return 2;
     }
     // The words alone, never a crash's stack.

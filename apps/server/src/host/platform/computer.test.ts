@@ -167,7 +167,7 @@ describe("effectiveVoiceTranscriberOf", (): void => {
 });
 
 test("setup-language-mode-server-authority: the lightweight CLI takes names and the capability already read", async (): Promise<void> => {
-  const output = spyOn(console, "log").mockImplementation(() => undefined);
+  const output = spyOn(process.stdout, "write").mockReturnValue(true);
   try {
     expect(
       await runCommander(buildComputerCommand, [
@@ -177,7 +177,7 @@ test("setup-language-mode-server-authority: the lightweight CLI takes names and 
         "true",
       ])
     ).toBe(0);
-    expect(output).toHaveBeenLastCalledWith('"hybrid"');
+    expect(output).toHaveBeenLastCalledWith('"hybrid"\n');
     expect(
       await runCommander(buildComputerCommand, [
         "--languages",
@@ -186,7 +186,7 @@ test("setup-language-mode-server-authority: the lightweight CLI takes names and 
         "true",
       ])
     ).toBe(0);
-    expect(output).toHaveBeenLastCalledWith('"hybrid"');
+    expect(output).toHaveBeenLastCalledWith('"hybrid"\n');
     expect(
       await runCommander(buildComputerCommand, [
         "--languages",
@@ -195,7 +195,7 @@ test("setup-language-mode-server-authority: the lightweight CLI takes names and 
         "false",
       ])
     ).toBe(0);
-    expect(output).toHaveBeenLastCalledWith('"mai"');
+    expect(output).toHaveBeenLastCalledWith('"mai"\n');
   } finally {
     output.mockRestore();
   }

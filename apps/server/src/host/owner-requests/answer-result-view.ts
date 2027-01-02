@@ -329,7 +329,7 @@ export function changedOf(c: RequestForOwner, a: OwnerAnswer, done: unknown[]) {
     return {
       answer: a.options[0],
       matter: c.matter,
-      step: c.subject,
+      ...(c.subject === null ? {} : { step: c.subject }),
       ...(until === undefined ? {} : { until }),
     };
   }

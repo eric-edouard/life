@@ -9,11 +9,27 @@ import { answerWithResult } from "./answer-result";
 for (const isMacApp of [false, true]) {
   test(`${isMacApp ? "Mac" : "phone"} fix-at-mac-answer-decodes: the Messages fix's Check Messages again (run-check) and Show on my computer answer in the phone's AnswerResult shape`, async () => {
     const ref = "fix:messages-automation/0.26.6 25B200";
-    const fixCard = {
+    const fixCard: OpenRequestForOwner = {
       about: [],
+      asker: "life",
+      at: null,
       cardVersion: "0000000000000000",
+      clips: [],
+      confirm: [],
+      context: null,
+      deadline: null,
+      draft: null,
+      goal: null,
       group: "fix",
+      isWaitingOnOwner: true,
+      kind: "fix",
+      lifeLinks: [],
+      likelyPeople: [],
+      links: [],
       matter: null,
+      notSent: null,
+      onMatters: [],
+      onSilence: null,
       options: [
         {
           icon: "done",
@@ -32,8 +48,14 @@ for (const isMacApp of [false, true]) {
         },
       ],
       pushId: "",
+      question: "Fix Messages automation?",
       ref,
-    } as never as OpenRequestForOwner;
+      ridesOn: { matterIds: [], matters: 0, observations: 0, pages: 0 },
+      said: null,
+      since: null,
+      subject: null,
+      title: "Fix Messages automation",
+    };
     const listed = spyOn(
       await import("../../memory/needs-owner/owner-request-model"),
       "readSingleOpenRequestForOwner"

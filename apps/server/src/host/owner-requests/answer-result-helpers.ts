@@ -98,12 +98,19 @@ export const liveOwnerQuestionOf = (ref: string) =>
 
 /** The answer's proof for a request, composed from what is stored. */
 export async function ownerRequestResult(ref: string, key?: string) {
-  let d = liveOwnerQuestionOf(ref) as SubmittedRequestForOwner;
+  let d = liveOwnerQuestionOf(ref);
+  if (!d) {
+    throw notDone(`no request ${ref}.`);
+  }
   // A repeat arrives while the first call's send still runs or waits its turn in its chat (a dropped stream): wait for
   // its outcome, never send. The read times it (`withOutcomeOf`: from its `send-started`, or the sends ahead of it).
   while (actDueOf(d) === "send" && !actOutcomeOf(d, "send")) {
     await Bun.sleep(POLL_MS);
-    d = liveOwnerQuestionOf(ref) as SubmittedRequestForOwner;
+    const next = liveOwnerQuestionOf(ref);
+    if (!next) {
+      throw notDone(`no request ${ref}.`);
+    }
+    d = next;
   }
   return await readOwnerRequestResult(d, ref, key);
 }
@@ -221,7 +228,7 @@ export async function resolveOwnerRequestAct(
         };
   const isDropped = closure?.action === "drop";
   const end: EndByHisWord = async (d) => {
-    if (problem) {
+    if (problem !== undefined && problem !== "") {
       throw new Error(problem);
     }
     if (closing.length === 0 && matterId === undefined) {
@@ -280,7 +287,7 @@ export const saidOf = (
   JSON.stringify([
     a.cardVersion ?? null,
     a.options,
-    a.note || null,
+    a.note !== undefined && a.note !== "" ? a.note : null,
     a.person ?? null,
     a.name ?? null,
     a.until ?? null,
@@ -351,8 +358,9 @@ export function repeatOf(
   if (known?.answer && saidOf(known.answer) === saidOf(baseAnswer)) {
     return ownerRequestResult(ref, known.answer.answerKey);
   }
-  return answerKey &&
-    known?.voided?.some((v) => v.answer.answerKey === answerKey)
+  return answerKey !== undefined &&
+    answerKey !== "" &&
+    known?.voided?.some((v) => v.answer.answerKey === answerKey) === true
     ? ownerRequestResult(ref, answerKey)
     : undefined;
 }
@@ -413,7 +421,7 @@ export function buildMoveEndHandlers(
       : undefined;
   const endYourMove = () => {
     // As a request's end: a step neither open nor ended is refused, never "recorded" with nothing closed.
-    if (move.problem) {
+    if (move.problem !== undefined && move.problem !== "") {
       throw new Error(move.problem);
     }
     return endByHisWord(
@@ -456,7 +464,7 @@ export function buildLifeAnswerResult(
     asker: { name: LIFE_ASKER, told: "recorded" },
     changed: {
       ...changedOf(check, asRead, done),
-      ...(recordedAs ? { recordedAs } : {}),
+      ...(recordedAs !== undefined && recordedAs !== "" ? { recordedAs } : {}),
       ...(item
         ? {
             conversations: new Set(item.voices.map((v) => v.jobId)).size,

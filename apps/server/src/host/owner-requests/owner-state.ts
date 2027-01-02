@@ -54,12 +54,16 @@ async function calendarSignal(now: Date): Promise<Signal | null> {
   );
   const on = events.find(
     (e) =>
-      e.start?.dateTime &&
-      e.end?.dateTime &&
+      e.start?.dateTime !== undefined &&
+      e.start.dateTime !== "" &&
+      e.end?.dateTime !== undefined &&
+      e.end.dateTime !== "" &&
       e.extendedProperties?.private?.lifeOutput === undefined
   );
-  const end = on?.end?.dateTime ? Date.parse(on.end.dateTime) : undefined;
-  return end
+  const endIso = on?.end?.dateTime;
+  const end =
+    endIso !== undefined && endIso !== "" ? Date.parse(endIso) : undefined;
+  return end !== undefined && Number.isFinite(end)
     ? { badUntil: end, line: `in a calendar event until ${time(iso(end))}` }
     : null;
 }
@@ -68,7 +72,10 @@ async function calendarSignal(now: Date): Promise<Signal | null> {
 async function phoneSignals(now: Date): Promise<Signal[]> {
   const beats = ((await readVoiceServerStatus()).phoneHeartbeats ?? []).filter(
     (b) =>
-      b.observedAt && now.getTime() - Date.parse(b.observedAt) <= PHONE_FRESH
+      b.observedAt !== undefined &&
+      b.observedAt !== null &&
+      b.observedAt !== "" &&
+      now.getTime() - Date.parse(b.observedAt) <= PHONE_FRESH
   );
   const badUntil = now.getTime() + READ_AGAIN;
   return [
@@ -89,7 +96,9 @@ async function phoneSignals(now: Date): Promise<Signal[]> {
 /** Talking with someone: the pendant heard speech in the last minutes. */
 async function talkingSignal(now: Date): Promise<Signal | null> {
   const at = await newestTurn();
-  return at && now.getTime() - Date.parse(at) <= TALKING_WITHIN
+  return at !== null &&
+    at !== "" &&
+    now.getTime() - Date.parse(at) <= TALKING_WITHIN
     ? {
         badUntil: now.getTime() + READ_AGAIN,
         line: `talking with someone (speech heard at ${time(at)})`,
@@ -112,7 +121,9 @@ async function placeSignal(now: Date): Promise<Signal | null> {
 function appOpenSinceOf(now = clock()) {
   const read = readAgentServiceStore(latestAskedAtOf, null);
   const at = read.state === "ok" ? read.value : null;
-  return at && now.getTime() - Date.parse(at) <= APP_OPEN_WITHIN
+  return at !== null &&
+    at !== "" &&
+    now.getTime() - Date.parse(at) <= APP_OPEN_WITHIN
     ? at
     : undefined;
 }
@@ -125,7 +136,7 @@ function appOpenSinceOf(now = clock()) {
  * throws: a signal that fails is left out.
  */
 export async function ownerMomentNow(now = clock()) {
-  const isVoice = !voiceServerMissing();
+  const isVoice = (voiceServerMissing() ?? "") === "";
   const read = await Promise.allSettled([
     within(calendarSignal(now)),
     isVoice ? within(phoneSignals(now)) : Promise.resolve([]),
@@ -133,7 +144,7 @@ export async function ownerMomentNow(now = clock()) {
     isVoice ? within(placeSignal(now)) : Promise.resolve(null),
   ]);
   const signals = read.flatMap((r) =>
-    r.status === "fulfilled" && r.value ? [r.value].flat() : []
+    r.status === "fulfilled" && r.value !== null ? [r.value].flat() : []
   );
   const open = appOpenSinceOf(now);
   return ownerMomentOf(signals, now, open);
@@ -145,15 +156,18 @@ export function ownerMomentOf(
   now: Date,
   appOpenSince?: string
 ): { appOpenSince?: string; badUntil?: number; line: string } {
-  const bad = signals.flatMap((s) => (s.badUntil ? [s.badUntil] : []));
+  const bad = signals.flatMap((s) =>
+    s.badUntil !== undefined && s.badUntil !== 0 ? [s.badUntil] : []
+  );
+  const hasAppOpen = appOpenSince !== undefined && appOpenSince !== "";
   const line = [
     `local time ${localTime(now.toISOString())}`,
-    ...(appOpenSince
+    ...(hasAppOpen
       ? [`has Life's app open (asked Life at ${time(appOpenSince)}): free`]
       : []),
     ...signals.map((s) => s.line),
   ].join("; ");
-  if (appOpenSince) {
+  if (hasAppOpen) {
     return { appOpenSince, line };
   }
   return bad.length === 0 ? { line } : { badUntil: Math.max(...bad), line };

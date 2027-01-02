@@ -16,13 +16,13 @@ export function buildDesignCommand(slot: ExitSlot): Command {
           "Usage: life design set <basic> <value> | reset-all | undo --said '<his words>'"
         );
       }
-      console.log(
-        JSON.stringify(
+      process.stdout.write(
+        `${JSON.stringify(
           await designCatalogAt().change(revision, {
             allowedBy: said,
             from: "terminal",
           })
-        )
+        )}\n`
       );
       return 0;
     });

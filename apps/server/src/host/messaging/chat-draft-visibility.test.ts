@@ -26,7 +26,7 @@ const THIRTY_MIN: number = THIRTY_MINUTES * MIN;
 const CHAT = "33600000009@s.whatsapp.net";
 const GROUP = "120363000000000009@g.us";
 const REF: string = chatRefOf("whatsapp", CHAT);
-const NO_VALUE: null = JSON.parse("null");
+const NO_VALUE: null = null;
 
 const ago = (ms: number): string => new Date(NOW.getTime() - ms).toISOString();
 const ahead = (ms: number): string =>

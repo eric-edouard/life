@@ -110,7 +110,7 @@ it("while another install's watcher runs on this Mac, a tick does nothing", asyn
     pid: String(process.pid),
     since: new Date("2026-11-01T00:00:00Z"),
   });
-  const said = spyOn(console, "log");
+  const said = spyOn(process.stdout, "write").mockReturnValue(true);
   try {
     expect(await runNightlyCommand(7)).toBe(0);
     expect(said.mock.calls.flat().join(" ")).toContain(
@@ -126,7 +126,7 @@ it("offline (his model provider unreachable), a tick runs nothing", async (): Pr
   const offline = spyOn(globalThis, "fetch").mockRejectedValue(
     new TypeError("fetch failed")
   );
-  const said = spyOn(console, "log");
+  const said = spyOn(process.stdout, "write").mockReturnValue(true);
   try {
     expect(await runNightlyCommand(7)).toBe(0);
     expect(said.mock.calls.flat().join(" ")).toContain("offline: no tick");
