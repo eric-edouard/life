@@ -29,6 +29,7 @@ sealed interface SetupFix {
                 request.ref == "fix:broken/ai" -> Page(SettingsPath.Ai(com.ericedouard.life.settings.AiPage.Memory))
                 request.ref == "fix:broken/backup" -> Backup
                 request.ref == "fix:broken/report" -> Page(SettingsPath.Value(SettingsMap.NIGHTLY_REPORT))
+                request.ref == "fix:broken/computer_screen" -> Page(SettingsPath.RememberedScreen)
                 request.ref == "fix:broken/voice" || request.ref == "fix:broken/watcher" -> Card
                 request.ref.startsWith("fix:broken/card/") -> Card
                 request.ref.startsWith("fix:phone-push/") -> Page(SettingsPath.Phone(PhonePage.Permissions))

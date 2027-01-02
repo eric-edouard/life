@@ -108,11 +108,24 @@ const healthKeyOf = (status: JobStatus | undefined): string =>
       status.isOff,
       Math.min(status.consecutiveFailures ?? 0, JOB_FAILURE_LOOP),
       status.lastError,
+      status.missingSetup,
       Boolean(status.startedAt),
       status.pid,
       status.timeout,
     ]
   );
+
+/** What a job says it can't work without, when the job itself read that it is missing: never guessed from an error's words. */
+type MissingSetup = "screen_recording" | "text_reading";
+
+/** A run that failed only for want of a step of setup he alone can do. */
+class MissingSetupError extends Error {
+  readonly missingSetup: MissingSetup;
+  constructor(message: string, missingSetup: MissingSetup) {
+    super(message);
+    this.missingSetup = missingSetup;
+  }
+}
 
 type JobStatus = {
   every: number;
@@ -125,6 +138,8 @@ type JobStatus = {
   lastError: string;
   lastFailedAt: string;
   lastOkAt: string;
+  /** Set by the last failure alone: a run that worked, or failed otherwise, clears it. */
+  missingSetup: MissingSetup;
   startedAt: string;
 }>;
 
@@ -175,6 +190,8 @@ const failureReporter =
   ) =>
   (error: unknown): void => {
     status.lastError = errorOf(error).error;
+    status.missingSetup =
+      error instanceof MissingSetupError ? error.missingSetup : undefined;
     status.consecutiveFailures = (status.consecutiveFailures ?? 0) + 1;
     status.lastFailedAt = now();
     if (job.onFailure) {
@@ -238,7 +255,11 @@ const supervisedJob = <T, A extends unknown[]>(
       if (failure) {
         failed(new Error(failure));
       } else {
-        Object.assign(status, { lastOkAt: deps.now(), consecutiveFailures: 0 });
+        Object.assign(status, {
+          consecutiveFailures: 0,
+          lastOkAt: deps.now(),
+          missingSetup: undefined,
+        });
       }
       return { ok: true as const, value };
     } catch (e) {
@@ -329,12 +350,13 @@ const jobStateOf = (
   return "ok";
 };
 
-export type { JobName, JobStatus };
+export type { JobName, JobStatus, MissingSetup };
 
 export {
   DECLARED_JOBS,
   JOB_FAILURE_LOOP,
   jobStateOf,
+  MissingSetupError,
   readJobStatuses,
   supervisedJob,
 };

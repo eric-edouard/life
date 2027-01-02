@@ -432,12 +432,13 @@ private struct FinishWindowPicture: View {
     private enum FinishSample {
         static func stage(
             _ step: FinishStep, _ state: FinishStage.State, hasAsked: Bool = true, isRepair: Bool = false,
-            didNotHold: Bool = false, isOpening: Bool = false, failure: String? = nil, system: ComputerSystem = .mac
+            didNotHold: Bool = false, isOpening: Bool = false, failure: String? = nil, system: ComputerSystem = .mac,
+            use: ScreenUse = .phone
         ) -> some View {
             FinishStageLook(
                 stage: FinishStage(
                     step, state: state, hasAsked: hasAsked, isRepair: isRepair, didNotHold: didNotHold,
-                    system: system),
+                    system: system, use: use),
                 isOpening: isOpening, failure: failure, act: { /* made up */  }
             )
             .padding(Metrics.gutter)
@@ -471,6 +472,12 @@ private struct FinishWindowPicture: View {
     }
     #Preview("Finish: Backup on Windows, dark") {
         FinishSample.stage(.backup, .open, system: .windows).preferredColorScheme(.dark)
+    }
+    #Preview("Finish: text reading on Windows") {
+        ScrollView {
+            FinishSample.stage(.screen, .ask, hasAsked: false, system: .windows, use: .find)
+            FinishSample.stage(.screen, .open, system: .windows, use: .find)
+        }
     }
     #Preview("Finish: a stopped backup") {
         ScrollView {

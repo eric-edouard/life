@@ -73,6 +73,8 @@ export const jobCards = (
       job.state === "stuck" ||
       // Running again hides nothing: a job each restart cuts short is always running when read.
       (job.state !== "off" &&
+        // Nothing stopped: it waits for his step, which broken setup says itself (`screenCheckOf`).
+        job.missingSetup === undefined &&
         (job.consecutiveFailures ?? 0) >= JOB_FAILURE_LOOP)
   );
   if (failed) {

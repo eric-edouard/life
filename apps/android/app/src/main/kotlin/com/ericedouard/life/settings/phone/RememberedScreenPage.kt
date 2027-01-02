@@ -97,19 +97,20 @@ private fun FollowsToday(model: ScreenTodayModel) = WhileInFront {
  * computer for what it still needs, until it calls back. */
 @Composable
 internal fun RememberedScreenRow(
-    view: SettingsView, settings: SettingsModel, model: ScreenTodayModel, open: () -> Unit, allow: @Composable (close: () -> Unit) -> Unit,
+    view: SettingsView, settings: SettingsModel, model: ScreenTodayModel, system: ComputerSystem, open: () -> Unit,
+    allow: @Composable (close: () -> Unit) -> Unit,
 ) {
     val setting = view.setting(SettingsMap.REMEMBERS_SCREEN) ?: return
     val shown = settings.shown(setting)
     FollowsToday(model)
-    val screen = RememberedScreen.of(view, model.today?.count, settings::shown)
+    val screen = RememberedScreen.of(view, model.today?.count, system, settings::shown)
     var isAllowing by remember { mutableStateOf(false) }
     PlainRow(
         TITLE, if (isEditableInRow(setting, shown)) screen.line else "Unknown",
         Modifier.clickable(role = Role.Button, onClick = open), isFlagged = screen.needsHim,
         trailing = {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (screen.needsHim) RowButton("Allow", TITLE) { isAllowing = true }
+                if (screen.needsHim) RowButton(screen.fix, TITLE) { isAllowing = true }
                 if (isEditableInRow(setting, shown)) {
                     Switch(
                         shown?.isOn == true, { settings.change(setting, JsonPrimitive(it)) },
@@ -128,12 +129,12 @@ internal fun RememberedScreenRow(
  * `RememberedScreenPage`). */
 @Composable
 internal fun RememberedScreenContent(
-    view: SettingsView, settings: SettingsModel, model: ScreenTodayModel, isWindows: Boolean, isOff: Boolean,
+    view: SettingsView, settings: SettingsModel, model: ScreenTodayModel, system: ComputerSystem, isOff: Boolean,
     isUpdatingComputer: Boolean = false,
     outOfReachReason: OutOfReachReason? = null,
-    excludeOther: () -> Unit, allow: @Composable () -> Unit,
+    excludeOther: () -> Unit, allow: @Composable (words: String) -> Unit,
 ) {
-    val screen = RememberedScreen.of(view, model.today?.count, settings::shown)
+    val screen = RememberedScreen.of(view, model.today?.count, system, settings::shown)
     FollowsToday(model)
     DisposableEffect(model) { onDispose { model.leave() } }
 
@@ -149,7 +150,7 @@ internal fun RememberedScreenContent(
         settings.refusal(setting.key)?.let { Said(it, isProblem = true) }
         if (screen.needsHim || screen.isWaiting) {
             Said("Nothing new is remembered until then. What’s there stays.")
-            if (screen.needsHim) allow()
+            if (screen.needsHim) allow(screen.fix)
         }
     }
     val today = model.today
@@ -175,7 +176,7 @@ internal fun RememberedScreenContent(
     SettingsHeading("Always skipped")
     Said(
         "Password managers and private windows." +
-            if (isWindows) "" else " Safari’s private windows can slip through: exclude Safari to be sure.",
+            if (system == ComputerSystem.Windows) "" else " Safari’s private windows can slip through: exclude Safari to be sure.",
     )
     Said("Words only, never pictures. They stay on your computer. Only your AI reads them, to answer you.")
 }
