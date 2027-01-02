@@ -322,6 +322,7 @@ struct ChatNetworkNotice: View {
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
     @State private var zoomScope = UUID()
+    @State private var stepReturn = ComputerStepReturn()
 
     var body: some View {
         let candidate = reach?.state == .signedOut && !life.isOutOfReach ? source : nil
@@ -384,8 +385,10 @@ struct ChatNetworkNotice: View {
             await access
         }
         // Done at the computer, seen by the step's own page or on coming back: what it stopped is read again.
-        .onChange(of: step?.id) { before, now in
-            if before != nil, now == nil, !life.isOutOfReach { Task { await life.refreshNetworks() } }
+        .onChange(of: step?.id, initial: true) { _, offered in stepReturn.offer(offered) }
+        .task(id: !life.isOutOfReach && stepReturn.isDone(in: settings.value)) {
+            guard !life.isOutOfReach else { return }
+            await stepReturn.refreshOnceDone(in: settings.value) { await life.refreshNetworks() }
         }
     }
 }

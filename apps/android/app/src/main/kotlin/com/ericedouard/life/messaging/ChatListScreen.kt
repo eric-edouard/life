@@ -68,6 +68,7 @@ import com.ericedouard.life.settings.MacStep
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.hiddenInLifeAction
 import com.ericedouard.life.settings.SettingsPath
+import com.ericedouard.life.settings.SettingsView
 import com.ericedouard.life.settings.openSettings
 import com.ericedouard.life.settings.phone.ComputerStepSheet
 import com.ericedouard.life.shell.READING_WIDTH
@@ -284,6 +285,23 @@ internal fun Notice(title: String, detail: String) = Panel {
     }
 }
 
+/**
+ * Done at the computer, seen by the step's sheet or on coming back: what it stopped is read again, once. A step no longer
+ * offered stays awaited until its own status says done, and a refresh cut short stays due (the iPhone's `ComputerStepReturn`).
+ */
+@Composable
+internal fun RefreshOnceStepIsDone(source: String, step: MacStep?, view: SettingsView?, isReachable: Boolean, refresh: suspend () -> Unit) {
+    var offered by remember(source) { mutableStateOf<String?>(null) }
+    LaunchedEffect(source, step?.id) { step?.let { offered = it.id } }
+    val isDone = isReachable && offered?.let { view?.macStep(it)?.status } == MacStep.Status.Done
+    LaunchedEffect(source, isDone) {
+        if (isDone) {
+            refresh()
+            offered = null
+        }
+    }
+}
+
 /** Shared by the chat list and chat info: offers Reconnect, Show sign-in PIN or the computer's own step when eligible (A205). */
 @Composable
 internal fun NetworkNoticeRow(app: App, network: ListedNetwork, isReachable: Boolean) {
@@ -302,15 +320,9 @@ internal fun NetworkNoticeRow(app: App, network: ListedNetwork, isReachable: Boo
     LaunchedEffect(network.source, network.state, isReachable) {
         if (isReachable && network.state == "signed_out") settings.refresh()
     }
-    var hadStep by remember(network.source) { mutableStateOf(false) }
-    // Done at the computer, seen by the step's sheet or on coming back: what it stopped is read again.
-    LaunchedEffect(network.source, step?.id, isReachable) {
-        if (step != null) hadStep = true
-        else if (hadStep && isReachable) {
-            hadStep = false
-            settings.refreshIntegrations()
-            app.chats.list.refresh()
-        }
+    RefreshOnceStepIsDone(network.source, step, settings.view, isReachable) {
+        settings.refreshIntegrations()
+        app.chats.list.refresh()
     }
     val (title, detail) = (if (isReachable) network.noticeFor(integrations) else network.notice) ?: return
     Panel {
