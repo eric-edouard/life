@@ -607,6 +607,7 @@ struct ModalLevel: ViewModifier {
                 let page = AnyView(
                     sheetEnvironment.apply(
                         to: sheetPage(shown.what)
+                            .environment(\.isInNavigationStack, false)
                             .presentedPage(shown.what) { door.closeModal(from: level) }
                             .scrollEdgeEffectStyle(.soft, for: .vertical)
                             .modifier(Self(level: level + 1)),
@@ -625,6 +626,7 @@ struct ModalLevel: ViewModifier {
                             door.closeModal(from: level)
                             if !attachments.isEmpty { picked(attachments) }
                         }
+                        .environment(\.isInNavigationStack, false)
                         .id(shown.id)
                         .modifier(Self(level: level + 1)),
                         life: life, door: door, pageZoom: zoom)
@@ -632,6 +634,7 @@ struct ModalLevel: ViewModifier {
                     let page = AnyView(
                         sheetEnvironment.apply(
                             to: sheetPage(shown.what)
+                                .environment(\.isInNavigationStack, false)
                                 // A link that replaces an open sheet starts afresh, never on the old one's state.
                                 .id(shown.id)
                                 .presentedPage(shown.what) { door.closeModal(from: level) }
