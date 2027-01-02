@@ -126,3 +126,61 @@ func withoutLifesTypedWordAddStaysAdd(missing: String) throws {
         #expect(cards.draftEditWords().isEmpty)
     }
 }
+
+/// He dictates "Something else", then taps Choose calendar before the words are written (Android's `HiddenAnswerDictationTest`).
+@MainActor @Test(arguments: [true, false])
+func wordsStillBeingWrittenFollowTheCalendarChoice(landFirst: Bool) {
+    func edit(_ version: String) -> DraftEdit {
+        DraftEdit(
+            ref: "dec_row", title: "Rowing class", matter: nil,
+            kind: .answeringCard(option: nil, label: "Something else"), cardVersion: version)
+    }
+    let cards = ThreadRequests(cache: nil)
+    cards.beginDraftEdit(edit("v1"))
+    cards.setDraftEditWords("Not yet.")
+    cards.choosesCalendar("dec_row", cardVersion: "v1")
+    cards.cancelDraftEdit()
+
+    if landFirst { cards.holdTranscript("Ask the coach first", for: edit("v1").composerKey) }
+    cards.cardVersionChanged("dec_row", cardVersion: "version-2", hasCalendar: true)
+    if !landFirst { cards.holdTranscript("Ask the coach first", for: edit("v1").composerKey) }
+    #expect(cards.draftEdit() == nil)
+    cards.beginDraftEdit(edit("version-2"))
+    #expect(cards.draftEditWords() == "Not yet. Ask the coach first")
+}
+
+@MainActor @Test func lateWordsReachOnlyTheVersionTheCalendarMade() {
+    func edit(_ version: String) -> DraftEdit {
+        DraftEdit(
+            ref: "dec_row", title: "Rowing class", matter: nil,
+            kind: .answeringCard(option: nil, label: "Something else"), cardVersion: version)
+    }
+    func chosen() -> ThreadRequests {
+        let cards = ThreadRequests(cache: nil)
+        cards.choosesCalendar("dec_row", cardVersion: "v1")
+        cards.cardVersionChanged("dec_row", cardVersion: "version-2", hasCalendar: true)
+        return cards
+    }
+    // He opened the answer again first: they join what it holds.
+    let open = chosen()
+    open.beginDraftEdit(edit("version-2"))
+    open.setDraftEditWords("Not yet.")
+    open.holdTranscript("Ask the coach first", for: edit("v1").composerKey)
+    #expect(open.draftEditWords() == "Not yet. Ask the coach first")
+
+    // Another change, a discard or a new pairing ends it.
+    let ends: [(ThreadRequests) -> Void] = [
+        { $0.cardVersionChanged("dec_row", cardVersion: "v3", hasCalendar: true) },
+        { $0.forgetDraftEdit("dec_row") },
+        { $0.startOver() },
+    ]
+    for end in ends {
+        let cards = chosen()
+        end(cards)
+        cards.holdTranscript("Ask the coach first", for: edit("v1").composerKey)
+        for version in ["version-2", "v3"] {
+            cards.beginDraftEdit(edit(version))
+            #expect(cards.draftEditWords().isEmpty)
+        }
+    }
+}
