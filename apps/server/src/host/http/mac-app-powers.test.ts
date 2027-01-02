@@ -289,8 +289,27 @@ test("signed callers on the public port: both tool doors, device powers, revoke 
     expect(
       (await request(nonOwner, "GET", "/browser-turn/stream")).status
     ).toBe(403);
+    // Exercise the real route with a synthetic task. Only the paired owner's tap gets as far as the agent service.
+    const continueTask = async (token: string, expected: number) => {
+      const relay = spyOn(globalThis, "fetch").mockResolvedValue(
+        Response.json({ continued: true })
+      );
+      try {
+        const response = await app.request("/requests/dec_test/continue", {
+          headers: { authorization: `Bearer ${token}` },
+          method: "POST",
+        });
+        expect(response.status).toBe(expected);
+        expect(relay).toHaveBeenCalledTimes(expected === 200 ? 1 : 0);
+      } finally {
+        relay.mockRestore();
+      }
+    };
+    await continueTask(conflict, 401);
+    await continueTask(nonOwner, 403);
     for (const [client, claims, allowed, status] of cases) {
       const token = await bearer(client, claims);
+      await continueTask(token, allowed ? 200 : status === 401 ? 401 : 403);
       const isMacApp = "macApp" in claims && status === 200;
       const ov = await request(token, "GET", "/status/overview");
       expect(ov.status, client).toBe(
@@ -563,6 +582,7 @@ test("signed callers on the public port: both tool doors, device powers, revoke 
       ).json
     ).toMatchObject({ result: { isError: false } });
     expect(await reader.read()).toEqual({ done: true, value: undefined });
+    await continueTask(mac, 401);
     expect((await request(mac, "GET", "/status/overview")).status).toBe(401);
     expect((await request(mac, "POST", "/sign-in")).status).toBe(401);
     expect((await request(mac, "GET", "/browser-turn/stream")).status).toBe(
