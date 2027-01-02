@@ -15,7 +15,11 @@ import {
 import * as clockMod from "../../core/clock";
 import { DAY, HOUR, MIN, SECOND } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
-import { OWNER_REQUEST_ANSWERED } from "../../events/events";
+import {
+  OWNER_REQUEST_ANSWERED,
+  ownerRequestCursorOf,
+  pollOwnerRequests,
+} from "../../events/events";
 import { runCommander } from "../../host/commands/cli-output";
 import { buildInstructionsCommand } from "../../host/commands/instructions-command";
 import { APPLY_OWNER_INSTRUCTION } from "../../host/http/tools/instruction-tools";
@@ -324,6 +328,19 @@ describe("standing scheduled send (2a–2f)", () => {
       via: "standing",
     });
     expect(stored?.delivered?.verdict).toBe("hold");
+    const poll = pollOwnerRequests(
+      OWNER_REQUEST_ANSWERED,
+      ownerRequestCursorOf(BASE_TIME),
+      AGENT_SERVICE_ID,
+      undefined,
+      new Date(BASE_TIME.getTime() + MIN)
+    );
+    const event = poll.events.find((e) => e.data.id === asked.id);
+    expect(event?.data.answer).toEqual({
+      at: stored?.answer?.at,
+      options: ["send"],
+      via: "standing",
+    });
   });
 
   test("2a refused alone: missing grant, wrong matter, wrong channel, wrong chat", async () => {
