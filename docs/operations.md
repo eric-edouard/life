@@ -422,6 +422,10 @@ outdated client is `bridge.link.client-outdated`: raise the pin. `bridge.link.un
 as a passkey. Where Share error reports is on, the developer gets the
 category alone (`linking_code_stalled`, `link_client_outdated`), beside the release, which tells the pinned bridge.
 
+Every Monday `bridge-pins-weekly.yml` compares each pin with its bridge's newest release and fails, naming the bridges
+behind (`scripts/packaging/check-bridge-pins.ts`). It raises nothing: read the release's changes and database migrations
+before raising a pin. It can't see a network's change that no release answers yet.
+
 ## Backups and exports
 
 `apps/server/src/host/backups/backup.ts` snapshots with restic once a day (3 tries) when the `backup` setting is set; without it the report

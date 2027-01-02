@@ -134,12 +134,17 @@ public struct OnePasswordStage: Hashable, Sendable {
 
     public let state: State
     private let vault: String?
+    private let toolProblem: String?
 
     /// - Parameters:
     ///   - facts: nil while his computer hasn't said.
     ///   - hasToken: he said he has it, so its field shows.
     public init(facts: Facts?, isReading: Bool, hasToken: Bool, isChecking: Bool) {
         vault = facts?.vault
+        toolProblem = facts.flatMap { facts in
+            if !facts.hasTool { return "Install 1Password’s command line tool on your computer." }
+            return facts.isToolSupported ? nil : "Update 1Password’s command line tool on your computer."
+        }
         state =
             if isChecking { .checking } else if let facts {
                 facts.isConnected
@@ -163,7 +168,7 @@ public struct OnePasswordStage: Hashable, Sendable {
         case .start: "Connect 1Password"
         case .paste: "Paste the token"
         case .checking: "Checking the token"
-        case .connected: "1Password is connected"
+        case .connected: toolProblem == nil ? "1Password is connected" : "1Password needs attention"
         }
     }
 
@@ -177,7 +182,8 @@ public struct OnePasswordStage: Hashable, Sendable {
         case .paste: "It is kept on your computer, never on this iPhone."
         case .checking: "Your computer asks 1Password."
         case .connected:
-            "Life sees only \(vault.map { "“\($0)”" } ?? "the vault you gave it"), and asks before it uses a login."
+            toolProblem
+                ?? "Life sees only \(vault.map { "“\($0)”" } ?? "the vault you gave it"), and asks before it uses a login."
         }
     }
 

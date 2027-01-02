@@ -198,9 +198,12 @@ public struct SavedLogin: Identifiable, Hashable, Sendable {
     // MARK: Items
 
     /// Every saved login, from attributes alone: no Face ID.
-    public func list() -> [SavedLogin] {
+    public func list() -> [SavedLogin] { available() ?? [] }
+
+    public func available() -> [SavedLogin]? {
         let (status, result) = items.copyMatching(Self.listQuery)
-        guard status == errSecSuccess, let rows = result as? [[String: Any]] else { return [] }
+        if status == errSecItemNotFound { return [] }
+        guard status == errSecSuccess, let rows = result as? [[String: Any]] else { return nil }
         return rows.compactMap { row in
             guard (row[kSecAttrProtocol as String] as? String) == (kSecAttrProtocolHTTPS as String),
                 let server = row[kSecAttrServer as String] as? String,

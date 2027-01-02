@@ -62,6 +62,7 @@ internal fun OwnerCodesPage(codes: OwnerCodes, padding: PaddingValues, openMessa
             return@SettingsColumn
         }
         codes.failure?.let { Said(it, isProblem = true) }
+        if (codes.checkingDeletions) Said("Open here while connected to confirm deletions on your computer.")
         if (codes.pending) {
             Said("Waiting for your computer. This save isn’t confirmed.")
             action("Cancel pending save") { codes.open(remove = true) }

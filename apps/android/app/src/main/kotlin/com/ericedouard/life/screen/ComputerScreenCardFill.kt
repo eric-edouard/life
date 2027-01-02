@@ -34,6 +34,7 @@ import com.ericedouard.life.signin.SavedCard
 import com.ericedouard.life.signin.SavedLogins
 import com.ericedouard.life.signin.loginImportSummary
 import com.ericedouard.life.signin.name
+import com.ericedouard.life.signin.expires
 import com.ericedouard.life.signin.rememberLoginImport
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.MIN_TOUCH_TARGET_DP
@@ -180,7 +181,7 @@ internal fun ColumnScope.ComputerScreenFillCard(fill: ComputerScreenCardFill, sa
         }
         DropdownMenu(expanded = isPicking, onDismissRequest = { isPicking = false }) {
             cards.forEach { card ->
-                DropdownMenuItem(text = { Text(card.name) }, onClick = {
+                DropdownMenuItem(text = { Text(card.name + " · " + card.expires) }, onClick = {
                     isPicking = false
                     use(card)
                 })

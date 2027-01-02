@@ -54,7 +54,7 @@ Manage logins and payment cards in **Settings**, **Security**, **Your Vault**:
 - Android: tap **Choose the app** in setup, or **Bring logins** in Settings, and pick your password app from Android's list.
 - Any other app, and the Mac app: export a CSV file and choose it in Life. Life shows how. Anyone who opens that file can read your passwords, so delete it afterwards.
 
-You see which logins and cards arrived, never their passwords or card numbers, and Life keeps only the ones you save. If the same login arrives twice or is already in Life, the password changed most recently wins. Without dates, Life keeps the one it has.
+You see which logins and cards arrived, never their passwords or card numbers, and Life keeps only the ones you save. For the same site and account, Life keeps your saved password or the first one that arrived. Editing an entry’s name doesn’t mean its password changed. If two cards look alike, Life asks you to unlock the saved card to compare them. Different cards get separate entries.
 
 Life takes website logins on HTTPS sites, up to 2,000 at a time. It also takes payment cards that have not expired, when the other app sends them. A CSV file holds no cards. Passkeys, verification codes, card PINs and notes stay behind. Everything happens on your phone: passwords are not sent to your computer until you approve a sign-in card.
 
