@@ -68,6 +68,7 @@ class UnlockStoreTest {
         biometryAvailable: () -> Boolean = { true },
         biometricOutcome: () -> Outcome = { passed() },
         biometry: () -> PhoneBiometry = { if (biometryAvailable()) readyBiometry else noBiometry },
+        feel: (Boolean) -> Unit = {},
     ): Triple<UnlockStore, MacPassword, CoroutineScope> {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val passwords = MacPassword(
@@ -82,6 +83,7 @@ class UnlockStoreTest {
             prefs = prefs,
             scope = scope,
             biometry = biometry,
+            feel = feel,
             unlockedForMillis = 20L,
             busyForMillis = 20L,
             slowAfterMillis = 50L,
@@ -359,7 +361,8 @@ class UnlockStoreTest {
 
     /** See my computer kept offering Unlock to a computer that was open already, because its answer read as a failure. */
     @Test fun aComputerOpenAlreadyIsNoFailureAndNoUnlock() = runBlocking {
-        val (store, _, scope) = harness()
+        val felt = mutableListOf<Boolean>()
+        val (store, _, scope) = harness(feel = { felt += it })
         try {
             assertEquals(UnlockStore.Save.Kept, store.save("made-up") { null })
             val transport = FakeUnlockTransport(start = { UnlockStartAnswer("refused", why = "not-locked") })
@@ -367,9 +370,11 @@ class UnlockStoreTest {
             var refreshes = 0
             assertTrue(store.run(transport, isOutOfReach = false, state = ready) { refreshes++ } is HostUnlock.Outcome.AlreadyOpen)
             assertEquals(1, refreshes)
+            assertEquals(listOf(true), felt)
             assertTrue(transport.sealedSent.isEmpty())
             transport.start = { UnlockStartAnswer("refused", why = "no-field") }
             assertTrue(store.run(transport, isOutOfReach = false, state = ready) is HostUnlock.Outcome.Failed)
+            assertEquals(listOf(true, false), felt)
         } finally {
             scope.cancel()
         }
