@@ -182,7 +182,7 @@ class Store(internal val context: Context) {
     val health get() = healthGraph.access
     val healthSync get() = healthGraph.sync
     suspend fun refreshHealth(answer: Set<String>? = null) = healthGraph.refresh(answer)
-    fun syncHealthIfDue(context: Context) = healthGraph.syncIfDue(context)
+    fun syncHealthIfDue() = healthGraph.syncIfDue()
 
     /** Cohesive voice-server media, playback, clip cache, and dictation domain graph. */
     internal val voiceMedia = VoiceMediaGraph(

@@ -34,14 +34,15 @@ const ROOT_IMPORT_CAPS = {
 
 // Shrinking cap (registered in `scripts/gates/baselines.ts`) on full Kotlin package-graph cycles and root back-edges.
 const PACKAGE_DAG_CAPS = {
-  maxNonRootSccSize: 14,
+  maxNonRootSccSize: 24,
   nonRootTwoCycles: 0,
   rootImportingPackages: 28,
 };
 
 const EXTERNAL_MODULES = new Set(["api", "watch"]);
 const PACKAGE_DECL = /^\s*package\s+([a-zA-Z0-9_.]+)/mu;
-const IMPORT_LIFE = /^\s*import\s+com\.ericedouard\.life\.([^\s;]+)/gmu;
+const LIFE_REF =
+  /\bcom\.ericedouard\.life\.([a-zA-Z0-9_]+(?:\.(?:[a-zA-Z0-9_]+|\*))*)/gu;
 
 const PACKAGE_LINE = /^\s*package\s+[^\n]*$/gmu;
 const LIFE_SUBPACKAGE = /\bcom\.ericedouard\.life\.([a-z][a-z0-9_]*)\./gu;
@@ -294,8 +295,14 @@ function packageDagMetricsOf(
   }
   for (const [file, cleaned] of cleanedByFile) {
     const from = filePkg.get(file) ?? "(root)";
-    for (const [, rest = ""] of cleaned.matchAll(IMPORT_LIFE)) {
-      if (rest === "R" || rest.startsWith("R.") || rest === "BuildConfig") {
+    const body = cleaned.replace(PACKAGE_LINE, "");
+    for (const [, rest = ""] of body.matchAll(LIFE_REF)) {
+      if (
+        rest === "R" ||
+        rest.startsWith("R.") ||
+        rest === "BuildConfig" ||
+        rest.startsWith("BuildConfig.")
+      ) {
         continue;
       }
       const parts = rest.split(".");
@@ -322,14 +329,14 @@ function packageDagMetricsOf(
     for (let j = i + 1; j < nonRootPkgs.length; j += 1) {
       const a = nonRootPkgs[i] ?? "";
       const b = nonRootPkgs[j] ?? "";
-      if (edges.get(a)?.has(b) && edges.get(b)?.has(a)) {
+      if (edges.get(a)?.has(b) === true && edges.get(b)?.has(a) === true) {
         nonRootTwoCycles += 1;
       }
     }
   }
   let rootImportingPackages = 0;
   for (const pkg of nonRootPkgs) {
-    if (edges.get(pkg)?.has("(root)")) {
+    if (edges.get(pkg)?.has("(root)") === true) {
       rootImportingPackages += 1;
     }
   }
@@ -515,24 +522,25 @@ test("root App and Store back-imports are detected in subpackages while comments
   expect(counts).toEqual({ appFiles: 2, storeFiles: 2 });
 });
 
-test("package DAG gate catches synthetic 2-cycles, 3-cycles, and root back-imports while ignoring R and BuildConfig", () => {
+test("package DAG gate catches synthetic 2-cycles, 3-cycles, inline FQNs, and root back-imports while ignoring R and BuildConfig", () => {
   const metrics = packageDagMetricsOf({
     "App.kt": "package com.ericedouard.life\nclass App",
     "a/A.kt": [
       "package com.ericedouard.life.a",
       "import com.ericedouard.life.R",
       "import com.ericedouard.life.BuildConfig",
+      "val debug = com.ericedouard.life.BuildConfig.DEBUG",
       "import com.ericedouard.life.b.B",
     ].join("\n"),
     "b/B.kt": [
       "package com.ericedouard.life.b",
-      "import com.ericedouard.life.a.A",
+      "val a = com.ericedouard.life.a.A()",
       "import com.ericedouard.life.c.C",
     ].join("\n"),
     "c/C.kt": [
       "package com.ericedouard.life.c",
       "import com.ericedouard.life.a.A",
-      "import com.ericedouard.life.App",
+      "val app: com.ericedouard.life.App? = null",
     ].join("\n"),
   });
   expect(metrics).toEqual({

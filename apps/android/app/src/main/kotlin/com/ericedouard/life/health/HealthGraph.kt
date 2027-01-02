@@ -48,7 +48,7 @@ class HealthGraph(
     }
 
     /** Ensures hourly Health Connect work is scheduled and runs a throttled foreground sync when paired and enabled. */
-    fun syncIfDue(context: Context) {
+    fun syncIfDue() {
         val active = activeVoicePairing() ?: return
         if (!store.isEnabled.value) return
         HealthSyncWorker.schedule(context)

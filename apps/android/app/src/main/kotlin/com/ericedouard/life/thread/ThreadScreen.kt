@@ -668,7 +668,6 @@ fun ThreadScreen(app: App, padding: PaddingValues, heyLifeBanner: @Composable (M
                 }
             }
         }
-        val isHeyLifeStopping by app.store.heyLife.isStopping.collectAsStateWithLifecycle()
         // One stack over the field, so the button never covers an ask on its way.
         Column(
             Modifier.align(Alignment.BottomCenter).padding(bottom = padding.calculateBottomPadding() + 8.dp),

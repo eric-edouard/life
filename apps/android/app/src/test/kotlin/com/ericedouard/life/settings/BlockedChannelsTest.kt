@@ -19,6 +19,10 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.ericedouard.life.connection.ComputerReach
 import com.ericedouard.life.connection.SystemComputerNotice
 import com.ericedouard.life.push.NotificationSounds
+import com.ericedouard.life.settings.hub.BlockedChannelRows
+import com.ericedouard.life.settings.hub.INTERRUPTING_CHANNELS
+import com.ericedouard.life.settings.hub.MESSAGE_CHANNELS
+import com.ericedouard.life.settings.hub.blockedChannels
 import com.ericedouard.life.thread.PhoneRing
 import com.ericedouard.life.thread.ReminderRingerStore
 import java.io.File
