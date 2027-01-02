@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -123,7 +125,8 @@ internal fun ComputerScreenNoticeView(
             label = "computerScreenNoticePhase",
         ) { shownPhase ->
             Column(
-                Modifier.widthIn(max = 360.dp),
+                // Large text in a short window scrolls. The same room above and below keeps it centred and clear of Close.
+                Modifier.widthIn(max = 360.dp).verticalScroll(rememberScrollState()).padding(vertical = BAR_ROOM),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
@@ -196,5 +199,8 @@ internal fun ComputerScreenNoticeView(
         }
     }
 }
+
+/** The page's top bar: a 44 dp Close and its 12 dp above and below. */
+private val BAR_ROOM = 68.dp
 
 internal const val PHASE_TRANSITION_MILLIS = 220

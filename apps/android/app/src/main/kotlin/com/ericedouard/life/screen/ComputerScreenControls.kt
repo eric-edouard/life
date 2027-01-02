@@ -65,27 +65,20 @@ internal fun ComputerScreenBottomBar(
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (!screen.canControl) {
-            Row(
-                Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .widthIn(max = 520.dp)
-                    .overScreen(RoundedCornerShape(Brand.panel))
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                BasicText(
-                    "To tap and type here, open System Settings on your computer, then Privacy & Security, then Accessibility, and turn on Life.",
-                    Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
-                    style = small(brand.ink),
-                )
-                Box {
-                    // The longer label holds the room, so a late read moves nothing.
-                    Pill("Try again", primary = false, Modifier.alpha(0f).clearAndSetSemantics {}) {}
-                    Pill(
-                        if (onSetUpControl != null) "Set up" else "Try again", primary = false, Modifier.matchParentSize(),
-                        onClick = onSetUpControl ?: view::open,
-                    )
+            val panel = Modifier
+                .align(Alignment.CenterHorizontally)
+                .widthIn(max = 520.dp)
+                .overScreen(RoundedCornerShape(Brand.panel))
+                .padding(horizontal = 14.dp, vertical = 10.dp)
+            if (isLargeText) {
+                Column(panel, Arrangement.spacedBy(12.dp)) {
+                    LookOnlyWords()
+                    LookOnlyAction(onSetUpControl, view::open, Modifier.fillMaxWidth())
+                }
+            } else {
+                Row(panel, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                    LookOnlyWords(Modifier.weight(1f))
+                    LookOnlyAction(onSetUpControl, view::open)
                 }
             }
         }
@@ -162,6 +155,22 @@ internal fun ComputerScreenBottomBar(
             }
         }
         if (card != null && isLargeText) ComputerScreenDone(card, Modifier.fillMaxWidth(), isDoneNext)
+    }
+}
+
+@Composable
+private fun LookOnlyWords(modifier: Modifier = Modifier) = BasicText(
+    "To tap and type here, open System Settings on your computer, then Privacy & Security, then Accessibility, and turn on Life.",
+    modifier.semantics { liveRegion = LiveRegionMode.Polite },
+    style = small(Brand.current.ink),
+)
+
+@Composable
+private fun LookOnlyAction(onSetUp: (() -> Unit)?, onTryAgain: () -> Unit, modifier: Modifier = Modifier) {
+    Box(modifier, propagateMinConstraints = true) {
+        // The longer label holds the room, so a late read moves nothing.
+        Pill("Try again", primary = false, Modifier.alpha(0f).clearAndSetSemantics {}) {}
+        Pill(if (onSetUp != null) "Set up" else "Try again", primary = false, Modifier.matchParentSize(), onClick = onSetUp ?: onTryAgain)
     }
 }
 
