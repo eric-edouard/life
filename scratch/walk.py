@@ -85,6 +85,23 @@ def watch_alerts(secs):
         clear_alert("press" if len(ALERTS)%2==0 else "click")
     say("WATCH over: alerts during it",ALERTS[start:],"all",ALERTS); print("approvals at the end:",approvals()); see("watched",True)
     print(sh("sh","-c","ps axo pid,etime,command | grep -i 'life-screen' | grep -v grep")[1]); print(sh("log","show","--last","6m","--style","compact","--predicate",'process == "replayd" AND (eventMessage CONTAINS[c] "approv" OR eventMessage CONTAINS[c] "alert" OR eventMessage CONTAINS[c] "prompt")',t=90)[1][-3500:])
+def ignore_alert(secs):
+    """The alert is left alone while somebody works in other apps; then every Allow it takes is counted."""
+    for _ in range(3): dialogs(); time.sleep(1)
+    say("IGNORE the alert for",secs,"s of work in other apps"); t0=time.time(); first=None; n=0
+    while time.time()-t0<(secs if first is None else secs+first):
+        n+=1
+        if n%6==1: sh("open","-a","TextEdit" if n%12==1 else "Calculator")
+        sh("osascript","-e",'tell application "System Events" to key code 123'); ax("click","com.apple.calculator" if n%12>6 else "com.apple.TextEdit","","AXWindow"); time.sleep(3)
+        t=tree(UNC)
+        if ALERT in t and first is None: first=time.time()-t0; say("first alert after",round(first),"s"); see("alert-first",True)
+        if n%5==0: say("alerts listed at once:",t.count(ALERT),"uses:",(re.search(r"app.life.mac.*?UsageCount\D*(\d+)",approvals(),re.S) or [0,"?"])[1])
+        if time.time()-t0>400: break
+    see("alert-left",True); say("now answer: how many Allows?"); k=0; quiet=time.time()
+    while k<60 and time.time()-quiet<25:
+        if ALERT in tree(UNC): ax("press",UNC,"=Allow","AXButton"); k+=1; quiet=time.time(); say("Allow number",k)
+        time.sleep(.7)
+    say("ALLOWS NEEDED",k); print("approvals:",approvals()); see("alert-answered",True); watch_alerts(60)
 def switch(what):
     """Turns Life on in the System Settings list that is open."""
     if not wait("Life",25,S): see("settings-without-life-"+what,True); return False
@@ -178,7 +195,7 @@ for i in range(60):
             sh("killall","Life"); time.sleep(1); sh("open","/Applications/Life.app"); wait("Keep this key somewhere safe",40); t2=see("key-after-reopen"); m2=KEY.search(t2); say("the same key after reopening",bool(m2) and m2.group(0)==SHOWN); continue
     if "Now your phone" in t:
         say("PAGE pair; recovery key page seen before it:",bool(SHOWN),"| a key is on this Mac:",bool(disk_key()))
-        if MODE=="alert": dialogs(); watch_alerts(330); break
+        if MODE=="ignore": ignore_alert(90); break
         if MODE=="later":
             LATER+=1; dialogs(); time.sleep(2); press("Pair later"); time.sleep(5); see("after-pair-later",True)
             if LATER>3: break
@@ -205,7 +222,7 @@ for i in range(60):
     if not any(press(b) for b in (rule[1] if rule else ["Continue","Not now","Skip for now","Done"]) if f"off [{b}" not in t and (f"[{b}]" in t or f"[{b} |" in t)): time.sleep(5)
     time.sleep(3)
 see("end",True)
-if MODE!="alert": watch_alerts(200)
+if MODE!="ignore": watch_alerts(200)
 say("pages:",seen); say("mode",MODE,"| recovery key page seen:",bool(SHOWN)); say("backup on disk",sh("find",drive,"-maxdepth","3")[1][:600]); say("version",sh("defaults","read","/Applications/Life.app/Contents/Info.plist","CFBundleShortVersionString")[1])
 say("helper at the end",sh("sh","-c","launchctl print system/com.ericedouard.life.unlock; pgrep -fl -- --unlock-daemon; grep -o '\"unlockFromPhone\":[a-z ]*' \"$HOME/Library/Application Support/Life/state/settings.json\"")[1][:2500])
 print(sh("sh","-c",'tail -n 25 "$HOME/Library/Application Support/Life/"*/logs/*.log "$HOME/Library/Logs/Life/"*.log 2>/dev/null | tail -120')[1])
