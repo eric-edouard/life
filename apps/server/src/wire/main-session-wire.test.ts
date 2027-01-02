@@ -6,12 +6,14 @@ import {
   encodeStoredFailure,
   formatLocalReset,
   isInterrupted,
+  isProviderFailure,
   MainSessionAsk,
   parseStoredFailure,
   PHONE_CHANGE_KEYS,
   PHONE_CHANGE_VALUES,
   presentThreadFailure,
   presentWorkerLimitFailure,
+  PROVIDER_FAILURE,
   usageWindowLabelOf,
 } from "./main-session-wire";
 
@@ -400,4 +402,22 @@ test("pre-prompt refusal wire encoding maps every reason to fixed copy, action, 
       text: c.text,
     });
   }
+});
+
+test("a denied request names no sign-out, and an entry stored with the earlier words still offers Continue", () => {
+  const stored =
+    "The AI provider denied access. Check your sign-in and permissions under AI accounts on your computer.";
+  const now = PROVIDER_FAILURE.permission_error;
+  expect(now).not.toMatch(/sign/i);
+  for (const raw of [stored, now]) {
+    expect(isInterrupted(raw)).toBe(true);
+    expect(isProviderFailure(raw)).toBe(true);
+    expect(presentThreadFailure(raw, { timeZoneOf: () => "UTC" })).toEqual({
+      canContinue: true,
+      isBlocked: false,
+      text: now,
+    });
+  }
+  // Words Life never stored stay as they are, with nothing offered.
+  expect(isInterrupted("denied access")).toBe(false);
 });
