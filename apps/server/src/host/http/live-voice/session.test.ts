@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 
+import * as logs from "../../../core/log";
 import type {
   LiveVoiceReport,
   LiveVoiceSessionParams,
@@ -751,10 +752,15 @@ describe.each(PROVIDERS)("a %s conversation", (provider) => {
   test("a socket that closes ends it once, and one closed while opening never starts", async () => {
     const live = opened(provider);
     await live.session.start();
-    live.sockets.at(-1)?.close();
+    const lines = spyOn(logs, "log");
+    live.sockets.at(-1)?.close(4001, "private words");
     await Bun.sleep(30);
     live.session.end();
     expect(live.ended()).toEqual([{ kind: "ended", reason: "provider" }]);
+    expect(
+      lines.mock.calls.filter(([kind]) => kind === "live-voice.provider-lost")
+    ).toEqual([["live-voice.provider-lost", { code: 4001, how: "closed" }]]);
+    lines.mockRestore();
 
     const slow = opened(provider, { answers: false });
     const starting = slow.session.start().then(

@@ -755,6 +755,9 @@ export function createLiveVoiceManager(
         lastInputAt = clock().getTime();
         lastActivityAt = carriedActivityAt ?? clock().getTime();
         readyAt = clock().getTime();
+        // His device came back by itself after its voice was lost.
+        if (carriedActivityAt !== undefined)
+          log("live-voice.resumed", { conversation: id, from: resume });
         emit({ conversation: id, kind: "ready", speed });
         for (const report of beforeReady.splice(0)) take(report);
         // A buffered line may have ended it: `isEnded` changes inside the calls above.

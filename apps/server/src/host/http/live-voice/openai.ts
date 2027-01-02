@@ -3,6 +3,7 @@
 // aloud sounds like and Life's answers to api.openai.com. Off: remove the key or pick another voice in Settings.
 import { LIVE_VOICE_MODELS } from "../../../core/live-voice-providers";
 import type { LiveVoiceChoices } from "../../../core/live-voice-providers";
+import { log } from "../../../core/log";
 import type { LiveVoiceVoice } from "../../../wire/live-voice";
 import type { LiveVoiceSessionParams } from "./contract";
 import {
@@ -486,6 +487,10 @@ export class OpenAILiveSession extends LiveVoiceSession {
           if (this.isResponding) this.isResponseWanted = true;
           return;
         }
+        log("live-voice.provider-lost", {
+          code: stringOrEmpty(error.code),
+          how: "error",
+        });
         this.finish("failed", "ChatGPT Live error.");
         break;
       }
