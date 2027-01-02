@@ -75,6 +75,40 @@ describe("owner request needs", (): void => {
     ).toBe("In Grab");
   });
 
+  it("an event's line names the calendar it goes to, and no other need does", (): void => {
+    const needs = [
+      RequestNeed.parse({
+        end: "2036-12-01T12:00:00+07:00",
+        kind: "event",
+        reminders: [60],
+        start: "2036-12-01T08:00:00+07:00",
+        title: "Dive course",
+      }),
+      RequestNeed.parse({ kind: "place", name: "Paint shop" }),
+    ];
+    const linesOf = (
+      target?: { account: string; calendar: string } | null
+    ): string[] =>
+      needsShownOf(needs, undefined, undefined, "Office Mac", target).map(
+        (n) => n.line
+      );
+    const plain = "Dive course · Busy 1 Dec 2036, 08:00 to 12:00 UTC+07:00";
+    const account = "ana@example.com";
+    expect(linesOf()).toEqual([plain, "Paint shop"]);
+    expect(linesOf({ account, calendar: "primary" })).toEqual([
+      `${plain} · Calendar: ana@example.com`,
+      "Paint shop",
+    ]);
+    expect(linesOf({ account, calendar: "Family" })).toEqual([
+      `${plain} · Calendar: Family (ana@example.com)`,
+      "Paint shop",
+    ]);
+    expect(linesOf(null)).toEqual([
+      `${plain} · No calendar chosen`,
+      "Paint shop",
+    ]);
+  });
+
   it("an amount is read only when one is written with its currency", (): void => {
     const read = (t: string): number | undefined => parseAmount(t)?.value;
     expect(read("Pay the glazier €132")).toBe(132);

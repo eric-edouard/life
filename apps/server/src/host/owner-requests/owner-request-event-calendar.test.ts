@@ -32,7 +32,12 @@ test("the card's event is written once as Life's own card event: busy, popup rem
   const create = spyOn(google, "googleCalendar").mockReturnValue({
     create: () => Promise.resolve("gcal-1"),
   } as never);
-  expect(await addEventByHisWord(card)).toEqual({
+  expect(
+    await addEventByHisWord(card, {
+      account: "me@example.com",
+      calendar: "primary",
+    })
+  ).toEqual({
     account: "me@example.com",
     calendar: "primary",
     eventId: "gcal-1",
@@ -63,7 +68,12 @@ test("the card's event is written once as Life's own card event: busy, popup rem
       return Promise.resolve("gcal-2");
     },
   } as never);
-  expect(await addEventByHisWord(card)).toMatchObject({
+  expect(
+    await addEventByHisWord(card, {
+      account: "me@example.com",
+      calendar: "primary",
+    })
+  ).toMatchObject({
     eventId: "gcal-2",
     popupsConfirmed: true,
   });
@@ -72,7 +82,9 @@ test("the card's event is written once as Life's own card event: busy, popup rem
 
 test("with the calendar off in his settings, nothing is written and the error says so", async () => {
   setSettings({ ...before, appointmentsCalendar: undefined });
-  await expect(addEventByHisWord(card)).rejects.toThrow("calendar is off");
+  await expect(
+    addEventByHisWord(card, { account: "", calendar: "primary" })
+  ).rejects.toThrow("calendar is off");
 });
 
 const { removeOwned } = google.googleCalendar("", "");
@@ -179,7 +191,12 @@ test("the selected calendar gets a busy popup at start, no invites. A mismatched
     })
   );
   try {
-    expect(await addEventByHisWord(card)).toMatchObject({
+    expect(
+      await addEventByHisWord(card, {
+        account: "test@example.test",
+        calendar: "work",
+      })
+    ).toMatchObject({
       calendar: "work",
       eventId: "ev",
       popupsConfirmed: false,
@@ -195,7 +212,12 @@ test("the selected calendar gets a busy popup at start, no invites. A mismatched
       expect(args).toContain(arg);
     expect(args.join(" ")).not.toMatch(/attendee|reminder=email/);
     exec.mockResolvedValue("{}");
-    await expect(addEventByHisWord(card)).rejects.toThrow("did not confirm");
+    await expect(
+      addEventByHisWord(card, {
+        account: "test@example.test",
+        calendar: "work",
+      })
+    ).rejects.toThrow("did not confirm");
   } finally {
     exec.mockRestore();
   }

@@ -330,16 +330,28 @@ const payWithNeedOf = (needs: readonly RequestNeed[], payWith: PayWith) => {
   return entry ? [{ kind: "app" as const, ...entry.app }] : [];
 };
 
+/** The calendar an event goes to, as its line ends: a primary calendar by its account, null when none is chosen. */
+const eventTargetWordsOf = (
+  target: { account: string; calendar: string } | null
+) => {
+  if (!target) {
+    return " · No calendar chosen";
+  }
+  const { account, calendar } = target;
+  return ` · Calendar: ${calendar === "primary" ? account : `${calendar} (${account})`}`;
+};
+
 /**
  * The needs as a card shows them: each with its `line`, in the agent's order, and on a payment card the app he pays with
  * (`payWith`, worked out when read, never stored); an access need's steps with their status, from the Mac's statuses
- * `access` (`readAccessStatuses`).
+ * `access` (`readAccessStatuses`); an event's line names its calendar when `eventTarget` is given (null: none chosen).
  */
 export const needsShownOf = (
   needs: readonly RequestNeed[] = [],
   access: AccessStatuses = { statuses: {} },
   payWith: PayWith = [],
-  computer = hostname().replace(/\.local$/u, "")
+  computer = hostname().replace(/\.local$/u, ""),
+  eventTarget?: { account: string; calendar: string } | null
 ) =>
   [...needs, ...payWithNeedOf(needs, payWith)].map((n) => {
     if (n.kind === "qr") {
@@ -349,6 +361,9 @@ export const needsShownOf = (
     if (n.kind === "admin") {
       const commandLine = commandLineOf(n.command);
       return { ...n, commandLine, computer, line: needLineOf(n) };
+    }
+    if (n.kind === "event" && eventTarget !== undefined) {
+      return { ...n, line: needLineOf(n) + eventTargetWordsOf(eventTarget) };
     }
     if (n.kind !== "access") {
       return { ...n, line: needLineOf(n) };
