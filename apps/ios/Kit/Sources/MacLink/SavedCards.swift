@@ -37,11 +37,11 @@ public struct SavedCard: Identifiable, Hashable, Sendable {
     /// Every saved card, from attributes alone: no Face ID.
     public func list() -> [SavedCard] { available() ?? [] }
 
-    public func available() -> [SavedCard]? {
+    public func available(requireComplete: Bool = false) -> [SavedCard]? {
         let (status, result) = items.copyMatching(Self.listQuery)
         if status == errSecItemNotFound { return [] }
         guard status == errSecSuccess, let rows = result as? [[String: Any]] else { return nil }
-        return rows.compactMap { row in
+        let parsed: [SavedCard] = rows.compactMap { row in
             guard let account = row[kSecAttrAccount as String] as? String, let face = Self.face(account),
                 let ref = row[kSecValuePersistentRef as String] as? Data
             else { return nil }
@@ -49,6 +49,9 @@ public struct SavedCard: Identifiable, Hashable, Sendable {
                 face: face, ref: ref, position: Int(account.split(separator: "|").last.map(String.init) ?? "") ?? 1)
         }
         .sorted { ($0.face == $1.face) ? $0.position < $1.position : Self.account($0.face) < Self.account($1.face) }
+        guard !requireComplete || (parsed.count == rows.count && Set(parsed.map(\.ref)).count == parsed.count)
+        else { return nil }
+        return parsed
     }
 
     /// Only an authenticated comparison can tell if matching labels are the same card.
@@ -82,8 +85,8 @@ public struct SavedCard: Identifiable, Hashable, Sendable {
     }
 
     /// One card whole, after Face ID or the passcode; nil if he cancels or it has expired since.
-    public func card(_ saved: SavedCard, reason: String, now: Date) async -> PaymentCard? {
-        guard let data = await Self.read(items, ref: saved.ref, reason: reason) else { return nil }
+    public func card(_ saved: SavedCard, reason: String, now: Date, context: LAContext? = nil) async -> PaymentCard? {
+        guard let data = await Self.read(items, ref: saved.ref, reason: reason, context: context) else { return nil }
         do {
             let secret = try JSONDecoder().decode(Secret.self, from: data)
             return PaymentCard(
@@ -92,18 +95,53 @@ public struct SavedCard: Identifiable, Hashable, Sendable {
     }
 
     /// Off the main thread: the read waits on Face ID.
-    @concurrent nonisolated private static func read(_ items: any SavedLoginItems, ref: Data, reason: String) async
+    @concurrent nonisolated private static func read(
+        _ items: any SavedLoginItems, ref: Data, reason: String, context: LAContext?
+    ) async
         -> Data?
     {
-        let context = LAContext()
-        context.localizedReason = reason
+        let auth = context ?? LAContext()
+        if context == nil { auth.localizedReason = reason }
         let (status, result) = items.copyMatching([
             kSecClass as String: kSecClassGenericPassword,
             kSecValuePersistentRef as String: ref,
-            kSecUseAuthenticationContext as String: context,
+            kSecUseAuthenticationContext as String: auth,
             kSecReturnData as String: true,
         ])
         return status == errSecSuccess ? result as? Data : nil
+    }
+
+    /// A matching face alone never identifies a card. Check the protected number and the reviewed details too.
+    public func saveFromSync(
+        _ card: PaymentCard, replacing old: (ref: Data, card: PaymentCard)?, context: LAContext
+    ) -> Bool {
+        guard hasPasscode(), !card.expiry.isPast(Date()), let held = available(requireComplete: true) else {
+            return false
+        }
+        var position = 1
+        var replacement: [String: Any]?
+        for saved in held where saved.face == card.face {
+            position = max(position, saved.position + 1)
+            let query: [String: Any] = [
+                kSecClass as String: kSecClassGenericPassword, kSecValuePersistentRef as String: saved.ref,
+                kSecUseAuthenticationContext as String: context,
+            ]
+            let (status, result) = items.copyMatching(query.merging([kSecReturnData as String: true]) { $1 })
+            guard status == errSecSuccess, let data = result as? Data,
+                let secret = try? JSONDecoder().decode(Secret.self, from: data)
+            else { return false }
+            guard secret.number == card.number else { continue }
+            guard let old, saved.ref == old.ref, old.card.number == secret.number,
+                old.card.face == saved.face, old.card.holder.utf8.elementsEqual(secret.holder.utf8),
+                old.card.code == secret.code
+            else { return false }
+            replacement = query
+        }
+        guard let item = Self.newItem(card, position: position) else { return false }
+        if let replacement, let secret = item[kSecValueData as String] {
+            return items.update(replacement, with: [kSecValueData as String: secret]) == errSecSuccess
+        }
+        return old == nil && items.add(item) == errSecSuccess
     }
 
     @discardableResult

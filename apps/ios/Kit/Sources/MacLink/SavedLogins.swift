@@ -200,11 +200,11 @@ public struct SavedLogin: Identifiable, Hashable, Sendable {
     /// Every saved login, from attributes alone: no Face ID.
     public func list() -> [SavedLogin] { available() ?? [] }
 
-    public func available() -> [SavedLogin]? {
+    public func available(requireComplete: Bool = false) -> [SavedLogin]? {
         let (status, result) = items.copyMatching(Self.listQuery)
         if status == errSecItemNotFound { return [] }
         guard status == errSecSuccess, let rows = result as? [[String: Any]] else { return nil }
-        return rows.compactMap { row in
+        let parsed: [SavedLogin] = rows.compactMap { row in
             guard (row[kSecAttrProtocol as String] as? String) == (kSecAttrProtocolHTTPS as String),
                 let server = row[kSecAttrServer as String] as? String,
                 let account = row[kSecAttrAccount as String] as? String,
@@ -217,6 +217,9 @@ public struct SavedLogin: Identifiable, Hashable, Sendable {
                     .map(Date.init(timeIntervalSince1970:)))
         }
         .sorted { ($0.origin.text, $0.account) < ($1.origin.text, $1.account) }
+        guard !requireComplete || (parsed.count == rows.count && Set(parsed.map(\.ref)).count == parsed.count)
+        else { return nil }
+        return parsed
     }
 
     /// Saved logins for exactly this origin: no subdomain, no parent, https only.
@@ -226,18 +229,43 @@ public struct SavedLogin: Identifiable, Hashable, Sendable {
     }
 
     /// One login's password, after Face ID or the passcode; nil if he cancels.
-    public func password(for login: SavedLogin, reason: String) async -> String? {
-        await Self.read(items, ref: login.ref, reason: reason)
+    public func password(for login: SavedLogin, reason: String, context: LAContext? = nil) async -> String? {
+        await Self.read(items, ref: login.ref, reason: reason, context: context)
     }
 
     /// Off the main thread: the read waits on Face ID.
-    @concurrent nonisolated private static func read(_ items: any SavedLoginItems, ref: Data, reason: String) async
+    @concurrent nonisolated private static func read(
+        _ items: any SavedLoginItems, ref: Data, reason: String, context: LAContext?
+    ) async
         -> String?
     {
-        let query = itemQuery(ref, reason: reason).merging([kSecReturnData as String: true]) { $1 }
+        let query = itemQuery(ref, reason: reason, context: context).merging([kSecReturnData as String: true]) { $1 }
         let (status, result) = items.copyMatching(query)
         guard status == errSecSuccess, let data = result as? Data else { return nil }
         return String(bytes: data, encoding: .utf8)
+    }
+
+    /// Recheck the reviewed value immediately before replacing it. An insert can never update a duplicate.
+    public func saveFromSync(
+        _ login: ImportCandidate, replacing old: (ref: Data, password: String)?, context: LAContext
+    ) -> Bool {
+        guard hasPasscode(), let held = available(requireComplete: true) else { return false }
+        let matches = held.filter { $0.origin == login.origin && $0.account == login.account }
+        if let old {
+            guard matches.map(\.ref) == [old.ref] else { return false }
+            let query = Self.itemQuery(old.ref, reason: context.localizedReason, context: context)
+            let (status, data) = items.copyMatching(query.merging([kSecReturnData as String: true]) { $1 })
+            guard status == errSecSuccess, data as? Data == Data(old.password.utf8) else { return false }
+            return items.update(
+                query,
+                with: [
+                    kSecValueData as String: Data(login.password.utf8), kSecAttrComment as String: Self.comment(nil),
+                ]) == errSecSuccess
+        }
+        guard matches.isEmpty,
+            let item = Self.newItem(login.origin, account: login.account, password: login.password, changedAt: nil)
+        else { return false }
+        return items.add(item) == errSecSuccess
     }
 
     @discardableResult

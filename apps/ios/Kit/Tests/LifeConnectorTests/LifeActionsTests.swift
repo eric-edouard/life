@@ -368,6 +368,10 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
         throw MCPError.notPaired
     }
     func runAsAdmin(_: AdminRun.Form, for _: PairingTarget) -> AdminRun.Answer { .init(outcome: .accepted) }
+    var itemRead: @Sendable () throws -> CodeSaves? = { throw MCPError.notPaired }
+    var itemWrite: @Sendable (CodeSaves.Change) throws -> Void = { _ in throw MCPError.notPaired }
+    func readVaultItems(for target: PairingTarget) throws -> CodeSaves? { try itemRead() }
+    func changeVaultItems(_ change: CodeSaves.Change, for target: PairingTarget) throws { try itemWrite(change) }
     var codeRead: @Sendable () throws -> CodeSaves? = { throw MCPError.notPaired }
     var codeWrite: @Sendable (CodeSaves.Change) throws -> Void = { _ in throw MCPError.notPaired }
     func readCodeSaves(for target: PairingTarget) throws -> CodeSaves? { try codeRead() }

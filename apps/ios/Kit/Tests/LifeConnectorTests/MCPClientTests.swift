@@ -1140,3 +1140,22 @@ func nonAllowlistedAndInferenceToolsNeverRetryOnDrop(tool: String) async throws 
         try await api.changeCodeSaves(.init(vault: "synthetic", save: nil, remove: "test"), for: target)
     }
 }
+
+@Test func vaultItemsUseOnlyThePairedOwnerRouteAndRequireConfirmation() async throws {
+    let host = newHost()
+    let target = PairingTarget(origin: testURL("https://\(host)"), clientID: "client-1")
+    let api = client(host: host) { request in
+        guard request.url.path == "/vault/items", request.headers.values.contains("Bearer access-1") else {
+            return Reply(status: 404)
+        }
+        if request.method == "GET" { return .json("null") }
+        return .json(#"{"ok":false}"#)
+    }
+    #expect(try await api.readVaultItems(for: target) == nil)
+    await #expect(throws: MCPError.failed("Couldn’t confirm the change.")) {
+        try await api.changeVaultItems(.init(vault: "synthetic", save: nil, remove: "test"), for: target)
+    }
+    await #expect(throws: (any Error).self) {
+        try await api.readVaultItems(for: .init(origin: target.origin, clientID: "another-client"))
+    }
+}
