@@ -66,7 +66,7 @@ data object AiAccountsPage : SettingsPlace {
                     if (!isBusy && unsure == null) askOpenRouter = true
                 }
                 if (unsure != null) TryAgain(app, "Check again")
-                acts.refusal(AiAccountAct.OPEN_ROUTER)?.let { Said(it, isProblem = true) }
+                ActRefusal(app, acts.refusal(AiAccountAct.OPEN_ROUTER))
                 openRouterNotice?.let { Said(it, isProblem = true) }
             }
             if (askOpenRouter) {
@@ -169,7 +169,7 @@ data class AiAccountPage(val id: String) : SettingsPlace {
             Said(it, isLarge = true)
             TryAgain(app, "Check again")
         }
-        acts.refusal(id)?.let { Said(it, isProblem = true) }
+        ActRefusal(app, acts.refusal(id))
         account.savedResets?.takeIf { it.count > 0 }?.let { saved ->
             Resets(saved, canUse = unsure == null && acts.busy == null) { creditId ->
                 val count = if (saved.count == 1) "1 saved reset" else "${saved.count} saved resets"
@@ -218,4 +218,10 @@ data class AiAccountPage(val id: String) : SettingsPlace {
             pace?.let { PaceWords(it) }
         }
     }
+}
+
+/** Why his last act on an account was not done, with the way on when his computer is too old for it. */
+@Composable
+internal fun ActRefusal(app: App, refusal: LifeError?) {
+    if (refusal is LifeError.Failed && refusal.needsUpdate) UpdateNeeded(app, refusal.reason) else refusal?.let { Said(it.reason, isProblem = true) }
 }

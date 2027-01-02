@@ -104,7 +104,13 @@ internal fun LiveVoiceRows(
     LiveVoiceWaveCard(accent ?: brand.muted)
 
     if (providers.isEmpty()) {
-        Said("Update Life on your computer to talk with it live.")
+        // Every computer that has live voice names its voices: none, with nothing unread, is one from before it.
+        if (view.unread == 0) {
+            Said("Update Life on your computer to talk with it live.")
+            Pill("Open Updates", primary = true, Modifier.inset.padding(vertical = 4.dp)) { open(SettingsPath.Updates) }
+        } else {
+            view.unreadLine?.let { Said("$it.", isProblem = true) }
+        }
         return
     }
     if (providers.none { it.hasKey }) {

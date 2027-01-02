@@ -37,6 +37,9 @@
     #Preview("Hey Life: saving") { hey(.saving(Data())) }
     #Preview("Hey Life: not saved") { hey(.notSaved(Data(), isBusy: false)) }
     #Preview("Hey Life: refused") { hey(.refused(OwnerVoiceStatus(state: .unavailable).unavailableLine)) }
+    #Preview("Hey Life: older computer") {
+        hey(.needsUpdate("Update Life on your computer to set up your voice."))
+    }
     #Preview("Hey Life: computer offline") { hey(.noAnswer(nil)) }
     #Preview("Hey Life: known, no pendant") { hey(.known, phoneOnly, isKnown: true) }
 
@@ -86,6 +89,7 @@
                 "known": .known, "trying": .trying, "heard": .heard, "notHeard": .notHeard,
                 "ready": .ready(isHim: false), "itsYou": .ready(isHim: true), "notSure": .notSure,
                 "cannotAnswer": .cannotAnswer,
+                "needsUpdate": .needsUpdate("Update Life on your computer to set up your voice."),
             ]
             if let stage = stages[name] { return HeyLifePose(stage: stage) }
             var setup = HeyLifeSetup.preview()
