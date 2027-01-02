@@ -68,7 +68,7 @@ Read receipts and typing indicators are off for each network until you turn them
 | Service | Receives | Default | Turn it off |
 | --- | --- | --- | --- |
 | Apple Maps, on iPhone | Coordinates, to find the name of a place | On with location recording | Remove Life's location permission |
-| Siri, on iPhone | Your question, Life's answer, close contacts' names and details about a person you ask about | On | **Siri** in **Settings** |
+| Siri, on iPhone | Your question, Life's answer, close contacts' names and details about a person you ask about | Off | **Siri** in **Settings** |
 
 ## Updates and reports
 
