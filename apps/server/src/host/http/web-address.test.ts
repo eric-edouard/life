@@ -16,7 +16,8 @@ import { readWebAddressState } from "../connector/web-address-state";
 import { readReachStep } from "../setup/shared-setup-facts";
 import type { Verify } from "./auth";
 import { admittedPort } from "./auth";
-import { createStatusReads, setupLines } from "./status-reads";
+import { createStatusReads } from "./status-reads";
+import { setupLines } from "./status-reads-paired";
 import {
   answerSetupAsk,
   claimPendingTransfer,
@@ -704,7 +705,9 @@ test("web-address-change: replay a lost reservation, repair a healthy single-nam
     expect(readReachStep(new Date(), origin).state).toBe("unknown");
     writePrivate(certPath, makeCert([original, domain]));
     const expiry = new Date(webAddressStatus().expires ?? "");
-    expect(readReachStep(new Date(expiry.getTime() - 1), origin).state).toBe("done");
+    expect(readReachStep(new Date(expiry.getTime() - 1), origin).state).toBe(
+      "done"
+    );
     expect(readReachStep(expiry, origin).state).toBe("broken");
     expect(readReachStep(expiry, "https://tunnel.example")).toEqual({
       isTested: false,

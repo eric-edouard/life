@@ -2,9 +2,9 @@ import { z } from "zod";
 
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
+import type { PageTurnBrowser } from "./browser-page-input";
 import type {
   BrowserTurnStreamState,
-  PageTurnBrowser,
   PageTurnState,
 } from "./browser-page-view";
 import {
