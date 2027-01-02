@@ -188,7 +188,7 @@ const wholeReadOf = async (id: string, isHis: boolean): Promise<WholeRead> => {
 const read = async (
   id: string,
   isHis = true,
-  page: { cursor?: string } = {}
+  page: { cursor?: string; limit?: number } = {}
 ): Promise<{ isError: boolean; text: string }> => {
   const { json } = await rpc(
     await token(isHis ? { agent: undefined, client_id: "phone" } : {}),
@@ -269,14 +269,23 @@ describe("read_matter", () => {
     const his = WholeRead.parse(JSON.parse((await read(HUGE)).text));
     const all = his.steps.map((s) => s.ref);
     expect(all).toHaveLength(200);
+    // Agent default returns only the newest 5 steps with next + stepsTotal + moreSteps; owner app gets all 200.
+    const firstAgent = WholeRead.extend({
+      moreSteps: z.string().optional(),
+      next: z.string().optional(),
+      stepsTotal: z.number().optional(),
+    }).parse(JSON.parse((await read(HUGE, false)).text));
+    expect(firstAgent.steps).toHaveLength(5);
+    expect(firstAgent.stepsTotal).toBe(200);
+    expect(firstAgent.next).toBe("5");
+    expect(firstAgent.moreSteps).toContain(`fetch("${HUGE}/thread")`);
     const seen: string[] = [];
     let cursor: string | undefined;
     do {
-      const answer = await read(
-        HUGE,
-        false,
-        cursor === undefined ? {} : { cursor }
-      );
+      const answer = await read(HUGE, false, {
+        ...(cursor === undefined ? {} : { cursor }),
+        limit: 100,
+      });
       expect(answer.text.length).toBeLessThanOrEqual(30_000);
       const shown = WholeRead.extend({ next: z.string().optional() }).parse(
         JSON.parse(answer.text)

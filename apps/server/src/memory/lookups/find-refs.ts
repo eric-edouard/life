@@ -63,16 +63,26 @@ import { readAppointmentSheet } from "./read-appointments";
 export type Found<T> = ({ found: true } & T) | { found: false; why: string };
 type BookMatter = Awaited<ReturnType<typeof readMatterBook>>[number];
 
+/** One open question returned by `fetch("question:<entry>")` (structurally identical to `OpenQuestion`). */
+export interface FetchedOpenQuestion {
+  answers: string[];
+  asked: string;
+  entry: number;
+  name?: string;
+}
+
 /** What a request reads once and shares between its lookups: the people, and the matter book. */
 export interface SharedReads {
   book: () => Promise<BookMatter[]>;
   people: () => Promise<People>;
   published?: AppointmentReads["published"];
+  question?: (entryId: number) => FetchedOpenQuestion[] | undefined;
   visual?: (entryId: number, index: number) => VisualBody | undefined;
 }
 export function readsOnce(
   published?: AppointmentReads["published"],
-  visual?: (entryId: number, index: number) => VisualBody | undefined
+  visual?: (entryId: number, index: number) => VisualBody | undefined,
+  question?: (entryId: number) => FetchedOpenQuestion[] | undefined
 ): SharedReads {
   let people: Promise<People> | undefined;
   let book: Promise<BookMatter[]> | undefined;
@@ -87,6 +97,7 @@ export function readsOnce(
     },
     people: readPeopleOnce,
     published,
+    question,
     visual,
   };
 }
@@ -121,6 +132,7 @@ export type Hit =
     }
   | { from: string; kind: "payments"; to: string }
   | { kind: "person" }
+  | { entry: number; kind: "question"; questions: FetchedOpenQuestion[] }
   | { card: string; kind: "slip" }
   | { kind: "turn"; place: { conversation: string; offset: number } }
   | { kind: "unit"; unit: Unit }
@@ -309,6 +321,12 @@ export async function findRef(
       return visual
         ? hit({ kind: "visual", visual })
         : miss("visual not found");
+    }
+    case "question": {
+      const questions = reads.question?.(ref.entryId);
+      return questions && questions.length > 0
+        ? hit({ entry: ref.entryId, kind: "question", questions })
+        : miss(`no open question on entry ${ref.entryId}`);
     }
     default:
       return ref satisfies never;
