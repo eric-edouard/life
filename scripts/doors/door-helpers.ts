@@ -261,15 +261,35 @@ export const blockersOf = (lines: MarkdownLine[]): string[] =>
       (line) => `PR body line ${line.line} lists an unresolved blocking finding`
     );
 
-export const readRepository = () =>
-  runGhOrExit([
-    "repo",
-    "view",
-    "--json",
-    "nameWithOwner",
-    "--jq",
-    ".nameWithOwner",
-  ]).trim();
+const REPO_URL_STANDARD =
+  /^(?:https?|ssh):\/\/[^/]+\/([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/u;
+const REPO_URL_SCP = /^[^@/\s]+@[^:/\s]+:([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/u;
+const OWNER_REPO = /^[\w.-]+\/[\w.-]+$/u;
+
+export const parseRepositoryFromRemote = (
+  remoteUrl: string
+): string | undefined => {
+  const trimmed = remoteUrl.trim();
+  return (REPO_URL_STANDARD.exec(trimmed) ?? REPO_URL_SCP.exec(trimmed))?.[1];
+};
+
+export const readRepository = (): string => {
+  const envRepo = process.env.GH_REPO?.trim();
+  if (envRepo !== undefined && OWNER_REPO.test(envRepo)) {
+    return envRepo;
+  }
+  const remote = git(".", ["remote", "get-url", "origin"]);
+  if (remote.exitCode === 0) {
+    const parsed = parseRepositoryFromRemote(remote.stdout.toString());
+    if (parsed !== undefined) {
+      return parsed;
+    }
+  }
+  process.stderr.write(
+    "Could not determine GitHub owner/repo from GH_REPO or git remote origin\n"
+  );
+  return process.exit(1);
+};
 
 export const readPrFiles = (pr: number, repository: string) =>
   runGhOrExit([
