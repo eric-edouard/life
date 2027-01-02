@@ -388,6 +388,14 @@ public struct MCPClient: Sendable {
         return try JSONDecoder.json().decode(SiteSignIn.Answer.self, from: data)
     }
 
+    /// One poll or action on an active browser turn (`POST /browser-turn`), at 120 s.
+    func browserTurn(_ body: BrowserTurn.LookRequest, for target: PairingTarget) async throws -> BrowserTurn.Answer {
+        let data = try await files(
+            method: "POST", path: "browser-turn", body: try JSONEncoder().encode(body), type: "application/json",
+            timeout: 120, for: target)
+        return try JSONDecoder.json().decode(BrowserTurn.Answer.self, from: data)
+    }
+
     /// His "Run once" (`POST /admin/run`): macOS checks the password, then the computer answers at once. A refusal comes
     /// back in Life's own words.
     func isHostWindow(for target: PairingTarget) async throws -> Bool {

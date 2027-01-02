@@ -39,6 +39,7 @@ import { readAssistantPowers } from "./assistant-powers";
 import type { Admitted } from "./auth";
 import { admittedPort, ownerTokens } from "./auth";
 import { backupRoutes } from "./backup-routes";
+import { browserTurnRoutes } from "./browser-turn-routes";
 import { chatFileRoutes } from "./chat-files-routes";
 import { codeSaveRoutes } from "./code-save-routes";
 import { computerScreenRoutes } from "./computer-screen-routes";
@@ -467,7 +468,7 @@ export const voiceAddressOf = ({
 
 /**
  * The connector's parts: its issuer, /mcp (behind Life's own tokens) and Life's brand, bodies up to 256 KiB; Ask Life's
- * files (`/files`, his token, any size); a chat message's files (`/chat-files`, his token); the phone's web address proof (`/web-address/proof`, his token); his card's sign-in form (`/sign-in`, `/sign-in/code`, `/sign-in/captcha`, owner apps only); his phone's onboarding steps (`/reporting/phone`, his phone's app only); the AI and Google sign-ins he finishes in an owner app (`/computer-sign-in`); and the voice server's routes under `/voice` (`voiceAddressOf`).
+ * files (`/files`, his token, any size); a chat message's files (`/chat-files`, his token); the phone's web address proof (`/web-address/proof`, his token); his card's sign-in form (`/sign-in`, `/sign-in/code`, owner apps only) and browser turns (`/browser-turn`, owner apps only); his phone's onboarding steps (`/reporting/phone`, his phone's app only); the AI and Google sign-ins he finishes in an owner app (`/computer-sign-in`); and the voice server's routes under `/voice` (`voiceAddressOf`).
  */
 export function publicPortRoutes(
   voice = voiceAddressOf({ own: isOwnLife(), set: settings().voice?.url }),
@@ -505,6 +506,7 @@ export function publicPortRoutes(
     .route("/", askFileRoutes())
     .route("/", chatFileRoutes())
     .route("/", webAddressRoutes())
+    .route("/", browserTurnRoutes())
     .route("/", signInRoutes())
     .route("/", adminRoutes())
     .route("/", storageRoutes())

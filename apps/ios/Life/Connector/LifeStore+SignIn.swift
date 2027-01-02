@@ -29,11 +29,27 @@ extension LifeStore {
         try await signInStep(ref: code.ref, for: life) { try await $0.enterSignInCode(code, for: life.target) }
     }
 
-    /// A look at the CAPTCHA a card waits on, with his press (`POST /sign-in/captcha`), to the same Life.
-    func solveCaptcha(_ look: SiteSignIn.CaptchaLook, for life: PairedLife) async throws -> SiteSignIn.Answer {
-        try await signInStep(ref: look.ref, for: life, isLook: true) {
-            try await $0.solveSignInCaptcha(look, for: life.target)
+    /// One look or action on an active browser turn (`POST /browser-turn`), to the same Life.
+    func browserTurn(_ look: BrowserTurn.LookRequest, for life: PairedLife) async throws -> BrowserTurn.Answer {
+        let answer: BrowserTurn.Answer
+        do {
+            guard life.generation == parties.generation.current else { throw MCPError.notPaired }
+            let awake = Awake()
+            awake.id = UIApplication.shared.beginBackgroundTask(withName: "browser-turn") { awake.end() }
+            defer { awake.end() }
+            answer = try await api.browserTurn(look, for: life.target)
+        } catch {
+            if BrowserTurn.endsTurn(MCPError.of(error)) { savedLogins.drop() }
+            throw error
         }
+        switch answer.outcome {
+        case .signedIn:
+            offerToSaveLogin(ref: look.ref)
+            await refreshItems()
+        case .waiting, .codeNeeded, .solved: break
+        case .failed, .unknown: savedLogins.drop()
+        }
+        return answer
     }
 
     /// Saved logins matching an open sign-in card (`POST /sign-in/matches`), bound to `life`. Never cached on disk.
@@ -91,7 +107,7 @@ extension LifeStore {
     /// A code or a CAPTCHA asked keeps a typed login waiting, and so does a look at one (`isLook`) the connection dropped;
     /// signed in offers to save it; anything else drops it.
     private func signInStep(
-        ref: String, for life: PairedLife, isLook: Bool = false,
+        ref: String, for life: PairedLife,
         _ call: (any LifeAPI) async throws -> SiteSignIn.Answer
     ) async throws -> SiteSignIn.Answer {
         let answer: SiteSignIn.Answer
@@ -102,14 +118,14 @@ extension LifeStore {
             defer { awake.end() }
             answer = try await call(api)
         } catch {
-            if !isLook || SiteSignIn.endsCaptcha(MCPError.of(error)) { savedLogins.drop() }
+            savedLogins.drop()
             throw error
         }
         switch answer.outcome {
         case .signedIn:
             offerToSaveLogin(ref: ref)
             await refreshItems()
-        case .captchaNeeded, .codeNeeded, .solved: break
+        case .captchaNeeded, .codeNeeded: break
         case .failed, .unknown: savedLogins.drop()
         }
         return answer

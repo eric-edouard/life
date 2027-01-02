@@ -208,8 +208,8 @@ public protocol LifeAPI: Sendable {
     func runAsAdmin(_ form: AdminRun.Form, for target: PairingTarget) async throws -> AdminRun.Answer
     /// The one-use code a sign-in waits on (`POST /sign-in/code`): what the site showed.
     func enterSignInCode(_ code: SiteSignIn.Code, for target: PairingTarget) async throws -> SiteSignIn.Answer
-    /// A look at, or a press on, the CAPTCHA a sign-in waits on (`POST /sign-in/captcha`): its picture, or what the site showed.
-    func solveSignInCaptcha(_ look: SiteSignIn.CaptchaLook, for target: PairingTarget) async throws -> SiteSignIn.Answer
+    /// One look or action on an active browser turn (`POST /browser-turn`): its view, or what the step came to.
+    func browserTurn(_ look: BrowserTurn.LookRequest, for target: PairingTarget) async throws -> BrowserTurn.Answer
     /// Saved logins matching an open sign-in card (`POST /sign-in/matches`).
     func signInMatches(_ request: SiteSignIn.MatchesRequest, for target: PairingTarget) async throws
         -> SiteSignIn.MatchesAnswer
@@ -818,10 +818,10 @@ public struct MCPLifeAPI: LifeAPI {
         try await client.signIn(code, path: "sign-in/code", for: target)
     }
 
-    public func solveSignInCaptcha(_ look: SiteSignIn.CaptchaLook, for target: PairingTarget) async throws
-        -> SiteSignIn.Answer
+    public func browserTurn(_ look: BrowserTurn.LookRequest, for target: PairingTarget) async throws
+        -> BrowserTurn.Answer
     {
-        try await client.signIn(look, path: "sign-in/captcha", for: target)
+        try await client.browserTurn(look, for: target)
     }
 
     public func signInMatches(_ request: SiteSignIn.MatchesRequest, for target: PairingTarget) async throws

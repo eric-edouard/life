@@ -1,12 +1,8 @@
-import { SECOND } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { notDone } from "../../core/refused";
 import { deletionsNow } from "../../memory/corrections/corrections";
-import {
-  answerRequestForOwner,
-  NO_LONGER_OPEN,
-} from "../../memory/needs-owner/answer-owner-request";
+import { answerRequestForOwner } from "../../memory/needs-owner/answer-owner-request";
 import { isSignedInBy } from "../../memory/owner-requests/requests-for-owner";
 import {
   isHiddenByDeletion,
@@ -15,7 +11,6 @@ import {
 import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-requests";
 import { readOpenRequestForOwner } from "../open-requests/open-requests";
 import type { ProfileLease } from "../platform/browser-profiles";
-import type { CaptchaPicture, CaptchaPress } from "../platform/captcha";
 import type { WorkerPage } from "./file-elsewhere";
 import {
   fetchElsewhere,
@@ -40,6 +35,13 @@ import {
   listOnePasswordMatchesForOrigin,
   onePasswordGeneration,
 } from "./one-password-vault";
+import type { BrowserTurnResult } from "./owner-browser-turns";
+import {
+  registerBrowserTurn,
+  unregisterBrowserTurn,
+  watchCardWhile,
+  withCardTurnLock,
+} from "./owner-browser-turns";
 import type { ShownPage } from "./shown-page";
 import type { SavedFile } from "./sign-in-files";
 import { forgetSignInFiles, keepFile } from "./sign-in-files";
@@ -81,13 +83,6 @@ interface CodeByHisWord {
   ref: string;
 }
 
-/** His look at the CAPTCHA a sign-in waits on, and his press on its picture. */
-interface CaptchaByHisWord {
-  cardVersion: string;
-  press?: CaptchaPress | undefined;
-  ref: string;
-}
-
 /** His tap on a saved 1Password login for card `ref`. */
 interface OnePasswordSignInByHisWord {
   cardVersion: string;
@@ -99,17 +94,12 @@ interface OnePasswordSignInByHisWord {
   vaultId: string;
 }
 
-/** Cards whose sign-in is running now: a second submit waits for the first's outcome. */
-const running = new Set<string>();
-
 /** What a held sign-in waits on him for, before the site shows him signed in. */
 type Waiting = "captchaNeeded" | "codeNeeded";
 const isWaitingOutcome = (
   outcome: SiteSignInResult["outcome"]
 ): outcome is Waiting =>
   outcome === "captchaNeeded" || outcome === "codeNeeded";
-/** How often a sign-in waiting on him looks whether its card is still open. */
-const CARD_CHECK_MS = 5 * SECOND;
 
 /** A signed-in browser, or one waiting on him, with the card's version. */
 interface HeldSession {
@@ -137,6 +127,7 @@ const closeSignInSession = async (
   ref: string,
   options: { signOut?: boolean } = {}
 ): Promise<void> => {
+  unregisterBrowserTurn(ref);
   const held = sessions.get(ref);
   sessions.delete(ref);
   forgetElsewhere(ref);
@@ -248,7 +239,7 @@ const readWorkerSignInCard = async (
 };
 
 /**
- * Runs `task` under card `ref`'s shared per-card sign-in lock after verifying the card's version matches `cardVersion`.
+ * Runs `task` under card `ref`'s shared per-card lock after verifying the card's version matches `cardVersion`.
  * Always releases the lock on every failure path.
  */
 const withCardSignInLock = async <T>(
@@ -260,15 +251,11 @@ const withCardSignInLock = async <T>(
   if (cardVersion !== ctx.card.cardVersion) {
     throw notDone("the card changed since his form showed it: open it again.");
   }
-  if (running.has(ref)) {
-    throw notDone("a sign-in for this card is already running.");
-  }
-  running.add(ref);
-  try {
-    return await task(ctx);
-  } finally {
-    running.delete(ref);
-  }
+  return await withCardTurnLock(
+    ref,
+    "a sign-in for this card is already running.",
+    () => task(ctx)
+  );
 };
 
 /** Scrubs `secrets` from `error` while preserving its message shape. */
@@ -308,41 +295,70 @@ const leaseNewProfile = async (
   return await keptProfiles.acquireLease(id);
 };
 
-/** Whether card `ref` still asks for the sign-in `held` waits on: open, at the version his form showed. */
-const isStillAsked = async (
-  ref: string,
-  { cardVersion }: HeldSession
-): Promise<boolean> => {
-  try {
-    return (await readOpenRequestForOwner(ref)).cardVersion === cardVersion;
-  } catch (error: unknown) {
-    if (error instanceof Error && error.message === NO_LONGER_OPEN) {
-      return false;
-    }
-    throw error;
+/** Watches card `ref` while waiting on a code step, or registers its CAPTCHA in the shared browser-turn registry. */
+const trackWaitingSignIn = (ref: string, held: HeldSession): void => {
+  if (held.state === "codeNeeded") {
+    unregisterBrowserTurn(ref);
+    watchCardWhile(
+      ref,
+      held.cardVersion,
+      () => {
+        const now = sessions.get(ref);
+        return now?.session === held.session && now.state === "codeNeeded";
+      },
+      async () => {
+        await closeSignInSession(ref, { signOut: true });
+      },
+      "sign-in.card"
+    );
+    return;
   }
-};
-
-/** Closes `session` once card `ref` no longer asks for it (answered another way, withdrawn, changed), while it waits on him: his phone may never call again. */
-const watchCard = (ref: string, session: SiteSession): void => {
-  const look = async (): Promise<void> => {
-    const held = sessions.get(ref);
-    if (held?.session !== session || held.state === "signedIn") {
-      clearInterval(timer);
-      return;
-    }
-    // A step of his running now checks the card itself.
-    if (!running.has(ref) && !(await isStillAsked(ref, held))) {
-      clearInterval(timer);
+  if (held.state !== "captchaNeeded") {
+    return;
+  }
+  registerBrowserTurn(ref, {
+    cardVersion: held.cardVersion,
+    checkReady: () =>
+      isDisconnectedSince(held.connectionGeneration) ? DISCONNECTED : undefined,
+    onCardClosed: async () => {
+      if (sessions.get(ref)?.session === held.session) {
+        await closeSignInSession(ref, { signOut: true });
+      }
+    },
+    run: async (action): Promise<BrowserTurnResult> => {
+      const current = sessions.get(ref);
+      if (
+        current?.session !== held.session ||
+        current.state !== "captchaNeeded"
+      ) {
+        throw notDone("this CAPTCHA is closed: start the sign-in again.");
+      }
+      const { outcome, view, why } = await held.session.handleCaptcha(action);
+      if (isDisconnectedSince(held.connectionGeneration)) {
+        await closeSignInSession(ref, { signOut: true });
+        throw notDone(DISCONNECTED);
+      }
+      if (outcome === "captchaNeeded") {
+        return { outcome: "waiting", ...(view ? { view } : {}), why };
+      }
+      if (outcome === "signedIn") {
+        const signedIn: HeldSession = { ...current, state: "signedIn" };
+        sessions.set(ref, signedIn);
+        await finishSignIn(ref, signedIn);
+        return { outcome: "signedIn", why };
+      }
+      if (outcome === "codeNeeded") {
+        const next: HeldSession = { ...current, state: "codeNeeded" };
+        if (sessions.get(ref) === current) {
+          sessions.set(ref, next);
+          trackWaitingSignIn(ref, next);
+        }
+        return { outcome: "codeNeeded", why };
+      }
       await closeSignInSession(ref, { signOut: true });
-    }
-  };
-  const timer = setInterval((): void => {
-    look().catch((error: unknown): void => {
-      log("run.error", { ...errorOf(error), step: "sign-in.card" });
-    });
-  }, CARD_CHECK_MS);
-  timer.unref();
+      return { outcome, why };
+    },
+  });
 };
 
 /** Signs in on card `ref` with `login`, holds its browser for a code or the task, and answers the card once signed in. */
@@ -419,7 +435,7 @@ const signInOnCard = async (
     if (held.state === "signedIn") {
       await finishSignIn(ref, held);
     } else {
-      watchCard(ref, session);
+      trackWaitingSignIn(ref, held);
     }
     return result;
   } catch (error: unknown) {
@@ -518,110 +534,63 @@ const disconnectOnePasswordByHisWord = (
   });
 
 /**
- * Goes on with card `ref`'s sign-in, which waits on him for `state`: `step` runs under the card's lock, on a card still open
- * at the version his form showed, and what it comes to is held, answers the card or closes the browser. Else `refusal`.
+ * Goes on with card `ref`'s sign-in waiting on a code step: runs under the shared per-card lock on a card still open
+ * at the version his form showed, then holds (watching code or registering a CAPTCHA turn), answers the card, or closes.
  */
-const goOnWith = async <T extends SiteSignInResult>(
-  ref: string,
-  { refusal, state }: { refusal: string; state: Waiting },
-  step: (held: HeldSession) => Promise<T>
-): Promise<T> => {
-  const held = sessions.get(ref);
-  if (held?.state !== state) {
-    throw notDone(refusal);
-  }
-  if (running.has(ref)) {
-    throw notDone("a sign-in for this card is already running.");
-  }
-  running.add(ref);
-  try {
-    if (isDisconnectedSince(held.connectionGeneration)) {
-      await closeSignInSession(ref, { signOut: true });
-      throw notDone(DISCONNECTED);
-    }
-    // A card he answered another way, or that closed, since the password step goes no further: its browser closes.
-    const card = await readOpenRequestForOwner(ref).catch(
-      async (error: unknown): Promise<never> => {
-        await closeSignInSession(ref, { signOut: true });
-        throw error;
-      }
-    );
-    // A card changed since his form showed it spends nothing of his: its browser closes, he opens it again.
-    if (card.cardVersion !== held.cardVersion) {
-      await closeSignInSession(ref, { signOut: true });
-      throw notDone(
-        "the card changed since his form showed it: open it again."
-      );
-    }
-    const result = await step(held);
-    // Checked again after the step, before the card is answered or kept.
-    if (isDisconnectedSince(held.connectionGeneration)) {
-      await closeSignInSession(ref, { signOut: true });
-      throw notDone(DISCONNECTED);
-    }
-    if (result.outcome === "signedIn") {
-      const signedIn: HeldSession = { ...held, state: "signedIn" };
-      sessions.set(ref, signedIn);
-      await finishSignIn(ref, signedIn);
-    } else if (isWaitingOutcome(result.outcome)) {
-      if (sessions.get(ref) === held) {
-        sessions.set(ref, { ...held, state: result.outcome });
-      }
-    } else {
-      await closeSignInSession(ref, { signOut: true });
-    }
-    return result;
-  } finally {
-    running.delete(ref);
-  }
-};
-
-/** His one-use code for card `ref`'s sign-in waiting on one; the card is answered once the site shows him signed in. */
 const enterCodeByHisWord = ({
   code,
   ref,
-}: CodeByHisWord): Promise<SiteSignInResult> =>
-  goOnWith(
-    ref,
-    {
-      refusal: "no sign-in on this card is waiting for a code.",
-      state: "codeNeeded",
-    },
-    (held) => held.session.enterCode(code)
-  );
-
-/**
- * The CAPTCHA card `ref`'s sign-in waits on: its picture, after his press on the last one if he made one. Solved, the
- * sign-in goes on by itself and this says what it came to; again to a call after a
- * dropped connection, whose press then does nothing.
- */
-const solveCaptchaByHisWord = ({
-  cardVersion,
-  press,
-  ref,
-}: CaptchaByHisWord): Promise<
-  SiteSignInResult & { captcha?: CaptchaPicture }
-> => {
-  const now = sessions.get(ref);
-  if (now?.cardVersion === cardVersion) {
-    const outcome = running.has(ref) ? "captchaNeeded" : now.state;
-    if (running.has(ref) || outcome !== "captchaNeeded") {
-      return Promise.resolve({ outcome, why: "" });
-    }
+}: CodeByHisWord): Promise<SiteSignInResult> => {
+  const held = sessions.get(ref);
+  if (held?.state !== "codeNeeded") {
+    throw notDone("no sign-in on this card is waiting for a code.");
   }
-  return goOnWith(
+  return withCardTurnLock(
     ref,
-    {
-      refusal: "this CAPTCHA is closed: start the sign-in again.",
-      state: "captchaNeeded",
-    },
-    (held) => {
-      if (held.cardVersion !== cardVersion) {
+    "a sign-in for this card is already running.",
+    async () => {
+      const current = sessions.get(ref);
+      if (current !== held || current.state !== "codeNeeded") {
+        throw notDone("no sign-in on this card is waiting for a code.");
+      }
+      if (isDisconnectedSince(held.connectionGeneration)) {
+        await closeSignInSession(ref, { signOut: true });
+        throw notDone(DISCONNECTED);
+      }
+      // A card he answered another way, or that closed, since the password step goes no further: its browser closes.
+      const card = await readOpenRequestForOwner(ref).catch(
+        async (error: unknown): Promise<never> => {
+          await closeSignInSession(ref, { signOut: true });
+          throw error;
+        }
+      );
+      // A card changed since his form showed it spends nothing of his: its browser closes, he opens it again.
+      if (card.cardVersion !== held.cardVersion) {
+        await closeSignInSession(ref, { signOut: true });
         throw notDone(
           "the card changed since his form showed it: open it again."
         );
       }
-      return held.session.solveCaptcha(press);
+      const result = await held.session.enterCode(code);
+      // Checked again after the step, before the card is answered or kept.
+      if (isDisconnectedSince(held.connectionGeneration)) {
+        await closeSignInSession(ref, { signOut: true });
+        throw notDone(DISCONNECTED);
+      }
+      if (result.outcome === "signedIn") {
+        const signedIn: HeldSession = { ...held, state: "signedIn" };
+        sessions.set(ref, signedIn);
+        await finishSignIn(ref, signedIn);
+      } else if (isWaitingOutcome(result.outcome)) {
+        if (sessions.get(ref) === held) {
+          const next: HeldSession = { ...held, state: result.outcome };
+          sessions.set(ref, next);
+          trackWaitingSignIn(ref, next);
+        }
+      } else {
+        await closeSignInSession(ref, { signOut: true });
+      }
+      return result;
     }
   );
 };
@@ -792,5 +761,4 @@ export {
   readSignedInSite,
   signInByHisWord,
   signInWithOnePasswordByHisWord,
-  solveCaptchaByHisWord,
 };

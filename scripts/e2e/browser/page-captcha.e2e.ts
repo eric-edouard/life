@@ -10,10 +10,10 @@ import { join } from "node:path";
 
 import { launchIsolatedBrowser } from "../../../apps/server/src/host/platform/browser-broker";
 import {
-  captchaHoldOf,
   closeBrowserSessions,
-  lookAtHeldCaptcha,
-  releaseCaptcha,
+  lookAtOwnerBrowser,
+  ownerHoldOf,
+  releaseOwnerBrowser,
   runBrowserUse,
 } from "../../../apps/server/src/host/platform/browser-sessions";
 import { parseScriptArgs } from "../../shared/script-cli";
@@ -57,6 +57,15 @@ const provider = Bun.serve({
         `<title>Sorry</title><style>body{margin:0}</style><iframe src="/recaptcha/api2/anchor${pathname === "/sorry" ? search.replace("?with-", "?") : ""}" style="border:0;height:78px;width:304px"></iframe>`
       );
     }
+    if (search === "?slider") {
+      return html(
+        `<style>body{margin:0;background:#cde}#t{width:280px;height:60px;position:relative}#k{width:40px;height:60px;background:#333;position:absolute;left:0;top:0}</style>
+        <div id="t"><div id="k"></div></div>
+        <script>let down=false,sx=0;k.onmousedown=e=>{down=true;sx=e.clientX};
+        onmousemove=e=>{if(!down)return;const d=e.clientX-sx;k.style.left=Math.max(0,Math.min(240,d))+"px";if(d>=180){down=false;fetch("/recaptcha/api2/userverify",{method:"POST",body:"drag"}).then(()=>parent.postMessage("made-up-token","*"))}};
+        onmouseup=()=>{down=false};</script>`
+      );
+    }
     return html(
       `<style>body{margin:0;background:#cde}</style><button role="checkbox" aria-label="I am human" style="height:60px;width:280px"></button>
       <script>const tell = (body) => fetch("/recaptcha/api2/userverify", { method: "POST", body });
@@ -88,6 +97,9 @@ const WALL: Partial<Record<string, string>> = {
     <iframe src="https://www.google.com/recaptcha/api2/anchor" style="border:20px solid;height:78px;padding:10px;width:304px"></iframe></div>`,
   "/squashed": `<svg viewBox="0 0 400 800" width="400" height="400" preserveAspectRatio="none"><foreignObject height="800" width="400"><iframe src="/wall-frame" style="height:150px;width:330px"></iframe></foreignObject></svg>`,
   "/centred": `<div style="left:50%;position:fixed;top:50%;transform:translate(-50%,-50%)"><iframe src="/wall-frame" style="height:150px;width:330px"></iframe></div>`,
+  "/slider": `<textarea name="g-recaptcha-response" style="display:none"></textarea>
+    <iframe src="https://www.google.com/recaptcha/api2/anchor?slider" width="304" height="78"></iframe>
+    <script>addEventListener("message", (e) => { document.querySelector("textarea").value = e.data; })</script>`,
   "/wall-frame": `<textarea name="g-recaptcha-response" style="display:none"></textarea>
     <iframe src="https://www.google.com/recaptcha/api2/anchor" width="304" height="78"></iframe>
     <script>addEventListener("message", (e) => { document.querySelector("textarea").value = e.data; })</script>`,
@@ -185,54 +197,84 @@ try {
     new RegExp(`"site":"127\\.0\\.0\\.1:${site.port}"`, "u")
   );
   await assert.rejects(words({ id, kind: "look" }), /owner has this browser/u);
-  const shown = await lookAtHeldCaptcha(id, undefined);
+  const shown = await lookAtOwnerBrowser(id, undefined);
   assert.ok(typeof shown === "object", JSON.stringify(shown));
   const middle = { x: shown.width / 2, y: shown.height / 2 };
-  for (const press of [
-    { generation: "older", ...middle },
-    { generation: shown.generation, x: shown.width + 1, y: 1 },
+  for (const action of [
+    { generation: "older", kind: "press" as const, ...middle },
+    {
+      generation: shown.generation,
+      kind: "press" as const,
+      x: shown.width + 1,
+      y: 1,
+    },
   ]) {
-    assert.ok(typeof (await lookAtHeldCaptcha(id, press)) === "object");
+    assert.ok(typeof (await lookAtOwnerBrowser(id, action)) === "object");
   }
   assert.deepEqual(got, [], "a stale press or one outside reached it");
-  let seen = await lookAtHeldCaptcha(id, {
+  let seen = await lookAtOwnerBrowser(id, {
     generation: shown.generation,
+    kind: "press",
     ...middle,
   });
   // The company may answer after the press: his phone keeps asking.
   for (let i = 0; i < 10 && typeof seen === "object"; i += 1) {
     await Bun.sleep(300);
-    seen = await lookAtHeldCaptcha(id, undefined);
+    seen = await lookAtOwnerBrowser(id, undefined);
   }
   assert.equal(seen, "solved");
   assert.deepEqual(got, ["press"]);
 
   // The agent's again, in its own shape, on the same page.
-  await releaseCaptcha(id);
-  assert.equal(captchaHoldOf(id), undefined);
+  await releaseOwnerBrowser(id);
+  assert.equal(ownerHoldOf(id), undefined);
   assert.match(await words({ id, kind: "look" }), /Open 9 to 5/u);
   assert.equal(await widthOf(id), width);
+
+  // Slider CAPTCHA solved by drag inside the frame.
+  got.length = 0;
+  await words({ id, kind: "goto", url: at("/slider") });
+  await Bun.sleep(1000);
+  await words({ id, kind: "captcha" });
+  const slider = await lookAtOwnerBrowser(id, undefined);
+  assert.ok(typeof slider === "object", JSON.stringify(slider));
+  let dragged = await lookAtOwnerBrowser(id, {
+    fromX: 20,
+    fromY: 30,
+    generation: slider.generation,
+    kind: "drag",
+    toX: 250,
+    toY: 30,
+  });
+  for (let i = 0; i < 10 && typeof dragged === "object"; i += 1) {
+    await Bun.sleep(300);
+    dragged = await lookAtOwnerBrowser(id, undefined);
+  }
+  assert.equal(dragged, "solved");
+  assert.deepEqual(got, ["drag"]);
+  await releaseOwnerBrowser(id);
 
   // One in a frame of the site's own: its picture is what that frame shows, and a press on it lands in the CAPTCHA.
   got.length = 0;
   await words({ id, kind: "goto", url: at("/wall") });
   await Bun.sleep(1000);
   await words({ id, kind: "captcha" });
-  const walled = await lookAtHeldCaptcha(id, undefined);
+  const walled = await lookAtOwnerBrowser(id, undefined);
   assert.ok(typeof walled === "object", JSON.stringify(walled));
   assert.ok(walled.height <= 60 && walled.width > 290, "cut to its frame");
-  let after = await lookAtHeldCaptcha(id, {
+  let after = await lookAtOwnerBrowser(id, {
     generation: walled.generation,
+    kind: "press",
     x: 20,
     y: 20,
   });
   for (let i = 0; i < 10 && typeof after === "object"; i += 1) {
     await Bun.sleep(300);
-    after = await lookAtHeldCaptcha(id, undefined);
+    after = await lookAtOwnerBrowser(id, undefined);
   }
   assert.deepEqual(got, ["press"]);
   assert.equal(after, "solved");
-  await releaseCaptcha(id);
+  await releaseOwnerBrowser(id);
   assert.match(await words({ id, kind: "look" }), /Wall/u);
 
   // A frame scaled or turned gives no picture, as its place can't be told; one only moved does.
@@ -241,23 +283,31 @@ try {
     await Bun.sleep(1000);
     await assert.rejects(words({ id, kind: "captcha" }), /no CAPTCHA/u, path);
   }
-  // Where something of the site's clips or covers it, a press does nothing; beside that, it still lands.
+  // Where something of the site's clips or covers it, a press or drag does nothing; beside that, it still lands.
   for (const path of ["/clipped", "/covered"]) {
     got.length = 0;
     await words({ id, kind: "goto", url: at(path) });
     await Bun.sleep(1000);
     await words({ id, kind: "captcha" });
-    const cut = await lookAtHeldCaptcha(id, undefined);
+    const cut = await lookAtOwnerBrowser(id, undefined);
     assert.ok(typeof cut === "object", JSON.stringify(cut));
     const { generation } = cut;
-    await lookAtHeldCaptcha(id, { generation, x: 20, y: 70 });
+    await lookAtOwnerBrowser(id, { generation, kind: "press", x: 20, y: 70 });
+    await lookAtOwnerBrowser(id, {
+      fromX: 20,
+      fromY: 10,
+      generation,
+      kind: "drag",
+      toX: 20,
+      toY: 70,
+    });
     await Bun.sleep(300);
-    assert.equal(bought, 0, `${path}: a press reached the site's button`);
+    assert.equal(bought, 0, `${path}: an action reached the site's button`);
     assert.deepEqual(got, [], path);
-    await lookAtHeldCaptcha(id, { generation, x: 20, y: 10 });
+    await lookAtOwnerBrowser(id, { generation, kind: "press", x: 20, y: 10 });
     await Bun.sleep(300);
     assert.deepEqual(got, ["press"], path);
-    await releaseCaptcha(id);
+    await releaseOwnerBrowser(id);
   }
   // On a page of the CAPTCHA company's own address, a press lands too, in a frame of its CAPTCHA's as well.
   for (const query of ["", "?with-nested"]) {
@@ -269,31 +319,41 @@ try {
     });
     await Bun.sleep(1000);
     await words({ id, kind: "captcha" });
-    const own = await lookAtHeldCaptcha(id, undefined);
+    const own = await lookAtOwnerBrowser(id, undefined);
     assert.ok(typeof own === "object", JSON.stringify(own));
-    await lookAtHeldCaptcha(id, { generation: own.generation, x: 20, y: 20 });
+    await lookAtOwnerBrowser(id, {
+      generation: own.generation,
+      kind: "press",
+      x: 20,
+      y: 20,
+    });
     await Bun.sleep(300);
     assert.deepEqual(got, ["press"], `a page of its own address${query}`);
-    await releaseCaptcha(id);
+    await releaseOwnerBrowser(id);
   }
   // The border and padding of its own frame are the site's: they are not in the picture.
   got.length = 0;
   await words({ id, kind: "goto", url: at("/bordered") });
   await Bun.sleep(1000);
   await words({ id, kind: "captcha" });
-  const bare = await lookAtHeldCaptcha(id, undefined);
+  const bare = await lookAtOwnerBrowser(id, undefined);
   assert.ok(typeof bare === "object", JSON.stringify(bare));
   assert.deepEqual([bare.width, bare.height], [304, 78]);
-  await lookAtHeldCaptcha(id, { generation: bare.generation, x: 1, y: 1 });
+  await lookAtOwnerBrowser(id, {
+    generation: bare.generation,
+    kind: "press",
+    x: 1,
+    y: 1,
+  });
   await Bun.sleep(300);
   assert.equal(bought, 0, "a press reached the site around its border");
-  await releaseCaptcha(id);
+  await releaseOwnerBrowser(id);
   await words({ id, kind: "goto", url: at("/centred") });
   await Bun.sleep(1000);
   await words({ id, kind: "captcha" });
-  const centred = await lookAtHeldCaptcha(id, undefined);
+  const centred = await lookAtOwnerBrowser(id, undefined);
   assert.ok(typeof centred === "object", JSON.stringify(centred));
-  await releaseCaptcha(id);
+  await releaseOwnerBrowser(id);
   process.stdout.write("A public page's CAPTCHA: passed.\n");
 } finally {
   await closeBrowserSessions();

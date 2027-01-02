@@ -9,6 +9,7 @@ import type { AssignmentRow } from "../../agent-service-reads/agent-service-read
 import { assignmentOf } from "../../agent-service-reads/agent-service-read";
 import { DAY } from "../../core/clock";
 import type { Admitted } from "../../host/http/auth";
+import { browserTurnRoutes } from "../../host/http/browser-turn-routes";
 import { signInRoutes } from "../../host/http/sign-in-routes";
 import { readOpenRequestForOwner } from "../../host/open-requests/open-requests";
 import { undoAnswer } from "../../host/owner-requests/answer-undo";
@@ -74,13 +75,13 @@ mock.module("../../host/site-sign-in/site-sign-in", () => ({
             ? { outcome: "signedIn", why: "form gone" }
             : { outcome: "codeNeeded", why: "code again" }
         ),
-      origin: new URL(url).origin,
-      solveCaptcha: (press?: { generation: string }): Promise<unknown> =>
+      handleCaptcha: (action?: { generation: string }): Promise<unknown> =>
         Promise.resolve(
-          press?.generation === "now"
+          action?.generation === "now"
             ? { outcome: "codeNeeded", why: "solved" }
-            : { captcha: PICTURE, outcome: "captchaNeeded", why: "waits" }
+            : { outcome: "captchaNeeded", view: PICTURE, why: "waits" }
         ),
+      origin: new URL(url).origin,
     };
     const waitsOn = url.includes("coded") ? "codeNeeded" : "signedIn";
     return Promise.resolve({
@@ -149,6 +150,7 @@ const appAs = (isPhone: boolean): Hono<Admitted> =>
       c.set("auth", auth);
       await next();
     })
+    .route("/", browserTurnRoutes())
     .route("/", signInRoutes());
 
 /** Posts `body` to `path` as `app`, inside the made-up matters. */
@@ -270,32 +272,42 @@ describe("his sign-in form's code step", () => {
 });
 
 describe("his sign-in form's CAPTCHA step", () => {
-  test("he sees its picture and presses it in his own apps alone; solved, the sign-in goes on to its code and answers the card", async () => {
+  test("he sees its picture and presses or drags it in his own apps alone; solved, the sign-in goes on to its code and answers the card", async () => {
     const id = await askedSignIn(
       "captcha_kit",
       "https://captcha.example.com/login"
     );
     const phone = appAs(true);
     const cardVersion = await versionOf(id);
-    const early = await post(phone, "/sign-in/captcha", {
+    const early = await post(phone, "/browser-turn", {
       cardVersion,
       ref: id,
     });
     await post(phone, "/sign-in", { cardVersion, password: PASSWORD, ref: id });
     const look = { cardVersion, ref: id };
-    const press = { generation: "now", x: 20, y: 30 };
-    const other = await post(appAs(false), "/sign-in/captcha", look);
-    const odd = await post(phone, "/sign-in/captcha", { ...look, press: {} });
-    const stale = await post(phone, "/sign-in/captcha", {
+    const press = { generation: "now", kind: "press", x: 20, y: 30 };
+    const other = await post(appAs(false), "/browser-turn", look);
+    const odd = await post(phone, "/browser-turn", { ...look, action: {} });
+    const disallowed = await post(phone, "/browser-turn", {
+      ...look,
+      action: { generation: "now", kind: "text", text: "nope" },
+    });
+    const stale = await post(phone, "/browser-turn", {
       ...look,
       cardVersion: "older",
     });
     const code = await post(phone, "/sign-in/code", { code: CODE, ref: id });
-    const picture = await post(phone, "/sign-in/captcha", look);
-    const solved = await post(phone, "/sign-in/captcha", { ...look, press });
-    const again = await post(phone, "/sign-in/captcha", { ...look, press });
+    const picture = await post(phone, "/browser-turn", look);
+    const solved = await post(phone, "/browser-turn", {
+      ...look,
+      action: press,
+    });
+    const again = await post(phone, "/browser-turn", {
+      ...look,
+      action: press,
+    });
     // The look whose connection dropped as the sign-in went on: told where it is, never to start over.
-    const caughtUp = await post(phone, "/sign-in/captcha", look);
+    const caughtUp = await post(phone, "/browser-turn", look);
     const isOpen = answerOf(id) === undefined;
     const coded = await post(phone, "/sign-in/code", { code: CODE, ref: id });
     expect(
@@ -303,6 +315,7 @@ describe("his sign-in form's CAPTCHA step", () => {
         early,
         other,
         odd,
+        disallowed,
         stale,
         code,
         picture,
@@ -314,6 +327,7 @@ describe("his sign-in form's CAPTCHA step", () => {
     ).toEqual([
       CONFLICT,
       FORBIDDEN,
+      BAD_REQUEST,
       BAD_REQUEST,
       CONFLICT,
       CONFLICT,
@@ -328,8 +342,8 @@ describe("his sign-in form's CAPTCHA step", () => {
       { outcome: "codeNeeded", why: "" },
     ]);
     expect(await picture.json()).toEqual({
-      captcha: PICTURE,
-      outcome: "captchaNeeded",
+      outcome: "waiting",
+      view: PICTURE,
       why: "waits",
     });
     expect(await solved.json()).toEqual({

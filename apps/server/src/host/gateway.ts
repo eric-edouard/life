@@ -14,7 +14,7 @@ import { closeBrowserSessions } from "./platform/browser-sessions";
 import { forgetLeftProfiles } from "./platform/throwaway-profile";
 import { untilNewCodeOrSources } from "./processes/running-code";
 import { sweepRetainedSessions } from "./site-sign-in/kept-sign-ins";
-import { closeLeftCaptchaCards } from "./site-sign-in/page-captcha";
+import { closeLeftBrowserTurns } from "./site-sign-in/owner-browser-turns";
 import { forgetSignInFiles } from "./site-sign-in/sign-in-files";
 import { closeSiteBrowsers } from "./site-sign-in/site-browser";
 import { runStartupAdmission } from "./updates/startup-admission";
@@ -94,9 +94,9 @@ export async function gateway(
     log("run.error", { ...errorOf(error), step: "gateway.sweep-retained" });
   }
   try {
-    await closeLeftCaptchaCards();
+    await closeLeftBrowserTurns();
   } catch (error: unknown) {
-    log("run.error", { ...errorOf(error), step: "gateway.captcha-cards" });
+    log("run.error", { ...errorOf(error), step: "gateway.browser-turns" });
   }
   // The browser profiles, cookies included, that a stopped Life left.
   void forgetLeftProfiles();
