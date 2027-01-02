@@ -1670,9 +1670,8 @@ test("Health carries a missing token from the source read to the voice retry", a
   delete process.env.VOICE_TOKEN;
   forgetCached("integration mac");
   try {
-    const { missing } = await readNetworkIntegrationReads(
-      new Date(),
-      () => Promise.resolve(new Map<string, BridgeCheck>())
+    const { missing } = await readNetworkIntegrationReads(new Date(), () =>
+      Promise.resolve(new Map<string, BridgeCheck>())
     );
     const health = sourceIntegrationsOf(
       reads({ missing, on: new Set(["apple-health"]) })

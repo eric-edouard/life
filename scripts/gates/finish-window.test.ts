@@ -110,7 +110,9 @@ test("the page the phone draws for text reading is the one Windows shows while h
       screenUses: ["find"],
       settings: {},
     });
-    expect(screen.page()).toContain(`<h2 class="q reach-title">${drawn?.[1]}</h2>`);
+    expect(screen.page()).toContain(
+      `<h2 class="q reach-title">${drawn?.[1]}</h2>`
+    );
     expect(screen.answers()).toEqual({ go: "Add French", skip: "Not now" });
     S.screenUnread = "";
     expect(screen.answers().go).toBe("Turn it on");
