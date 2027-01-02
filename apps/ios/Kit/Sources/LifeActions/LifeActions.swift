@@ -42,7 +42,7 @@ public struct LifeActions: Sendable {
         whilePaired isPaired: @MainActor @Sendable () -> Bool = { true }, emit: @escaping Emit
     ) async {
         emit(.started)
-        var dropped = ActionFailure(reason: "", retry: .allowed)
+        var dropped = MCPError.unreachable
         for attempt in 0..<Self.tries {
             if attempt > 0 {
                 // The same tap again, with the same key: the screen and the phone's log say it was repeated and why.
@@ -50,7 +50,7 @@ public struct LifeActions: Sendable {
                 emit(.passed("connection_retry", at: now(), detail: detail))
                 await pause(.seconds(2))
             }
-            guard await isPaired() else { emit(.failed(ActionFailure(.notPaired))); return }
+            guard await isPaired() else { emit(.failed(Self.ended(.notPaired, after: dropped))); return }
             do {
                 let text = try await api.answerRequestForOwner(
                     request, answerKey: key, for: target.target, onProgress: progress(emit))
@@ -60,11 +60,19 @@ public struct LifeActions: Sendable {
                 emit(Self.ending(of: result)); return
             } catch {
                 let failure = MCPError.of(error)
-                guard failure.isTransient else { emit(.failed(ActionFailure(failure))); return }
-                dropped = ActionFailure(failure)
+                guard failure.isTransient else { emit(.failed(Self.ended(failure, after: dropped))); return }
+                // One try that was cut off may have run, whatever became of the others.
+                if dropped != .streamDropped { dropped = failure }
             }
         }
-        emit(.failed(dropped))
+        emit(.failed(ActionFailure(dropped)))
+    }
+
+    /// How `error` ends a tap: after an earlier try of it was cut off, a refusal never says that one did not run.
+    private static func ended(_ error: MCPError, after dropped: MCPError) -> ActionFailure {
+        var failure = ActionFailure(error)
+        if dropped == .streamDropped, !failure.isSameTap { failure.mayHaveHappened = true }
+        return failure
     }
 
     private static let unreadable = ActionFailure(

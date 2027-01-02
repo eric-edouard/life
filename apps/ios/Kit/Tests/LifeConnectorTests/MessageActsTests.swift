@@ -1,3 +1,4 @@
+@testable import LifeActions
 @testable import LifeMessaging
 import LifeNavigation
 @testable import LifeReadState
@@ -429,6 +430,27 @@ private func whatsappIntegration(_ more: String = #""requirements":[],"canReconn
     life.typedAnswer = { _ in throw MCPError.refused("That message changed since you previewed it.") }
     _ = await store.forward(mine, into: ben, seen: [])
     #expect(!store.isUnsureForward(mine, into: ben))
+}
+
+/// The first try was cut off before Life said it handed anything over, and its repeat was refused, the card being closed:
+/// the first may still go, so the forward stays claimed. Refused with no try cut off, it surely did not go.
+@Test(arguments: [(MCPError.streamDropped, true), (.unreachable, false)])
+@MainActor func aForwardCutOffThenRefusedIsNeverSentAgain(first: MCPError, isHeld: Bool) async throws {
+    let life = FakeLife()
+    life.answers = [{ _ in throw first }, { _ in throw MCPError.refused("Not done: it is no longer open.") }]
+    let store = await messaging(life)
+    store.answer = { request, paired in
+        let state = Mutex(ActionState<ActionProof>.idle)
+        await LifeActions(api: life, pause: { _ in }).answer(request, key: "tap-1", for: paired) { event in
+            state.withLock { $0.apply(event) }
+        }
+        return state.withLock { $0 }
+    }
+    let mine = try message(1)
+    let end = await store.forward(mine, into: ben, seen: [])
+    #expect(end.whyNotSent == "Not done: it is no longer open.")
+    #expect(life.keys.withLock { $0 } == ["tap-1", "tap-1"])
+    #expect(store.isUnsureForward(mine, into: ben) == isHeld)
 }
 
 @Test @MainActor func nothingGoesToAChatWhoseNetworkIsDown() async throws {
