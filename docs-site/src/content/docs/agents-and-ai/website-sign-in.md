@@ -14,7 +14,7 @@ code:
   - apps/ios/Kit/Sources/MacLink/LoginImport.swift
   - apps/ios/Life/LoginImport/**
   - apps/ios/LoginImport/**
-  - apps/ios/Life/Settings/Areas/VaultPage.swift
+  - apps/ios/Life/Settings/Areas/Privacy/VaultPage.swift
   - apps/ios/Life/Settings/Areas/VaultSyncSection.swift
   - apps/ios/Kit/Sources/LifeTransport/VaultSync.swift
   - apps/server/src/host/http/code-save-routes.ts
@@ -79,6 +79,6 @@ Life takes website logins on HTTPS sites, up to 2,000 at a time. It also takes p
 - Leaves your computer: Life enters your credentials only on the site named on the card. If a sign-in or public page shows a CAPTCHA, the browser contacts Google reCAPTCHA, hCaptcha or Cloudflare Turnstile with your IP address, browser details, page address and presses (never your password). If 1Password is connected, your computer contacts 1Password for that vault.
 - Who approves: You, in the Life app. Connected assistants cannot approve website sign-in.
 - Turn it off: Decline a card, tap Undo to close the browser, sign out of a kept session, or remove logins and disconnect 1Password in **Settings**, **Security**, **Your Vault**.
-- Limits: The browser cannot open other sites, but the site's own scripts can still send information to other services in the background. Sign in only on sites you trust. Malware running as your user can access host processes and the cookies of a kept session.
+- Limits: The browser cannot open other sites, but the site's own scripts can still send information to other services in the background. Google refuses sign-in from Life's bundled browser. Sign in only on sites you trust. Malware running as your user can access host processes and the cookies of a kept session.
 
 Next: [Publish a web page](publish-a-web-page.md).

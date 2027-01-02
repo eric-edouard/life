@@ -26,7 +26,7 @@ The `life` snapshot includes a `manifest.json` with the size and SHA-256 digest 
 
 ## Encryption key
 
-The key is 32 random bytes stored in `backup.key`, readable only by the owner's OS account. Life never writes it to the backup repository. The owner saves a separate copy, or iCloud Keychain stores it when backup is enabled from an iPhone. If the host is lost and no copy of the key exists, the backup cannot be decrypted.
+The key is 32 random bytes stored in `backup.key`, readable only by the owner's OS account. Life never writes it to the backup repository. Each paired phone stores a copy automatically (an iPhone in Keychain with optional iCloud Keychain sync, an Android phone in local Keystore), and setup shows the key when backup is on and no phone will keep it. If the host is lost and no copy of the key exists, the backup cannot be decrypted.
 
 ## Schedule, verification and limits
 

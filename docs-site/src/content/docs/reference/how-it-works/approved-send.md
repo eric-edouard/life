@@ -4,7 +4,7 @@ description: "Sends one draft into one chat after the owner or a connected assis
 code:
   - apps/ios/Life/Items/DraftAnswerBar.swift
   - apps/ios/Life/Items/DraftCard.swift
-  - apps/ios/LifeUI/ChatFormattedText.swift
+  - apps/ios/LifeUI/Chat/ChatFormattedText.swift
   - apps/ios/LifeWire/Sources/LifeWire/Cards/DraftBarState.swift
   - apps/server/src/agent-service/main-session/main-session-turn-state.ts
   - apps/server/src/agent-service/runtimes/tool-guard.ts

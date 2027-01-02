@@ -30,7 +30,7 @@ One page shows the pendant's state, what to do next and its settings. Your voice
 | **Light** | How bright the pendant's recording light glows |
 | **Recording privacy** | What Life keeps of what the pendant hears |
 | **Speech to text** | Transcribes recordings on your computer, in the cloud, or hybrid |
-| **Local speech models** | Allows Life to download local speech transcription and voice recognition models onto this Mac (off until you agree, or already present on disk) |
+| **Local speech models** | Allows Life to download local speech transcription and voice recognition models onto this computer (off until you agree, or already present on disk) |
 | **“Hey Life” questions** | Where "Hey Life" clips are transcribed |
 | **Transcribe audio** | Turns audio transcription on or off |
 | **Hey Life** | Listens for "Hey Life" spoken requests |
@@ -50,7 +50,7 @@ More controls live under **Text and messaging**.
 | **Appearance** | Light, dark, or match your phone |
 | **Haptics** | Tactile feedback taps in the app |
 | **Show chats by** | Groups the chat list by chat or person |
-| **Siri** | Lets Siri ask Life and read close contact names (iPhone only) |
+| **Siri** | Lets Siri ask Life and read close contact names (iPhone only; off on new installs) |
 | **Prompt suggestions** | Shows suggested follow-up prompts |
 
 ## Computer
