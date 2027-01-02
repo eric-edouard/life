@@ -35,7 +35,11 @@ import XCTest
 
     /// Setup on a new phone asks for it after saved logins; kept, the page says so and nothing was unlocked.
     func testSetupAsksANewPhoneForThePassword() {
-        let record = #"{"isBegun":true,"page":"unlock"}"#.utf8.map { String(format: "%02x", $0) }.joined()
+        let setup = """
+            {"isBegun":true,"hasCompletedFlow":false,"answered":[],"left":[],
+             "hasNoPendant":true,"skippedAccesses":[],"page":"unlock"}
+            """
+        let record = setup.utf8.map { String(format: "%02x", $0) }.joined()
         launch("UL1", extraArguments: Self.ownFaceID + ["-onboarding", "<\(record)>"])
         let setUp = app.buttons["Set up Unlock"]
         appears(setUp, "setup's Unlock page")
