@@ -94,6 +94,8 @@ enum VaultRoute {
     case loginImport(LoginImportRun)
     /// A payment card typed into the Vault.
     case addCard
+    /// A website login typed into the Vault.
+    case addLogin
 }
 
 enum MessagingRoute {

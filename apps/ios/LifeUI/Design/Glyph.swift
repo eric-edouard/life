@@ -14,7 +14,7 @@ public struct Glyph: View {
             minus,
             translate,
             playOff, phone, phoneIncoming, phoneOutgoing, phoneMissed, video, more, sparkle, lock, unlock, blankKey,
-            faceID, touchID, plane, pendant, pencil, chat, hidden, key, apps,
+            faceID, touchID, plane, pendant, pencil, chat, hidden, key, apps, globe,
             wifi, switchModel, compact, sidebar
 
         fileprivate var path: (d: String, weight: CGFloat) {
@@ -194,6 +194,9 @@ public struct Glyph: View {
             // An eye struck through: kept out of what he sees.
             case .key:
                 ("M3.5 12a3.5 3.5 0 1 0 7 0 3.5 3.5 0 1 0-7 0M10.5 12H21v4M17 12v3", 1.8)
+            // Lucide's globe (signed-in sites).
+            case .globe:
+                ("M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 3a14 14 0 0 0 0 18 14 14 0 0 0 0-18M3 12h18", 1.8)
             // Lucide's layout-grid (connected apps).
             case .apps:
                 (

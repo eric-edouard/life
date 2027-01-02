@@ -49,6 +49,7 @@ struct AddCardSheet: View {
             .frame(maxWidth: .infinity)
         }
         // Out of the app switcher, and of the picture iOS keeps for it.
+        .privacySensitive()
         .opacity(scenePhase == .active ? 1 : 0)
         // Back with a passcode set, the line goes; only his next tap saves.
         .onChange(of: scenePhase) {
@@ -95,5 +96,5 @@ extension PaymentCard.Face {
 }
 
 extension SavedCard {
-    var displayName: String { face.name + (position > 1 ? " · Card \(position)" : "") }
+    var displayName: String { face.name + (position > 1 ? ", card \(position)" : "") }
 }

@@ -186,22 +186,30 @@ public enum LoginImport {
             code: sent.verificationNumber?.value, now: now)
     }
 
-    /// One login Life may keep: an https site, an account and a password, each within bounds. An address without a
-    /// scheme is https. The password is kept exactly as sent.
-    private static func login(address: String, account: String, password: String, changedAt: Date? = nil)
-        -> ImportCandidate?
-    {
+    /// Checks a typed or imported website address: bare hosts become `https://`, `http://` and embedded credentials are
+    /// refused, and length is bounded to `maxFieldChars`.
+    public static func origin(of address: String) -> SavedLogins.Origin? {
         var address = address.trimmingCharacters(in: .whitespacesAndNewlines)
-        let account = account.trimmingCharacters(in: .whitespacesAndNewlines)
         if !address.contains("://"), address.contains("."), !address.contains(where: \.isWhitespace) {
             address = "https://\(address)"
         }
         guard
             address.count <= maxFieldChars,
+            let url = URL(string: address), url.user == nil, url.password == nil
+        else { return nil }
+        return SavedLogins.Origin(url)
+    }
+
+    /// One login Life may keep: an https site, an account and a password, each within bounds. An address without a
+    /// scheme is https. The password is kept exactly as sent.
+    public static func login(address: String, account: String, password: String, changedAt: Date? = nil)
+        -> ImportCandidate?
+    {
+        let account = account.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard
+            let origin = origin(of: address),
             !account.isEmpty, account.count <= maxFieldChars,
-            !password.isEmpty, password.count <= maxFieldChars,
-            let url = URL(string: address), url.user == nil, url.password == nil,
-            let origin = SavedLogins.Origin(url)
+            !password.isEmpty, password.count <= maxFieldChars
         else { return nil }
         return ImportCandidate(origin: origin, account: account, password: password, changedAt: changedAt)
     }

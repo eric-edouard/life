@@ -5,8 +5,13 @@ import LocalAuthentication
 import MacLink
 import Security
 
-enum VaultSyncError: Error {
-    case key, corrupt, local, stale, authentication, offline, unconfirmed
+/// Definite refusal from the computer or client size cap when encrypted Vault copies exceed the storage limit (HTTP 413).
+public struct VaultSyncPayloadTooLarge: Error, Equatable, Sendable {
+    public init() {}
+}
+
+enum VaultSyncError: Error, Equatable {
+    case key, corrupt, local, stale, authentication, offline, unconfirmed, full
 }
 
 /// Plaintext lives only during the foreground review. Identity is independent of the masked card label.
@@ -132,7 +137,33 @@ struct VaultItemsKey: Sendable {
         }
     }
 
-    init(_ text: String) throws {
+    /// Canonicalizes pasted or typed recovery keys: trims surrounding whitespace, and normalizes whitespace/newline-
+    /// separated `LV2.` + six 8-character groups into canonical dot-separated form. `v1` keys trim surrounding
+    /// whitespace only. Nothing else is corrected.
+    static func normalize(_ raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.hasPrefix("LV2.") else { return trimmed }
+        let body = String(trimmed.dropFirst(4))
+        let parts = body.components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }
+        if parts.count > 1 {
+            let groups = parts.flatMap { $0.split(separator: ".", omittingEmptySubsequences: false).map(String.init) }
+                .filter { !$0.isEmpty }
+            if groups.count == 6, groups.allSatisfy({ $0.utf8.count == 8 }) {
+                return "LV2." + groups.joined(separator: ".")
+            }
+        }
+        let stripped = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        if stripped != body {
+            let dotGroups = stripped.split(separator: ".", omittingEmptySubsequences: false)
+            if dotGroups.count == 6, dotGroups.allSatisfy({ $0.utf8.count == 8 }) {
+                return "LV2." + stripped
+            }
+        }
+        return trimmed
+    }
+
+    init(_ raw: String) throws {
+        let text = Self.normalize(raw)
         if text.hasPrefix("LV2.") {
             let body = text.dropFirst(4)
             let groups = body.split(separator: ".", omittingEmptySubsequences: false)

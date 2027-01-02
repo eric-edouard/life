@@ -5,6 +5,9 @@ import XCTest
 @MainActor final class LI1LoginImportTests: FlowTest {
     func testEveryAppHasItsGuideAndAFileComesLast() {
         launch("PR1", open: "life://open?screen=settings/privacy/saved-logins")
+        let loginsRow = element(AID.vaultPart("logins"))
+        appears(loginsRow, "Logins")
+        loginsRow.tap()
         let start = element("vault.bringLogins")
         appears(start, "Bring logins")
         start.tap()
@@ -24,6 +27,9 @@ import XCTest
     func testACardTypedOnceShowsItsLastDigitsAlone() {
         launch(
             "PR1", open: "life://open?screen=settings/privacy/saved-logins", extraArguments: ["-e2eFaceID", "YES"])
+        let cardsRow = element(AID.vaultPart("cards"))
+        appears(cardsRow, "Payment cards")
+        cardsRow.tap()
         appears(element("vault.addCard"), "Add a card")
         keep("vault-empty")
         element("vault.addCard").tap()
@@ -44,11 +50,14 @@ import XCTest
         keep("vault-card")
         app.buttons["Delete Visa ending 4242"].tap()
         app.buttons["Delete"].firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["Visa ending 4242"].waitForNonExistence(timeout: 10), "the deleted card is gone")
+        appears(app.staticTexts["Deleted"], "the deleted card holds its room")
     }
 
     func testGoingToThePasswordAppLeavesNoTypedCard() {
         launch("PR1", open: "life://open?screen=settings/privacy/saved-logins")
+        let cardsRow = element(AID.vaultPart("cards"))
+        appears(cardsRow, "Payment cards")
+        cardsRow.tap()
         appears(element("vault.addCard"), "Add a card")
         element("vault.addCard").tap()
         type("4242424242424242", in: app.textFields["Card number"])

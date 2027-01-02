@@ -6,6 +6,7 @@ import MacLink
 import Security
 import Synchronization
 import Testing
+import Wire
 
 private let recoveryV1 = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"
 
@@ -522,7 +523,7 @@ private final class FakeKeyItems: SavedLoginItems {
     await visit.sync.confirmRotation(
         api: visit.api, logins: SavedLogins(items: visit.items, hasPasscode: { true }), cards: nil,
         current: { visit.paired }, entry: rotationCode)
-    #expect(visit.sync.failure == "Your Vault changed. Review it again before rotating.")
+    #expect(visit.sync.failure == "Your Vault changed. Compare again.")
 
     visit.api.itemReplace = replace
     visit.host.withLock { $0 = original }
@@ -536,7 +537,7 @@ private final class FakeKeyItems: SavedLoginItems {
     await visit.sync.confirmReset(
         api: visit.api, logins: SavedLogins(items: visit.items, hasPasscode: { true }), cards: nil,
         current: { visit.paired }, entry: resetCode)
-    #expect(visit.sync.failure == "Your Vault changed. Review it again before resetting.")
+    #expect(visit.sync.failure == "Your Vault changed. Compare again.")
 }
 
 @MainActor @Test func vaultResolvePendingRetryClearsStaleRowsOnPostFinishLocalFailure() async throws {
@@ -650,7 +651,7 @@ private final class FakeKeyItems: SavedLoginItems {
     mismatch.cloudItems.stored.withLock { $0[v2.vault] = (Data(other.recovery.utf8), nil, true) }
     await mismatch.run(useCloud: true)
     #expect(mismatch.sync.needsKey && !mismatch.sync.hasCloudKey)
-    #expect(mismatch.sync.failure == "Your recovery key isn’t available in iCloud Keychain. Enter your recovery key.")
+    #expect(mismatch.sync.failure == "Your recovery key isn’t in iCloud Keychain. Type it instead.")
     #expect(mismatch.cloudKeyStore.presence(for: v2.vault) == false)
 
     // Manual unlock on another device hydrates syncKeyInCloud from existing cloud key.
@@ -710,4 +711,47 @@ private final class FakeKeyItems: SavedLoginItems {
     #expect(!resetVisit.sync.isResetting)
     #expect(resetVisit.cloudKeyStore.presence(for: newKey.vault) == false)
     #expect(resetVisit.cloudKeyStore.presence(for: resetKey.vault) == false)
+}
+
+@Test func vaultItemsKeyNormalizesWhitespaceAndLineBreaks() throws {
+    let key = try VaultItemsKey(version: .v2, data: Data(0..<32))
+    let groups = key.recovery.dropFirst(4).split(separator: ".").map(String.init)
+    let spaced = "  LV2. " + groups.joined(separator: " ") + "  \n"
+    let grid = "LV2.\n\(groups[0]) \(groups[1])\n\(groups[2]) \(groups[3])\n\(groups[4]) \(groups[5])\n"
+    #expect(try VaultItemsKey(spaced).vault == key.vault)
+    #expect(try VaultItemsKey(grid).vault == key.vault)
+    #expect(try VaultItemsKey("  \(recoveryV1)\n").vault == (try VaultItemsKey(recoveryV1)).vault)
+    // One wrong character still fails.
+    var bad = Array(grid)
+    if let lastIndex = bad.lastIndex(where: { $0.isLetter || $0.isNumber }) {
+        bad[lastIndex] = bad[lastIndex] == "A" ? "B" : "A"
+    }
+    #expect(throws: (any Error).self) { try VaultItemsKey(String(bad)) }
+}
+
+@MainActor @Test func vaultSyncPayloadTooLargeStaysOnReviewWithoutPendingWrite() async throws {
+    let visit = Visit()
+    await visit.run()
+    let code = try #require(visit.sync.recovery)
+    let spaced = "  " + code.replacingOccurrences(of: ".", with: " ").replacingOccurrences(of: "LV2 ", with: "LV2. ")
+    await visit.run(entry: spaced)
+    let initialRows = try #require(visit.sync.rows)
+    #expect(initialRows.first?.name == "example.test")
+    #expect(initialRows.first?.detail == "demo@example.test")
+    #expect(initialRows.first?.state == .local)
+
+    visit.api.itemReplace = { _ in throw VaultSyncPayloadTooLarge() }
+    await visit.run(.newItems)
+    #expect(visit.sync.pendingResolution == nil)
+    #expect(visit.sync.rows == initialRows)
+    #expect(visit.sync.failure == "Your computer’s Vault is full. Delete a computer copy before adding more.")
+}
+
+@Test func retainedSessionDecodesFractionalLastUsedAt() throws {
+    let json =
+        #"{"id":"s1","origin":"https://www.shop.example","account":"sam@mail.example","state":"active","lastUsedAt":"2026-12-28T09:41:12.345Z"}"#
+    let session = try JSONDecoder.json().decode(SiteSignIn.RetainedSession.self, from: Data(json.utf8))
+    #expect(session.siteLabel == "shop.example")
+    #expect(session.lastUsedAt == "2026-12-28T09:41:12.345Z")
+    #expect(session.lastUsedDate != nil)
 }

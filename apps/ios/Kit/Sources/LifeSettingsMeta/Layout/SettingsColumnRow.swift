@@ -15,6 +15,7 @@ public enum SettingsColumnRow: String, CaseIterable, Hashable, Sendable, Identif
     case plugins
     case privacy
     case security
+    case vault
     case allSettings
     case changedByYou
     case developer
@@ -34,6 +35,7 @@ public enum SettingsColumnRow: String, CaseIterable, Hashable, Sendable, Identif
         case .plugins: "Plugins"
         case .privacy: "Privacy"
         case .security: "Security"
+        case .vault: "Your Vault"
         case .allSettings: "All settings"
         case .changedByYou: "Changed by you"
         case .developer: "Developer"
@@ -50,7 +52,7 @@ public enum SettingsColumnRow: String, CaseIterable, Hashable, Sendable, Identif
         case .aiUsage: .aiUsage
         case .privacy: .privacy
         case .security: .security
-        case .overview, .preferences, .plugins, .allSettings, .changedByYou, .developer: nil
+        case .overview, .preferences, .plugins, .vault, .allSettings, .changedByYou, .developer: nil
         }
     }
 
@@ -68,6 +70,7 @@ public enum SettingsColumnRow: String, CaseIterable, Hashable, Sendable, Identif
         case .plugins: .plugins
         case .privacy: .area(.privacy)
         case .security: .area(.security)
+        case .vault: .vault
         case .allSettings: .all
         case .changedByYou: .defaults(nil)
         case .developer: .developer
@@ -80,7 +83,7 @@ public enum SettingsColumnRow: String, CaseIterable, Hashable, Sendable, Identif
     ) -> [[SettingsColumnRow]] {
         var mainAreas: [SettingsColumnRow] = [.interruptions, .automation, .aiUsage, .preferences]
         if showsPlugins { mainAreas.append(.plugins) }
-        mainAreas.append(contentsOf: [.privacy, .security])
+        mainAreas.append(contentsOf: [.privacy, .security, .vault])
         var last: [SettingsColumnRow] = [.allSettings]
         if showsChangedByYou { last.append(.changedByYou) }
         if showsDeveloper { last.append(.developer) }
@@ -137,7 +140,9 @@ public enum SettingsColumnRow: String, CaseIterable, Hashable, Sendable, Identif
             .preferences
         case .plugins, .plugin:
             .plugins
-        case .vault, .codes:
+        case .vault, .vaultPart:
+            .vault
+        case .codes:
             .security
         case .updates, .computerSleep, .rememberedScreen, .connectionAndSetup, .computerSetup, .connectionDetails:
             .computer
@@ -182,6 +187,14 @@ public enum SettingsColumnRow: String, CaseIterable, Hashable, Sendable, Identif
     /// Selected column row for the Settings pane's suffix of the tab stack (empty suffix = `.overview`).
     public static func selectedRow(for suffix: [SettingsPath]) -> SettingsColumnRow {
         guard let first = suffix.first else { return .overview }
+        if suffix.last == .codes { return .security }
+        if suffix.contains(where: {
+            if case .vault = $0 { return true }
+            if case .vaultPart = $0 { return true }
+            return false
+        }) {
+            return .vault
+        }
         return row(for: first)
     }
 
@@ -198,6 +211,7 @@ public enum MacSettingsAvailability {
     public static let phoneOnlyPaths: Set<SettingsPath> = [
         .more(.pendant), .phone(.phoneBackup),
         .ownerVoice, .ownerVoiceRecording, .ownerVoicePractice, .recordingPrivacy, .newVoices, .pendantChange,
+        .vaultPart(.cards), .vaultPart(.computerPassword),
     ]
 
     public static let phoneOnlySettingKeys: Set<String> = [

@@ -12,6 +12,11 @@ nonisolated enum DestinationCopy {
     static let photosOff = "Life can’t add to Photos"
     static let systemDidNotAsk = "iOS didn’t ask. Try again, or allow it in iOS Settings."
     static let updateInstruction: String? = nil
+    static let vaultDeviceGroup = "On this iPhone"
+    static let vaultComputerGroup = "On your computer"
+    static let vaultCardsAbsenceNote = ""
+    static let vaultSyncDeviceNote = ""
+    static let vaultComputerPasswordAlso = ["Computer password", "Unlock", "Run once", "Administrator"]
 }
 
 extension View {

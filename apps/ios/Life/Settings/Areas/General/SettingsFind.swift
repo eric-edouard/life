@@ -66,11 +66,30 @@ struct SettingsFind: Identifiable {
                 ["Messages", "Group chats", "WhatsApp", "Telegram", "iMessage"]),
             page("Chat filters", .phone, .chatFilters, ["Keep out of my list"]),
             page("Updates", .computer, .updates, ["Computer updates", "iPhone updates", "TestFlight", "Version"]),
-            page("Codes and passwords", .security, .codes, ["Gate", "Door", "Wi-Fi", "Recovery phrase"]),
+            page(
+                "Codes and passwords", .security, .codes,
+                ["Gate", "Door", "Wi-Fi", "Recovery phrase", "Codes recovery key"]),
             page(
                 "Your Vault", .security, .vault,
-                ["Saved logins", "1Password", "Logins", "Passwords"]
-                    + (PhoneServices.keepsPaymentCards ? ["Payment cards", "Credit card"] : [])),
+                ["Vault", "Passwords", "Saved logins", "Keychain"]),
+            page(
+                "Logins", .security, .vaultPart(.logins),
+                ["Password", "Username", "Sign in", "Import", "Bring logins", "Website"]),
+            page(
+                "Payment cards", .security, .vaultPart(.cards),
+                ["Credit card", "Debit card", "Visa", "Mastercard", "Expiry", "Pay"]),
+            page(
+                "Computer password", .security, .vaultPart(.computerPassword),
+                DestinationCopy.vaultComputerPasswordAlso),
+            page(
+                "Signed-in sites", .security, .vaultPart(.sites),
+                ["Stay signed in", "Sessions", "Sign out", "Cookies", "Websites"]),
+            page(
+                "1Password", .security, .vaultPart(.onePassword),
+                ["op", "Service account", "Token", "Password manager"]),
+            page(
+                "Sync", .security, .vaultPart(.sync),
+                ["Recovery key", "Vault key", "Rotate", "Reset", "New phone", "Other device"]),
             page("About you", .privacy, .privacy(.aboutYou), ["Profile", "Goals", "Languages", "You"]),
             page(
                 "Connected apps", .security, .privacy(.connectedApps),

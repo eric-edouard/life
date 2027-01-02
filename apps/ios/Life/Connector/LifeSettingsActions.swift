@@ -4,6 +4,7 @@ import LifeNavigation
 import LifeReadState
 import LifeTransport
 import LifeWire
+import MacLink
 import Observation
 
 /// Settings, instruction, and profile writes exposed to views without observing `LifeStore`.
@@ -173,5 +174,49 @@ internal final class LifeSettingsActions {
     internal func setReporting(client: String, usage: Bool, errors: Bool) async -> Bool {
         guard let life, life.pairedClientID == client else { return false }
         return await life.setReporting(usage: usage, errors: errors)
+    }
+
+    // MARK: Vault
+
+    internal var vaultAdditions: Int { life?.vault.additions ?? 0 }
+    internal var pairedComputer: String? { life?.pairedComputer }
+    internal var pairedLife: PairedLife? { life?.pairedLife }
+    internal var savedLogins: SavedLogins? { life?.vault.savedLogins }
+    internal var savedCards: SavedCards? { life?.vault.savedCards }
+    internal var vaultAPI: (any LifeAPI)? { life?.api }
+    internal var now: Date { life?.now() ?? Date() }
+
+    internal func noteVaultChanged() {
+        life?.vault.additions += 1
+    }
+
+    internal func forgetComputerPassword(for link: String) -> Bool {
+        guard let life, life.pairedComputer == link else { return false }
+        return life.unlock.forget(for: link)
+    }
+
+    internal func revokeRetainedSession(id: String) async throws -> SiteSignIn.RevokeSessionOutcome {
+        guard let life else { throw MCPError.cancelled }
+        return try await life.revokeRetainedSession(id: id)
+    }
+
+    internal func readOnePasswordStatus() async throws -> VaultOnePassword.Status {
+        guard let life else { throw MCPError.cancelled }
+        return try await life.readOnePasswordStatus()
+    }
+
+    internal func connectOnePassword(token: String) async throws -> VaultOnePassword.Status {
+        guard let life else { throw MCPError.cancelled }
+        return try await life.connectOnePassword(token: token)
+    }
+
+    internal func setOnePasswordAutoSignIn(_ enabled: Bool) async throws -> VaultOnePassword.Status {
+        guard let life else { throw MCPError.cancelled }
+        return try await life.setOnePasswordAutoSignIn(enabled)
+    }
+
+    internal func disconnectOnePassword() async throws -> VaultOnePassword.Status {
+        guard let life else { throw MCPError.cancelled }
+        return try await life.disconnectOnePassword()
     }
 }

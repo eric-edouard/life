@@ -71,6 +71,13 @@
     "privacy/saved-logins",
     "privacy/sources",
     "security",
-    "security/defaults"
+    "security/defaults",
+    "security/vault",
+    "security/vault/1password",
+    "security/vault/cards",
+    "security/vault/computer-password",
+    "security/vault/logins",
+    "security/vault/signed-in-sites",
+    "security/vault/sync"
   ]
 }

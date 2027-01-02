@@ -163,7 +163,7 @@ extension MCPClient {
         encoder.outputFormatting = [.withoutEscapingSlashes]
         let body = try encoder.encode(replace)
         guard body.count <= 2 * 8 * 1024 * 1024 + 4096 else {
-            throw MCPError.failed("Encrypted copies are too large.")
+            throw VaultSyncPayloadTooLarge()
         }
         let data = try await files(
             method: "POST", path: "vault/items/replace", body: body,

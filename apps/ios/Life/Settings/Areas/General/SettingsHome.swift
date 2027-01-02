@@ -102,9 +102,10 @@ struct SettingsHome: View {
                     ) {
                         SharingPicture(recipients: shared(view)?.recipients ?? []).frame(maxWidth: .infinity)
                     }
-                    tile(.security, !showsPendantThing ? "Face, logins" : "Voice, face, logins", isReading: false) {
+                    tile(.security, !showsPendantThing ? "Face, apps" : "Voice, face, apps", isReading: false) {
                         SecurityPicture(showsVoice: showsPendantThing)
                     }
+                    vaultTile
                 }
             }
         }
@@ -254,6 +255,20 @@ struct SettingsHome: View {
         .pageZoomSource(id)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier(AID.settingsPreferences)
+    }
+
+    /// Your Vault, in the grid: fixed subtitle, no count or read on Settings home.
+    private var vaultTile: some View {
+        let id = zoomID(scope, "vault")
+        return Button {
+            door.openSettings(.vault, zoom: .from(id))
+        } label: {
+            face("Your Vault", "Logins and cards") { VaultTilePicture() }
+        }
+        .buttonStyle(SpringPressStyle(pressedScale: 0.97))
+        .pageZoomSource(id)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier(AID.vault)
     }
 
     /// Plugins, in the grid: shown only when at least one plugin is installed.
@@ -469,7 +484,7 @@ private struct AutomationPicture: View {
     }
 }
 
-/// Security's marks: voice (when a pendant is used), face, logins.
+/// Security's marks: voice (when a pendant is used), face, apps.
 private struct SecurityPicture: View {
     var showsVoice = true
 
@@ -477,9 +492,35 @@ private struct SecurityPicture: View {
         HStack(spacing: Metrics.Spacing.l) {
             if showsVoice { Glyph(.wave, size: 24) }
             Glyph(PhoneBiometry.current.sensor == .touch ? .touchID : .faceID, size: 24)
-            Glyph(.key, size: 24)
+            Glyph(.apps, size: 24)
         }
         .foregroundStyle(Palette.fg)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Your Vault's tile picture: three locked plates (key, key, card) centred in the tile box.
+private struct VaultTilePicture: View {
+    private static let plates: [(Glyph.Mark, CGFloat)] = [
+        (.key, 52),
+        (.key, 36),
+        (.card, 60),
+    ]
+
+    var body: some View {
+        VStack(spacing: 5) {
+            ForEach(Array(Self.plates.enumerated()), id: \.offset) { _, plate in
+                HStack(spacing: 7) {
+                    Glyph(plate.0, size: 13).foregroundStyle(Palette.fg)
+                    Capsule().fill(Palette.frame).frame(width: plate.1, height: 5)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 7)
+                .frame(width: 112, height: 22)
+                .background(Palette.tint, in: .rect(cornerRadius: 7, style: .continuous))
+            }
+        }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityHidden(true)
     }

@@ -96,6 +96,8 @@ public struct TypeStep: Equatable {
     /// A one-use pairing code shown large so it can be read at a glance or copied.
     public static let pairingCode: TypeStep = .init(
         size: profileName.size, weight: profileName.weight, style: .title2, isMono: true)
+    /// A Vault recovery key grouped in monospace so each character can be read and typed back reliably.
+    public static let recoveryKey = TypeStep(size: 17, weight: 450, style: .body, isMono: true)
 
     /// Maps our numeric CSS weight (450 / 600 / 650) cleanly to Apple's `UIFont.Weight` scale for SF Pro.
     private var systemWeight: UIFont.Weight {

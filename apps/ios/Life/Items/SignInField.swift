@@ -40,6 +40,7 @@ struct SignInField: View {
         case .creditCardNumber, .creditCardExpiration: .numberPad
         case .telephoneNumber: .phonePad
         case .emailAddress: .emailAddress
+        case .URL: .URL
         default: .default
         }
     }

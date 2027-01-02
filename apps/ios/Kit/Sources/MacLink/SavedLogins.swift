@@ -129,6 +129,11 @@ public struct SavedLogin: Identifiable, Hashable, Sendable {
         return (error as? LAError)?.code != .passcodeNotSet
     }
 
+    /// Off-main passcode check for summary/page state so `LAContext` never blocks the main thread.
+    @concurrent nonisolated public static func readDeviceHasPasscode() async -> Bool {
+        deviceHasPasscode()
+    }
+
     // MARK: Pending save
 
     /// Every sign-in call, whatever its source, starts here: any pending save goes. A login he typed is then kept, and
@@ -212,7 +217,18 @@ public struct SavedLogin: Identifiable, Hashable, Sendable {
     /// Every saved login, from attributes alone: no Face ID.
     public func list() -> [SavedLogin] { available() ?? [] }
 
+    /// Off-main metadata query for `VaultSummary` and pages: attributes alone, never prompts Face ID.
+    @concurrent nonisolated public func readAvailableMetadata(requireComplete: Bool = false) async -> [SavedLogin]? {
+        Self.parseAvailable(items, requireComplete: requireComplete)
+    }
+
     public func available(requireComplete: Bool = false) -> [SavedLogin]? {
+        Self.parseAvailable(items, requireComplete: requireComplete)
+    }
+
+    nonisolated private static func parseAvailable(
+        _ items: any SavedLoginItems, requireComplete: Bool
+    ) -> [SavedLogin]? {
         let (status, result) = items.copyMatching(Self.listQuery)
         if status == errSecItemNotFound { return [] }
         guard status == errSecSuccess, let rows = result as? [[String: Any]] else { return nil }

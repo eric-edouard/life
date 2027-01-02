@@ -198,6 +198,9 @@ public enum SiteSignIn {
         public let origin: String
         public let account: String
         public let state: String
+        /// ISO-8601 timestamp string (possibly with fractional seconds), decoded raw because `JSONDecoder.json()` uses
+        /// `.deferredToDate`.
+        public let lastUsedAt: String?
 
         public var host: String {
             guard let parsed = URL(string: origin)?.host, !parsed.isEmpty else { return origin }
@@ -208,8 +211,19 @@ public enum SiteSignIn {
             host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
         }
 
-        public init(id: String, origin: String, account: String, state: String) {
-            (self.id, self.origin, self.account, self.state) = (id, origin, account, state)
+        /// Parsed date of `lastUsedAt` (supports ISO-8601 with and without fractional seconds).
+        public var lastUsedDate: Date? {
+            guard let lastUsedAt, !lastUsedAt.isEmpty else { return nil }
+            if let date = try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(lastUsedAt) {
+                return date
+            }
+            return try? Date.ISO8601FormatStyle(includingFractionalSeconds: false).parse(lastUsedAt)
+        }
+
+        public init(id: String, origin: String, account: String, state: String, lastUsedAt: String? = nil) {
+            (self.id, self.origin, self.account, self.state, self.lastUsedAt) = (
+                id, origin, account, state, lastUsedAt
+            )
         }
     }
 

@@ -9,12 +9,14 @@ import SwiftUI
 /// Security: who can use Life, and what opens with his face.
 struct SecurityPage: View {
     @Environment(LifeStore.self) private var life
-    @Environment(VaultStore.self) private var vault
+    @Environment(VaultSummary.self) private var vaultSummary
+    @Environment(LifeSettingsActions.self) private var settingsActions
     @Environment(CaptureStore.self) private var capture
     @Environment(OnboardingStore.self) private var onboarding: OnboardingStore?
     @Environment(ReadStore<SettingsView>.self) private var settingsRead
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.scenePhase) private var scenePhase
     @State private var pending: String?
     @State private var picks = 0
     @State private var failure: String?
@@ -40,7 +42,17 @@ struct SecurityPage: View {
                 ReadWait(state: settingsRead[""])
             }
         }
-        .task { await life.refreshSettings() }
+        .task {
+            async let settings: Void = life.refreshSettings()
+            async let vault: Void = vaultSummary.refreshLocal()
+            _ = await (settings, vault)
+        }
+        .onChange(of: scenePhase) { _, next in
+            if next == .active { Task { await vaultSummary.refreshLocal() } }
+        }
+        .onChange(of: settingsActions.vaultAdditions) {
+            Task { await vaultSummary.refreshLocal() }
+        }
     }
 
     @ViewBuilder private func heyLifeCard(_ setting: Setting) -> some View {
@@ -107,13 +119,24 @@ struct SecurityPage: View {
         }
     }
 
-    /// Nil: this device couldn't read them, which is not "None yet".
-    private func vaultDetail(_ logins: Int?, _ cards: Int?) -> String {
-        guard let logins, let cards else { return "Couldn’t read what’s saved" }
-        if logins + cards == 0 {
-            return PhoneServices.keepsPaymentCards ? "Logins and cards. None yet" : "Logins. None yet"
+    /// Fed from `VaultSummary` (never reads Keychain in `body`, never counts the computer password).
+    private var vaultDetail: String {
+        switch (vaultSummary.logins, vaultSummary.cards) {
+        case (.unread, _):
+            return " "
+        case (_, .unread) where PhoneServices.keepsPaymentCards:
+            return " "
+        case (.failed, _):
+            return "Couldn’t read what’s saved"
+        case (_, .failed) where PhoneServices.keepsPaymentCards:
+            return "Couldn’t read what’s saved"
+        case (.known(let logins, _), let cardsRead):
+            let cards = PhoneServices.keepsPaymentCards ? (cardsRead.value?.count ?? 0) : 0
+            if logins + cards == 0 {
+                return PhoneServices.keepsPaymentCards ? "Logins and cards. None yet" : "Logins. None yet"
+            }
+            return PhoneServices.keepsPaymentCards ? loginsAndCards(logins, cards) : VaultCopy.plural(logins, "login")
         }
-        return "\(loginsAndCards(logins, cards)) on this \(DestinationCopy.device)"
     }
 
     @ViewBuilder private func rows(_ view: SettingsView) -> some View {
@@ -130,12 +153,10 @@ struct SecurityPage: View {
             mark: .key, id: AID.settingsRow("codes"),
             zooming: { door.openSettings(.codes, zoom: .from($0)) }
         )
-        let logins = vault.savedLogins.available().map { $0.count + (life.isMacPasswordKept ? 1 : 0) }
-        let cards = vault.savedCards.available()?.count
         SettingsRowButton(
             title: "Your Vault",
-            detail: vaultDetail(logins, cards),
-            mark: .key, id: AID.vault,
+            detail: vaultDetail,
+            mark: .lock, id: AID.vault,
             zooming: { door.openSettings(.vault, zoom: .from($0)) }
         )
         let apps = ConnectedAppsPage.grouped(view.pairedApps).count

@@ -7,6 +7,10 @@ public struct PaymentCard: Sendable, CustomStringConvertible {
         public let brand: String
         public let lastFour: String
         public let expiry: Expiry
+
+        public init(brand: String, lastFour: String, expiry: Expiry) {
+            (self.brand, self.lastFour, self.expiry) = (brand, lastFour, expiry)
+        }
     }
 
     /// The month a card is good through.
@@ -56,6 +60,13 @@ public struct PaymentCard: Sendable, CustomStringConvertible {
             calendar.timeZone = .gmt
             let ends = calendar.date(from: DateComponents(year: year, month: month + 1, day: 2))
             return ends.map { now >= $0 } ?? true
+        }
+
+        /// True during its final valid calendar month (not yet expired).
+        public func isThisMonth(_ now: Date, calendar: Calendar = .current) -> Bool {
+            !isPast(now)
+                && calendar.component(.year, from: now) == year
+                && calendar.component(.month, from: now) == month
         }
     }
 

@@ -262,6 +262,10 @@ extension ModalLevel {
             AddCardSheet(savedCards: vault.savedCards, now: life.now, onSaved: { vault.additions += 1 }) {
                 door.closeModal(from: level)
             }
+        case .addLogin:
+            AddLoginSheet(savedLogins: vault.savedLogins, onSaved: { vault.additions += 1 }) {
+                door.closeModal(from: level)
+            }
         }
     }
 

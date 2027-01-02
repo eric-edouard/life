@@ -6,10 +6,16 @@ import Observation
 
 /// Keep only labels in SwiftUI. The reviewed values and recovery keys die with this visit.
 @preconcurrency @MainActor @Observable public final class VaultSync {
-    public struct Row: Identifiable {
-        public enum State { case local, computer, synced, conflict, duplicate, duplicateMatch, expired }
+    public struct Row: Identifiable, Equatable {
+        public enum State: Equatable { case local, computer, synced, conflict, duplicate, duplicateMatch, expired }
+        public enum Kind: Equatable { case login, card }
         public let id: UUID
-        public let title: String
+        /// Groups copies of the same item (e.g. duplicate computer revisions) without exposing secrets.
+        public let itemID: String
+        public let kind: Kind
+        public let name: String
+        public let detail: String
+        public var title: String { detail.isEmpty ? name : "\(name), \(detail)" }
         public let state: State
         public var isNew: Bool { state == .local || state == .computer }
     }
@@ -39,11 +45,32 @@ import Observation
         let revision: String?
         let state: Row.State
 
-        var title: String {
+        var kind: Row.Kind {
             switch local?.item ?? remote {
-            case .login(let login): "\(login.origin.text) · \(login.account)"
-            case .card(let card): "\(card.face.brand) •••• \(card.face.lastFour) · \(card.expiry.typed)"
-            default: ""
+            case .card: .card
+            default: .login
+            }
+        }
+
+        var itemIdentity: VaultItem.Identity? {
+            (local?.item ?? remote)?.identity
+        }
+
+        var cardGroupKey: String? {
+            guard case .card(let card) = local?.item ?? remote else { return nil }
+            return "\(card.face.brand)|\(card.face.lastFour)"
+        }
+
+        func display(cardOrdinal: Int?) -> (name: String, detail: String) {
+            switch local?.item ?? remote {
+            case .login(let login):
+                return (login.origin.text, login.account)
+            case .card(let card):
+                let base = "\(card.face.brand) ending \(card.face.lastFour)"
+                let name = cardOrdinal.map { "\(base), card \($0)" } ?? base
+                return (name, "Expires \(card.expiry.typed)")
+            default:
+                return ("", "")
             }
         }
 
@@ -113,6 +140,10 @@ import Observation
     public var canReset: Bool {
         hasComputerCopy && reviewedSnapshot != nil && !isRotating && !isResetting && pendingWrite == nil
     }
+    /// How many reviewed items exist only on the computer, when known.
+    public var computerOnlyCount: Int {
+        rows?.filter { $0.state == .computer }.count ?? 0
+    }
 
     @ObservationIgnored private var reviewed: [UUID: Entry] = [:]
     @ObservationIgnored private var reviewedSnapshot: CodeSaves?
@@ -126,13 +157,16 @@ import Observation
     @ObservationIgnored private let authenticate: @MainActor (LAContext) async throws -> Bool
     @ObservationIgnored private let keyStore: VaultSyncKeyStore
     @ObservationIgnored private let cloudKeyStore: VaultCloudKeyStore
+    @ObservationIgnored private let deviceName: String
 
     public init(
         keyStore: VaultSyncKeyStore = VaultSyncKeyStore(),
-        cloudKeyStore: VaultCloudKeyStore = VaultCloudKeyStore()
+        cloudKeyStore: VaultCloudKeyStore = VaultCloudKeyStore(),
+        deviceName: String = "device"
     ) {
         self.keyStore = keyStore
         self.cloudKeyStore = cloudKeyStore
+        self.deviceName = deviceName
         authenticate = { context in
             try await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: context.localizedReason)
         }
@@ -141,10 +175,12 @@ import Observation
     init(
         keyStore: VaultSyncKeyStore = VaultSyncKeyStore(),
         cloudKeyStore: VaultCloudKeyStore = VaultCloudKeyStore(),
+        deviceName: String = "device",
         authenticate: @escaping @MainActor (LAContext) async throws -> Bool
     ) {
         self.keyStore = keyStore
         self.cloudKeyStore = cloudKeyStore
+        self.deviceName = deviceName
         self.authenticate = authenticate
     }
 
@@ -197,12 +233,20 @@ import Observation
         if enabled {
             if cloudKeyStore.save(key) {
                 hasCloudKey = true
+                failure = nil
             } else {
                 syncKeyInCloud = false
+                failure = "Couldn’t save the key to iCloud Keychain."
             }
         } else {
-            cloudKeyStore.forget(vault: key.vault)
-            hasCloudKey = false
+            if cloudKeyStore.forget(vault: key.vault) {
+                hasCloudKey = false
+                failure = nil
+            } else {
+                syncKeyInCloud = true
+                hasCloudKey = true
+                failure = "Couldn’t remove the key from iCloud Keychain. It is still there."
+            }
         }
     }
 
@@ -273,7 +317,8 @@ import Observation
                         hasRememberedKey = false
                         rememberKey = false
                         needsKey = true
-                        failure = "Your remembered key was removed because biometrics changed. Enter your recovery key."
+                        let checkName = ProcessInfo.processInfo.isMacCatalystApp ? "Touch ID" : "Face ID"
+                        failure = "\(checkName) changed, so the remembered key was removed. Type your recovery key."
                         return
                     case .cancelled: throw VaultSyncError.authentication
                     }
@@ -291,13 +336,14 @@ import Observation
                         hasCloudKey = false
                         syncKeyInCloud = false
                         needsKey = true
-                        failure = "Your recovery key isn’t available in iCloud Keychain. Enter your recovery key."
+                        failure = "Your recovery key isn’t in iCloud Keychain. Type it instead."
                         return
                     }
                 }
             case .manual(let entry):
-                let parsed = try VaultItemsKey(entry)
-                guard recovery == nil || recovery == entry, host != nil || recovery != nil else {
+                let normalized = VaultItemsKey.normalize(entry)
+                let parsed = try VaultItemsKey(normalized)
+                guard recovery == nil || recovery == normalized, host != nil || recovery != nil else {
                     throw VaultSyncError.key
                 }
                 key = parsed
@@ -325,6 +371,7 @@ import Observation
                 } else {
                     hasCloudKey = false
                     syncKeyInCloud = false
+                    failure = "Couldn’t save the key to iCloud Keychain."
                 }
             } else {
                 let cloudPresent = cloudKeyStore.presence(for: key.vault) == true
@@ -380,6 +427,11 @@ import Observation
                 do {
                     try await api.replaceVaultItems(
                         .init(expected: host, replacement: replacement), for: paired.target)
+                } catch is VaultSyncPayloadTooLarge {
+                    try check()
+                    pendingWrite = nil
+                    pendingResolution = nil
+                    throw VaultSyncError.full
                 } catch {
                     try check()
                     pendingWrite = write
@@ -404,24 +456,39 @@ import Observation
             case VaultSyncError.key:
                 key = nil
                 keyVersion = nil
-                if let recovery, case .manual(let entry) = keySource, entry == recovery { self.recovery = nil }
+                if let recovery, case .manual(let entry) = keySource, VaultItemsKey.normalize(entry) == recovery {
+                    self.recovery = nil
+                }
                 needsKey = true
-                failure = "That key doesn’t match. Check every character and try again."
-            case VaultSyncError.authentication: failure = "Unlock your device to sync. Try again."
-            case VaultSyncError.stale: failure = "Your Vault changed. Review it again before copying."
-            case VaultSyncError.local: failure = "Couldn’t read or save an item in Keychain. Unlock and review again."
+                failure =
+                    "That key doesn’t match. Check every character and try again. If it came from Codes and passwords, it opens those, not these."
+            case VaultSyncError.authentication:
+                failure = "Unlock your \(deviceName) to sync. Try again."
+            case VaultSyncError.stale:
+                failure = "Your Vault changed. Compare again."
+            case VaultSyncError.local:
+                failure = "Couldn’t read or save an item in Keychain. Unlock and compare again."
             case VaultSyncError.offline:
                 failure = "Can’t read your computer’s Vault. Check the connection and try again."
-            case VaultSyncError.unconfirmed: failure = "Couldn’t confirm the change. Check status before trying again."
-            default: failure = "Couldn’t verify the encrypted copies. Check your computer’s Vault."
+            case VaultSyncError.full:
+                failure = "Your computer’s Vault is full. Delete a computer copy before adding more."
+            case VaultSyncError.unconfirmed:
+                failure = "Couldn’t confirm the change. Check status before trying again."
+            default:
+                failure =
+                    attemptedWrite
+                    ? "Some items may already have copied. Compare again."
+                    : "Couldn’t verify the encrypted copies. Nothing was changed."
             }
-            if pendingWrite == nil {
+            if pendingWrite == nil && (error as? VaultSyncError) != .full {
                 rows = nil
                 reviewed = [:]
                 reviewedSnapshot = nil
             }
-            if attemptedWrite && pendingWrite == nil {
-                failure = (failure ?? "") + " Some items may already have synced."
+            if attemptedWrite && pendingWrite == nil && (error as? VaultSyncError) != .full
+                && (error as? VaultSyncError) != .corrupt
+            {
+                failure = "Some items may already have copied. Compare again."
             }
         }
     }
@@ -432,11 +499,11 @@ import Observation
         guard !busy, pendingWrite == nil, isRotating, let currentKey = key, let targetKey = nextKey,
             let paired = current(), pairing == nil || paired == pairing
         else { return }
-        guard entry == targetKey.recovery else {
-            failure = "Enter the exact new key to confirm you saved it."
+        guard VaultItemsKey.normalize(entry) == targetKey.recovery else {
+            failure = "That key doesn’t match. Check every character and try again."
             return
         }
-        let context = startSession(reason: "Rotate your Vault sync key")
+        let context = startSession(reason: "Change your Vault recovery key")
         defer { endSession(context) }
         let session = RunContext(api: api, logins: logins, cards: cards, paired: paired, context: context)
         func check() throws { try verifyActive(context, paired: paired, current: current) }
@@ -450,13 +517,16 @@ import Observation
                 expected: host, replacement: replacement, key: currentKey, nextKey: targetKey, forgetsReplacedKey: true)
             try await commitWrite(
                 write, in: session,
-                unconfirmedMessage: "Couldn’t confirm the key rotation. Keep both keys and check status.", check: check)
+                unconfirmedMessage: "Couldn’t confirm the change. Keep both keys and check status.", check: check)
         } catch {
             guard active === context, current() == paired, !Task.isCancelled else { return }
             switch error {
-            case VaultSyncError.authentication: failure = "Unlock your device to rotate the key. Try again."
-            case VaultSyncError.stale: failure = "Your Vault changed. Review it again before rotating."
-            default: failure = "Couldn’t rotate your Vault sync key. Keep both keys and try again."
+            case VaultSyncError.authentication:
+                failure = "Unlock your \(deviceName) to sync. Try again."
+            case VaultSyncError.stale: failure = "Your Vault changed. Compare again."
+            case VaultSyncError.full:
+                failure = "Your computer’s Vault is full. Delete a computer copy before adding more."
+            default: failure = "Couldn’t change your recovery key. Keep both keys and try again."
             }
         }
     }
@@ -467,11 +537,11 @@ import Observation
         guard !busy, pendingWrite == nil, isResetting, let expected = resetExpected, let targetKey = nextKey,
             let paired = current(), pairing == nil || paired == pairing
         else { return }
-        guard entry == targetKey.recovery else {
-            failure = "Enter the exact new key to confirm you saved it."
+        guard VaultItemsKey.normalize(entry) == targetKey.recovery else {
+            failure = "That key doesn’t match. Check every character and try again."
             return
         }
-        let context = startSession(reason: "Reset encrypted copies on your computer")
+        let context = startSession(reason: "Erase encrypted copies on your computer")
         defer { endSession(context) }
         let session = RunContext(api: api, logins: logins, cards: cards, paired: paired, context: context)
         func check() throws { try verifyActive(context, paired: paired, current: current) }
@@ -483,15 +553,18 @@ import Observation
                 expected: expected, replacement: replacement, key: key ?? targetKey, nextKey: targetKey,
                 forgetsReplacedKey: true)
             try await commitWrite(
-                write, in: session, unconfirmedMessage: "Couldn’t confirm the reset. Keep both keys and check status.",
+                write, in: session,
+                unconfirmedMessage: "Couldn’t confirm the erase. Keep both keys and check status.",
                 check: check)
         } catch {
             guard active === context, current() == paired, !Task.isCancelled else { return }
             switch error {
             case VaultSyncError.authentication:
-                failure = "Unlock your device to reset your computer’s copies. Try again."
-            case VaultSyncError.stale: failure = "Your Vault changed. Review it again before resetting."
-            default: failure = "Couldn’t reset your computer’s copies. Try again."
+                failure = "Unlock your \(deviceName) to sync. Try again."
+            case VaultSyncError.stale: failure = "Your Vault changed. Compare again."
+            case VaultSyncError.full:
+                failure = "Your computer’s Vault is full. Delete a computer copy before adding more."
+            default: failure = "Couldn’t erase your computer’s copies. Try again."
             }
         }
     }
@@ -520,11 +593,11 @@ import Observation
                         check: check)
                 } else {
                     pendingResolution = .retryable
-                    failure = "The change did not go through. You can safely retry."
+                    failure = "The change did not go through. You can safely try again."
                 }
             } else {
                 pendingResolution = .needsReload
-                failure = "Your computer’s Vault has a different state. Keep both keys, then reload to review."
+                failure = "Your computer has something else now. Keep both keys, then compare again."
             }
         } catch VaultSyncError.authentication {
             guard active === context else { return }
@@ -578,6 +651,11 @@ import Observation
         do {
             try await session.api.replaceVaultItems(
                 .init(expected: write.expected, replacement: write.replacement), for: session.paired.target)
+        } catch is VaultSyncPayloadTooLarge {
+            try check()
+            pendingWrite = nil
+            pendingResolution = nil
+            throw VaultSyncError.full
         } catch {
             try check()
             pendingWrite = write
@@ -598,15 +676,6 @@ import Observation
         if snapshot == nil && hasComputerCopy { throw VaultSyncError.stale }
         if snapshot != nil { hasComputerCopy = true }
         return snapshot
-    }
-
-    private static func filterSupported(
-        _ records: [(record: CodeSaves.Record, item: VaultItem)], includeCards: Bool
-    ) -> [(id: String, item: VaultItem)] {
-        records.compactMap { entry in
-            if case .card = entry.item, !includeCards { return nil }
-            return (entry.record.id, entry.item)
-        }
     }
 
     private func finishAndReconcile(
@@ -675,13 +744,34 @@ import Observation
     private func present(_ entries: [Entry], snapshot: CodeSaves?) {
         reviewed = [:]
         reviewedSnapshot = snapshot
-        var counts: [String: Int] = [:]
+        // Assign an opaque per-visit itemID per VaultItem.Identity (never exposing card numbers) and compute
+        // presentation-time card ordinals across distinct cards sharing (brand, lastFour).
+        var itemIDs: [VaultItem.Identity: String] = [:]
+        var distinctCardIdentities: [String: [VaultItem.Identity]] = [:]
+        for entry in entries {
+            guard let identity = entry.itemIdentity else { continue }
+            if itemIDs[identity] == nil {
+                itemIDs[identity] = "item-\(itemIDs.count)"
+                if let group = entry.cardGroupKey {
+                    distinctCardIdentities[group, default: []].append(identity)
+                }
+            }
+        }
+        var cardOrdinals: [VaultItem.Identity: Int] = [:]
+        for identities in distinctCardIdentities.values where identities.count > 1 {
+            for (index, identity) in identities.enumerated() {
+                cardOrdinals[identity] = index + 1
+            }
+        }
         rows = entries.map { item in
             let id = UUID()
             reviewed[id] = item
-            counts[item.title, default: 0] += 1
-            let index = counts[item.title] ?? 1
-            return Row(id: id, title: item.title + (index > 1 ? " (\(index))" : ""), state: item.state)
+            let identity = item.itemIdentity
+            let itemID = identity.flatMap { itemIDs[$0] } ?? id.uuidString
+            let ordinal = identity.flatMap { cardOrdinals[$0] }
+            let words = item.display(cardOrdinal: ordinal)
+            return Row(
+                id: id, itemID: itemID, kind: item.kind, name: words.name, detail: words.detail, state: item.state)
         }
     }
 
@@ -715,74 +805,6 @@ import Observation
                 return [(action, item)]
             default: throw VaultSyncError.stale
             }
-        }
-    }
-
-    private static func readLocal(
-        _ logins: SavedLogins, _ cards: SavedCards?, _ context: LAContext, _ check: () throws -> Void
-    ) async throws -> [Local] {
-        guard let saved = logins.available(requireComplete: true) else { throw VaultSyncError.local }
-        var result: [Local] = []
-        for login in saved {
-            try check()
-            guard let password = await logins.password(for: login, reason: context.localizedReason, context: context)
-            else { throw VaultSyncError.local }
-            let value = ImportCandidate(origin: login.origin, account: login.account, password: password)
-            result.append(Local(ref: login.ref, item: .login(value)))
-        }
-        if let cards {
-            try check()
-            guard let held = cards.available(requireComplete: true) else { throw VaultSyncError.local }
-            for saved in held {
-                try check()
-                guard
-                    let card = await cards.card(
-                        saved, reason: context.localizedReason, now: Date(timeIntervalSince1970: 0), context: context),
-                    card.face == saved.face
-                else { throw VaultSyncError.local }
-                result.append(Local(ref: saved.ref, item: .card(card)))
-            }
-            try check()
-            guard cards.available(requireComplete: true) == held else { throw VaultSyncError.stale }
-        }
-        try check()
-        guard logins.available(requireComplete: true) == saved else { throw VaultSyncError.stale }
-        return result
-    }
-
-    private static func checkUpload(
-        _ local: Local, _ logins: SavedLogins, _ cards: SavedCards?, _ context: LAContext
-    ) async throws {
-        switch local.item {
-        case .login(let login):
-            guard let saved = logins.available(requireComplete: true)?.first(where: { $0.ref == local.ref }),
-                saved.origin == login.origin, saved.account == login.account,
-                let password = await logins.password(for: saved, reason: context.localizedReason, context: context),
-                password.utf8.elementsEqual(login.password.utf8)
-            else { throw VaultSyncError.stale }
-        case .card:
-            guard let cards, let saved = cards.available(requireComplete: true)?.first(where: { $0.ref == local.ref }),
-                let card = await cards.card(
-                    saved, reason: context.localizedReason, now: Date(timeIntervalSince1970: 0), context: context),
-                VaultItem.card(card) == local.item
-            else { throw VaultSyncError.stale }
-        case .deleted: throw VaultSyncError.stale
-        }
-    }
-
-    private static func importItem(
-        _ entry: Entry, _ logins: SavedLogins, _ cards: SavedCards?, _ context: LAContext
-    ) -> Bool {
-        switch (entry.remote, entry.local?.item) {
-        case (.login(let value), .login(let old)):
-            return logins.saveFromSync(value, replacing: entry.local.map { ($0.ref, old.password) }, context: context)
-        case (.login(let value), nil):
-            return logins.saveFromSync(value, replacing: nil, context: context)
-        case (.card(let value), .card(let old)):
-            return cards?.saveFromSync(value, replacing: entry.local.map { ($0.ref, old) }, context: context) == true
-        case (.card(let value), nil):
-            return cards?.saveFromSync(value, replacing: nil, context: context) == true
-        default: return false
         }
     }
 }

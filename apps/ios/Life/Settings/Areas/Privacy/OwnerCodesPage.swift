@@ -10,9 +10,11 @@ struct OwnerCodesPage: View {
     @State private var key = ""
     @State private var selected: OwnerCodes.Item?
     @State private var deleting: OwnerCodes.Item?
+    @State private var unlockTitle: String?
+    @State private var hasCheckedBiometry = false
     private var codes: OwnerCodes { messaging.codes }
 
-    private var unlockTitle: String? {
+    @concurrent nonisolated private static func readUnlockTitle() async -> String? {
         let context = LAContext()
         guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) else { return nil }
         switch context.biometryType {
@@ -24,7 +26,7 @@ struct OwnerCodesPage: View {
 
     var body: some View {
         SettingsPageScaffold(
-            title: "Codes and passwords", question: "What people sent you, kept locked.", ask: .security
+            title: "Codes and passwords", question: "What people sent you in messages, kept locked.", ask: .security
         ) {
             if let failure = codes.failure { SettingsNoteLine(text: failure) }
             if codes.checkingDeletions {
@@ -51,9 +53,12 @@ struct OwnerCodesPage: View {
                 }.buttonStyle(.pill(.filled))
             } else if codes.needsKey {
                 SettingsNoteLine(
-                    text: "Your copies are sealed on your computer. Enter your Vault recovery key to open them here.")
-                SecureField("Recovery key", text: $key).autocorrectionDisabled().textInputAutocapitalization(.never)
-                Button("Use my recovery key") {
+                    text: "Your copies are sealed on your computer. Enter your Codes recovery key to open them here.")
+                SecureField("Codes recovery key", text: $key).autocorrectionDisabled().textInputAutocapitalization(
+                    .never)
+                Text("This is not the key for Sync in Your Vault.")
+                    .font(.line).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
+                Button("Use my Codes recovery key") {
                     let entry = key
                     key = ""
                     perform { await codes.unlock(code: entry) }
@@ -78,7 +83,7 @@ struct OwnerCodesPage: View {
                 SettingsNoteLine(text: "\(codes.items.count) on this device · Locked")
                 if let unlockTitle {
                     Button(unlockTitle) { perform { await codes.unlock() } }.buttonStyle(.pill(.filled))
-                } else {
+                } else if hasCheckedBiometry {
                     SettingsNoteLine(
                         text:
                             "Set a passcode or login password in device settings first. Life needs a device that locks."
@@ -100,6 +105,10 @@ struct OwnerCodesPage: View {
             }
         }
         .disabled(codes.busy)
+        .task {
+            unlockTitle = await Self.readUnlockTitle()
+            hasCheckedBiometry = true
+        }
         .onDisappear { clear() }
         .onChange(of: phase) { if phase == .background { clear() } }
         .onChange(of: codes.unlocked) { if !codes.unlocked { key = ""; selected = nil; deleting = nil } }

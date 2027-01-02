@@ -181,6 +181,39 @@ final class LifeStore {
     let now: @Sendable () -> Date
     /// The app's toasts: `ToastHost` alone draws them.
     @ObservationIgnored let toasts = Toasts()
+    /// Cached non-secret Vault counts and computer statuses, cleared on pairing change.
+    @ObservationIgnored lazy var vaultSummary: VaultSummary = makeVaultSummary()
+
+    private func makeVaultSummary() -> VaultSummary {
+        let logins = vault.savedLogins
+        let cards = vault.savedCards
+        let macPassword = vault.macPassword
+        let readCards: (@MainActor @Sendable () async -> [SavedCard]?)? =
+            PhoneServices.keepsPaymentCards
+            ? { await cards.readAvailableMetadata(requireComplete: false) }
+            : nil
+        let readPassword: (@MainActor @Sendable () async -> Bool?)? =
+            PhoneServices.canUnlockComputer
+            ? { [weak self] in
+                guard let self, let link = self.pairedComputer else { return false }
+                return await macPassword.readPresence(for: link)
+            }
+            : nil
+        return VaultSummary(
+            readLogins: { await logins.readAvailableMetadata(requireComplete: false) },
+            readCards: readCards,
+            readPassword: readPassword,
+            readSessions: { [weak self] in
+                guard let self else { throw CancellationError() }
+                return try await self.readRetainedSessions()
+            },
+            readOnePassword: { [weak self] in
+                guard let self else { throw CancellationError() }
+                return try await self.readOnePasswordStatus()
+            },
+            now: now
+        )
+    }
     let setBadge: @MainActor (Int) -> Void
     /// The phone's network path, which the pendant's sync follows too.
     let path: NetworkPath

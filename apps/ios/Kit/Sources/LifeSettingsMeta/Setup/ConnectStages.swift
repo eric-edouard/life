@@ -122,35 +122,38 @@ public struct OnePasswordStage: Hashable, Sendable {
 
     /// What his computer says of 1Password.
     public struct Facts: Hashable, Sendable {
-        let isConnected, hasTool, isToolSupported: Bool
-        let vault: String?
-        let isAutoSignIn: Bool
+        public let isConnected, hasTool, isToolSupported: Bool
+        public let vault: String?
+        public let opVersion: String?
+        public let isAutoSignIn: Bool
+        public let isMac: Bool
 
         public init(
-            isConnected: Bool, hasTool: Bool, isToolSupported: Bool, vault: String?, isAutoSignIn: Bool = false
+            isConnected: Bool, hasTool: Bool, isToolSupported: Bool, vault: String?,
+            opVersion: String? = nil, isAutoSignIn: Bool = false, isMac: Bool = false
         ) {
-            (self.isConnected, self.hasTool, self.isToolSupported, self.vault) = (
-                isConnected, hasTool, isToolSupported, vault
+            (self.isConnected, self.hasTool, self.isToolSupported, self.vault, self.opVersion) = (
+                isConnected, hasTool, isToolSupported, vault, opVersion
             )
             self.isAutoSignIn = isAutoSignIn
+            self.isMac = isMac
         }
     }
 
     public let state: State
-    private let vault: String?
-    private let toolProblem: String?
-    private let isAutoSignIn: Bool
+    public let vault: String?
+    public let opVersion: String?
+    public let needsAttention: Bool
+    private let isMac: Bool
 
     /// - Parameters:
     ///   - facts: nil while his computer hasn't said.
     ///   - hasToken: he said he has it, so its field shows.
     public init(facts: Facts?, isReading: Bool, hasToken: Bool, isChecking: Bool) {
         vault = facts?.vault
-        isAutoSignIn = facts?.isAutoSignIn == true
-        toolProblem = facts.flatMap { facts in
-            if !facts.hasTool { return "Install 1Password’s command line tool on your computer." }
-            return facts.isToolSupported ? nil : "Update 1Password’s command line tool on your computer."
-        }
+        opVersion = facts?.opVersion
+        isMac = facts?.isMac == true
+        needsAttention = facts.map { $0.isConnected && (!$0.hasTool || !$0.isToolSupported) } ?? false
         state =
             if isChecking { .checking } else if let facts {
                 facts.isConnected
@@ -162,7 +165,7 @@ public struct OnePasswordStage: Hashable, Sendable {
     public var link: ConnectLink {
         switch state {
         case .checking: .trying
-        case .connected: .joined
+        case .connected: needsAttention ? .apart : .joined
         case .reading, .unknown, .noTool, .toolTooOld, .start, .paste: .apart
         }
     }
@@ -170,37 +173,51 @@ public struct OnePasswordStage: Hashable, Sendable {
     public var title: String {
         switch state {
         case .reading, .unknown: "1Password"
-        case .noTool, .toolTooOld: "One thing is missing"
+        case .noTool: "One thing is missing"
+        case .toolTooOld: "Update 1Password’s tool"
         case .start: "Connect 1Password"
         case .paste: "Paste the token"
         case .checking: "Checking the token"
-        case .connected: toolProblem == nil ? "1Password is connected" : "1Password needs attention"
+        case .connected: needsAttention ? "1Password needs attention" : "1Password is connected"
         }
     }
 
     public var lead: String {
         switch state {
-        case .reading: "Asking your computer."
-        case .unknown: "Your computer didn’t say if it is connected."
+        case .reading: ""
+        case .unknown: "Your computer isn’t answering."
         case .noTool: "Your computer needs 1Password’s command line tool first."
-        case .toolTooOld: "Your computer needs a newer 1Password command line tool."
+        case .toolTooOld:
+            if let opVersion, !opVersion.isEmpty {
+                "Your computer has op \(opVersion). Life needs 2.18 or later."
+            } else {
+                "Your computer needs op 2.18 or later."
+            }
         case .start: "Life can sign in for you, and asks before it uses a login."
-        case .paste: "It is kept on your computer, never on this iPhone."
+        case .paste:
+            isMac ? "It is kept with Life on your computer." : "It is kept on your computer, never on this iPhone."
         case .checking: "Your computer asks 1Password."
         case .connected:
-            toolProblem
-                ?? "Life sees only \(vault.map { "“\($0)”" } ?? "the vault you gave it")"
-                + (isAutoSignIn ? "." : ", and asks before it uses a login.")
+            if needsAttention {
+                "The connection is still saved, but sign-ins won’t work until op 2.18 or later is on your computer."
+            } else if let vault, !vault.isEmpty {
+                "Life sees only the vault \(vault)."
+            } else {
+                "Life sees only the vault you gave it."
+            }
         }
     }
 
     public var lines: [FinishLine] {
         switch state {
-        case .noTool, .toolTooOld:
+        case .noTool:
             [
-                FinishLine(
-                    "\(state == .noTool ? "Install" : "Update") 1Password’s command line tool", .now,
-                    note: "On your computer"),
+                FinishLine("Install “op” 2.18 or later on your computer", .now),
+                FinishLine("Come back here", .next),
+            ]
+        case .toolTooOld:
+            [
+                FinishLine("Update “op” to 2.18 or later on your computer", .now),
                 FinishLine("Come back here", .next),
             ]
         case .start:
@@ -222,7 +239,7 @@ public struct OnePasswordStage: Hashable, Sendable {
         case .start: "I have the token"
         case .paste: "Connect"
         case .checking: "Checking"
-        case .connected: "Disconnect"
+        case .connected: needsAttention ? "Check again" : "Disconnect"
         }
     }
 }

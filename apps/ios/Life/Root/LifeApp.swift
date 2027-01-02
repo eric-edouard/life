@@ -488,7 +488,8 @@ extension View {
             .environment(life.peopleStore).environment(life.personStore).environment(life.personReachStore)
             .environment(life.mattersStore).environment(life.projectsStore)
             .environment(life.linksStore).environment(life.connectedLivesStore)
-            .environment(life.vault).environment(life.hidden).environment(life.searchHistory)
+            .environment(life.vault).environment(life.vaultSummary).environment(life.hidden)
+            .environment(life.searchHistory)
             .environment(life.liveVoice)
             .environment(life.liveVoice.voices).environment(life.liveVoice.session)
     }

@@ -81,6 +81,15 @@ import Security
     /// Whether this phone keeps the password of the computer with this link id: attributes alone, no Face ID.
     public func presence(for link: String) -> Bool? { cleanupPending ? false : links()?.contains(link) }
 
+    /// Off-main metadata query for `VaultSummary` and pages: checks `cleanupPending` on `@MainActor`, then queries
+    /// attributes off the main thread with `interactionNotAllowed = true`.
+    public func readPresence(for link: String) async -> Bool? {
+        if cleanupPending { return false }
+        let accounts = await Self.readLinksOffMain(items)
+        if cleanupPending { return false }
+        return accounts?.contains(link)
+    }
+
     public func isKept(for link: String) -> Bool { presence(for: link) == true }
 
     /// A blocked metadata read says nothing about whether an already saved password was removed.
@@ -152,6 +161,14 @@ import Security
     }
 
     private func links() -> [String]? {
+        Self.readLinks(items)
+    }
+
+    @concurrent nonisolated private static func readLinksOffMain(_ items: any SavedLoginItems) async -> [String]? {
+        readLinks(items)
+    }
+
+    nonisolated private static func readLinks(_ items: any SavedLoginItems) -> [String]? {
         let (status, result) = items.copyMatching(Self.listQuery)
         if status == errSecItemNotFound { return [] }
         guard status == errSecSuccess, let rows = result as? [[String: Any]] else { return nil }
