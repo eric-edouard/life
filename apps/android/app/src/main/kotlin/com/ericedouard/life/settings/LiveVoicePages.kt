@@ -255,7 +255,7 @@ internal fun LiveVoiceKeyRows(
 
     @Composable
     fun button(words: String, isPrimary: Boolean = false, onClick: () -> Unit) =
-        Pill(words, isPrimary, Modifier.inset.padding(vertical = 4.dp), onClick)
+        Pill(words, isPrimary, Modifier.inset.padding(vertical = 4.dp), onClick = onClick)
 
     val isAdding = !provider.hasKey || isReplacing
     Said(

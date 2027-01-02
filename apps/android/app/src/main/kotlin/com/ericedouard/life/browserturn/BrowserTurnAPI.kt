@@ -237,7 +237,7 @@ suspend fun LifeAPI.fillBrowserTurnCard(write: BrowserTurnCardWrite): Set<Browse
             .getOrElse { throw LifeError.Failed(CARD_NOT_FILLED) }
         401 -> throw LifeError.Failed(MCPClient.NOT_SIGNED_IN, 401, hasGone = false)
         403 -> throw LifeError.Failed(LINK_ONLY, 403)
-        404 -> throw LifeError.Failed("Update Life on your computer to fill your card.", 404)
+        404 -> throw LifeError.Failed("Update Life on your computer to fill your card.", 404, needsUpdate = true)
         409 -> throw LifeError.Refused(reply.text.trim().ifEmpty { CARD_NOT_FILLED })
         else -> throw LifeError.Failed(CARD_NOT_FILLED, reply.code)
     }

@@ -205,12 +205,12 @@ val RequestForOwner.browserPageSite: String? get() = needs.firstNotNullOfOrNull 
 /** The single plain completion answer on a `mode: "page"` card (e.g. `I paid`), ignoring decline and fallback options. */
 val RequestForOwner.browserPageDone: Option?
     get() {
-        if (draft != null || isMultiSelect) return null
+        if (draft != null || multiSelect) return null
         val plain = options.filter { o ->
             !o.showsComputer && !o.outgoing && !o.adds && !o.looks && !o.signsIn && !o.runsAdmin &&
                 !o.verifiesOwner && !o.unlocksHost && !o.plainNo && !o.discards &&
                 o.role == null && o.takes == null && o.ends == null && o.closes == null &&
-                o.icon != RequestForOwner.Icon.DROP && o.icon != RequestForOwner.Icon.NO
+                o.icon != AnswerIcon.DROP && o.icon != AnswerIcon.NO
         }
         return plain.singleOrNull()
     }

@@ -387,4 +387,4 @@ internal fun Busy() = LinearProgressIndicator(Modifier.fillMaxWidth(), color = B
 internal fun Said(words: String) = BasicText(words, style = body(Brand.current.muted))
 
 @Composable
-internal fun Wide(label: String, primary: Boolean, onClick: () -> Unit) = Pill(label, primary, Modifier.fillMaxWidth(), onClick)
+internal fun Wide(label: String, primary: Boolean, onClick: () -> Unit) = Pill(label, primary, Modifier.fillMaxWidth(), onClick = onClick)

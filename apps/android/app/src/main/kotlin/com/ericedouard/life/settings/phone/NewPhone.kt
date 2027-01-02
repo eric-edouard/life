@@ -228,7 +228,7 @@ internal fun NewPhoneLook(stage: NewPhoneStage, link: String?, left: Float, isAs
             style = body(brand.muted).copy(textAlign = TextAlign.Center),
         )
         failure?.let { Said(it, isProblem = true) }
-        stage.button?.let { Pill(if (isAsking) "Getting a code…" else it, primary = true, Modifier.fillMaxWidth(), act) }
+        stage.button?.let { Pill(if (isAsking) "Getting a code…" else it, primary = true, Modifier.fillMaxWidth(), onClick = act) }
     }
 }
 
