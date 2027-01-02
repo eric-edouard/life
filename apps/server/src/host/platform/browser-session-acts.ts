@@ -118,7 +118,10 @@ const settledTreeOf = async (
 };
 
 /** Element `ref`'s own line in `tree`. */
-export const lineOf = (tree: string, ref: string): string | undefined =>
+export const browserRefLineOf = (
+  tree: string,
+  ref: string
+): string | undefined =>
   tree
     .split("\n")
     .map((line) => line.trim())
@@ -227,11 +230,11 @@ export const actOnPage = async (
   if (use.kind !== "press") {
     const now = await readTree(page);
     xpath = now.xpathMap[use.ref] ?? null;
-    const seen = lineOf(shown?.tree ?? "", use.ref);
+    const seen = browserRefLineOf(shown?.tree ?? "", use.ref);
     if (
       xpath === null ||
       seen === undefined ||
-      seen !== lineOf(now.tree, use.ref) ||
+      seen !== browserRefLineOf(now.tree, use.ref) ||
       now.document !== shown?.document
     ) {
       throw notDone(`${use.ref} is no longer what you saw: look again.`);

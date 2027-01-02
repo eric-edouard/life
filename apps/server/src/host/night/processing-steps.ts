@@ -111,23 +111,24 @@ const addOnDepsOf = (ctx: NightProcessingContext) => ({
   people: () => peopleIn(ctx),
 });
 
-const [personasAddOn, historiesAddOn] = ADD_ON_STEPS;
-const personasProcessingStep: ProcessingStep<"personas"> = {
+type AddOnStep = (typeof ADD_ON_STEPS)[number];
+const addOnStepOf = (step: AddOnStep): ProcessingStep<AddOnStep["name"]> => ({
   inNight: true,
-  name: personasAddOn.name,
-  perNight: personasAddOn.perNight,
-  run: (ctx, opts = {}) => personasAddOn.run(ctx, opts),
-};
-const historiesProcessingStep: ProcessingStep<"histories"> = {
-  inNight: true,
-  logStep: historiesAddOn.logStep,
-  name: historiesAddOn.name,
-  perNight: historiesAddOn.perNight,
-  prepare: (ctx) => historiesAddOn.prepare(ctx, addOnDepsOf(ctx)),
-  run: (ctx, opts = {}) => historiesAddOn.run(ctx, opts, addOnDepsOf(ctx)),
-};
+  logStep: "logStep" in step ? step.logStep : undefined,
+  name: step.name,
+  perNight: step.perNight,
+  ...("prepare" in step
+    ? {
+        prepare: (ctx: NightProcessingContext) =>
+          step.prepare(ctx, addOnDepsOf(ctx)),
+      }
+    : {}),
+  run: (ctx, opts = {}) => step.run(ctx, opts, addOnDepsOf(ctx)),
+});
 
-const STEP_BY_NAME: { [K in ProcessingStepName]: ProcessingStep<K> } = {
+const STEP_BY_NAME: {
+  [K in Exclude<ProcessingStepName, AddOnStep["name"]>]: ProcessingStep<K>;
+} = {
   appointments: {
     inNight: true,
     name: "appointments",
@@ -325,7 +326,6 @@ const STEP_BY_NAME: { [K in ProcessingStepName]: ProcessingStep<K> } = {
         opts.zones
       ),
   },
-  histories: historiesProcessingStep,
   icons: {
     inNight: true,
     logStep: "memory.icons",
@@ -454,7 +454,6 @@ const STEP_BY_NAME: { [K in ProcessingStepName]: ProcessingStep<K> } = {
     name: "passages",
     run: (_ctx, opts = {}) => rebuildPassages(opts),
   },
-  personas: personasProcessingStep,
   "project-situations": {
     inNight: true,
     logStep: "memory.project-situations",
@@ -615,8 +614,7 @@ const PROCESSING_STEPS: readonly ProcessingStep[] = [
   STEP_BY_NAME["communication-styles"],
   STEP_BY_NAME.situations,
   STEP_BY_NAME.appointments,
-  STEP_BY_NAME.personas,
-  STEP_BY_NAME.histories,
+  ...ADD_ON_STEPS.map(addOnStepOf),
   STEP_BY_NAME["exchange-reads"],
   STEP_BY_NAME["conversation-summaries"],
   STEP_BY_NAME["voice-naming"],
@@ -634,7 +632,13 @@ const PROCESSING_STEPS: readonly ProcessingStep[] = [
 function processingStepOf<K extends ProcessingStepName>(
   name: K
 ): ProcessingStep<K> {
-  return STEP_BY_NAME[name];
+  const step = PROCESSING_STEPS.find(
+    (candidate): candidate is ProcessingStep<K> => candidate.name === name
+  );
+  if (!step) {
+    throw new Error(`unknown processing step: ${name}`);
+  }
+  return step;
 }
 
 /** Whether `appointments` runs during the night (its output switch). */

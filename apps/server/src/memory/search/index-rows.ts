@@ -106,7 +106,7 @@ export const unitLine = (u: UnitRow, names?: LifeNames) =>
   `- ${u.id} ${u.date} ${u.source}: ${clip(u.title, 80)}${u.topics ? ` [${u.topics}]` : ""}${withNames(names, u.id)}`;
 
 export const COLUMNS = `o.id, o.date, o.type, o.text, o.quote, o.channel, o.confidence, o."when", o.speaker, o.ref, o.unit,
-  (select made_hash from observation_lines where id = o.id) as unitHash,
+  raw.made_hash as unitHash,
   (select title from units where id = o.unit) as title,
   (select group_concat(replace(replace(person, 'person:', ''), 'unknown:', ''), ', ') from unit_people where unit = o.unit) as people`;
 export const CURRENT = "o.superseded_by is null";
@@ -120,8 +120,9 @@ export interface IndexedObs {
   unitHash: string | null;
 }
 export const OBS_DELETION_COLUMNS =
-  "o.id, o.unit, o.channel, o.ref, l.made_hash as unitHash";
-export const OBS_DELETION_JOIN = "left join observation_lines l on l.id = o.id";
+  "o.id, o.unit, o.channel, o.ref, raw.made_hash as unitHash";
+export const OBS_DELETION_JOIN =
+  "left join observation_lines raw on raw.id = o.id";
 
 /** Whether an indexed observation row (`OBS_DELETION_COLUMNS` + `OBS_DELETION_JOIN`) was deleted by id, ref, unit or old unit hash. */
 export const isIndexedObsDeleted = (o: IndexedObs, d: Deletions) =>
@@ -143,7 +144,7 @@ export function readVisibleObservations(
   const visible = visibleSourceSqlOf("o.channel");
   return db
     .query<IndexRow, [string, string]>(
-      `select ${COLUMNS} from observations o ${clause} and o.importance >= ${KEEP_AT} and ${CURRENT}
+      `select ${COLUMNS} from observations o ${OBS_DELETION_JOIN} ${clause} and o.importance >= ${KEEP_AT} and ${CURRENT}
        and ${visible.sql} order by ${orderBy}`
     )
     .all(value, ...visible.args)
