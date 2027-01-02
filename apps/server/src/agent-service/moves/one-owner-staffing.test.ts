@@ -47,6 +47,7 @@ import {
 import { migrateAgentServiceStore } from "../store/store-step";
 import {
   advance,
+  seeding,
   setup,
   toDo,
   withBook,
