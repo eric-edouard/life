@@ -331,12 +331,18 @@ internal fun GoogleAccountsContent(app: App) {
     }
 }
 
-/** Google's own sign-in, here or at the computer. `address` is empty for one more account. */
+/** Google's own sign-in, here or at the computer. `address` is empty for one more account; `isForDraft`: a mail Google
+ * refused goes from it; `asksAgain`: the computer checked this account itself, so its step reading done ends nothing. */
 @Composable
-internal fun GoogleSignIn(app: App, address: String, close: () -> Unit) {
+internal fun GoogleSignIn(
+    app: App, address: String, isForDraft: Boolean = false, asksAgain: Boolean = false, close: () -> Unit,
+) {
     var isAtComputer by remember { mutableStateOf(false) }
     if (isAtComputer) {
-        ComputerStepSheet(app, "google", opensAtOnce = true, asksAgain = true, close = close)
+        ComputerStepSheet(
+            app, "google", opensAtOnce = true, asksAgain = asksAgain,
+            draftAddress = address.takeIf { isForDraft }, close = close,
+        )
     } else {
         PhoneSignInSheet(
             app,

@@ -20,6 +20,7 @@ export type LiveVoiceReport =
       kind: "ended";
       message?: string;
       reason: "failed" | "goodbye" | "provider";
+      setup?: "refused_key";
     }
   | { kind: "heard" | "said"; text: string }
   | { kind: "interrupted" }

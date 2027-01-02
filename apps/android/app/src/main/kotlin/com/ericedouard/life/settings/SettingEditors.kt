@@ -155,7 +155,7 @@ private fun DestinationAccessRow(app: App, setting: Setting, shown: JsonElement)
         },
     )
     when (val now = fixing) {
-        is DestinationAccessLine.Fix.SignIn -> GoogleSignIn(app, now.address) { fixing = null }
+        is DestinationAccessLine.Fix.SignIn -> GoogleSignIn(app, now.address, asksAgain = true) { fixing = null }
         is DestinationAccessLine.Fix.AtComputer -> ComputerStepSheet(app, now.step, opensAtOnce = true) { fixing = null }
         null -> {}
     }

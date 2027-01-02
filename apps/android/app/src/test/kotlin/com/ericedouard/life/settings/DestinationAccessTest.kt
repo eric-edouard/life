@@ -2,8 +2,9 @@ package com.ericedouard.life.settings
 
 import com.ericedouard.life.settings.DestinationAccess.State
 import com.ericedouard.life.settings.DestinationAccessLine.Fix
-import com.ericedouard.life.settings.phone.ComputerStepStage
-import com.ericedouard.life.settings.phone.FinishStage
+import com.ericedouard.life.settings.phone.ComputerSystem
+import com.ericedouard.life.settings.phone.DraftSignIn
+import com.ericedouard.life.settings.phone.resolveStepSheetStage
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -111,7 +112,14 @@ class DestinationAccessTest {
             sections = emptyList(), settings = emptyList(),
             macSteps = listOf(MacStep("google", "Google", section = "host", status = MacStep.Status.Done, canOpen = true)),
         )
-        assertEquals(FinishStage.State.Done, ComputerStepStage.of("google", view, isOutOfReach = false).state)
-        assertEquals(FinishStage.State.Ask, ComputerStepStage.of("google", view, isOutOfReach = false, asksAgain = true).state)
+        fun resolved(asksAgain: Boolean, draft: DraftSignIn? = null) = resolveStepSheetStage(
+            "google", view, isOutOfReach = false, hasOpened = false, isRepair = false, didNotHold = false,
+            system = ComputerSystem.Mac, isOpening = false, asksAgain = asksAgain, draftSignIn = draft,
+        )
+        assertEquals("Open it on my computer", resolved(asksAgain = true).buttonLabel)
+        assertNull(resolved(asksAgain = true).back)
+        // Anywhere else in Settings it is done, and a refused mail keeps its way back.
+        assertEquals("Done", resolved(asksAgain = false).buttonLabel)
+        assertEquals("Back to the draft", resolved(asksAgain = false, DraftSignIn("nora@home.example")).back)
     }
 }
