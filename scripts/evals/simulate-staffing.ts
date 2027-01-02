@@ -6,6 +6,8 @@ import { join } from "node:path";
 import { LIFE_STATE_DIR, OWNER_DATA_DIR } from "@life/server/src/core/paths";
 import { z } from "zod";
 
+import { parseScriptArgs } from "../shared/script-cli";
+
 // `bun scripts/evals/simulate-staffing.ts [--since 2026-12-28T00:00:00.000Z] [--owned-project <id> ...]`
 // No model calls. Feeds recorded worker events and turn durations through any staffing choice function
 // (default: old recorded worker assignment vs new rule: one worker per matter, one per owned project)
@@ -447,23 +449,16 @@ export function loadRecordedWorkerEvents(
 }
 
 if (import.meta.main) {
-  let since = "2026-12-28T00:00:00.000Z";
-  const owned = new Set<string>();
-  const argv = process.argv.slice(2);
-  for (let i = 0; i < argv.length; i++) {
-    const next = argv[i + 1];
-    if (argv[i] === "--since" && next !== undefined && next !== "") {
-      since = next;
-      i++;
-    } else if (
-      argv[i] === "--owned-project" &&
-      next !== undefined &&
-      next !== ""
-    ) {
-      owned.add(next);
-      i++;
-    }
-  }
+  const { values } = parseScriptArgs({
+    options: {
+      "owned-project": { multiple: true, type: "string" },
+      since: { default: "2026-12-28T00:00:00.000Z", type: "string" },
+    },
+    usage:
+      "bun scripts/evals/simulate-staffing.ts [--since <iso>] [--owned-project <id> ...]",
+  });
+  const { since } = values;
+  const owned = new Set(values["owned-project"]);
 
   const events = loadRecordedWorkerEvents(since);
   const allProjects = new Set<string>();
