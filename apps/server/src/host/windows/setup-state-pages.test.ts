@@ -145,7 +145,7 @@ describe("windows-setup-progress", () => {
 describe("windows-setup-closing", () => {
   const ui = () =>
     createStepsUI({
-      aiIntegration: () => undefined,
+      aiIntegration,
       aiPicks: () => [],
       FAR: [],
       hasEnabledSources: () => true,
@@ -243,14 +243,16 @@ describe("windows-setup-closing", () => {
     expect(deferredHtml).toContain('data-open-step="pair">Pair');
     expect(stepAnswerOf("done", { S, sources: () => [] })).toBe("Show Life");
 
-    // Pairing confirms the phone, even when the owner deferred AI.
+    // Pairing confirms the phone, even when the owner deferred AI, and routes directly to AI setup (not agents).
     S.app = { phonePaired: true, started: true };
     S.settings = { aiDeferred: true };
     S.ints = [];
     const pairedLater = ui().done();
     expect(pairedLater).toContain("Connected — a few things still need you");
-    expect(pairedLater).toContain("Set up Ask Life");
+    expect(pairedLater).toContain("Choose an AI account");
+    expect(pairedLater).toContain('data-open-step="ai">Choose AI');
     expect(pairedLater).toContain("Not set up");
+    expect(pairedLater).not.toContain('data-open-step="agents"');
     S.settings = {};
 
     // Paired with a broken capability never claims "You’re connected".
@@ -260,6 +262,150 @@ describe("windows-setup-closing", () => {
     expect(brokenHtml).toContain("Connected — a few things still need you");
     expect(brokenHtml).not.toContain("You’re connected");
     S.ints = [];
+  });
+
+  test("paired closing routes confirmed missing Memory AI to AI setup, keeps quota pause and generic failures neutral, and separates Ask Life paths", () => {
+    const readyOverview = {
+      agents: { configured: "Chosen by you", effective: "Claude" },
+      askLife: {
+        configured: "Chosen by you",
+        effective: "Claude",
+        instanceId: "claudeAgent",
+        source: "custom",
+      },
+      at: "2027-01-02T12:00:00Z",
+      choicesAt: "2027-01-02T11:59:30Z",
+      memory: { engine: "claude", provider: "Claude" },
+    };
+    S.hasBackup = true;
+    S.settings = { engine: "claude", sources: ["gmail"] };
+
+    // Confirmed missing Memory AI (waiting_on_user / openStep: "ai") routes directly to AI setup.
+    S.app = { aiOverview: readyOverview, phonePaired: true, started: true };
+    S.ints = [
+      {
+        id: "ai",
+        openStep: "ai",
+        state: "waiting_on_user",
+        why: "Sign in to Claude to start memory.",
+      },
+    ];
+    const missingMemory = ui().done();
+    expect(missingMemory).toContain("Connected — a few things still need you");
+    expect(missingMemory).toContain("Finish Memory AI setup");
+    expect(missingMemory).toContain('data-open-step="ai">Open AI setup');
+    expect(missingMemory).not.toContain('data-open-step="agents"');
+
+    // Quota pause keeps neutral status with no spurious Memory AI setup prompt.
+    S.app = {
+      aiOverview: {
+        ...readyOverview,
+        memory: {
+          engine: "claude",
+          isPausedReserve: true,
+          provider: "Claude",
+          status: "82% used, paused until tomorrow at 02:15",
+        },
+      },
+      phonePaired: true,
+      started: true,
+    };
+    S.ints = [{ id: "ai", state: "working" }];
+    const quotaPaused = ui().done();
+    expect(quotaPaused).toContain("82% used, paused until tomorrow at 02:15");
+    expect(quotaPaused).not.toContain("Finish Memory AI setup");
+    expect(quotaPaused).not.toContain('data-open-step="ai"');
+
+    // Confirmed refused key (broken with openStep: "ai") also routes to AI setup.
+    S.app = { aiOverview: readyOverview, phonePaired: true, started: true };
+    S.ints = [
+      {
+        id: "ai",
+        openStep: "ai",
+        state: "broken",
+        why: "OpenRouter no longer accepts your key. Sign in to OpenRouter again on your computer.",
+      },
+    ];
+    const refusedKey = ui().done();
+    expect(refusedKey).toContain("Finish Memory AI setup");
+    expect(refusedKey).toContain('data-open-step="ai">Open AI setup');
+
+    // Generic outage (broken without openStep) and failed checks (isUnread) keep neutral status with no false setup.
+    S.ints = [
+      {
+        id: "ai",
+        state: "broken",
+        why: "Can't reach api.anthropic.com: no internet, or it is down.",
+      },
+    ];
+    const outage = ui().done();
+    expect(outage).toContain(
+      "Can't reach api.anthropic.com: no internet, or it is down."
+    );
+    expect(outage).not.toContain("Finish Memory AI setup");
+    expect(outage).not.toContain('data-open-step="ai"');
+
+    S.ints = [
+      {
+        id: "ai",
+        isUnread: true,
+        state: "waiting_on_user",
+        why: "Life couldn’t check your Claude sign-in. Life will try again.",
+      },
+    ];
+    const unread = ui().done();
+    expect(unread).toContain(
+      "Life couldn’t check your Claude sign-in. Life will try again."
+    );
+    expect(unread).not.toContain("Finish Memory AI setup");
+    expect(unread).not.toContain('data-open-step="ai"');
+
+    // Memory-only (OpenRouter ready for memory) routes Ask Life setup to AI accounts.
+    S.settings = { engine: "openrouter", sources: ["gmail"] };
+    S.ints = [{ id: "ai", state: "working" }];
+    S.app = {
+      aiOverview: {
+        ...readyOverview,
+        agents: {
+          configured: "DeepSeek covers memory only",
+          effective: "No account",
+          hasNoAccount: true,
+        },
+        askLife: {
+          configured: "DeepSeek covers memory only",
+          effective: "No account",
+          hasNoAccount: true,
+          source: "memory_only",
+        },
+        memory: { engine: "openrouter", provider: "OpenRouter" },
+      },
+      phonePaired: true,
+      started: true,
+    };
+    const memoryOnly = ui().done();
+    expect(memoryOnly).toContain("Set up Ask Life");
+    expect(memoryOnly).toContain('data-open-step="agents">Open AI accounts');
+    expect(memoryOnly).not.toContain("Finish Memory AI setup");
+    expect(memoryOnly).not.toContain('data-open-step="ai"');
+
+    // Distinct Ask Life unready (Memory ready, Ask Life signed out) routes to AI accounts.
+    S.settings = { engine: "claude", sources: ["gmail"] };
+    S.app = {
+      aiOverview: {
+        ...readyOverview,
+        askLife: {
+          ...readyOverview.askLife,
+          status: "Sign in to Claude in AI accounts.",
+        },
+      },
+      phonePaired: true,
+      started: true,
+    };
+    const askLifeUnready = ui().done();
+    expect(askLifeUnready).toContain("Set up Ask Life");
+    expect(askLifeUnready).toContain('data-open-step="agents">Open AI accounts');
+    expect(askLifeUnready).not.toContain("Finish Memory AI setup");
+    expect(askLifeUnready).not.toContain('data-open-step="ai"');
   });
 
   test("windows-pair-stuck: page reads time out, so a hung Life shows as not answering; the closing screen never auto-closes", () => {

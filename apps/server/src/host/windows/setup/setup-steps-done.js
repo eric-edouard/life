@@ -17,7 +17,7 @@ export function doneStepHtml({ S, aiIntegration, hasEnabledSources }) {
      *   webState?: string
      * }} */ (/** @type {unknown} */ (S));
   const readAiIntegration =
-    /** @type {(() => { problem?: string, state?: string } | undefined) | undefined} */ (
+    /** @type {(() => { isUnread?: boolean, openStep?: string, problem?: string, state?: string } | undefined) | undefined} */ (
       /** @type {unknown} */ (aiIntegration)
     );
   const readHasEnabledSources = /** @type {() => boolean} */ (
@@ -82,49 +82,71 @@ export function doneStepHtml({ S, aiIntegration, hasEnabledSources }) {
             readiness?.agents.label ??
             (deferred ? "Not set up" : "Checking…")
         );
+  const memoryNeedsSetup =
+    readiness?.memory.kind === "not_ready" &&
+    aiInt?.isUnread !== true &&
+    (aiInt?.openStep === "ai" || aiInt?.state === "waiting_on_user");
   const agentUnready =
-    deferred ||
     readiness?.agents.kind === "memory_only" ||
     readiness?.agents.kind === "not_ready";
   const transcriptionNeeded =
     state.app?.transcriptionStatus !== undefined
       ? state.app.transcriptionStatus !== "done"
       : !voice;
-  const nextAction = !isPaired
-    ? null
-    : agentUnready
-      ? {
-          actionLabel: "Open AI accounts",
-          detail:
-            "Connect an agent account so Ask Life can answer from your phone.",
-          step: "agents",
-          title: "Set up Ask Life",
-        }
-      : !readHasEnabledSources()
-        ? {
-            actionLabel: "Connect sources",
-            detail:
-              "Choose which mail and accounts Life should read on this PC.",
-            step: "sources",
-            title: "Connect your sources",
-          }
-        : state.hasBackup !== true
-          ? {
-              actionLabel: "Set up backup",
-              detail:
-                "Keep an encrypted nightly copy in OneDrive or Google Drive.",
-              step: "backup",
-              title: "Turn on encrypted backup",
-            }
-          : state.web?.canChange === true &&
-              (state.web.pendingName ?? "") === ""
-            ? {
-                actionLabel: "Web address",
-                detail: "Keep your random address, or rename it once.",
-                step: "address",
-                title: "Choose a custom web address",
-              }
-            : null;
+  /** @type {{ actionLabel: string, detail: string, step: string, title: string } | null} */
+  let nextAction = null;
+  if (isPaired) {
+    if (deferred) {
+      nextAction = {
+        actionLabel: "Choose AI",
+        detail:
+          "Choose an AI account so Life can build your memory and answer from your phone.",
+        step: "ai",
+        title: "Choose an AI account",
+      };
+    } else if (memoryNeedsSetup) {
+      nextAction = {
+        actionLabel: "Open AI setup",
+        detail:
+          readiness?.memory.detail ??
+          "Finish setting up your AI account so Life can build your memory.",
+        step: "ai",
+        title: "Finish Memory AI setup",
+      };
+    } else if (agentUnready) {
+      nextAction = {
+        actionLabel: "Open AI accounts",
+        detail:
+          "Connect an agent account so Ask Life can answer from your phone.",
+        step: "agents",
+        title: "Set up Ask Life",
+      };
+    } else if (!readHasEnabledSources()) {
+      nextAction = {
+        actionLabel: "Connect sources",
+        detail: "Choose which mail and accounts Life should read on this PC.",
+        step: "sources",
+        title: "Connect your sources",
+      };
+    } else if (state.hasBackup !== true) {
+      nextAction = {
+        actionLabel: "Set up backup",
+        detail: "Keep an encrypted nightly copy in OneDrive or Google Drive.",
+        step: "backup",
+        title: "Turn on encrypted backup",
+      };
+    } else if (
+      state.web?.canChange === true &&
+      (state.web.pendingName ?? "") === ""
+    ) {
+      nextAction = {
+        actionLabel: "Web address",
+        detail: "Keep your random address, or rename it once.",
+        step: "address",
+        title: "Choose a custom web address",
+      };
+    }
+  }
   const needsAttention =
     deferred ||
     (readiness !== null && readiness.memory.kind !== "ready") ||
