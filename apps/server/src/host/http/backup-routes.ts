@@ -2,14 +2,21 @@ import { Hono } from "hono";
 import { z } from "zod";
 
 import { sha256Hex } from "../../core/hash";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import {
   cloudFoldersOf,
   foldersToOffer,
+  readRecoveryKey,
   readUnsavedKey,
   saidKeySaved,
   startBackup,
 } from "../backups/backup";
 import { HEADERS, text } from "../connector/connector-http";
+import {
+  mayAskForRecoveryKey,
+  recordRecoveryKeyKept,
+} from "../connector/oauth-store";
 import { isBackupKeyUnsaved } from "../platform/backup-target";
 import type { Admitted } from "./auth";
 import { requireOwnerRoute } from "./auth";
@@ -22,7 +29,8 @@ import {
 // Backup from the phone (his "Yes, to all" of 23 Dec 2026; plan/2026-12-23-phone-onboarding.md, power 3): `GET /backup` for both owner apps,
 // `POST /backup/start` and `POST /backup/key-saved`, his phone's app only and over the Mac link only. Never a connector
 // tool, never an agent: the start's answer is the backup's key, which is never logged and is told until the phone says it
-// has it.
+// has it. `POST /recovery-key`, for the same phone over the same link, tells each paired phone the key by itself, until that
+// phone says it has it: nobody has to save one (plan/2027-01-02-encrypt-new-installs.md, "The key").
 
 const BAD_REQUEST = 400;
 
@@ -47,7 +55,20 @@ const startFromPhone = (
   return isBackupKeyUnsaved() ? readUnsavedKey() : startBackup(folder, "tap");
 };
 
-/** `GET /backup`, `POST /backup/start` and `POST /backup/key-saved`. */
+/** Both phones name a stored key by the first eight bytes of its digest. */
+const keyIdOf = (key: string) => sha256Hex(key).slice(0, 16);
+
+/** This computer's key, none when it has none or can't read it. */
+const keyOrNone = (): string | undefined => {
+  try {
+    return readRecoveryKey();
+  } catch (error: unknown) {
+    log("run.error", { ...errorOf(error), step: "recovery-key" });
+    return undefined;
+  }
+};
+
+/** `GET /backup`, `POST /backup/start`, `POST /backup/key-saved` and `POST /recovery-key`. */
 export const backupRoutes = (
   readFolders: () => ReturnType<typeof cloudFoldersOf> = cloudFoldersOf
 ): Hono<Admitted> => {
@@ -87,17 +108,22 @@ export const backupRoutes = (
     .post("/backup/key-saved", phoneOnly, limit, async (c) => {
       const body = SavedBody.safeParse(await signInJsonOf(c));
       if (!body.success) return text("Missing backup key ID", BAD_REQUEST);
-      // Both phones identify a stored key by the first eight bytes of its digest.
-      let key: string;
-      try {
-        key = readUnsavedKey();
-      } catch {
+      const key = keyOrNone();
+      if (key === undefined) {
         return text("No readable backup key is waiting.", 409);
       }
-      if (sha256Hex(key).slice(0, 16) !== body.data.keyId) {
+      if (keyIdOf(key) !== body.data.keyId) {
         return text("This backup key is no longer waiting.", 409);
       }
+      // Said again is the same yes: the phone's own confirmation and his tap may both arrive.
+      recordRecoveryKeyKept(c.get("auth").clientId);
       saidKeySaved();
       return Response.json({ isKeyUnsaved: false }, { headers: HEADERS });
+    })
+    .post("/recovery-key", phoneOnly, (c) => {
+      const key = keyOrNone();
+      const isTold =
+        key !== undefined && mayAskForRecoveryKey(c.get("auth").clientId);
+      return Response.json({ key: isTold ? key : null }, { headers: HEADERS });
     });
 };

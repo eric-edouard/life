@@ -24,6 +24,17 @@ extension LifeStore {
             keepKey: { BackupKeys().keep($0, place: $1) })
     }
 
+    /// Keeps the computer's recovery key in this person's iCloud Keychain, so nobody has to save one. Silent: the key
+    /// then shows in Settings, and a failure is tried again the next time the app comes forward.
+    func keepRecoveryKey() async {
+        guard PhoneServices.canKeepBackupKey, whyOutOfReach == nil else { return }
+        await HostBackupCustody.keepRecoveryKey(
+            place: "Your computer",
+            currentGeneration: { self.pairedLife?.generation },
+            api: api,
+            keepKey: { BackupKeys().keep($0, place: $1) })
+    }
+
     /// Retries host confirmation for a key already saved locally on this iPhone.
     func confirmSavedBackupKey(keyId: String, generation: Int?) async -> HostBackupCustodyResult {
         if let why = whyOutOfReach {

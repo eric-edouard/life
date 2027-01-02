@@ -296,6 +296,7 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
     "debug end-to-end launch argument, not a production preference",
   e2eKeepAnimations:
     "debug end-to-end launch argument, not a production preference",
+  e2eMacLink: "debug end-to-end launch argument, not a production preference",
   e2eOpenURL: "debug end-to-end launch argument, not a production preference",
   e2ePaired: "debug end-to-end launch argument, not a production preference",
   e2eRebuildCards:

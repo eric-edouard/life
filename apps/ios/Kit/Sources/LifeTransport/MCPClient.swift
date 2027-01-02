@@ -494,6 +494,11 @@ public struct MCPClient: Sendable {
         }
     }
 
+    func askForRecoveryKey() async throws -> String? {
+        struct Told: Decodable { let key: String? }
+        return try await post("recovery-key", [:], as: Told.self).key
+    }
+
     /// The computer's sign-ins finished on this phone (`computer-sign-in-routes.ts`): his phone's app only.
     func readComputerSignIn() async throws -> ComputerSignInOffer {
         try JSONDecoder.json().decode(
@@ -729,7 +734,9 @@ public struct MCPClient: Sendable {
         of pairing: LifeEndpoint, words: (Answer) -> String,
         exchange: (URLRequest, Bool) async throws -> (Answer, HTTPURLResponse)
     ) async throws -> Answer {
-        if path == "storage/encryption", pairing.macLink == nil { throw MCPError.failed(Self.macLinkRequiredReason) }
+        if ["recovery-key", "storage/encryption"].contains(path), pairing.macLink == nil {
+            throw MCPError.failed(Self.macLinkRequiredReason)
+        }
         let canRetryDrop = method == "GET"
         var bearer = try await session.bearer(of: pairing)
         var retriedDrop = false

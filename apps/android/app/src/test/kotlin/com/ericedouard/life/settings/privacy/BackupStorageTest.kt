@@ -65,6 +65,25 @@ class BackupStorageTest {
         assertEquals(listOf("start", "start", "read-back"), calls)
     }
 
+    private fun keepByItself(told: String? = "sample", keep: Boolean = true, repaired: Boolean = false) = runBlocking {
+        paired = true
+        calls.clear()
+        keepRecoveryKey(
+            { paired },
+            ask = { calls.add("ask"); if (repaired) paired = false; told },
+            keep = { calls.add("keep $it"); keep },
+            confirm = { calls.add("confirm $it") },
+        )
+        calls.toList()
+    }
+
+    @Test fun theRecoveryKeyIsKeptByItselfAndConfirmedOnlyOnceItReadsBack() {
+        assertEquals(listOf("ask", "keep sample", "confirm ${BackupKeys.idOf("sample")}"), keepByItself())
+        assertEquals(listOf("ask"), keepByItself(told = null))
+        assertEquals(listOf("ask", "keep sample"), keepByItself(keep = false))
+        assertEquals(listOf("ask"), keepByItself(repaired = true))
+    }
+
     @Test fun changedPairingStopsBeforeStorage() {
         assertTrue(attempt(start = { paired = false; "sample" }).isFailure)
         assertEquals(listOf("start"), calls)

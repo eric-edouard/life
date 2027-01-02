@@ -107,6 +107,35 @@ internal fun PhoneBackup(app: App, canStart: Boolean) {
     }
 }
 
+/** Keeps the computer's recovery key on this phone by itself, so nobody has to save one. Silent: whatever fails is asked
+ * again the next time the app comes forward, as the computer tells it until this phone confirms. */
+internal suspend fun App.keepRecoveryKey() {
+    val api = store.api() ?: return
+    keepRecoveryKey(
+        sameComputer = { store.pairing.load()?.pairingId == api.pairingId },
+        ask = { api.askForRecoveryKey() },
+        keep = { secret -> withContext(Dispatchers.IO) { store.backupKeys.keep(secret, place = "Your computer") } },
+        confirm = { api.saidBackupKeyKept(it) },
+    )
+}
+
+internal suspend fun keepRecoveryKey(
+    sameComputer: () -> Boolean,
+    ask: suspend () -> String?,
+    keep: suspend (String) -> Boolean,
+    confirm: suspend (String) -> Unit,
+) {
+    try {
+        val secret = ask()
+        if (secret.isNullOrBlank() || !sameComputer() || !keep(secret) || !sameComputer()) return
+        confirm(BackupKeys.idOf(secret))
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        // Asked again when the app next comes forward.
+    }
+}
+
 /** A retry sends only the stored key ID. A lost reply can prove absence of a pending key, not who confirmed it. */
 internal suspend fun confirmBackupStorage(
     savedId: String?,
