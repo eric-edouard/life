@@ -11,7 +11,22 @@ export interface ExplainedQuery {
   sql: string;
 }
 const proto = Database.prototype;
-const original = { prepare: proto.prepare, query: proto.query, run: proto.run };
+const original: Record<"prepare" | "query" | "run", unknown> = {
+  prepare: Reflect.get(proto, "prepare"),
+  query: Reflect.get(proto, "query"),
+  run: Reflect.get(proto, "run"),
+};
+const invokeOriginal = (
+  method: "prepare" | "query" | "run",
+  db: Database,
+  args: unknown[]
+): unknown => {
+  const fn = original[method];
+  if (typeof fn !== "function") {
+    throw new TypeError(`Database.prototype.${method} is not a function`);
+  }
+  return Reflect.apply(fn, db, args);
+};
 const DML = /^\s*(?:select|with|insert|update|delete|replace)\b/i;
 const EXECUTES = ["all", "get", "iterate", "run", "values"] as const;
 /** The entry each statement's executions count toward: its latest `query`/`prepare` inside the open window. */
@@ -59,27 +74,43 @@ const countRuns = <S extends object>(
 const recordOnProto = (
   record: (db: Database, sql: string, runs: number) => ExplainedQuery[]
 ): void => {
-  proto.query = function query(this: Database, sql, ...rest) {
-    return countRuns(
-      original.query.call(this, sql, ...rest),
-      record(this, sql, 0)
-    );
-  } as typeof proto.query;
-  proto.prepare = function prepare(this: Database, sql, ...rest) {
-    return countRuns(
-      original.prepare.call(this, sql, ...rest),
-      record(this, sql, 0)
-    );
-  } as typeof proto.prepare;
-  proto.run = function run(this: Database, sql, ...rest) {
-    record(this, sql, 1);
-    return original.run.call(this, sql, ...rest);
-  };
+  Reflect.set(
+    proto,
+    "query",
+    function query(this: Database, sql: string, ...rest: unknown[]): unknown {
+      const stmt = invokeOriginal("query", this, [sql, ...rest]);
+      const entries = record(this, sql, 0);
+      return typeof stmt === "object" && stmt !== null
+        ? countRuns(stmt, entries)
+        : stmt;
+    }
+  );
+  Reflect.set(
+    proto,
+    "prepare",
+    function prepare(this: Database, sql: string, ...rest: unknown[]): unknown {
+      const stmt = invokeOriginal("prepare", this, [sql, ...rest]);
+      const entries = record(this, sql, 0);
+      return typeof stmt === "object" && stmt !== null
+        ? countRuns(stmt, entries)
+        : stmt;
+    }
+  );
+  Reflect.set(
+    proto,
+    "run",
+    function run(this: Database, sql: string, ...rest: unknown[]): unknown {
+      record(this, sql, 1);
+      return invokeOriginal("run", this, [sql, ...rest]);
+    }
+  );
 };
 
 /** Restores the SQLite prototype and stops counting: later runs leave a closed window's entries as they were. */
 const restoreProto = (): void => {
-  Object.assign(proto, original);
+  Reflect.set(proto, "prepare", original.prepare);
+  Reflect.set(proto, "query", original.query);
+  Reflect.set(proto, "run", original.run);
   entryOfStatement = new WeakMap();
 };
 
@@ -101,14 +132,25 @@ export function explainedOf(
     if (!DML.test(sql) || code.includes(";")) {
       return [];
     }
-    const statement = original.prepare.call(db, `explain query plan ${sql}`);
+    const statement = invokeOriginal("prepare", db, [
+      `explain query plan ${sql}`,
+    ]);
+    if (typeof statement !== "object" || statement === null) {
+      return [];
+    }
+    const allFn: unknown = Reflect.get(statement, "all");
+    const finalizeFn: unknown = Reflect.get(statement, "finalize");
     try {
-      const plan = z.array(PlanRowSchema).parse(statement.all());
+      const rawPlan: unknown =
+        typeof allFn === "function" ? Reflect.apply(allFn, statement, []) : [];
+      const plan = z.array(PlanRowSchema).parse(rawPlan);
       const entry = { name, plan: plan.map((r) => r.detail), runs, sql };
       explained.push(entry);
       return [entry];
     } finally {
-      statement.finalize();
+      if (typeof finalizeFn === "function") {
+        Reflect.apply(finalizeFn, statement, []);
+      }
     }
   });
   try {

@@ -49,12 +49,50 @@ import * as catalog from "./providers/openrouter-catalog";
 
 /** What a call here was shown: one of Life's own lines. */
 const reads = (counts: Record<string, number>) =>
-  counts as unknown as CallReads;
+  z.custom<CallReads>(() => true).parse(counts);
 const ONE_READ = reads({ memory: 1 });
 const NO_READS = reads({ memory: 0 });
 const fakeFetch = (
   fn: (input: string | URL | Request, init?: RequestInit) => Promise<Response>
 ): typeof fetch => Object.assign(fn, { preconnect: fetch.preconnect });
+interface FakeSpawnResult {
+  exited: Promise<number>;
+  signalCode?: string | null;
+  stderr: Response["body"];
+  stdout: Response["body"];
+}
+const fakeSpawn = (
+  onSpawn: (
+    argv: string[],
+    options: {
+      cwd?: string;
+      env?: Record<string, string | undefined>;
+      timeout?: number;
+    }
+  ) => FakeSpawnResult
+): typeof Bun.spawn => {
+  function impl<
+    const In extends Bun.Spawn.Writable = "ignore",
+    const Out extends Bun.Spawn.Readable = "pipe",
+    const Err extends Bun.Spawn.Readable = "inherit",
+  >(
+    cmdOrOptions:
+      | string[]
+      | (Bun.Spawn.SpawnOptions<In, Out, Err> & { cmd: string[] }),
+    options?: Bun.Spawn.SpawnOptions<In, Out, Err>
+  ): Bun.Subprocess<In, Out, Err> {
+    const argv = Array.isArray(cmdOrOptions) ? cmdOrOptions : cmdOrOptions.cmd;
+    const opts = Array.isArray(cmdOrOptions) ? options : cmdOrOptions;
+    return z.custom<Bun.Subprocess<In, Out, Err>>().parse(
+      onSpawn(argv, {
+        cwd: opts?.cwd,
+        env: opts?.env,
+        timeout: opts?.timeout,
+      })
+    );
+  }
+  return impl;
+};
 /** A failed call's kind, as its log line keeps it. */
 const failureNameOf = (error: unknown): unknown =>
   error instanceof Error ? error.name : error;
@@ -458,13 +496,15 @@ test.each([
 ])(
   "a CLI that fails (exit %d, signal %s) before its timeout logs cli_error, never its words",
   async (exit, signal) => {
-    const spawned = spyOn(Bun, "spawn").mockImplementation((() => ({
-      // A failing run here is one whose time ran out.
-      exited: exit ? Bun.sleep(150).then(() => exit) : Promise.resolve(0),
-      signalCode: signal,
-      stderr: new Response("the words of the call").body,
-      stdout: new Response("").body,
-    })) as unknown as typeof Bun.spawn);
+    const spawned = spyOn(Bun, "spawn").mockImplementation(
+      fakeSpawn(() => ({
+        // A failing run here is one whose time ran out.
+        exited: exit ? Bun.sleep(150).then(() => exit) : Promise.resolve(0),
+        signalCode: signal,
+        stderr: new Response("the words of the call").body,
+        stdout: new Response("").body,
+      }))
+    );
     try {
       await expect(
         askOnce({
@@ -535,31 +575,38 @@ async function spawnBoth(
   const runs: Run[] = [];
   const dirs: string[] = [];
   const replies: unknown[] = [];
-  const spawned = spyOn(Bun, "spawn").mockImplementation(((
-    argv: string[],
-    o: { cwd: string; env: Record<string, string>; timeout?: number }
-  ) => {
-    if (argv.includes("--bundled")) {
-      return fakeCatalog(catalogMs);
-    }
-    runs.push({
-      argv,
-      cwd: o.cwd,
-      empty: readdirSync(o.cwd).length === 0,
-      env: o.env,
-      timeout: o.timeout,
-    });
-    writeFixtureReply(argv);
-    return {
-      // A failing run here is one whose time ran out.
-      exited: exit
-        ? Bun.sleep((o.timeout ?? opts.timeoutMs ?? 100) + 20).then(() => exit)
-        : Promise.resolve(0),
-      signalCode: null,
-      stderr: new Response("").body,
-      stdout: Response.json(fixtureReply).body,
-    };
-  }) as unknown as typeof Bun.spawn);
+  const spawned = spyOn(Bun, "spawn").mockImplementation(
+    fakeSpawn((argv, o) => {
+      if (argv.includes("--bundled")) {
+        return fakeCatalog(catalogMs);
+      }
+      const cwd = o.cwd ?? "";
+      const env = Object.fromEntries(
+        Object.entries(o.env ?? {}).flatMap(([k, v]) =>
+          v === undefined ? [] : [[k, v] as const]
+        )
+      );
+      runs.push({
+        argv,
+        cwd,
+        empty: readdirSync(cwd).length === 0,
+        env,
+        timeout: o.timeout,
+      });
+      writeFixtureReply(argv);
+      return {
+        // A failing run here is one whose time ran out.
+        exited: exit
+          ? Bun.sleep((o.timeout ?? opts.timeoutMs ?? 100) + 20).then(
+              () => exit
+            )
+          : Promise.resolve(0),
+        signalCode: null,
+        stderr: new Response("").body,
+        stdout: Response.json(fixtureReply).body,
+      };
+    })
+  );
   mkdirSync(join(MACHINE_DIR, "codex"), { recursive: true });
   // Codex's own login, wherever its home is.
   const { file } = Bun;

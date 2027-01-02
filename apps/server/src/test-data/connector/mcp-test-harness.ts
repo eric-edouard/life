@@ -1,6 +1,7 @@
 import "../only-in-tests";
 import type { JWK } from "jose";
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose";
+import { z } from "zod";
 
 import { insideDataTagOf } from "../../core/data-tag";
 import { connector } from "../../host/connector/connector-http";
@@ -65,7 +66,7 @@ const isUnknownArray = (value: unknown): value is unknown[] =>
   Array.isArray(value);
 
 /** One JSON-RPC call to /mcp (the answer may come as JSON or as one server-sent event). */
-export async function rpc(
+export async function rpc<T = unknown>(
   bearer: string | null,
   method: string,
   params: object = {},
@@ -73,7 +74,7 @@ export async function rpc(
   app: {
     request: (request: Request) => Response | Promise<Response>;
   } = mcpConnector
-) {
+): Promise<{ json: T; res: Response; wire: string[] }> {
   const res = await app.request(
     new Request(RESOURCE, {
       body: JSON.stringify({ id: 1, jsonrpc: "2.0", method, params }),
@@ -91,22 +92,21 @@ export async function rpc(
   );
   const body = await res.text();
   const data = body.split("\n").find((l) => l.startsWith("data:"));
-  const json = res.ok
+  const json: unknown = res.ok
     ? JSON.parse(data !== undefined ? data.slice(5) : body)
     : null;
   // `wire`: each answer's text as it came, before the data tag is taken off (`insideDataTagOf`).
   const wire: string[] = [];
-  const raw: unknown = json;
   if (
-    typeof raw === "object" &&
-    raw !== null &&
-    "result" in raw &&
-    typeof raw.result === "object" &&
-    raw.result !== null &&
-    "content" in raw.result &&
-    isUnknownArray(raw.result.content)
+    typeof json === "object" &&
+    json !== null &&
+    "result" in json &&
+    typeof json.result === "object" &&
+    json.result !== null &&
+    "content" in json.result &&
+    isUnknownArray(json.result.content)
   ) {
-    for (const c of raw.result.content) {
+    for (const c of json.result.content) {
       if (
         typeof c === "object" &&
         c !== null &&
@@ -118,5 +118,5 @@ export async function rpc(
       }
     }
   }
-  return { json, res, wire };
+  return { json: z.custom<T>().parse(json), res, wire };
 }

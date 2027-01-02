@@ -24,6 +24,7 @@ import {
   isFileSyncNeeded,
   isRebuildable,
   openProjection,
+  rawRowOf,
   readProjectionStamp,
   readUserVersion,
   removeProjection,
@@ -236,15 +237,9 @@ const loadRowsInto = (
       continue;
     }
     positions.set(id, row.position);
-    fold.byId.set(id, JSON.parse(row.matter_json) as MatterNow);
-    fold.accepted.set(
-      id,
-      JSON.parse(row.accepted_json) as AcceptedMatterEvent[]
-    );
-    for (const [k, v] of JSON.parse(row.holds_json) as [
-      string,
-      MatterEvent,
-    ][]) {
+    fold.byId.set(id, rawRowOf<MatterNow>(row.matter_json));
+    fold.accepted.set(id, rawRowOf<AcceptedMatterEvent[]>(row.accepted_json));
+    for (const [k, v] of rawRowOf<[string, MatterEvent][]>(row.holds_json)) {
       fold.holds.set(k, v);
     }
   }

@@ -186,7 +186,8 @@ export async function gogJson<T>(
     if (refusal) throw new GoogleAccessRefused(message, refusal);
     throw new Error(message);
   }
-  return JSON.parse(r.stdout.trim() || "{}") as T;
+  const parsed: unknown = JSON.parse(r.stdout.trim() || "{}");
+  return z.custom<T>().parse(parsed);
 }
 /** An account gog holds under Life's OAuth client, as `gog auth list --check --json` gives it. */
 export interface GoogleAccount {

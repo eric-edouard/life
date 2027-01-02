@@ -58,65 +58,109 @@ const fakeFetch = (
 const replayCodex = spyOn(PROVIDERS.codex, "ask").mockImplementation((call) =>
   askCodexWith(call, { binary: join(root, "codex") })
 );
-const spawned = spyOn(Bun, "spawn").mockImplementation(((
-  argv: string[],
-  options: { cwd: string; env: Record<string, string>; stdin: Blob }
-) => {
-  if (argv.includes("--bundled")) {
-    return {
-      exited: Promise.resolve(0),
-      stderr: new Response("").body,
-      stdout: new Response(
-        '{"models":[{"slug":"gpt-6.1-sol","base_instructions":""}]}'
-      ).body,
-    };
+const fakeSpawn = (
+  onSpawn: (
+    argv: string[],
+    options: {
+      cwd?: string;
+      env?: Record<string, string | undefined>;
+      stdin?: unknown;
+    }
+  ) => {
+    exited: Promise<number>;
+    signalCode?: NodeJS.Signals | null;
+    stderr: Response["body"];
+    stdout: Response["body"];
   }
-  calls += 1;
-  expect(readdirSync(options.cwd)).toEqual([]);
-  expect(options.cwd.startsWith(LIFE_CODE_DIR)).toBe(false);
-  expect(options.cwd.startsWith(OWNER_DATA_DIR)).toBe(false);
-  expect(options.env.OPENROUTER_API_KEY).toBeUndefined();
-  const codex = argv.includes("-o");
-  if (codex) {
-    expect(argv[argv.indexOf("-s") + 1]).toBe("read-only");
-    expect(argv).toContain("--ignore-user-config");
-    expect(argv).toContain("--ignore-rules");
-    expect(argv).toContain(
-      `developer_instructions=${JSON.stringify(expectedSystem)}`
+): typeof Bun.spawn => {
+  function impl<
+    const In extends Bun.Spawn.Writable = "ignore",
+    const Out extends Bun.Spawn.Readable = "pipe",
+    const Err extends Bun.Spawn.Readable = "inherit",
+  >(
+    cmdOrOptions:
+      | string[]
+      | (Bun.Spawn.SpawnOptions<In, Out, Err> & { cmd: string[] }),
+    options?: Bun.Spawn.SpawnOptions<In, Out, Err>
+  ): Bun.Subprocess<In, Out, Err> {
+    const argv = Array.isArray(cmdOrOptions) ? cmdOrOptions : cmdOrOptions.cmd;
+    const opts = Array.isArray(cmdOrOptions) ? options : cmdOrOptions;
+    return z.custom<Bun.Subprocess<In, Out, Err>>().parse(
+      onSpawn(argv, {
+        cwd: opts?.cwd,
+        env: opts?.env,
+        stdin: opts?.stdin,
+      })
     );
-    writeFileSync(argv[argv.indexOf("-o") + 1] ?? "", JSON.stringify(answer));
-  } else {
-    expect(argv[argv.indexOf("--tools") + 1]).toBe("");
-    expect(argv).toContain("--strict-mcp-config");
-    expect(argv[argv.indexOf("--setting-sources") + 1]).toBe("");
-    expect(argv[argv.indexOf("--system-prompt") + 1]).toBe(expectedSystem);
   }
-  const exited = options.stdin.text().then((text) => {
-    const input: unknown = JSON.parse(text);
-    const parsedInput: unknown = codex
-      ? input
-      : JSON.parse(
-          ClaudeStdinSchema.parse(input).message.content[0]?.text ?? ""
-        );
-    expect(parsedInput).toEqual(expectedInput);
-    return 0;
-  });
-  const result = codex
-    ? { type: "turn.completed", usage: { input_tokens: 10, output_tokens: 5 } }
-    : {
-        is_error: false,
-        num_turns: 1,
-        result: JSON.stringify(answer),
-        type: "result",
-        usage: { input_tokens: 10, output_tokens: 5 },
+  return impl;
+};
+const spawned = spyOn(Bun, "spawn").mockImplementation(
+  fakeSpawn((argv, options) => {
+    if (argv.includes("--bundled")) {
+      return {
+        exited: Promise.resolve(0),
+        stderr: new Response("").body,
+        stdout: new Response(
+          '{"models":[{"slug":"gpt-6.1-sol","base_instructions":""}]}'
+        ).body,
       };
-  return {
-    exited,
-    signalCode: null,
-    stderr: new Response("").body,
-    stdout: Response.json(result).body,
-  };
-}) as unknown as typeof Bun.spawn);
+    }
+    calls += 1;
+    const cwd = options.cwd ?? "";
+    expect(readdirSync(cwd)).toEqual([]);
+    expect(cwd.startsWith(LIFE_CODE_DIR)).toBe(false);
+    expect(cwd.startsWith(OWNER_DATA_DIR)).toBe(false);
+    expect(options.env?.OPENROUTER_API_KEY).toBeUndefined();
+    const codex = argv.includes("-o");
+    if (codex) {
+      expect(argv[argv.indexOf("-s") + 1]).toBe("read-only");
+      expect(argv).toContain("--ignore-user-config");
+      expect(argv).toContain("--ignore-rules");
+      expect(argv).toContain(
+        `developer_instructions=${JSON.stringify(expectedSystem)}`
+      );
+      writeFileSync(argv[argv.indexOf("-o") + 1] ?? "", JSON.stringify(answer));
+    } else {
+      expect(argv[argv.indexOf("--tools") + 1]).toBe("");
+      expect(argv).toContain("--strict-mcp-config");
+      expect(argv[argv.indexOf("--setting-sources") + 1]).toBe("");
+      expect(argv[argv.indexOf("--system-prompt") + 1]).toBe(expectedSystem);
+    }
+    const stdinText =
+      options.stdin instanceof Blob
+        ? options.stdin.text()
+        : Promise.resolve("");
+    const exited = stdinText.then((text) => {
+      const input: unknown = JSON.parse(text);
+      const parsedInput: unknown = codex
+        ? input
+        : JSON.parse(
+            ClaudeStdinSchema.parse(input).message.content[0]?.text ?? ""
+          );
+      expect(parsedInput).toEqual(expectedInput);
+      return 0;
+    });
+    const result = codex
+      ? {
+          type: "turn.completed",
+          usage: { input_tokens: 10, output_tokens: 5 },
+        }
+      : {
+          is_error: false,
+          num_turns: 1,
+          result: JSON.stringify(answer),
+          type: "result",
+          usage: { input_tokens: 10, output_tokens: 5 },
+        };
+    return {
+      exited,
+      signalCode: null,
+      stderr: new Response("").body,
+      stdout: Response.json(result).body,
+    };
+  })
+);
 const actualFile = Bun.file;
 const files = spyOn(Bun, "file").mockImplementation(
   (
@@ -246,7 +290,7 @@ const registerEngineReplayTest = (
       input: expectedInput,
       llm,
       prompt: promptFile.replace(MD_END, ""),
-      reads: { memory: 1 } as unknown as CallReads,
+      reads: z.custom<CallReads>(() => true).parse({ memory: 1 }),
       run: "replayed-stage",
       ...(fixture.composition ? { system: expectedSystem } : {}),
     });
