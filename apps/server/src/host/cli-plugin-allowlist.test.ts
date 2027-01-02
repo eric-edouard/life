@@ -10,6 +10,17 @@ test("cli plugin allowlist loads plugins only for commands that use them", () =>
   expect(pluginCapabilitiesForCli(["--flag", "chat-sync", "run"])).toEqual([
     "events",
   ]);
+  expect(pluginCapabilitiesForCli(["agent-service", "run"])).toEqual([
+    "payments",
+    "source",
+  ]);
+  expect(
+    pluginCapabilitiesForCli(["events", "wait", "payment.booked"])
+  ).toEqual(["payments", "source"]);
+  expect(pluginCapabilitiesForCli(["settings", "list"])).toEqual(["source"]);
+  expect(pluginCapabilitiesForCli(["change-directory-entry", "{}"])).toEqual([
+    "source",
+  ]);
 
   for (const args of [
     [],
@@ -17,11 +28,8 @@ test("cli plugin allowlist loads plugins only for commands that use them", () =>
     ["voice", "run", "server"],
     ["voice", "status"],
     ["archive", "run"],
-    ["agent-service", "run"],
-    ["events", "wait", "message"],
     ["backup", "status"],
     ["bridge", "status"],
-    ["settings", "list"],
     ["plugin", "list"],
     ["supervise"],
   ]) {

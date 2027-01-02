@@ -163,7 +163,7 @@ export function queueCache(db: Db, workerUrl: string) {
     "projection",
     "voice map",
     workerUrl,
-    { clearValue: true, ms: IDLE_WORKER_MS }
+    { clearValue: false, ms: IDLE_WORKER_MS }
   );
   const likeness = workerSlot<ReturnType<typeof readRecentLikeness>>(
     db,

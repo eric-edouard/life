@@ -136,11 +136,15 @@ function buildEventsCommand(slot: ExitSlot): Command {
 const PLUGIN_COMMANDS: Readonly<
   Record<string, readonly PluginCapability[] | true>
 > = {
+  "agent-service": ["payments", "source"],
   ask: true,
+  "change-directory-entry": ["source"],
   "chat-sync": ["events"],
+  events: ["payments", "source"],
   gateway: true,
   memory: true,
   move: true,
+  settings: ["source"],
   status: true,
   watch: true,
 };

@@ -483,6 +483,7 @@ export const releaseOwnerBrowser = async (id: string): Promise<void> => {
     return;
   }
   session.ownerHold = undefined;
+  session.lastUsedAt = clock().getTime();
   clearTimeout(session.idle);
   session.idle = idleTimerOf(id);
   await unshapeForCaptcha(hold);
