@@ -64,11 +64,13 @@ function screenDiscoveryHint(found: string, screenSection: string): string {
 
 /** One search the worker answers: `words` over `range`, with what was seen on the owner's screen when `seesScreen`. */
 export const searchFor = async ({
+  limit,
   onPhases,
   range,
   seesScreen = false,
   words,
 }: {
+  limit?: number;
   onPhases?: (phases: SearchPhases) => void;
   range: DayRange;
   seesScreen?: boolean;
@@ -76,7 +78,7 @@ export const searchFor = async ({
 }) => {
   const found = await search(
     words,
-    { ...range, withLifeNames: true },
+    { ...range, limit, withLifeNames: true },
     situationReadingsNow().extraLiveOf,
     onPhases
   );

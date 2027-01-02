@@ -48,6 +48,7 @@ export const LIFE_STATUS_TOOLS = [
           "Also each job's record, with earlier failures, and each run's steps"
         ),
     }),
+    isLoadedAtStart: ["main", "host_update"],
     name: "read_life_status",
     run: ({ full }) => readStatusAnswer(full),
     says: "When something seems missing or stale: is Life working, how fresh is its memory, what runs next (JSON). Its parts have separate clocks; a missing record is `unknown`. `jobs` names what needs a look.",

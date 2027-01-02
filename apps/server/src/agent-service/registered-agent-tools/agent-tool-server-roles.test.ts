@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import { agentInRole } from "../../agent-service-reads/agent-service-read";
+import * as openQuestions from "../../agent-service-reads/open-questions";
 import * as threadReads from "../../agent-service-reads/thread-reads";
 import type { AgentPower } from "../../core/agent-role";
 import { clock } from "../../core/clock";
@@ -85,7 +86,13 @@ const readsListOf = async (id: string, power: AgentPower) =>
   z
     .object({
       result: z.object({
-        tools: z.array(z.object({ description: z.string(), name: z.string() })),
+        tools: z.array(
+          z.object({
+            _meta: z.record(z.string(), z.unknown()).optional(),
+            description: z.string(),
+            name: z.string(),
+          })
+        ),
       }),
     })
     .parse(
@@ -179,7 +186,7 @@ test("each role opens every tool page it is pointed to and is told to call only 
         role,
       }))
     );
-    // His draft asks end in a card: the main session has that tool without a search first, and only that one.
+    // Each role loads its top-searched tools from both servers at start without a ToolSearch round trip.
     expect(
       roles.map(({ listed, role }) => [
         role,
@@ -191,9 +198,49 @@ test("each role opens every tool page it is pointed to and is told to call only 
         ),
       ])
     ).toEqual([
-      ["main", ["submit_request_for_owner"]],
-      ["worker", []],
-      ["reader", []],
+      [
+        "main",
+        [
+          "answer_follow_up",
+          "forward_owner_ask_to_agent",
+          "read_assignment",
+          "submit_request_for_owner",
+          "search",
+          "fetch",
+          "read_chat_history",
+          "read_life_status",
+          "read_matter",
+          "search_chat_messages",
+        ],
+      ],
+      [
+        "worker",
+        [
+          "set_assignment_wake_conditions",
+          "finish_assignment",
+          "end_matter_steps",
+          "replace_matter_work_notes",
+          "report_work_result",
+          "submit_request_for_owner",
+          "search",
+          "fetch",
+          "read_chat_history",
+          "read_matter",
+        ],
+      ],
+      [
+        "reader",
+        [
+          "set_assignment_wake_conditions",
+          "finish_assignment",
+          "replace_matter_work_notes",
+          "submit_request_for_owner",
+          "search",
+          "fetch",
+          "read_chat_history",
+          "read_matter",
+        ],
+      ],
     ]);
     const connector = ConnectorToolsResponse.parse(
       (await rpc(await token(), "tools/list")).json
@@ -566,6 +613,44 @@ test("thread-visual-his-alone: a drawn Ask Life answer opens for his app and his
     for (const answer of refused) {
       expect(answer).toContain("not found");
       expect(answer).not.toContain("made-up chart");
+    }
+    expect(read).not.toHaveBeenCalled();
+  } finally {
+    own.mockRestore();
+    read.mockRestore();
+  }
+});
+
+test("thread-question-his-alone: fetch('question:<entry>') opens for his app and main session, never for a paired agent or a worker", async () => {
+  const read = spyOn(
+    openQuestions,
+    "readOpenQuestionFromStore"
+  ).mockReturnValue([
+    { answers: ["Train", "Car"], asked: "Train or car?", entry: 9 },
+  ]);
+  const own = spyOn(platform, "isOwnLife").mockReturnValue(true);
+  const asked = async (agentClaim?: string) => {
+    const answer = await rpc(await token({ agent: agentClaim }), "tools/call", {
+      arguments: { id: "question:9" },
+      name: "fetch",
+    });
+    return JSON.stringify(answer.json);
+  };
+  try {
+    const main = ofRole("main");
+    expect(await asked()).toContain("Train or car?");
+    expect(await fetchAtReadsOf(service, main, "question:9")).toContain(
+      "Train or car?"
+    );
+    read.mockClear();
+    const refused = [
+      await asked("agt_paired"),
+      await fetchAtReadsOf(service, agent(), "question:9"),
+      await fetchAtReadsOf(service, agent(), "question:9", "reads"),
+    ];
+    for (const answer of refused) {
+      expect(answer).toContain("no open question");
+      expect(answer).not.toContain("Train or car?");
     }
     expect(read).not.toHaveBeenCalled();
   } finally {

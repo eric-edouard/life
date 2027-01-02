@@ -5,6 +5,7 @@ import { PUSH_ID } from "@life/push-relay/push";
 import { z } from "zod";
 
 import { readAgentServiceStore } from "../../../agent-service-reads/agent-service-read";
+import { readOpenQuestionFromStore } from "../../../agent-service-reads/open-questions";
 import {
   entriesOfCards,
   readThreadVisualFromStore,
@@ -409,7 +410,8 @@ const openFetched = async (
     readPeopleAndOrganizationsAnnotated,
     readsOnce(
       readPublishedMeeting,
-      answersHim(caller) ? readThreadVisualFromStore : undefined
+      answersHim(caller) ? readThreadVisualFromStore : undefined,
+      answersHim(caller) ? readOpenQuestionFromStore : undefined
     ),
     {
       at,
@@ -517,6 +519,12 @@ export const MEMORY_READ_TOOLS = [
       join(LIFE_STATE_DIR, "screen-words-search.sqlite"),
     ],
     input: z.object({
+      limit: z
+        .int()
+        .min(1)
+        .max(50)
+        .optional()
+        .describe("Max hits per section (default 12)"),
       query: z
         .string()
         .min(1)
@@ -533,14 +541,16 @@ export const MEMORY_READ_TOOLS = [
         ),
       ...range,
     }),
+    isLoadedAtStart: ["host_update", "main", "reader", "reminders", "worker"],
     name: "search",
-    run: ({ query, ...rest }, call) => {
+    run: ({ limit, query, ...rest }, call) => {
       reportToDeveloper(LIFE_STATE_DIR, {
         event: "feature_used",
         feature: "memory_search",
         callerKind: call.isHisPhone === true ? "phone" : "connector",
       });
       return searchInWorker(query, rest, {
+        limit,
         seesScreen: answersHim(call),
         traceId: call.traceId,
       });
@@ -556,12 +566,13 @@ export const MEMORY_READ_TOOLS = [
     // Private copies of an opened message's files, swept hourly.
     effects: [DRAFT_FILES_DIR],
     input: FetchArgs,
+    isLoadedAtStart: ["host_update", "main", "reader", "reminders", "worker"],
     name: "fetch",
     run: (a, caller) => openFetched(a, caller),
     says: [
-      "Open any cited id: conversation or unit (one page), Matter (`matter_…`, timeline `<id>/thread`), `obs_…`, `ep_…`, `apt_…`, `msg:<source>|<id>` (its files too), `chat:<source>|<chat>`, `file:<ref>`, `payments-days:<from>/<to>`, `payment-slip:<id>`, `screen-words:<from>/<to>`. Help: `ask/<tool>`. Card `life:<ref>` is the same ref. `at`/`until` cut a recording.",
+      "Open any cited id: conversation or unit (one page), Matter (`matter_…`, timeline `<id>/thread`), `obs_…`, `ep_…`, `apt_…`, `msg:<source>|<id>` (its files too), `chat:<source>|<chat>`, `file:<ref>`, `question:<entry>`, `payments-days:<from>/<to>`, `payment-slip:<id>`, `screen-words:<from>/<to>`. Help: `ask/<tool>`. Card `life:<ref>` is the same ref. `at`/`until` cut a recording.",
       [
-        "Open by id: a conversation or a unit (chat, mail) another tool cited, in full (who spoke and the words, a page of turns at a time; an ask's `ref` (a turn) opens its conversation as it is now, 5 turns before {{owner}}'s words), or a part of a read: the ref a person read ends with under Next reads (`person:ana/year/2024`), an ask page (`ask/<name>`: how to ask a card's part), a matter (`matter_…`), a matter's thread (`<matter id>/thread`, JSON: `thread`, its lines in time order, each",
+        "Open by id: a conversation or a unit (chat, mail) another tool cited, in full (who spoke and the words, a page of turns at a time; an ask's `ref` (a turn) opens its conversation as it is now, 5 turns before {{owner}}'s words), or a part of a read: the ref a person read ends with under Next reads (`person:ana/year/2024`), an ask page (`ask/<name>`: how to ask a card's part), an open question in {{owner}}'s thread (`question:<entry>`: full text and options), a matter (`matter_…`), a matter's thread (`<matter id>/thread`, JSON: `thread`, its lines in time order, each",
         "with `at`, `day`, `kind` (message, call, voice, quote: the line a fact cites, with `channel`, `speaker` (a party), `facts` (the observations citing it), `open` (the link into its app)",
         "and a call's `span` (`at`, `until`: its recording's cut); moment (an episode); payment (`amount`, `currency`, `category`, `payment` id, its `episode`); event (an appointment Life added, `start`); todo_item; life (Life's change to {{owner}}'s list)), `text` and `ref` (what `fetch` opens; a moment, a",
         "to-do item and Life's change carry `step` instead, their matter step's id); the newest 30 lines by whole days, `nextBefore` pages back with `<id>/thread/before/<day>`), an observation (`obs_…`), an episode (`ep_…`, its line, what came of it and its units to fetch), an appointment Life added to {{owner}}'s calendar (`apt_…`, as `read_life_calendar_appointment` gives it),",
@@ -774,6 +785,7 @@ export const MEMORY_READ_TOOLS = [
       who: z.string().optional().describe("A name, alias or handle"),
       ...range,
     }),
+    isLoadedAtStart: ["main", "reader", "reminders", "worker"],
     name: "read_chat_history",
     run: (a, { wordsBudget }) =>
       readChatsPage(a, undefined, undefined, wordsBudget),

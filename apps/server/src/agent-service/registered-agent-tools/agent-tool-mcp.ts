@@ -88,6 +88,7 @@ export function readsServerOf(
   if (role === "plugin_chat")
     return buildServer("reads", { onlyLifeLookups: true });
   const server = buildServer("reads", {
+    agentRole: role,
     ...(role === "main" ? { isMainSession: true } : {}),
     ...(role === "reminders" || role === "peers" || role === "host_update"
       ? { excludeTools: NARROW_ROLE_EXCLUDED_READS }
@@ -210,6 +211,7 @@ export function registeredAgentToolServer(
   );
   // A turn of read-only power gets the reader's tools alone, whatever its runtime let through (`AgentPower`).
   const role = agentToolRoleOf(agentOf(agentService.db, id), grant.power);
+  server.agentRole = role;
   // Every session of his own Life reads beside its agent tool server (`isReadingThisLife`): a tool shows its line and points
   // to its page there; a second Life's agent, with no reads, gets its line and its page (`wholeTextOf`).
   const hasReads = isReadingThisLife();
@@ -255,8 +257,7 @@ export function registeredAgentToolServer(
       access: "write",
       allowedAgentRoles: w.allowedAgentRoles,
       input,
-      // What most of his asks of the main session that end in an act come to, a chat page's draft always.
-      isLoadedAtStart: role === "main" && w.isLoadedAtStartForMain === true,
+      isLoadedAtStart: w.isLoadedAtStart,
       isOffered: w.isOffered,
       name: w.name,
       run: (args, _s, _turn, caller) => w.run(args, caller),

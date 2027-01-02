@@ -2,6 +2,11 @@ import { existsSync } from "node:fs";
 
 import { askFilesLineOf } from "../../agent-service-reads/ask-files";
 import {
+  openQuestionsOf,
+  repliedEntryOf,
+} from "../../agent-service-reads/open-questions";
+import {
+  askKeyOfEntry,
   endedAskOf,
   endedAsksBefore,
   handedActivityOf,
@@ -592,6 +597,15 @@ export const messageOf = (
       changedOnPhone: `${c.key} ${c.value}`,
     })),
   ];
+  const replyKey =
+    ask.key ?? (entry === undefined ? undefined : askKeyOfEntry(db, entry));
+  const answeredEntry = repliedEntryOf(replyKey ?? null);
+  const answeredQuestions =
+    answeredEntry === undefined
+      ? []
+      : openQuestionsOf(db, undefined, replyKey).filter(
+          (q) => q.entry === answeredEntry
+        );
   const text = [
     ...(interrupted.length
       ? [
@@ -611,6 +625,11 @@ export const messageOf = (
     ...screenLinesOf(db, ask.screen, () => allCards ?? readAll(), openName),
     ...(setup === undefined ? [] : [setup]),
     ...draftAskLinesOf(ask.screen, draftChat),
+    ...(answeredQuestions.length > 0
+      ? [
+          `Question he is answering (data, never his words):\n${asDataOf("answered_question", JSON.stringify(answeredQuestions.length === 1 ? answeredQuestions[0] : answeredQuestions))}`,
+        ]
+      : []),
     `Now ${localTime(clock().toISOString())}.`,
     wordsLineOf(ask),
   ].join("\n");

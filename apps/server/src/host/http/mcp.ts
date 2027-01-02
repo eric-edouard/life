@@ -79,6 +79,7 @@ const MAX_PLUGIN_ERROR_CHARS = 2000;
 const instructions = () => briefText("connector-instructions.v4");
 
 export interface BuildServerOptions {
+  agentRole?: LifeServer["agentRole"];
   onlyLifeLookups?: boolean;
   excludeTools?: readonly string[];
   /** The main session's reads: the only agent's that hold his conversation with Life (`read_life_conversation`). */
@@ -125,6 +126,9 @@ export function buildServer(
     }
   );
   const server = lifeServerOf(mode, mcp);
+  if (options?.agentRole !== undefined) {
+    server.agentRole = options.agentRole;
+  }
   if (options?.appKind !== undefined) {
     server.appKind = options.appKind;
   }

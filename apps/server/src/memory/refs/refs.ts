@@ -40,6 +40,7 @@ export type Ref = { id: string } & (
   | { kind: "observation" }
   | { from: string; kind: "payments"; to: string }
   | { kind: "person"; read: ReadPartRef }
+  | { entryId: number; kind: "question" }
   | { card: string; kind: "slip" }
   | { jobId: string; kind: "turn"; turnIndex: number }
   | { kind: "unit" }
@@ -124,6 +125,8 @@ const PAYMENT_DAYS_MAX = 366;
 const SLIP = "payment-slip:";
 /** A previously drawn thread visual (`visual:<entryId>` or zero-based `visual:<entryId>:<index>`). */
 const VISUAL = /^visual:([1-9]\d*)(?::(0|[1-9]\d*))?$/;
+/** An open question in his Ask Life thread (`question:<entryId>`). */
+const QUESTION = /^question:([1-9]\d*)$/;
 /** A day that is on the calendar (`2026-02-30` is not). */
 const isRealDay = (d: string) => {
   const at = Date.parse(`${d}T00:00:00Z`);
@@ -213,6 +216,19 @@ export function parseRef(id: string): Ref | { error: string } {
       id,
       index: m[2] === undefined ? 0 : Number(m[2]),
       kind: "visual",
+    };
+  }
+  if (id.startsWith("question:")) {
+    const m = QUESTION.exec(id);
+    if (!m) {
+      return {
+        error: `"${id}" is not a question ref (question:<entryId>)`,
+      };
+    }
+    return {
+      entryId: Number(m[1]),
+      id,
+      kind: "question",
     };
   }
   const form = BY_FORM.find((f) => f.is(id));

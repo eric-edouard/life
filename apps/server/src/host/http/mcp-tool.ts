@@ -7,6 +7,7 @@ import type {
 } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
+import type { AgentRole } from "../../core/agent-role";
 import {
   clock,
   isMeasuredCopy,
@@ -79,17 +80,24 @@ export type Tool<S extends z.ZodObject> = (
  * agent makes, his own app's staying plain JSON), `isHisOnly` (his own token alone: a paired agent's call is refused,
  * `notHis`), `isOffered` (false: not registered, as while its source or output is off) and its `run`.
  */
+/**
+ * Which agents' tool servers list or eager-load a tool: standing roles, a worker, or a reader (read-only worker turn).
+ */
+export type AgentToolRole = AgentRole | "reader" | "worker";
+
 export interface ToolDefinition<S extends z.ZodObject> {
   access: keyof typeof ANNOTATIONS;
   /** Character budget for agent answers; owner apps always receive whole answers. */
   budget?: number;
+  /** Default page size for agents on a `paged` read when `limit` is omitted (default `AGENT_PAGE`); owner apps stay whole. */
+  defaultAgentLimit?: number;
   /** A read's Life-side state it may change (paths under the state dir), never his data: anything else a read changes fails `reads-cannot-write.test.ts`. */
   effects?: readonly string[];
   input: S;
   isData?: boolean;
   isHisOnly?: true;
-  /** Claude starts with it loaded: it defers every other tool behind a search, a model step he waits through. */
-  isLoadedAtStart?: boolean;
+  /** Claude starts with it loaded (`_meta["anthropic/alwaysLoad"]`): `true` everywhere or a list of agent roles. */
+  isLoadedAtStart?: boolean | readonly AgentToolRole[];
   isOffered?: () => boolean;
   /** Additional capability only the main session can use in its answer. */
   mainSessionHelp?: string;
@@ -447,6 +455,40 @@ export function readerOf(auth?: AuthInfo): Reader {
     : { clientId: auth?.clientId ?? "", kind: "app" };
 }
 /**
+ * Strips Zod's generated leap-year `pattern` from `format: "date-time"` and `"date"` nodes in the JSON schema shown to
+ * models, keeping `format` and `description` intact. Runtime Zod validation is untouched. Pure.
+ */
+export function withoutDatePatternOf(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(withoutDatePatternOf);
+  }
+  if (value === null || typeof value !== "object") {
+    return value;
+  }
+  const entries: [string, unknown][] = Object.entries(value);
+  const format = entries.find(([k]) => k === "format")?.[1];
+  const isDate = format === "date-time" || format === "date";
+  return Object.fromEntries(
+    entries
+      .filter(([k]) => !(isDate && k === "pattern"))
+      .map(([k, v]) => [k, withoutDatePatternOf(v)])
+  );
+}
+
+const stripDatePatternsFromObject = (
+  schema: Record<string, unknown>
+): Record<string, unknown> => {
+  const entries = Object.entries(schema);
+  const format = entries.find(([k]) => k === "format")?.[1];
+  const isDate = format === "date-time" || format === "date";
+  return Object.fromEntries(
+    entries
+      .filter(([k]) => !(isDate && k === "pattern"))
+      .map(([k, v]) => [k, withoutDatePatternOf(v)])
+  );
+};
+
+/**
  * The schema clients see, its JSON made once per target; every call reaches `tool()`, which validates it: invalid
  * arguments are logged like any call.
  */
@@ -461,7 +503,11 @@ const standardSchemaOf = (s: z.ZodObject): StandardSchemaWithJSON => {
     const owner = readOwnerName();
     const key = `${io} ${options.target} ${owner}`;
     const known =
-      made.get(key) ?? namingOwnerIn(std.jsonSchema[io](options), owner);
+      made.get(key) ??
+      namingOwnerIn(
+        stripDatePatternsFromObject(std.jsonSchema[io](options)),
+        owner
+      );
     made.set(key, known);
     return known;
   };
@@ -555,6 +601,8 @@ export const compiledToolOf = <S extends z.ZodObject>({
  * its description, so a client loads it only for a tool it uses.
  */
 export interface LifeServer {
+  /** Agent role this server serves (`reads` or `registered-agent-tools`), for per-role eager tool loading. */
+  agentRole?: AgentToolRole;
   /** Tools omitted when building a narrowed server (e.g. narrow `/reads` roles). */
   onlyLifeLookups?: boolean;
   excludeTools?: ReadonlySet<string>;
@@ -624,10 +672,12 @@ export const descriptionOf = (
 /** Agent defaults apply before the reader runs; owner paging is only what its app asked for. */
 const pageArgsOf = (
   page: CollectionPage | undefined,
-  isBudgeted: boolean
+  isBudgeted: boolean,
+  defaultAgentLimit?: number
 ): CollectionPage => ({
   cursor: page?.cursor,
-  limit: page?.limit ?? (isBudgeted ? AGENT_PAGE : undefined),
+  limit:
+    page?.limit ?? (isBudgeted ? (defaultAgentLimit ?? AGENT_PAGE) : undefined),
 });
 
 /**
@@ -701,12 +751,15 @@ export function tool<S extends z.ZodObject>(
   const budget = def.budget ?? READ_BUDGET;
   const isBudgetedOn = (agent: string | undefined) =>
     server.mode !== "connector" || agent !== undefined;
+  const isLoadedAtStart =
+    def.isLoadedAtStart === true ||
+    (Array.isArray(def.isLoadedAtStart) &&
+      server.agentRole !== undefined &&
+      def.isLoadedAtStart.includes(server.agentRole));
   server.mcp.registerTool(
     name,
     {
-      ...(def.isLoadedAtStart === true
-        ? { _meta: { "anthropic/alwaysLoad": true } }
-        : {}),
+      ...(isLoadedAtStart ? { _meta: { "anthropic/alwaysLoad": true } } : {}),
       annotations,
       description: namingOwner(
         descriptionOf(
@@ -745,7 +798,7 @@ export function tool<S extends z.ZodObject>(
         isBudgeted,
         isHisPhone: appKind === "phone",
         isMacApp: appKind === "macApp",
-        page: pageArgsOf(paging.data, isBudgeted),
+        page: pageArgsOf(paging.data, isBudgeted, def.defaultAgentLimit),
         server,
         ...(typeof key === "string" ? { answerKey: key } : {}),
         ...(Array.isArray(carriesOut) ? { carriesOut } : {}),
