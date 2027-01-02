@@ -611,7 +611,7 @@ async function runNightly(
   appendFileSync(join(repo, LOG_FILE), `${JSON.stringify(record)}\n`);
   process.stdout.write(`${JSON.stringify(record)}\n`);
 
-  if (hasFailedStep) {
+  if (failedStep !== undefined && failedStep !== "") {
     await sendFailureAlert(sha, failedStep, failureTail);
   }
   await sendPerfAlert(sha, perfWarnings, topSlow);

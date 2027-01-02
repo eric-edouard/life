@@ -197,7 +197,10 @@ const stringsInDefinition = (file: string, definitions: string[]) => {
     .flatMap((node) => {
       if (node.type === "ArrayExpression") {
         return (node.elements as (SyntaxNode | null)[])
-          .filter((item) => item !== null && item.type === "StringLiteral")
+          .filter(
+            (item): item is SyntaxNode =>
+              item !== null && item.type === "StringLiteral"
+          )
           .map((item) => item.value as string);
       }
       if (

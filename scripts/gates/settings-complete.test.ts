@@ -510,17 +510,18 @@ function phoneStorageKeysOf(
   const calls =
     /(@AppStorage\s*\(|\b(UserDefaults\([^)]*\)|[\w.]+)[!?]?\.\w+\s*\()/g;
   for (const match of source.matchAll(calls)) {
-    const hasReceiver = match[2] !== undefined && match[2] !== "";
+    const receiver =
+      match[2] !== undefined && match[2] !== "" ? match[2] : undefined;
     if (
-      hasReceiver &&
-      !(receivers.has(match[2]) || match[2].startsWith("UserDefaults("))
+      receiver !== undefined &&
+      !(receivers.has(receiver) || receiver.startsWith("UserDefaults("))
     ) {
       continue;
     }
     const start = match.index + match[0].length;
     const body = swiftCallBodyOf(source, start);
     const expression = (
-      hasReceiver ? PHONE_DEFAULTS_KEY : PHONE_APP_STORAGE_KEY
+      receiver !== undefined ? PHONE_DEFAULTS_KEY : PHONE_APP_STORAGE_KEY
     ).exec(body)?.[1];
     if (expression !== undefined && expression !== "") {
       keys.push(phoneStorageKeyOf(expression, source, constants));
