@@ -51,6 +51,7 @@ struct BrowserTurnPage: View {
 
     @Environment(ThreadRequests.self) private var cards
     @Environment(OutsideThreadDoor.self) private var door
+    @Environment(\.hasTrailingSideBar) private var hasTrailingSideBar
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -77,6 +78,9 @@ struct BrowserTurnPage: View {
     /// What the page shows is his to see alone: another app, or the switcher, sees none of it. His own Face ID check
     /// covers nothing.
     private var isCovered: Bool { scenePhase != .active && cardFill.step != .filling }
+    private var showsRailControls: Bool {
+        outcome == nil && !isOver && !isCovered && (isAnswering || (turn.list == nil && turn.view?.dialog == nil))
+    }
 
     var body: some View {
         ZStack {
@@ -115,6 +119,16 @@ struct BrowserTurnPage: View {
             keyboardTop = nil
         }
         .onDisappear { cardFill.letGo() }
+        .toolbar(hasTrailingSideBar && showsRailControls ? .visible : .hidden, for: .navigationBar)
+        .toolbar {
+            if hasTrailingSideBar, showsRailControls {
+                if turn.view?.canGoBack == true {
+                    RailBackItem(label: "Back", accessibilityID: AID.browserTurnBack, action: { turn.back() })
+                }
+                CloseItem(accessibilityID: AID.browserTurnClose, close: close)
+            }
+        }
+        .ensuringNavigationStack()
     }
 
     // MARK: The page between its bars
@@ -141,16 +155,26 @@ struct BrowserTurnPage: View {
     private var top: some View {
         let canGoBack = turn.view?.canGoBack == true
         return HStack(spacing: Metrics.Spacing.s) {
-            ComputerScreenKey(label: "Back", action: { turn.back() }) { Glyph(.back, size: Metrics.CompactTab.icon) }
+            if !hasTrailingSideBar {
+                InlineBackButton(
+                    label: "Back",
+                    markSize: Metrics.CompactTab.icon,
+                    action: { turn.back() }
+                )
                 .opacity(canGoBack ? 1 : 0)
                 .disabled(!canGoBack)
                 .accessibilityHidden(!canGoBack)
                 .accessibilityIdentifier(AID.browserTurnBack)
                 .stands(as: "browserTurn.back")
+            }
             address.frame(maxWidth: .infinity)
-            ComputerScreenKey(label: GlanceCopy.close, action: close) { Glyph(.close, size: Metrics.CompactTab.icon) }
+            if !hasTrailingSideBar {
+                ComputerScreenKey(label: GlanceCopy.close, action: close) {
+                    Glyph(.close, size: Metrics.CompactTab.icon)
+                }
                 .accessibilityIdentifier(AID.browserTurnClose)
                 .stands(as: "browserTurn.close")
+            }
         }
         .padding(.horizontal, Metrics.Spacing.m)
         .padding(.vertical, Metrics.Spacing.s)
