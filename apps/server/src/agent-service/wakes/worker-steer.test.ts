@@ -727,7 +727,6 @@ test("sendNow is refused on a scheduled deadline wake after a steer and after an
     {
       agent: id,
       isHisPhone: false,
-      isHisSession: false,
       isOwnerApp: false,
       isTrusted: false,
       token: "",
@@ -797,7 +796,6 @@ test("sendNow is refused on a scheduled deadline wake after a steer and after an
       {
         agent: id,
         isHisPhone: false,
-        isHisSession: false,
         isOwnerApp: false,
         isTrusted: false,
         token: "",
