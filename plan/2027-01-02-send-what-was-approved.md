@@ -1,4 +1,4 @@
-# Send goes when what the owner approved is unchanged [IN PROGRESS]
+# Send goes when what the owner approved is unchanged [DONE]
 
 Created: 2027-01-02
 Updated: 2027-01-02
@@ -78,5 +78,5 @@ where the apps keep the notice, missing classes), all folded in above.
 ## Milestones
 
 - [x] Server · M1 (2027-01-02)
-- [ ] iPhone, Mac and Android · M2
-- [ ] Review, merge, installed · M3
+- [x] iPhone, Mac and Android · M2 (2027-01-02)
+- [x] Review, merge, installed · M3 (2027-01-02)

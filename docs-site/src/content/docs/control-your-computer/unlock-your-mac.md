@@ -35,6 +35,7 @@ You can also tap **Unlock** from the screen viewer when your Mac is locked, or o
 - Biometrics changed: your phone clears the saved password. Enter it again.
 - No biometrics on the phone: Unlock stays off until biometrics are enabled.
 - Another user at the lock screen or missing password field: the helper refuses to type and reports why.
+- Helper stopped by macOS while Unlock is on: if macOS reports the helper enabled but it has not run for 30 seconds, Life registers it again once until it runs.
 
 ## Privacy and security
 

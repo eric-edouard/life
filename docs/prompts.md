@@ -1599,7 +1599,7 @@ Reply with one JSON object and nothing else:
 | File | [prompts/memory-history-month.v1.md](../prompts/memory-history-month.v1.md), v1 |
 | Used when | Night step `histories`, with the `histories` add-on; also `life memory histories --force`. `inPerson` is on when the month holds in-person summaries. |
 | Re-checked | none: as merged before 10 Dec 2026, when versions began to be recorded (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
-| Called from | [apps/server/src/personal/histories.ts](../apps/server/src/personal/histories.ts) |
+| Called from | [apps/server/src/personal/histories.ts](../apps/server/src/personal/histories.ts), [apps/server/src/personal/history-work.ts](../apps/server/src/personal/history-work.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: one `month`'s exchanges, or in-person summaries, with one person (`lines`, `with`), its `part` of `parts`. |
 | Parts | `inPerson`, `mayKeep` |
@@ -2223,7 +2223,7 @@ Everything you state is in the material. Dates and numbers are exactly as it giv
 | File | [prompts/life-first-message.v6.md](../prompts/life-first-message.v6.md), v6 |
 | Used when | Last in the day pass and the night, step `first message`: when nothing is prepared, what is prepared no longer holds, a matter, card or owed record or its deadline is new, or what the call is shown changed and two hours passed (`prepareFirstMessage`, `host/life-thread/first-message.ts`); also `life memory first-message`, a dry run. |
 | Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage life-first-message: 22/22 passed (live openrouter/deepseek-v4.1-flash-1214 on DeepInfra, fabricated inputs, 26 Dec 2026). v6: drop 'with hours still to go, put it there' (#5300/#5908); first-message-hour-only-in-the-text accepts surfacing obs_0000000000f1 in either message or tell.message (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
-| Called from | [apps/server/src/host/life-thread/first-message.ts](../apps/server/src/host/life-thread/first-message.ts) |
+| Called from | [apps/server/src/host/life-thread/first-message-records.ts](../apps/server/src/host/life-thread/first-message-records.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: `now` with its weekday, `today`, his `situation`, the open `matters`, his agents' open cards (`waitingForAnswer`: `firstMessage` in `DRAFT_READERS`, none on a sensitive subject), what he owes on none (`owed`), what was `noted` since yesterday on none of these, what Life `said` first before and what he did next, his last `asks` and today's, his standing `instructions`, his `interruptions` level, the `moment`, open `reminders`, which open cards `notified` his phone and which reminders `rang` today, what Life `told` him now before, and `mayWrite`. Context: `me`, `areas`, Life's `voice`. |
 | Parts | none |
@@ -3145,7 +3145,7 @@ A message in a chat app or mail: who wrote it, where and when, never its text (r
 | File | [prompts/host-access.v5.md](../prompts/host-access.v5.md), v5 |
 | Used when | On the owner's own Life, in the instructions of every full turn, main session and workers alike, never a read-only one (`instructionsOf`, `agent-service/runtimes/t3/t3-runtime.ts`). |
 | Re-checked | pending coordinator live run and Lane P replays (plan/2027-01-02-ask-life-one-owner.md lane B): split by role (main vs worker parts) so workers are not told to use a worker and main session is not told to go all in (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
-| Called from | [apps/server/src/agent-service/runtimes/t3/t3-runtime.ts](../apps/server/src/agent-service/runtimes/t3/t3-runtime.ts) |
+| Called from | [apps/server/src/agent-service/runtimes/t3/t3-thread-pool.ts](../apps/server/src/agent-service/runtimes/t3/t3-thread-pool.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Shown | Parts on: `main` or `worker`. Fills: the `host` (macOS or Windows). |
 | Parts | `main`, `worker` |
@@ -3815,7 +3815,7 @@ Return JSON only: `{"visual": null}` or `{"visual": {"html": "...", "fallback": 
 | File | [prompts/event-revision-asked.v3.md](../prompts/event-revision-asked.v3.md), v3 |
 | Used when | An agent's card he asked to change: the `requestForOwner.revision_asked` event's line (`OWNER_REQUEST_EVENT_OF`, `events/events.ts`). |
 | Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage event-revision-asked: event-revision-asked-owner-contract, event-revision-asked-rejects-unapproved-act; 2/2 passed (live claude/haiku, fabricated inputs, 28 Dec 2026); refreshed after events.ts change (#5832) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
-| Called from | [apps/server/src/events/events.ts](../apps/server/src/events/events.ts) |
+| Called from | [apps/server/src/events/owner-request-events.ts](../apps/server/src/events/owner-request-events.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
 | Params | `{{owner}}` |

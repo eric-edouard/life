@@ -71,7 +71,6 @@ struct OwnerVoiceClipsSheet: View {
         } buttons: {
             buttons
         }
-        .toolbar(.hidden, for: .navigationBar)
         .readingWidth()
         .background(Palette.sheet)
         .presentationBackground(Palette.sheet)
@@ -90,15 +89,14 @@ struct OwnerVoiceClipsSheet: View {
         }
     }
 
-    @ViewBuilder private var topBar: some View {
-        if showsCloseHeader {
-            SheetHeader(
-                title: session.progressLabel,
-                color: secondaryInk,
-                font: .metaStrong
-            ) {
-                finishAndClose()
-            }
+    private var topBar: SheetHeader? {
+        guard showsCloseHeader else { return nil }
+        return SheetHeader(
+            title: session.progressLabel,
+            color: secondaryInk,
+            font: .metaStrong
+        ) {
+            finishAndClose()
         }
     }
 

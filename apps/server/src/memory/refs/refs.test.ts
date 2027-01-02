@@ -129,6 +129,8 @@ test("lifeRefsOf: link destinations as Markdown reads them, never in code, perce
     { kind: "observation", ref: "obs_0123456789ab" },
   ]);
   expect(lifeLinksOf(null)).toEqual([]);
+  // Only agents open an open question: no phone knows its kind.
+  expect(lifeLinksOf("[Ask](life:question:12)")).toEqual([]);
   // Regression case answer-deep-link-no-ref: the app's own deep link is never read as a ref to resolve.
   expect(lifeRefsOf(`[Open it](${REQUEST_LINK}dec_0123456789ab)`)).toEqual([]);
   // An image's destination too: the phone opens it as a link.
@@ -168,6 +170,7 @@ test("deepLinkOf derives kind from parseRef, accepts bare party refs, and refuse
     "life://open?kind=episode&ref=ep_0123456789ab"
   );
   expect(deepLinkOf("ask/draft")).toBeNull();
+  expect(deepLinkOf("question:12")).toBeNull();
   expect(deepLinkOf("msg:NOWHERE|x")).toBeNull();
   expect(deepLinkOf("")).toBeNull();
   expect(askDeepLinkOf("fix:signed-out/line")).toBe(

@@ -9,9 +9,9 @@ import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.settings.SettingsFacts
 import com.ericedouard.life.settings.SettingsModel
-import com.ericedouard.life.settings.phone.SettingsReminders
-import com.ericedouard.life.settings.homeTitle
-import com.ericedouard.life.settings.readHome
+import com.ericedouard.life.settings.SettingsReminders
+import com.ericedouard.life.settings.hub.homeTitle
+import com.ericedouard.life.settings.hub.readHome
 import com.ericedouard.life.settings.settingsOf
 import com.ericedouard.life.update.HostUpdates.Next
 import com.ericedouard.life.update.HostUpdates.Silence

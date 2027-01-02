@@ -71,7 +71,7 @@ class OwnerPromptTest {
         assertTrue(words.values.all { "Nothing was sent" in it })
         assertEquals("You cancelled. Nothing was sent from this phone.", words[10])
         assertEquals(OwnerPrompt.stopped.why, words[5])
-        assertEquals(OwnerPrompt.noScreenLock.why, words[14])
+        assertEquals(Outcome.NotPassed.noScreenLock.why, words[14])
         assertTrue(words.getValue(7).startsWith("Too many tries.") && words[7] == words[9])
         assertTrue(words.getValue(1).startsWith("This phone couldn’t check"))
     }

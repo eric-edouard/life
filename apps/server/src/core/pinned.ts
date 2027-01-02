@@ -88,6 +88,92 @@ export const OPUS_SOURCE: Pin = {
   url: `https://downloads.xiph.org/releases/opus/opus-${OPUS_VERSION}.tar.gz`,
 };
 
+/**
+ * Poppler, which reads PDFs (GPL v2 or v3), and ImageMagick, which changes pictures, with the libraries they are made of:
+ * sources `scripts/packaging/picture-pdf-tools.ts` builds. They open files from strangers, so `check-bridge-pins.ts` says
+ * every Monday which fell behind (`monitored`, its number on release-monitoring.org).
+ */
+export const PICTURE_PDF_SOURCES = {
+  fontconfig: {
+    license: "MIT",
+    monitored: 827,
+    sha256: "726aa8ef573c08ae3a721ed537dea45070bd23f531b369a5b65034f4e3553227",
+    url: "https://gitlab.freedesktop.org/api/v4/projects/890/packages/generic/fontconfig/2.19.0/fontconfig-2.19.0.tar.xz",
+    version: "2.19.0",
+  },
+  freetype: {
+    license: "FreeType Project License",
+    monitored: 854,
+    sha256: "87c7f1f8699b91e89f773f7dcfa505b044e1dae67f62a55d4e29c3afdcac4fb8",
+    url: "https://github.com/freetype/freetype/archive/refs/tags/VER-2-15-0.tar.gz",
+    version: "2.15.0",
+  },
+  imagemagick: {
+    license: "ImageMagick License",
+    monitored: 328_484,
+    sha256: "d768bbb8f7ff49a9c02fdeae4e04e5497073c4b81ade2c1101044701b32f9c77",
+    url: "https://github.com/ImageMagick/ImageMagick/releases/download/7.1.2-39/ImageMagick-7.1.2-39.tar.xz",
+    version: "7.1.2-39",
+  },
+  jpeg: {
+    license: "IJG and BSD",
+    monitored: 1648,
+    sha256: "6d47c2b56790451c118a7a5d6a905c7a0f0ca51ba7adeaf5321f576d95ed385a",
+    url: "https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/3.2.2/libjpeg-turbo-3.2.2.tar.gz",
+    version: "3.2.2",
+  },
+  openjpeg: {
+    license: "BSD",
+    monitored: 2550,
+    sha256: "a695fbe19c0165f295a8531b1e4e855cd94d0875d2f88ec4b61080677e27188a",
+    url: "https://github.com/uclouvain/openjpeg/archive/refs/tags/v2.5.4.tar.gz",
+    version: "2.5.4",
+  },
+  png: {
+    license: "libpng License",
+    monitored: 1705,
+    sha256: "2540302a1844ad2b2b501977abecfa850f265f97b78f065a712ab4074a89f5b5",
+    url: "https://github.com/pnggroup/libpng/archive/refs/tags/v1.6.59.tar.gz",
+    version: "1.6.59",
+  },
+  poppler: {
+    license: "GPL v2 or v3",
+    monitored: 3686,
+    sha256: "1c15f3b4ce790e30bc3c4d32d98efb068a4d48701820ea377d257ced083be024",
+    url: "https://poppler.freedesktop.org/poppler-26.12.0.tar.xz",
+    version: "26.12.0",
+  },
+  popplerData: {
+    license: "GPL v2, and Adobe's own",
+    monitored: 3687,
+    sha256: "c835b640a40ce357e1b83666aabd95edffa24ddddd49b8daff63adb851cdab74",
+    url: "https://poppler.freedesktop.org/poppler-data-0.4.12.tar.gz",
+    version: "0.4.12",
+  },
+  webp: {
+    license: "BSD",
+    monitored: 1761,
+    sha256: "93a852c2b3efafee3723efd4636de855b46f9fe1efddd607e1f42f60fc8f2136",
+    url: "https://github.com/webmproject/libwebp/archive/refs/tags/v1.6.0.tar.gz",
+    version: "1.6.0",
+  },
+  zlib: {
+    license: "zlib License",
+    monitored: 5303,
+    sha256: "4f11c512053d7bab8d9e9b89bde3575add3e4c50a383b42ef6cb837035fc5a7c",
+    url: "https://github.com/madler/zlib/releases/download/v1.4/zlib-1.4.tar.xz",
+    version: "1.4",
+  },
+} as const satisfies Record<
+  string,
+  Pin & { license: string; monitored: number; version: string }
+>;
+/** ImageMagick for Windows (x64), its makers' own build of the same version: one `magick.exe` with its libraries inside. */
+export const IMAGEMAGICK_WINDOWS: Pin = {
+  sha256: "5b7190371cac57d7670bab39b2b7b346149e918e86462519fcc0f1e1f917a895",
+  url: `https://github.com/ImageMagick/ImageMagick/releases/download/${PICTURE_PDF_SOURCES.imagemagick.version}/ImageMagick-${PICTURE_PDF_SOURCES.imagemagick.version}-portable-Q16-HDRI-x64.7z`,
+};
+
 /** Synapse, the bridges' homeserver (AGPL v3): PyPI has no macOS build of it, so `scripts/packaging/bundled-tools.ts` builds this source's wheel into Life.app, which `homeserverInstallStepsOf` installs. */
 export const SYNAPSE_VERSION = "1.164.1";
 export const SYNAPSE_SOURCE: Pin = {

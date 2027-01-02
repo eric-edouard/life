@@ -8,6 +8,7 @@ import { clock, HOUR, iso, MIN } from "../../core/clock";
 import { writeJson } from "../../core/files";
 import { notDone } from "../../core/refused";
 import { setSettings, settings } from "../../core/settings";
+import * as events from "../../events/events";
 import { OWNER } from "../../memory/identity/read-truth";
 import { situationPath } from "../../memory/store/memory-paths";
 import type { readEngineCheck } from "../../models/llm";
@@ -1150,5 +1151,184 @@ test("GET and POST /status/settings serve SettingsView, enforce tap confirmation
       preferences: prevPreferences ?? null,
       reporting: prevReporting ?? null,
     });
+  }
+});
+
+test("POST /events/wait enforces local admission, validates body, supports wait:0 cursor init, aborts cleanly on socket disconnect, and is absent on public port", async () => {
+  const key = localKey();
+  const auth = {
+    authorization: `Bearer ${key}`,
+    "content-type": "application/json",
+  };
+  let boundary = false;
+  const app = createStatusReads(keyRefusal(), {
+    isBeforeBoundary: () => boundary,
+    port: LOCAL_PORT,
+    readIntegrations: readFastIntegrations,
+  });
+  const req = (body: string, headers: Record<string, string> = auth) =>
+    new Request(`http://127.0.0.1:${LOCAL_PORT}/events/wait`, {
+      body,
+      headers,
+      method: "POST",
+    });
+
+  // Auth, Origin, Host, 413 body limit, migration boundary (503), and public-port absence.
+  expect(
+    (
+      await app.request(
+        req(JSON.stringify({ name: "message.received", wait: 0 }), {
+          "content-type": "application/json",
+        })
+      )
+    ).status
+  ).toBe(401);
+  expect(
+    (
+      await app.request(
+        req(JSON.stringify({ name: "message.received", wait: 0 }), {
+          ...auth,
+          origin: "https://evil.example",
+        })
+      )
+    ).status
+  ).toBe(403);
+  expect(
+    (
+      await app.request(
+        new Request(`http://example.com/events/wait`, {
+          body: JSON.stringify({ name: "message.received", wait: 0 }),
+          headers: auth,
+          method: "POST",
+        })
+      )
+    ).status
+  ).toBe(403);
+  expect(
+    (
+      await app.request(
+        req(JSON.stringify({ name: "x".repeat(300_000), wait: 0 }))
+      )
+    ).status
+  ).toBe(413);
+  boundary = true;
+  expect(
+    (
+      await app.request(
+        req(JSON.stringify({ name: "message.received", wait: 0 }))
+      )
+    ).status
+  ).toBe(503);
+  boundary = false;
+  const pub = await publicPortRoutes(undefined).request(
+    req(JSON.stringify({ name: "message.received", wait: 0 }))
+  );
+  expect(pub.status).not.toBe(200);
+
+  // Strict schema & protocol validation -> 400.
+  expect((await app.request(req("{bad json"))).status).toBe(400);
+  expect(
+    (
+      await app.request(
+        req(JSON.stringify({ extra: 1, name: "message.received", wait: 0 }))
+      )
+    ).status
+  ).toBe(400);
+  expect(
+    (await app.request(req(JSON.stringify({ name: "no.such.event", wait: 0 }))))
+      .status
+  ).toBe(400);
+
+  // wait: 0 returns an initial cursor immediately without holding.
+  const pollSpy = spyOn(events, "pollMessagesReceived").mockResolvedValueOnce({
+    cursor: "cur_init",
+    events: [],
+    hasMore: false,
+    nextPollMs: 1000,
+    resultType: "complete",
+    truncated: false,
+  });
+  try {
+    const initRes = await app.request(
+      req(JSON.stringify({ name: "message.received", wait: 0 }))
+    );
+    expect(initRes.status).toBe(200);
+    expect(await initRes.json()).toMatchObject({
+      cursor: "cur_init",
+      events: [],
+    });
+  } finally {
+    pollSpy.mockRestore();
+  }
+
+  // Real HTTP server socket disconnect aborts a stalled wait and frees capacity immediately.
+  const releases: (() => void)[] = [];
+  const stalledSpy = spyOn(events, "pollMessagesReceived").mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        releases.push(() =>
+          resolve({
+            cursor: "cur_done",
+            events: [],
+            hasMore: false,
+            nextPollMs: 1000,
+            resultType: "complete",
+            truncated: false,
+          })
+        );
+      })
+  );
+  let boundPort = LOCAL_PORT;
+  let serverDone: Promise<Response> | undefined;
+  const srv = Bun.serve({
+    fetch: (r) => {
+      const res = createStatusReads(keyRefusal(), {
+        port: boundPort,
+        readIntegrations: readFastIntegrations,
+      }).fetch(r);
+      serverDone ??= Promise.resolve(res);
+      return res;
+    },
+    hostname: "127.0.0.1",
+    idleTimeout: 0,
+    port: 0,
+  });
+  boundPort = srv.port ?? LOCAL_PORT;
+  try {
+    const ac = new AbortController();
+    const pending = fetch(`http://127.0.0.1:${boundPort}/events/wait`, {
+      body: JSON.stringify({ cursor: "cur_init", name: "message.received" }),
+      headers: auth,
+      method: "POST",
+      signal: ac.signal,
+    }).catch(() => null);
+    await Bun.sleep(25);
+    const t0 = performance.now();
+    ac.abort();
+    await pending;
+    expect((await serverDone)?.status).toBe(204);
+    expect(performance.now() - t0).toBeLessThan(200);
+    // Subsequent wait: 0 still succeeds cleanly.
+    stalledSpy.mockResolvedValueOnce({
+      cursor: "cur_next",
+      events: [],
+      hasMore: false,
+      nextPollMs: 1000,
+      resultType: "complete",
+      truncated: false,
+    });
+    const after = await fetch(`http://127.0.0.1:${boundPort}/events/wait`, {
+      body: JSON.stringify({ name: "message.received", wait: 0 }),
+      headers: auth,
+      method: "POST",
+    });
+    expect(after.status).toBe(200);
+    expect(await after.json()).toMatchObject({ cursor: "cur_next" });
+  } finally {
+    for (const release of releases) {
+      release();
+    }
+    stalledSpy.mockRestore();
+    await srv.stop(true);
   }
 });

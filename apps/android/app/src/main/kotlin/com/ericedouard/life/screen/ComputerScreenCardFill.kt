@@ -32,6 +32,7 @@ import com.ericedouard.life.signin.AddCardDialog
 import com.ericedouard.life.signin.PaymentCard
 import com.ericedouard.life.signin.SavedCard
 import com.ericedouard.life.signin.SavedLogins
+import com.ericedouard.life.signin.VaultRefusal
 import com.ericedouard.life.signin.loginImportSummary
 import com.ericedouard.life.signin.name
 import com.ericedouard.life.signin.expires
@@ -167,7 +168,14 @@ internal fun ColumnScope.ComputerScreenFillCard(fill: ComputerScreenCardFill, sa
     LaunchedEffect(saved) { cards = saved.cards() }
 
     fun use(card: SavedCard) {
-        scope.launch { fill.fill { saved.card(card, "Fill ${card.name} on this page") }?.let(say) }
+        scope.launch {
+            var isCancelled = false
+            val words = fill.fill { saved.card(card, "Fill ${card.name} on this page", refused = { isCancelled = it == VaultRefusal.Cancelled }) }
+            // His own Cancel says nothing. Any other failure reads the cards again: this one may be gone.
+            if (words == null || isCancelled) return@launch
+            say(words)
+            cards = saved.cards()
+        }
     }
 
     ComputerScreenCardParts(fill, scope, say)
@@ -182,10 +190,14 @@ internal fun ColumnScope.ComputerScreenFillCard(fill: ComputerScreenCardFill, sa
             modifier = Modifier.overScreen(),
         ) {
             if (fill.step == ComputerScreenCardFill.Step.Filling) return@Pill
-            when (cards.size) {
-                0 -> isAdding = true
-                1 -> use(cards.single())
-                else -> isPicking = true
+            scope.launch {
+                // None known may be none read yet.
+                if (cards.isEmpty()) cards = saved.cards()
+                when (cards.size) {
+                    0 -> isAdding = true
+                    1 -> use(cards.single())
+                    else -> isPicking = true
+                }
             }
         }
         DropdownMenu(expanded = isPicking, onDismissRequest = { isPicking = false }) {

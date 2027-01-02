@@ -10,9 +10,16 @@ import { isOwnersApp } from "../../connector/tool-call";
 import type { Caller } from "../../connector/tool-call";
 import type { ChatMarksBy } from "../../messaging/chat-marks";
 import type { FaceIdCaller } from "../../owner-requests/face-id-check";
-import type { ConnectorTool, Tool, ToolDefinition } from "../mcp-tool";
+import type {
+  AgentToolRole,
+  ConnectorTool,
+  Tool,
+  ToolDefinition,
+} from "../mcp-tool";
 import type { OwnerRequestCard } from "./submit-request-for-owner";
 import { submitRequestAtConnector } from "./submit-request-for-owner";
+
+export type { AgentToolRole } from "../mcp-tool";
 
 // A shared write: one of the writes both the connector and the agent tool server offer (`correct_memory`, `save_owner_words_to_memory`…), one
 // definition with one `run`. Who calls it, and how his words are found, is its `WriteCaller`, which each surface builds
@@ -112,20 +119,6 @@ export function writeAuthorizationOf(
 }
 
 /**
- * Which agents' agent tool server lists a tool: the main session's, a worker's (every other agent), or a reader's (a
- * worker's turn of read-only power: Life's reads, a card and its own assignment's lifecycle alone), or the reserved
- * `reminders` agent's: Life's reads and `settle_reminder` alone.
- */
-export type AgentToolRole =
-  | "plugin_chat"
-  | "host_update"
-  | "main"
-  | "peers"
-  | "reader"
-  | "reminders"
-  | "worker";
-
-/**
  * What a registered agent tool is to its agent's turn (`refusalOf` reads it, never a tool's name): `isActOf`, its call is an act
  * that waits on his words (`finish_assignment`; a card asked, not a withdrawal or a keep); `waitsForQuestion`, it ends or parks the
  * turn, so it waits until his question to it is read (`set_assignment_wake_conditions`, `finish_assignment`); `waitsForNews`, it closes the assignment, so it
@@ -175,7 +168,8 @@ export interface SharedWrite<S extends z.ZodObject> extends Omit<
   agentTool?: SurfaceInput;
   allowedAgentRoles: readonly AgentToolRole[];
   connector?: SurfaceInput;
-  isLoadedAtStartForMain?: boolean;
+  /** Extra input fields omitted for specific agent roles (e.g. `withdraw` on `reader`). */
+  omitForRole?: Partial<Record<AgentToolRole, readonly string[]>>;
   run: (args: z.infer<S>, caller: WriteCaller) => ReturnType<Tool<S>>;
   turnRules?: TurnRules;
 }

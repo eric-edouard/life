@@ -65,7 +65,7 @@ internal fun siteOf(url: String?): String? = url?.toHttpUrlOrNull()?.takeIf { it
 class SavedLogins(
     private val prefs: SharedPreferences,
     private val key: LoginKey,
-    private val hasScreenLock: () -> Boolean,
+    val hasScreenLock: () -> Boolean,
     private val scope: CoroutineScope,
     /** The longest a typed password waits, through any code step. */
     private val waitMillis: Long = 600_000,
@@ -78,7 +78,7 @@ class SavedLogins(
 
     sealed interface Read {
         class Password(val words: String) : Read
-        data class Not(val why: String) : Read
+        data class Not(val why: String, val refusal: VaultRefusal? = null) : Read
     }
 
     /** `password` null: nothing secret is kept, for want of a screen lock or an account. */
@@ -170,7 +170,7 @@ class SavedLogins(
         val wrapCipher = withContext(Dispatchers.IO) { key.cipher(wrappedBytes.copyOf(LoginKey.IV)).also { if (it == null && !syncing) lose() } }
             ?: return Read.Not(LOST)
         return when (val outcome = check(reason, wrapCipher)) {
-            is Outcome.NotPassed -> Read.Not(outcome.why)
+            is Outcome.NotPassed -> Read.Not(outcome.why, refusalOf(outcome))
             is Outcome.Passed -> withContext(Dispatchers.IO) {
                 wrapCipher.updateAAD(BATCH_WRAP_AAD)
                 val batchKeyBytes = wrapCipher.doFinal(wrappedBytes, LoginKey.IV, wrappedBytes.size - LoginKey.IV)
@@ -198,11 +198,18 @@ class SavedLogins(
         }
     }
 
-    /** One card whole, after his check; null if he cancels, it can't be read, or it has expired since. */
-    suspend fun card(card: SavedCard, reason: String, now: Instant = Instant.now()): PaymentCard? = try {
-        (openWrapped(card.sealed, card.wrappedKey, boundTo(card), reason) as? Read.Password)?.let {
-            val secret = Json.decodeFromString<CardSecret>(it.words)
-            PaymentCard.of(secret.number, secret.holder, card.expiry, secret.code, now)
+    /** One card whole, after his check; null if he cancels, it can't be read, or it has expired since. `refused` hears why, when
+     * known. */
+    suspend fun card(card: SavedCard, reason: String, now: Instant = Instant.now(), refused: (VaultRefusal) -> Unit = {}): PaymentCard? = try {
+        when (val read = openWrapped(card.sealed, card.wrappedKey, boundTo(card), reason)) {
+            is Read.Not -> {
+                read.refusal?.let(refused)
+                null
+            }
+            is Read.Password -> {
+                val secret = Json.decodeFromString<CardSecret>(read.words)
+                PaymentCard.of(secret.number, secret.holder, card.expiry, secret.code, now)
+            }
         }
     } catch (e: CancellationException) {
         throw e
@@ -241,13 +248,14 @@ class SavedLogins(
         if (candidates.isEmpty() && cards.isEmpty()) return ImportBatchResult(0, 0, 0, 0)
         fun counts(cardsSaved: Int, cardsSkipped: Int, cardsFailed: Int) =
             if (cards.isEmpty()) null else ImportBatchResult(cardsSaved, 0, cardsSkipped, cardsFailed)
-        if (!hasScreenLock()) return ImportBatchResult(0, 0, 0, candidates.size, counts(0, 0, cards.size))
+        if (!hasScreenLock()) return ImportBatchResult(0, 0, 0, candidates.size, counts(0, 0, cards.size), VaultRefusal.NoScreenLock)
         val heldCards = cards()
         val known = mutableSetOf<Pair<String, java.time.YearMonth>>()
         for (saved in heldCards) {
             if (cards.none { saved.isFor(it.face) }) continue
-            val opened = card(saved, "Check for a matching card")
-                ?: return ImportBatchResult(0, 0, 0, candidates.size, counts(0, 0, cards.size))
+            var refusal: VaultRefusal? = null
+            val opened = card(saved, "Check for a matching card", refused = { refusal = it })
+                ?: return ImportBatchResult(0, 0, 0, candidates.size, counts(0, 0, cards.size), refusal)
             known += opened.number to opened.expiry
         }
         val newCards = cards.filter { known.add(it.number to it.expiry) }
@@ -276,24 +284,134 @@ class SavedLogins(
 
     @Synchronized internal fun snapshot() = Snapshot(kept(), keptCards())
 
-    /** Read the exact protected entries or stop. An unavailable item must never look absent. */
+    /** True when items live under more than one key (or any unwrapped login exists), so consolidation enables single-unlock sync. */
+    internal fun needsConsolidation(snapshot: Snapshot): Boolean {
+        val total = snapshot.logins.size + snapshot.cards.size
+        if (total == 0) return false
+        if (snapshot.logins.any { it.wrappedKey == null }) return true
+        val keys = (snapshot.logins.mapNotNull { it.wrappedKey } + snapshot.cards.map { it.wrappedKey }).toSet()
+        return keys.size > 1
+    }
+
+    /** Returns the one shared wrapped key if every saved login and card already uses the same non-null wrapper. */
+    private fun singleSharedWrappedKey(snapshot: Snapshot): String? {
+        if (snapshot.logins.any { it.wrappedKey == null }) return null
+        val keys = (snapshot.logins.mapNotNull { it.wrappedKey } + snapshot.cards.map { it.wrappedKey }).toSet()
+        return keys.singleOrNull()
+    }
+
+    /** Read the exact protected entries or stop, reusing each distinct batch key once per operation. */
     internal suspend fun openForSync(snapshot: Snapshot): List<VaultItem> {
-        val items = mutableListOf<VaultItem>()
-        for (login in snapshot.logins) {
-            when (val result = read(login, "Compare your login for ${login.site}", syncing = true)) {
-                is Read.Password -> items += VaultItem.Login(login.site, login.account, result.words)
-                is Read.Not -> throw VaultProblem(result.why)
+        val batchKeys = mutableMapOf<String, ByteArray>()
+        try {
+            suspend fun openWithBatchKey(wrapped: String, sealedWords: String, bound: ByteArray, reason: String): String {
+                val batchKeyBytes = batchKeys[wrapped] ?: run {
+                    val wrappedBytes = Base64.getDecoder().decode(wrapped)
+                    val wrapCipher = withContext(Dispatchers.IO) { key.cipher(wrappedBytes.copyOf(LoginKey.IV)) }
+                        ?: throw VaultProblem(LOST)
+                    when (val outcome = check(reason, wrapCipher)) {
+                        is Outcome.NotPassed -> throw VaultProblem(outcome.why)
+                        is Outcome.Passed -> withContext(Dispatchers.IO) {
+                            wrapCipher.updateAAD(BATCH_WRAP_AAD)
+                            wrapCipher.doFinal(wrappedBytes, LoginKey.IV, wrappedBytes.size - LoginKey.IV)
+                        }
+                    }.also { batchKeys[wrapped] = it }
+                }
+                return withContext(Dispatchers.IO) {
+                    val sealed = Base64.getDecoder().decode(sealedWords)
+                    val dataCipher = Cipher.getInstance("AES/GCM/NoPadding")
+                    dataCipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(batchKeyBytes, "AES"), GCMParameterSpec(128, sealed, 0, LoginKey.IV))
+                    dataCipher.updateAAD(bound)
+                    dataCipher.doFinal(sealed, LoginKey.IV, sealed.size - LoginKey.IV).decodeToString()
+                }
             }
+
+            val items = mutableListOf<VaultItem>()
+            for (login in snapshot.logins) {
+                val password = if (login.wrappedKey == null) {
+                    when (val result = read(login, "Compare your login for ${login.site}", syncing = true)) {
+                        is Read.Password -> result.words
+                        is Read.Not -> throw VaultProblem(result.why)
+                    }
+                } else {
+                    openWithBatchKey(login.wrappedKey, login.sealed, boundTo(login.site, login.account), "Unlock your saved items to compare")
+                }
+                items += VaultItem.Login(login.site, login.account, password)
+            }
+            for (entry in snapshot.cards) {
+                val words = openWithBatchKey(entry.wrappedKey, entry.sealed, boundTo(entry), "Unlock your saved items to compare")
+                val secret = Json.decodeFromString<CardSecret>(words)
+                val card = requireNotNull(PaymentCard.of(secret.number, secret.holder, entry.expiry, secret.code, Instant.EPOCH))
+                require(entry.isFor(card.face))
+                items += VaultItem.Card(card)
+            }
+            return items
+        } finally {
+            batchKeys.values.forEach { it.fill(0) }
+            batchKeys.clear()
         }
-        for (entry in snapshot.cards) {
-            val result = openWrapped(entry.sealed, entry.wrappedKey, boundTo(entry), "Compare ${entry.name}", syncing = true)
-            if (result is Read.Not) throw VaultProblem(result.why)
-            val secret = Json.decodeFromString<CardSecret>((result as Read.Password).words)
-            val card = requireNotNull(PaymentCard.of(secret.number, secret.holder, entry.expiry, secret.code, Instant.EPOCH))
-            require(entry.isFor(card.face))
-            items += VaultItem.Card(card)
+    }
+
+    /** Re-seals all existing logins and cards under one fresh shared wrapped key, verifies every record by decrypting before
+     * synchronous commit, and retains originals on any failure or concurrent change. */
+    internal suspend fun consolidateForSync(expected: Snapshot): Snapshot {
+        if (!hasScreenLock() || snapshot() != expected) throw VaultProblem("Your Vault changed. Compare again.")
+        if (expected.logins.isEmpty() && expected.cards.isEmpty()) return expected
+        val opened = openForSync(expected)
+        val openedLogins = opened.take(expected.logins.size).map { it as VaultItem.Login }
+        val openedCards = opened.drop(expected.logins.size).map { it as VaultItem.Card }
+        val batchKeyBytes = ByteArray(32).also(SecureRandom()::nextBytes)
+        return try {
+            val wrapCipher = withContext(Dispatchers.IO) { checkNotNull(key.cipher(null)) }
+            if (check("Combine your saved items into one key", wrapCipher) !is Outcome.Passed) {
+                throw VaultProblem("Consolidation cancelled. Your saved items weren’t changed.")
+            }
+            withContext(Dispatchers.IO) {
+                wrapCipher.updateAAD(BATCH_WRAP_AAD)
+                val wrappedKey = Base64.getEncoder().encodeToString(wrapCipher.iv + wrapCipher.doFinal(batchKeyBytes))
+                val batchSpec = SecretKeySpec(batchKeyBytes, "AES")
+                val rng = SecureRandom()
+                fun seal(words: String, bound: ByteArray): String {
+                    val iv = ByteArray(LoginKey.IV).also(rng::nextBytes)
+                    val dataCipher = Cipher.getInstance("AES/GCM/NoPadding")
+                    dataCipher.init(Cipher.ENCRYPT_MODE, batchSpec, GCMParameterSpec(128, iv))
+                    dataCipher.updateAAD(bound)
+                    return Base64.getEncoder().encodeToString(iv + dataCipher.doFinal(words.toByteArray()))
+                }
+                fun openCheck(sealedWords: String, bound: ByteArray): String {
+                    val sealed = Base64.getDecoder().decode(sealedWords)
+                    val dataCipher = Cipher.getInstance("AES/GCM/NoPadding")
+                    dataCipher.init(Cipher.DECRYPT_MODE, batchSpec, GCMParameterSpec(128, sealed, 0, LoginKey.IV))
+                    dataCipher.updateAAD(bound)
+                    return dataCipher.doFinal(sealed, LoginKey.IV, sealed.size - LoginKey.IV).decodeToString()
+                }
+                val newLogins = expected.logins.zip(openedLogins).map { (orig, plain) ->
+                    val sealed = seal(plain.password, boundTo(orig.site, orig.account))
+                    check(openCheck(sealed, boundTo(orig.site, orig.account)) == plain.password) { "Login verification failed" }
+                    SavedLogin(orig.site, orig.account, sealed, wrappedKey, orig.changedAt)
+                }
+                val newCards = expected.cards.zip(openedCards).map { (orig, plain) ->
+                    val card = plain.payment()
+                    val plainJson = Json.encodeToString(CardSecret(card.number, card.holder, card.code))
+                    val bound = boundTo(orig)
+                    val sealed = seal(plainJson, bound)
+                    val verified = Json.decodeFromString<CardSecret>(openCheck(sealed, bound))
+                    check(verified.number == card.number && verified.holder == card.holder && verified.code == card.code) { "Card verification failed" }
+                    orig.copy(sealed = sealed, wrappedKey = wrappedKey)
+                }
+                val next = Snapshot(newLogins, newCards)
+                val committed = changeBoth { kept, keptCards ->
+                    if (expected != Snapshot(kept, keptCards)) throw VaultProblem("Your Vault changed. Compare again.")
+                    next.logins to next.cards
+                }
+                if (!committed) throw VaultProblem("Couldn’t save consolidated keys. Your original items were kept.")
+                next
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } finally {
+            batchKeyBytes.fill(0)
         }
-        return items
     }
 
     internal suspend fun importForSync(
@@ -320,16 +438,34 @@ class SavedLogins(
             if (newCards.isEmpty() && cardsSkipped == 0) null else ImportBatchResult(saved, 0, skipped, failed)
         val failed = ImportBatchResult(0, 0, preSkipped, toWrite.size, counts(0, cardsSkipped, newCards.size))
 
-        val batchKeyBytes = ByteArray(32).also(SecureRandom()::nextBytes)
+        val reusedWrapped = expected?.let { singleSharedWrappedKey(it) }
+        val batchKeyBytes = if (reusedWrapped != null) ByteArray(0) else ByteArray(32).also(SecureRandom()::nextBytes)
+        var activeBatchKey = batchKeyBytes
         return try {
-            val wrapCipher = withContext(Dispatchers.IO) {
-                if (expected != null && !hasNothing()) checkNotNull(key.cipher(null)) else cipherToSave()
+            val wrappedKey: String
+            if (reusedWrapped != null) {
+                val wrappedBytes = Base64.getDecoder().decode(reusedWrapped)
+                val wrapCipher = withContext(Dispatchers.IO) { checkNotNull(key.cipher(wrappedBytes.copyOf(LoginKey.IV))) }
+                val outcome = check(savingWords(toWrite, newCards), wrapCipher)
+                if (outcome is Outcome.NotPassed) return failed.copy(refusal = refusalOf(outcome))
+                activeBatchKey = withContext(Dispatchers.IO) {
+                    wrapCipher.updateAAD(BATCH_WRAP_AAD)
+                    wrapCipher.doFinal(wrappedBytes, LoginKey.IV, wrappedBytes.size - LoginKey.IV)
+                }
+                wrappedKey = reusedWrapped
+            } else {
+                val wrapCipher = withContext(Dispatchers.IO) {
+                    if (expected != null && !hasNothing()) checkNotNull(key.cipher(null)) else cipherToSave()
+                }
+                val outcome = check(savingWords(toWrite, newCards), wrapCipher)
+                if (outcome is Outcome.NotPassed) return failed.copy(refusal = refusalOf(outcome))
+                wrappedKey = withContext(Dispatchers.IO) {
+                    wrapCipher.updateAAD(BATCH_WRAP_AAD)
+                    Base64.getEncoder().encodeToString(wrapCipher.iv + wrapCipher.doFinal(activeBatchKey))
+                }
             }
-            if (check(savingWords(toWrite, newCards), wrapCipher) !is Outcome.Passed) return failed
             withContext(Dispatchers.IO) {
-                wrapCipher.updateAAD(BATCH_WRAP_AAD)
-                val wrappedKey = Base64.getEncoder().encodeToString(wrapCipher.iv + wrapCipher.doFinal(batchKeyBytes))
-                val batchSpec = SecretKeySpec(batchKeyBytes, "AES")
+                val batchSpec = SecretKeySpec(activeBatchKey, "AES")
                 val rng = SecureRandom()
                 fun seal(words: String, bound: ByteArray): String {
                     val iv = ByteArray(LoginKey.IV).also(rng::nextBytes)
@@ -383,6 +519,7 @@ class SavedLogins(
             failed
         } finally {
             batchKeyBytes.fill(0)
+            activeBatchKey.fill(0)
         }
     }
 
@@ -434,6 +571,13 @@ class SavedLogins(
         private const val LOGINS = "savedLogins"
         private const val CARDS = "savedCards"
         private const val WERE_LOST = "savedLoginsLost"
+
+        private fun refusalOf(outcome: Outcome.NotPassed): VaultRefusal? = when {
+            outcome == Outcome.NotPassed.cancelled -> VaultRefusal.Cancelled
+            outcome == Outcome.NotPassed.noScreenLock -> VaultRefusal.NoScreenLock
+            outcome.isLockout -> VaultRefusal.TooManyTries
+            else -> null
+        }
 
         /** Sealed into each password, so it opens as that login's alone. */
         private fun boundTo(site: String, account: String) = "$site\n$account".toByteArray()

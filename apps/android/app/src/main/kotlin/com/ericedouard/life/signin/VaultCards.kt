@@ -35,6 +35,7 @@ import com.ericedouard.life.settings.RowButton
 import com.ericedouard.life.settings.Said
 import com.ericedouard.life.settings.SettingsHeading
 import com.ericedouard.life.settings.SettingsRow
+import com.ericedouard.life.settings.WhileInFront
 import com.ericedouard.life.settings.fieldColors
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.small
@@ -87,6 +88,14 @@ internal fun AddCardDialog(saved: SavedLogins, bringFromApp: () -> Unit, onDismi
     val secrets = remember { listOf(number, expiry, code) }
     var problem by remember { mutableStateOf<String?>(null) }
     var isSaving by remember { mutableStateOf(false) }
+    var needsScreenLock by remember { mutableStateOf(false) }
+    // Back with a screen lock set: only the next tap saves.
+    WhileInFront {
+        if (needsScreenLock && saved.hasScreenLock()) {
+            needsScreenLock = false
+            problem = null
+        }
+    }
     OutOfRecents()
     OutOfPasswordManager(secrets, beside = holder)
 
@@ -105,12 +114,16 @@ internal fun AddCardDialog(saved: SavedLogins, bringFromApp: () -> Unit, onDismi
         autofill?.cancel()
         isSaving = true
         scope.launch {
-            val outcome = saved.importBatch(emptyList(), listOf(card)).cards
+            val result = saved.importBatch(emptyList(), listOf(card))
+            val outcome = result.cards
             isSaving = false
             when {
                 outcome?.saved == 1 -> onSaved()
                 outcome?.skipped == 1 -> problem = "This card is already in your Vault."
-                else -> problem = "The card wasn’t saved. It needs a screen lock on this phone, and your yes."
+                else -> {
+                    problem = saveProblem(result.refusal)
+                    needsScreenLock = result.refusal == VaultRefusal.NoScreenLock
+                }
             }
         }
     }
@@ -142,9 +155,7 @@ internal fun AddCardDialog(saved: SavedLogins, bringFromApp: () -> Unit, onDismi
             }
         },
         confirmButton = {
-            TextButton(enabled = !isSaving && number.text.isNotBlank() && expiry.text.isNotBlank(), onClick = ::save) {
-                Text(if (isSaving) "Saving…" else "Save card")
-            }
+            SaveButton(if (isSaving) "Saving…" else "Save card", !isSaving && number.text.isNotBlank() && expiry.text.isNotBlank(), needsScreenLock, ::save)
         },
         dismissButton = { TextButton(enabled = !isSaving, onClick = onDismiss) { Text("Cancel") } },
     )

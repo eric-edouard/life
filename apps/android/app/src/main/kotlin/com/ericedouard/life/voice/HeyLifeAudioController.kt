@@ -1,7 +1,7 @@
 package com.ericedouard.life.voice
 
 import android.content.Context
-import com.ericedouard.life.Pairing
+import com.ericedouard.life.maclink.Pairing
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.heylife.HeyLifeAPI
 import com.ericedouard.life.heylife.HeyLifeLiveCoordinator

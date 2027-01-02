@@ -1,5 +1,6 @@
 import { Command } from "commander";
 
+import { readOpenQuestionFromStore } from "../../agent-service-reads/open-questions";
 import { readThreadVisualFromStore } from "../../agent-service-reads/thread-reads";
 import { clock, isMeasuredCopy } from "../../core/clock";
 import { readsOnce } from "../../memory/lookups/find-refs";
@@ -359,7 +360,11 @@ function buildMemoryCommand(slot: ExitSlot): Command {
           count(v.fromTurn),
           count(v.limit),
           readPeopleAndOrganizations,
-          readsOnce(readPublishedMeeting, readThreadVisualFromStore),
+          readsOnce(
+            readPublishedMeeting,
+            readThreadVisualFromStore,
+            readOpenQuestionFromStore
+          ),
           { at: v.at, until: v.until }
         ),
         cmd

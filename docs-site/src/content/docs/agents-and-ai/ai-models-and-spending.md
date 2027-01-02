@@ -8,8 +8,8 @@ code:
   - apps/server/src/memory/matters/matter-scope.ts
   - apps/server/src/models/providers/openrouter-catalog.ts
   - apps/server/src/host/setup/init.ts
-  - apps/ios/Kit/Sources/LifeNavigation/Navigation/BackupAI.swift
-  - apps/ios/Life/Settings/Areas/AI*.swift
+  - apps/ios/Kit/Sources/LifeSettingsMeta/AI/BackupAI.swift
+  - apps/ios/Life/Settings/Areas/AI/*.swift
 ---
 
 You choose which AI provider builds your memory and runs agents: Claude, ChatGPT or OpenRouter. You can set a monthly amount for pay-per-use spending, set per-task stops and reserve part of a subscription quota.
@@ -46,7 +46,7 @@ Spending limits apply to pay-per-use accounts such as OpenRouter. Claude and Cha
 ## Privacy and security
 
 - Reads: Redacted text from your sources, memory, questions and files agents open.
-- Stored: Daily spending totals and API keys stay on your computer unencrypted. See [Storage and encryption](../privacy-and-security/storage-and-encryption.md).
+- Stored: Daily spending totals and API keys stay on your computer (encrypted when folder encryption is on). See [Storage and encryption](../privacy-and-security/storage-and-encryption.md).
 - Leaves your computer: Text and files go to your chosen AI provider. On OpenRouter, Life asks for hosts that report no routine storage. If you accept a model marked **May keep a copy** or **Couldn’t check**, its host may keep your data. See [What leaves your computer](../privacy-and-security/what-leaves-your-computer.md).
 - Who approves: You choose providers, set limits and approve continuing past a task stop on a card.
 - Turn it off: Switch providers, lower **Spending limit**, or switch off **Automatic work** in **Settings**, **Automation**, **Agents and apps**.

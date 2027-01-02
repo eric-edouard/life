@@ -221,6 +221,15 @@ export async function pollEventsHeld(
 const MAX_HELD_POLLS = 32;
 let heldPolls = 0;
 
+const emptyPollOf = (cursor: string | null): Poll => ({
+  cursor,
+  events: [],
+  hasMore: false,
+  nextPollMs: 0,
+  resultType: "complete",
+  truncated: false,
+});
+
 /** `pollEventsHeld`'s hold of `wait` ms. */
 async function readHeldPoll(
   p: z.infer<typeof PollParams>,
@@ -239,68 +248,102 @@ async function readHeldPoll(
     });
     return reading;
   };
+  if (abort.aborted) {
+    return emptyPollOf(cursor);
+  }
   return await new Promise<Poll>((answer, fail) => {
-    let isOver = false;
-    const end = (last: () => Promise<Poll> | Poll) => {
-      if (isOver) {
+    let isSettled = false;
+    let isWatchStopped = false;
+    const stopWatch = () => {
+      if (isWatchStopped) {
         return;
       }
-      isOver = true;
+      isWatchStopped = true;
       stop();
       clearTimeout(deadline);
-      abort.removeEventListener("abort", atEnd);
-      Promise.resolve().then(last).then(answer, fail);
     };
+    const settle = (fn: () => void) => {
+      if (isSettled) {
+        return;
+      }
+      isSettled = true;
+      stopWatch();
+      abort.removeEventListener("abort", onAbort);
+      fn();
+    };
+    const end = (last: () => Promise<Poll> | Poll) => {
+      if (isWatchStopped || isSettled) {
+        return;
+      }
+      stopWatch();
+      Promise.resolve()
+        .then(last)
+        .then(
+          (r) => settle(() => answer(r)),
+          (e: unknown) =>
+            settle(() => fail(e instanceof Error ? e : new Error(String(e))))
+        );
+    };
+    const onAbort = () => settle(() => answer(emptyPollOf(cursor)));
     /** A signal heard while a read ran: read once more after it (two files' triggers may fire together). */
-    let isAgain = false;
+    const state = { again: false };
     const run = async () => {
-      if (isOver) {
+      if (isWatchStopped || isSettled) {
         return;
       }
       if (reading) {
-        isAgain = true;
+        state.again = true;
         return;
       }
       try {
-        isAgain = false;
+        state.again = false;
         const r = await read();
         cursor = r.cursor || cursor;
         if (isNewsOf(r)) {
           end(() => r);
-        } else if (isAgain) {
+        } else if (state.again) {
           await run();
         }
-      } catch (e) {
-        end(() => Promise.reject(e));
+      } catch (e: unknown) {
+        end(() =>
+          Promise.reject(e instanceof Error ? e : new Error(String(e)))
+        );
       }
     };
-    const atEnd = () => end(() => reading ?? read());
-    const deadline = setTimeout(atEnd, abort.aborted ? 0 : wait);
-    abort.addEventListener("abort", atEnd);
+    const onDeadline = () => end(() => reading ?? read());
+    const deadline = setTimeout(onDeadline, wait);
+    abort.addEventListener("abort", onAbort);
     // Armed before the first read (`onFileChange` arms, then runs), so no change falls between them.
     const stop = watchEventSignal(p.name, run);
   });
 }
 
 /**
- * `bun life events wait`: `events/poll` held as the owner, hold after hold, until there is news, for an agent outside the
- * agent service (his T3 thread's watcher script) to be woken by it. A read only, with the caller's own cursor: no agent service state, no
- * claim, so a registered agent waiting on the same events is woken as before. `wait` is each hold's length. Undefined
- * once `hasCaller` says nobody is left to hear it.
+ * `bun life events wait` and `POST /events/wait` on `LOCAL_PORT`: `events/poll` held as the owner, hold after hold,
+ * until there is news, for an agent outside the agent service (his T3 thread's watcher script) to be woken by it. A
+ * read only, with the caller's own cursor: no agent service state, no claim, so a registered agent waiting on the same
+ * events is woken as before. `wait` is each hold's length. Undefined once `hasCaller` says nobody is left to hear it or
+ * `abort` fires.
  */
 export async function waitForEvents(
   p: Omit<z.infer<typeof PollParams>, "wait">,
   wait = MAX_POLL_WAIT_MS,
-  hasCaller = () => true
+  hasCaller = () => true,
+  abort?: AbortSignal
 ): Promise<Poll | undefined> {
   let { cursor } = p;
-  while (hasCaller()) {
+  const signal = abort ?? new AbortController().signal;
+  const isAborted = () => signal.aborted;
+  while (hasCaller() && !isAborted()) {
     const r = await pollEventsHeld(
       { ...p, cursor, wait },
       undefined,
       { kind: "owner" },
-      new AbortController().signal
+      signal
     );
+    if (isAborted()) {
+      return undefined;
+    }
     cursor = r.cursor || cursor;
     // A cut page (`hasMore`) with nothing matched is no news for a waiter: read on from it.
     if (r.events.length > 0) {

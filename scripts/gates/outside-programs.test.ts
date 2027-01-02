@@ -11,7 +11,7 @@ const ROOT = join(import.meta.dir, "../..");
 /** Where a new user has each program from; `lost`, what does not work without it. */
 const PROGRAMS: Record<
   string,
-  { from: "Life ships it" | "macOS" | "optional" | "the system"; lost?: string }
+  { from: "Life ships it" | "macOS" | "the system"; lost?: string }
 > = {
   afconvert: { from: "macOS", lost: "nothing: ffmpeg comes first" },
   diskutil: { from: "macOS", lost: "approval of Mac folder encryption" },
@@ -22,7 +22,7 @@ const PROGRAMS: Record<
   ffmpeg: { from: "Life ships it" },
   git: { from: "Life ships it" },
   "llama-server": { from: "Life ships it" },
-  osascript: { from: "macOS", lost: "a PDF's words on Windows" },
+  osascript: { from: "macOS", lost: "nothing: pdftotext reads a PDF" },
   cat: { from: "the system" },
   du: { from: "the system" },
   explorer: { from: "the system" },
@@ -45,11 +45,8 @@ const PROGRAMS: Record<
   system_profiler: { from: "the system" },
   tar: { from: "the system" },
   taskpolicy: { from: "the system" },
-  pdftoppm: {
-    from: "optional",
-    lost: "a scanned PDF's pages after its first",
-  },
-  pdftotext: { from: "optional", lost: "nothing on a Mac: PDFKit reads it" },
+  pdftoppm: { from: "Life ships it" },
+  pdftotext: { from: "Life ships it" },
   pi: { from: "Life ships it" },
   restic: { from: "Life ships it" },
   sips: { from: "macOS", lost: "nothing: ffmpeg does it on Windows" },

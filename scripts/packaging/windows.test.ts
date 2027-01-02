@@ -276,8 +276,15 @@ test("the Windows speech package contains the offline check and locked software 
     const at = join(root, "resources", "identity");
     expect((await readdir(at)).sort()).toEqual([
       "app.py",
+      "audio.py",
+      "check.py",
+      "dictation.py",
       "fixtures",
+      "models.py",
       "pyproject.toml",
+      "scheduler.py",
+      "server.py",
+      "state.py",
       "uv.lock",
       "version.json",
     ]);
@@ -311,6 +318,7 @@ test("pruneAndVerifyBundledGit strips non-CLI bloat and broken POSIX symlinks wh
     }
     await touch("ucrt64/share/doc/git-doc/index.html");
     await touch("ucrt64/bin/git-lfs.exe");
+    await touch("ucrt64/bin/pdftotext.exe");
     await touch("usr/share/vim/vim91/defaults.vim");
     await touch("usr/bin/vim.exe");
     await touch("usr/bin/vi");
@@ -330,6 +338,7 @@ test("pruneAndVerifyBundledGit strips non-CLI bloat and broken POSIX symlinks wh
     expect(existsSync(join(dir, "ucrt64", "share", "doc"))).toBe(false);
     // Keep git-lfs.exe because Git for Windows' etc/gitconfig sets [filter "lfs"] required = true.
     expect(existsSync(join(dir, "ucrt64", "bin", "git-lfs.exe"))).toBe(true);
+    expect(existsSync(join(dir, "ucrt64", "bin", "pdftotext.exe"))).toBe(false);
     expect(existsSync(join(dir, "usr", "share", "vim"))).toBe(false);
     expect(existsSync(join(dir, "usr", "bin", "vim.exe"))).toBe(false);
     expect(existsSync(join(dir, "usr", "bin", "vi"))).toBe(false);

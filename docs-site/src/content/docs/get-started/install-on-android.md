@@ -22,7 +22,7 @@ Download `Life.apk`, allow your browser to install it, then scan the QR code on 
 
 The phone then connects to your computer over an encrypted link. Life also tries to register a web address for your computer. Pairing works even if that registration fails.
 
-During phone onboarding, you can optionally import website logins from a Google Password Manager or Chrome CSV export directly into Android Keystore (see [Website sign-in](../agents-and-ai/website-sign-in.md)).
+During phone onboarding, you can bring website logins from another password app through Android's list, or import a CSV from another app into Android Keystore (see [Website sign-in](../agents-and-ai/website-sign-in.md#bring-your-logins)).
 
 After setup, the empty conversation asks who matters most to you right now, what you are working on and one thing you want off your plate. Answer it, or tap **Later**. Life adds the people you name, and saves a goal only after you tap yes.
 
@@ -38,7 +38,7 @@ Life asks for some permissions during setup, and for others when you first use a
 | Location | Record places about every 5 minutes with a pendant. Recording in the background needs its own permission |
 | Health Connect | Read sleep, workouts and active calories |
 | Alarms and reminders | Ring on time. Without it, reminders can come late |
-| Full-screen alerts | Show a ringing reminder over the lock screen. Without it, you get a notification |
+| Full-screen alarms | Show a ringing alarm over the lock screen. Without it, you get a notification. Change it in **Settings**, **Phone**, **Text and messaging**, **Permissions** |
 
 If you refused Health Connect, Life opens its settings instead of asking again. If you turned off one kind of notification in Android, **Settings**, **Interruptions** names it and opens that switch.
 

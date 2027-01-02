@@ -1,4 +1,37 @@
 import Foundation
+import LifeWire
+
+/// One of Settings' eight areas: what the first screen draws, each with its page.
+public enum SettingsArea: String, CaseIterable, Hashable, Sendable {
+    case pendant, phone, computer, interruptions, automation, privacy, security
+    case aiUsage = "ai-usage"
+
+    public var title: String {
+        switch self {
+        case .pendant: "Pendant"
+        case .phone: "Phone"
+        case .computer: "Computer"
+        case .interruptions: "Interruptions"
+        case .automation: "Automation"
+        case .aiUsage: "AI usage"
+        case .privacy: "Privacy"
+        case .security: "Security"
+        }
+    }
+}
+
+/// A page of the Privacy area.
+public enum PrivacyPart: Hashable, Sendable {
+    case sources, googleAccounts, otherSources, aboutYou, connectedApps, receipts, diagnostics, hidden
+    /// One Google account Life uses, as the list showed it.
+    case googleAccount(GoogleAccount)
+    /// What one recipient of his data gets, by its id.
+    case sharedWith(String)
+    /// Whose Life can ask his; one of them, and what the two asked each other, by its id.
+    case connectedLives
+    case connectedLife(String)
+    case connectedLifeHistory(String)
+}
 
 /// A pushed page keeps its own tapped source until the native back transition ends.
 public struct SettingsStep: Hashable, Sendable {

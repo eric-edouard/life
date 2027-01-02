@@ -31,7 +31,7 @@ import com.ericedouard.life.settings.privacy.kindOf
 class PrivacyPagesTest {
     @Test fun activityIsOptionalAndUnknownCategoriesStayUnknown() {
         assertNull(wireSettings().aiOverview?.privacy)
-        val activity = LifeAPI.json.decodeFromString<com.ericedouard.life.settings.ai.AiOverview.Activity>(
+        val activity = LifeAPI.json.decodeFromString<AiOverview.Activity>(
             """{"coverage":"partial","since":"2026-12-29T11:00:00Z","events":[{"at":"2026-12-29T18:00:00Z","recipient":"openrouter","categories":["text"],"outcome":"attempted"},{"at":"2026-12-29T17:00:00Z","recipient":"openrouter","categories":["text","image"],"outcome":"attempted"}]}""",
         )
         assertEquals(listOf("Text", "Text and pictures"), activity.events.map { it.materials })

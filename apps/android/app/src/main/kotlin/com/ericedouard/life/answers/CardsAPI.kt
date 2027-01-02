@@ -1,7 +1,5 @@
 package com.ericedouard.life.answers
 
-import com.ericedouard.life.messaging.OwnerComposedMessage
-import com.ericedouard.life.messaging.OwnerMessageSubmission
 import kotlinx.serialization.json.buildJsonObject
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.failingAsLifeError
@@ -14,15 +12,15 @@ suspend fun LifeAPI.answerRequestForOwner(request: AnswerRequest, answerKey: Str
 /** Extended timeout for typed card submissions carrying file attachments (matches Swift's 300 s wait). */
 internal const val SUBMIT_FILES_SILENCE_SECONDS = 300L
 
-internal fun submitSilenceSeconds(card: OwnerComposedMessage): Long? =
-    if (!card.draft.files.isNullOrEmpty()) SUBMIT_FILES_SILENCE_SECONDS else null
+internal fun submitSilenceSeconds(card: TypedMessageCard): Long? =
+    if (card.hasFiles) SUBMIT_FILES_SILENCE_SECONDS else null
 
 /**
  * Submits the owner's own typed chat message (`submit_request_for_owner` `typed` part).
  * Intentionally carries **no `answerKey`**: a lost ask leaves a card nobody answers, and it lapses safely.
  * Only `Answers` calls it.
  */
-suspend fun LifeAPI.submitTypedMessage(card: OwnerComposedMessage): OwnerMessageSubmission {
+suspend fun LifeAPI.submitTypedMessage(card: TypedMessageCard): OwnerMessageSubmission {
     val text = call(
         tool = "submit_request_for_owner",
         arguments = buildJsonObject { put("typed", card.toTypedJson()) },

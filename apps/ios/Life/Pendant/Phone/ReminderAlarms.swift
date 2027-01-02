@@ -180,6 +180,9 @@ extension PermissionsStore {
         }
     }
 
+    /// iOS allows them until he turns them off in its Settings.
+    var liveActivityStatus: Status { ActivityAuthorizationInfo().areActivitiesEnabled ? .allowed : .off }
+
     /// Setup's question for alarms, once; unanswered, the first alarm asks again (`SystemAlarmCenter.isAllowed`).
     func askForAlarms() async {
         guard AlarmManager.shared.authorizationState == .notDetermined else { return }

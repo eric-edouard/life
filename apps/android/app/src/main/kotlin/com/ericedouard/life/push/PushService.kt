@@ -1,7 +1,7 @@
 package com.ericedouard.life.push
 
 import com.ericedouard.life.Store
-import com.ericedouard.life.settings.phone.PhoneReport
+import com.ericedouard.life.connector.PhoneReport
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import kotlinx.coroutines.runBlocking

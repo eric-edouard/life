@@ -10,7 +10,8 @@ public enum DraftBarState: Sendable, Equatable {
     /// Every answer; `failure` says why his last tap that sends nothing didn't go.
     case open(failure: String?)
     /// Nothing went: why, and Try again in Send's place. `googleAddress`: the account Google refused, to sign in to first.
-    case notSent(String, googleAddress: String? = nil)
+    /// `automationTarget`: the Mac app Life must be allowed to use first.
+    case notSent(String, googleAddress: String? = nil, automationTarget: AnswerResult.AutomationTarget? = nil)
     /// Some messages went and the rest surely did not: says how far it went. Only the open remainder card offers Send.
     case partlySent(String, canSend: Bool = false)
     /// Life changes its words: the old ones stand until then.
@@ -71,7 +72,10 @@ public enum DraftBarState: Sendable, Equatable {
                 if isSend, failure.wrote != nil, failure.stopped == nil { return .open(failure: nil) }
                 // The same tap could not work (the draft changed): why, over every answer, as for Life's own record.
                 guard isSend, failure.canTryAgain else { return .open(failure: failure.reason) }
-                return .notSent(failure.reason, googleAddress: isAnswerable ? failure.googleAddress : nil)
+                guard isAnswerable else { return .notSent(failure.reason) }
+                return .notSent(
+                    failure.reason, googleAddress: failure.googleAddress,
+                    automationTarget: failure.automationTarget?.known)
             }
         }
         if let scheduledFor { return .scheduled(at: scheduledFor) }
@@ -81,7 +85,8 @@ public enum DraftBarState: Sendable, Equatable {
         if isRedrafting { return .redrafting }
         guard let notSent, notSent.wrote == nil else { return .open(failure: nil) }
         guard notSent.canRetry else { return .open(failure: notSent.line) }
-        return .notSent(notSent.line, googleAddress: notSent.googleAddress)
+        return .notSent(
+            notSent.line, googleAddress: notSent.googleAddress, automationTarget: notSent.automationTarget?.known)
     }
 
     /// What the row under the draft offers, in order.

@@ -54,6 +54,7 @@ const CORE_USED_BY_VOICE = [
   "cached",
   "clock",
   "cpu-priority",
+  "developer-reporting-events",
   "developer-reporting",
   "digest",
   "distance",

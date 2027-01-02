@@ -6,7 +6,7 @@ import com.ericedouard.life.pendant.PendantStatus
 import com.ericedouard.life.pendant.RecordingState
 import com.ericedouard.life.settings.phone.HeyLifeReadiness
 import com.ericedouard.life.settings.phone.HeyLifeSetup
-import com.ericedouard.life.settings.phone.LatestTurns
+import com.ericedouard.life.pendant.LatestTurns
 import com.ericedouard.life.settings.phone.SoundJourney
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

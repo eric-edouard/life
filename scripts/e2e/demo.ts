@@ -89,6 +89,7 @@ writeFileSync(
     agentService: {
       defaultSelection: { instanceId: INSTANCE, model: MODEL },
     },
+    phone: { siri: false },
     sources: [],
   })
 );

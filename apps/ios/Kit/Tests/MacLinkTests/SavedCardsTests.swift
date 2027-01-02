@@ -81,11 +81,28 @@ private func card(_ number: String = visa, _ year: Int = 2031, _ month: Int = 4,
 @MainActor @Test func noPasscodeOrACancelledFaceIDGivesNoCard() async throws {
     let items = FakeSavedLoginItems()
     let made = try #require(card())
-    #expect(await SavedCards(items: items, hasPasscode: { false }).add([made]).failed == 1)
+    let refused = await SavedCards(items: items, hasPasscode: { false }).add([made])
+    #expect(refused.failed == 1 && refused.refusal == .noPasscode)
     #expect(items.added.isEmpty)
     items.readFailure = errSecUserCanceled
     let saved = SavedCard(face: made.face, ref: Data("a".utf8), position: 1)
-    #expect(await SavedCards(items: items, hasPasscode: { true }).card(saved, reason: "Pay", now: now) == nil)
+    let cards = SavedCards(items: items, hasPasscode: { true })
+    items.rows = [
+        [kSecAttrAccount as String: "Visa|4242|2031-04", kSecValuePersistentRef as String: Data("a".utf8)]
+    ]
+    let cases: [(OSStatus, VaultRefusal?)] = [(errSecUserCanceled, .cancelled), (errSecInteractionNotAllowed, nil)]
+    for (status, expected) in cases {
+        items.readFailure = status
+        var refusal: VaultRefusal?
+        let read = await cards.card(saved, reason: "Pay", now: now, refused: { refusal = $0 })
+        #expect(read == nil && refusal == expected)
+        #expect(
+            await cards.add([made])
+                == ImportBatchResult(saved: 0, updated: 0, skipped: 0, failed: 1, refusal: expected))
+    }
+    items.unavailable.withLock { $0 = true }
+    #expect(await cards.add([made]) == ImportBatchResult(saved: 0, updated: 0, skipped: 0, failed: 1))
+    #expect(items.added.isEmpty)
 }
 
 @Test func aTransferKeepsItsCardsAndCountsWhatItLeaves() {
@@ -146,6 +163,18 @@ private func card(_ number: String = visa, _ year: Int = 2031, _ month: Int = 4,
     #expect(["0", "08", "08/", "08/2"].allSatisfy { PaymentCard.Expiry.whileTyping($0) == $0 })
     #expect(PaymentCard.Expiry.whileTyping("082") == "08/2")
     #expect(PaymentCard.Expiry.whileTyping("0829") == "08/29")
+}
+
+@Test func cardExpiryMatchesWithGraceBoundary() throws {
+    let dec = try #require(PaymentCard.Expiry(year: 2026, month: 12))
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = .gmt
+    let lastDay = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 31, hour: 23)))
+    let graceDay = try #require(calendar.date(from: DateComponents(year: 2027, month: 1, day: 1, hour: 23)))
+    let expired = try #require(calendar.date(from: DateComponents(year: 2027, month: 1, day: 2, hour: 0)))
+    #expect(!dec.isPast(lastDay))
+    #expect(!dec.isPast(graceDay))
+    #expect(dec.isPast(expired))
 }
 
 @MainActor @Test func syncCardUpdatesRequireTheExactReviewedSecretAndReference() throws {

@@ -10,10 +10,39 @@
     struct PluginChatDemo: View {
         let state: String
         @State private var door = OutsideThreadDoor()
+        @State private var didPush = false
+        @Environment(\.systemRailEdge) private var sideBar
 
         var body: some View {
-            PluginChatPreview(state: state, demoDoor: door)
-                .outsideThreadDoor(door)
+            PageRouter(path: Bindable(door).lifePath.rootStack) {
+                Group {
+                    if didPush && door.lifePath.isEmpty {
+                        Text("Left plugin chat")
+                            .font(.body15)
+                            .foregroundStyle(Palette.muted)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .background(Palette.bg.ignoresSafeArea())
+                    } else {
+                        Color.clear.background(Palette.bg.ignoresSafeArea())
+                    }
+                }
+                .navigationDestination(for: OutsideThreadDoor.Shown.self) { page in
+                    if case .pluginChat(let session) = page.what {
+                        PluginChatPage(
+                            session: session,
+                            demoOpensPill: state.hasSuffix("Open")
+                        )
+                    }
+                }
+            }
+            .overlay {
+                if state == "pill" || !didPush {
+                    PluginChatPreview(state: state, demoDoor: door, onPushed: { didPush = true })
+                }
+            }
+            .outsideThreadDoor(door)
+            .environment(\.hasTrailingSideBar, sideBar == .trailing)
+            .environment(\.phoneLayout, PhoneLayout(width: nil, rail: sideBar))
         }
     }
 
@@ -21,6 +50,7 @@
         let state: String
 
         var demoDoor: OutsideThreadDoor?
+        var onPushed: (() -> Void)? = nil
         @State private var startsTalking = false
         @State private var session: PluginChatSession?
 
@@ -29,7 +59,7 @@
         }
 
         private static let previewTarget = PairingTarget(
-            origin: URL(string: "https://example.invalid")!, clientID: "preview")
+            origin: URL(string: "https://example.invalid") ?? URL(fileURLWithPath: "/"), clientID: "preview")
 
         var body: some View {
             Group {
@@ -63,6 +93,7 @@
                         .onAppear {
                             if let demoDoor, demoDoor.lifePath.isEmpty {
                                 demoDoor.open(.pluginChat(session), animated: false, zoom: .system)
+                                onPushed?()
                                 if state == "leave" { demoDoor.keepPages(0, in: .life) }
                             }
                             if state == "dictating" { startsTalking = true }

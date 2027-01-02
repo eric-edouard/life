@@ -1,18 +1,18 @@
 import type { Database } from "bun:sqlite";
 
-import { z } from "zod";
-
 import { readCursor } from "../../agent-service-reads/agent-service-read";
-import { reminderPushIdOf } from "../../agent-service-reads/reminder-reads";
-import {
-  SPOKEN_KEY,
-  threadPushIdOf,
-} from "../../agent-service-reads/thread-reads";
+import { SPOKEN_KEY } from "../../agent-service-reads/thread-reads";
 import { clock } from "../../core/clock";
-import { parseJsonWith } from "../../core/json";
-import { requestedWorkSince } from "../../core/settings";
 import { runWrite, writing } from "./agent-service-writes";
-import { oweRemovals, oweThreadPush } from "./thread-push-queue";
+import { oweThreadPush } from "./thread-push-queue";
+
+export {
+  blankThreadEntries,
+  deleteMainQuestion,
+  insertMainQuestion,
+  markMainQuestionRead,
+  pruneSettledMainQuestions,
+} from "./thread-entry-maintenance";
 
 // Store write transitions for `thread_entry`, `thread_entry_file`, `main_question`, and deleted `quiet_line` revisions.
 // Store functions never open their own `db.transaction(...)`; callers own transaction boundaries.
@@ -62,14 +62,6 @@ export const spendAskKey = (db: Database, key: string, at: string) =>
     at,
   ]);
 
-/** When he tapped the Stop that spent ask key `key`, if one did. */
-export const askKeySpentAt = (db: Database, key: string) =>
-  db
-    .query<{ value: string }, [string]>(
-      "select value from cursor where name = ?"
-    )
-    .get(askKeySpentCursorOf(key))?.value;
-
 /** Marks the press in `thread_entry` `id` as made while the pendant was paused. */
 export const markPendantPaused = (db: Database, id: number) =>
   runWrite(db, "insert or replace into cursor (name, value) values (?, ?)", [
@@ -98,23 +90,6 @@ export const markLiveVoiceInput = (db: Database, id: number) =>
     `thread_live_voice:${id}`,
     "1",
   ]);
-
-/** What `isRequestClosed` and `requestSendHoldOf` read of `thread_entry` `id`: its closed, unconfirmed and live-voice marks, wake and ask key. */
-export const requestCloseOf = (db: Database, id: number) =>
-  db
-    .query<
-      {
-        askKey: string | null;
-        isLiveVoice: number;
-        isMarked: number;
-        isPartlyUnconfirmed: number;
-        wakeStart: string | null;
-      },
-      [number]
-    >(
-      "select ask_key as askKey, wake_start as wakeStart, closed.name is not null as isMarked, unconfirmed.name is not null as isPartlyUnconfirmed, live_voice.name is not null as isLiveVoice from thread_entry left join cursor closed on closed.name = 'thread_request_closed:' || thread_entry.id left join cursor unconfirmed on unconfirmed.name = 'thread_partly_unconfirmed:' || thread_entry.id left join cursor live_voice on live_voice.name = 'thread_live_voice:' || thread_entry.id where id = ?"
-    )
-    .get(id);
 
 /** Only a press that no turn claimed can take the arriving transcript. A prior hold survives. */
 export function replaceUnclaimedPress(
@@ -612,143 +587,6 @@ export const updateThreadEntryReactions = (
     reactionsJson,
     entryId,
   ]);
-
-/**
- * The notifications that show entry `id`, not yet blanked: the reminder's whose ring it is, whatever his deletion hides
- * of it; else its own and each ask's its answer was shared with.
- */
-const pushIdsShowing = (db: Database, id: number) => {
-  const ring = db
-    .query<{ id: string }, [number]>(
-      "select reminder.id from reminder join thread_entry on thread_entry.id = entry_id where entry_id = ? and thread_entry.deleted_at is null"
-    )
-    .get(id);
-  return ring
-    ? [reminderPushIdOf(ring.id)]
-    : db
-        .query<{ id: number }, [number]>(
-          `select id from thread_entry where id = ?1 and deleted_at is null
-           union select shared.id from thread_entry holder join thread_entry shared
-             on shared.turn_id = holder.turn_id and shared.id > holder.id
-             where holder.id = ?1 and holder.deleted_at is null and coalesce(holder.answer, '') != ''
-               and holder.follows is null and shared.follows is null and shared.answered_at is not null
-               and shared.error is null and coalesce(shared.answer, '') = ''`
-        )
-        .all(id)
-        .map((e) => threadPushIdOf(e.id));
-};
-
-/**
- * Blanks deleted thread entries, file names, linked questions, and deleted quiet lines, and owes his phones the removal
- * of what showed them (`main-session/thread-pushes.ts` sends it). Returns count of newly blanked entries.
- */
-export function blankThreadEntries(
-  db: Database,
-  ids: readonly number[],
-  quietLines: readonly { assignment_id: string; rev: string }[],
-  at: string
-) {
-  return writing(db, () => {
-    const readEntry = db.prepare<{ acts: string; refs: string }, [number]>(
-      "select acts, refs from thread_entry where id = ? and deleted_at is null"
-    );
-    const blank = db.prepare(
-      "update thread_entry set words = '', answer = '', acts = '[]', refs = ?, screen = null, deleted_at = ? where id = ? and deleted_at is null"
-    );
-    const clearProgress = db.prepare("delete from cursor where name = ?");
-    const unname = db.prepare(
-      "update thread_entry_file set name = '' where entry_id = ?"
-    );
-    const question = db.prepare("delete from main_question where entry = ?");
-    // What is owed or came on work handed on from it goes with it: no result is told or read after his deletion.
-    const unowe = db.prepare(
-      "delete from cursor where name >= ?1 || ':' and name < ?1 || ';'"
-    );
-    const unquote = db.prepare(
-      "delete from quiet_line where assignment_id = ? and rev = ?"
-    );
-    oweRemovals(
-      db,
-      ids.flatMap((id) => pushIdsShowing(db, id)),
-      at
-    );
-    for (const q of quietLines) {
-      unquote.run(q.assignment_id, q.rev);
-    }
-    return ids.reduce((n, id) => {
-      const cur = readEntry.get(id);
-      const keptRefs = (() => {
-        if (cur === null) {
-          return "[]";
-        }
-        const refs = parseJsonWith(
-          cur.refs,
-          z.array(z.string()),
-          "thread entry refs"
-        );
-        const cardIds = parseJsonWith(
-          cur.acts,
-          z.array(z.object({ requestForOwner: z.string().optional() })),
-          "thread entry acts"
-        ).flatMap((a) =>
-          a.requestForOwner !== undefined ? [a.requestForOwner] : []
-        );
-        return JSON.stringify([...new Set([...refs, ...cardIds])]);
-      })();
-      clearProgress.run(`thread_progress:${id}`);
-      clearProgress.run(`peer_direct:${id}`);
-      clearProgress.run(`voice_exchange:${id}`);
-      // `thread_speech_start` stays, like `wake_start`: without it a deleted follow-up reads as its wake cancelled.
-      question.run(id);
-      unowe.run(`work:${id}`);
-      unname.run(id);
-      return n + blank.run(keptRefs, at, id).changes;
-    }, 0);
-  });
-}
-
-/** Deletes expired `main_question` rows and returns their ids. */
-export const pruneSettledMainQuestions = (db: Database) =>
-  writing(db, () =>
-    db
-      .query<{ id: string }, [string]>(
-        `delete from main_question where
-        exists (select 1 from assignment s where s.id = main_question.assignment_id and s.closed_at is not null)
-        or exists (select 1 from event e where e.assignment_id = main_question.assignment_id and e.event_id = main_question.id and (e.consumed_at is not null or e.dropped_at is not null))
-        or exists (select 1 from turn t where (?1 = '' or julianday(main_question.asked_at) >= julianday(?1)) and t.assignment_id = main_question.assignment_id and t.started_at >= main_question.asked_at and t.begun_at is not null and t.ended_at is not null and (t.outcome is null or t.outcome not in ('cut', 'failed')))
-      returning id`
-      )
-      .all(requestedWorkSince() ?? "")
-  );
-
-/** Inserts a pending `main_question` row. */
-export const insertMainQuestion = (
-  db: Database,
-  q: {
-    askedAt: string;
-    assignmentId: string;
-    entry: number | null;
-    id: string;
-    words: string;
-  }
-) =>
-  runWrite(
-    db,
-    "insert into main_question (id, assignment_id, asked_at, entry, words) values (?, ?, ?, ?, ?)",
-    [q.id, q.assignmentId, q.askedAt, q.entry, q.words]
-  );
-
-/** Stamps `read_at` on `main_question` `id` once. */
-export const markMainQuestionRead = (db: Database, id: string, at: string) =>
-  runWrite(
-    db,
-    "update main_question set read_at = coalesce(read_at, ?) where id = ?",
-    [at, id]
-  );
-
-/** Deletes `main_question` `id`. Returns number of deleted rows. */
-export const deleteMainQuestion = (db: Database, id: string) =>
-  runWrite(db, "delete from main_question where id = ?", [id]).changes;
 
 /** Most recent root `thread_entry` row (`follows is null`), or null when none exists. */
 export const latestRootThreadEntryOf = (db: Database) =>

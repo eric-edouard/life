@@ -29,6 +29,9 @@ interface Page {
     /** On a wide window it stays beside the page opened over it, as a tab's root does. */
     val isList: Boolean get() = false
 
+    /** Optional page key reported to Life when opened (`PhoneNotes`), so `thread` need not import feature pages. */
+    val openedNoteName: String? get() = null
+
     @Composable fun Content(app: App)
 }
 

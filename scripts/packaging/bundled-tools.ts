@@ -58,7 +58,7 @@ const GIT_KEPT = ["git", "git-remote-http", "git-http-fetch"];
 export const MACOS_MINIMUM = OUTER_MACOS_MINIMUM;
 /** Without a target, a C or Go program needs the build machine's own macOS. Go's flags replace its defaults, so they keep `-O2 -g`. */
 const CGO_FLAGS = `-O2 -g -mmacosx-version-min=${MACOS_MINIMUM}`;
-const MACOS_TARGET = {
+export const MAC_TARGET_ENV = {
   CGO_CFLAGS: CGO_FLAGS,
   CGO_LDFLAGS: CGO_FLAGS,
   MACOSX_DEPLOYMENT_TARGET: MACOS_MINIMUM,
@@ -68,7 +68,7 @@ const MACOS_TARGET = {
  * The C compiler and macOS SDK a build uses, for its cache key. Never `cc --version` whole: its `Target:` line names the
  * build machine's own macOS, so a release retried on GitHub's other Mac image found none of its builds.
  */
-const macCompiler = async (env?: Record<string, string | undefined>) => {
+export const macCompiler = async (env?: Record<string, string | undefined>) => {
   const [compiler, sdk] = await Promise.all([
     execOk(["cc", "--version"], { env }),
     execOk(["xcrun", "--sdk", "macosx", "--show-sdk-build-version"], { env }),
@@ -77,7 +77,7 @@ const macCompiler = async (env?: Record<string, string | undefined>) => {
 };
 
 /** Throws when the program `file` needs a newer macOS than `maximum`, or does not say which it needs. */
-async function checkMacOSMinimum(file: string, maximum = MACOS_MINIMUM) {
+export async function checkMacOSMinimum(file: string, maximum = MACOS_MINIMUM) {
   // One per chip in a universal file; `LC_VERSION_MIN_MACOSX` is how programs built for macOS 10.13 and older say it.
   const needs = [
     ...(await execOk(["otool", "-ml", file])).matchAll(
@@ -155,7 +155,7 @@ async function builtGit(cache: string) {
     JSON.stringify([
       GIT_SOURCE.sha256,
       GIT_MAKE,
-      MACOS_TARGET,
+      MAC_TARGET_ENV,
       process.arch,
       compiler,
     ]),
@@ -176,7 +176,7 @@ async function builtGit(cache: string) {
   ]);
   await execOk([...GIT_MAKE, `DESTDIR=${stage}`, "install"], {
     cwd: src,
-    env: { ...process.env, ...MACOS_TARGET },
+    env: { ...process.env, ...MAC_TARGET_ENV },
     timeout: 1_800_000,
   });
   await checkMacOSMinimum(join(stage, "usr/bin/git"));
@@ -306,12 +306,12 @@ const MAC_BRIDGES: BridgeTarget = {
   check: (file) => checkMacOSMinimum(file),
   exe: "",
   key: async () => [
-    MACOS_TARGET,
+    MAC_TARGET_ENV,
     process.arch,
     ...(await Promise.all([execOk(["go", "version"]), macCompiler()])),
   ],
   tools: () =>
-    Promise.resolve({ env: { ...process.env, ...MACOS_TARGET }, go: "go" }),
+    Promise.resolve({ env: { ...process.env, ...MAC_TARGET_ENV }, go: "go" }),
 };
 
 const buildUncachedBridges = async (
@@ -407,7 +407,7 @@ export async function bundleGog(tools: string, cache: string, sign: Sign) {
     JSON.stringify([
       GOG_SOURCE,
       GOG_GO_BUILD,
-      MACOS_TARGET,
+      MAC_TARGET_ENV,
       process.arch,
       compilers,
     ]),
@@ -423,7 +423,7 @@ export async function bundleGog(tools: string, cache: string, sign: Sign) {
     await execOk([...GOG_GO_BUILD, "-o", partial, "./cmd/gog"], {
       cwd: src,
       // cgo on, as in gog's own Mac release.
-      env: { ...process.env, ...MACOS_TARGET, CGO_ENABLED: "1" },
+      env: { ...process.env, ...MAC_TARGET_ENV, CGO_ENABLED: "1" },
       timeout: 1_800_000,
     });
     await checkMacOSMinimum(partial);
@@ -471,7 +471,7 @@ export async function bundleFfmpeg(
     JSON.stringify([
       [FFMPEG_SOURCE, OPUS_SOURCE],
       [OPUS_CONFIGURE, FFMPEG_CONFIGURE],
-      MACOS_TARGET,
+      MAC_TARGET_ENV,
       process.arch,
       await macCompiler(),
     ]),
@@ -485,7 +485,7 @@ export async function bundleFfmpeg(
     const installed = join(partial, "installed");
     await rm(partial, { force: true, recursive: true });
     await Promise.all([opus, src].map((d) => mkdir(d, { recursive: true })));
-    const env = { ...process.env, ...MACOS_TARGET };
+    const env = { ...process.env, ...MAC_TARGET_ENV };
     const make = async (cwd: string, configure: string[], target: string) => {
       const o = { cwd, env, timeout: 1_800_000 };
       await execOk(configure, o);
@@ -589,7 +589,7 @@ const SYNAPSE_BUILD = [
  */
 const synapseBuildEnv = () =>
   allowlistEnv(["DEVELOPER_DIR"], {
-    ...MACOS_TARGET,
+    ...MAC_TARGET_ENV,
     PATH: "/usr/bin:/bin:/usr/sbin:/sbin",
   });
 /** Synapse's one compiled file, inside its wheel. */

@@ -90,7 +90,7 @@ struct RecordingWidgetView: View {
         Group {
             if pendantState != .paired {
                 unpairedView
-                    .widgetURL(URL(string: "life://open?screen=pendant/pair"))
+                    .widgetURL(pendantState.pairingLink)
             } else {
                 switch family {
                 case .accessoryCircular: circular
@@ -137,11 +137,13 @@ struct RecordingWidgetView: View {
                     .foregroundStyle(.primary)
                     .lineLimit(2)
                     .minimumScaleFactor(0.7)
-                Text("Tap to add a pendant")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-                    .padding(.top, Metrics.Spacing.xs)
+                if pendantState.pairingLink != nil {
+                    Text("Tap to add a pendant")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                        .padding(.top, Metrics.Spacing.xs)
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .foregroundStyle(Palette.fg)
@@ -154,7 +156,7 @@ struct RecordingWidgetView: View {
     private var small: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
             HStack(spacing: Metrics.Spacing.s) {
-                StatusDot(state: snapshot.dot(now: now))
+                StatusDot(state: snapshot.dot(now: now), liveColor: Palette.flag)
                 Text(GlanceCopy.pendant)
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.secondary)
@@ -245,7 +247,11 @@ private struct BatteryFigure: View {
     var body: some View {
         let isLow = percent <= Self.lowAtOrBelow && isCurrent
         HStack(spacing: Metrics.Spacing.xs) {
-            BatteryGlyph(percent: percent, tone: isLow ? Palette.flag : Palette.fg, isCurrent: isCurrent, width: 22)
+            BatteryGlyph(
+                percent: percent, tone: isLow ? Palette.flag : Palette.fg, isCurrent: isCurrent, width: 22,
+                trackColor: Palette.tint, dimColor: Palette.faint.opacity(Metrics.Opacity.dim),
+                boltColor: Palette.fg, boltShadowColor: Palette.bg,
+                terminalSpacing: Metrics.Spacing.xs / 4)
             Text("\(percent)%")
                 .font(AccessoryType.caption)
                 .foregroundStyle(isLow ? Palette.flag : .secondary)

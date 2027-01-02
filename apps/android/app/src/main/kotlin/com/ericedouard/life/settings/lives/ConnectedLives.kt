@@ -6,7 +6,7 @@ import com.ericedouard.life.answers.WireWord
 import com.ericedouard.life.answers.WireWordReader
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.failingAsLifeError
-import com.ericedouard.life.messaging.dayLine
+import com.ericedouard.life.ui.dayLine
 import java.time.Instant
 import java.time.ZoneId
 import java.util.Base64

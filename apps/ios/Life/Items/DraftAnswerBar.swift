@@ -344,8 +344,10 @@ struct DraftAnswerBar: View {
 
     private var line: Line? {
         switch state {
-        case .notSent(let why, let address):
-            Line(words: why, isTrouble: true, recovery: address.map(SendRecovery.signInToGoogle))
+        case .notSent(let why, let address, let target):
+            Line(
+                words: why, isTrouble: true,
+                recovery: address.map(SendRecovery.signInToGoogle) ?? target.map(SendRecovery.allowAutomation))
         case .partlySent(let why, _): Line(words: why, isTrouble: true)
         case .open(let failure?): Line(words: failure, isTrouble: true)
         case .mayHaveGone:

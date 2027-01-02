@@ -1,9 +1,9 @@
 package com.ericedouard.life.settings
 
-import com.ericedouard.life.messaging.ChatMarksChange
+import com.ericedouard.life.connector.ChatMarksChange
 import com.ericedouard.life.messaging.PageChat
 import com.ericedouard.life.messaging.soundOf
-import com.ericedouard.life.thread.AskedFrom
+import com.ericedouard.life.connector.AskedFrom
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive

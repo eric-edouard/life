@@ -1,5 +1,7 @@
 package com.ericedouard.life.thread
 
+import com.ericedouard.life.connector.AskedFrom
+
 import com.ericedouard.life.answers.AnswerRecords
 import com.ericedouard.life.answers.Answers
 import com.ericedouard.life.answers.HostUnlock

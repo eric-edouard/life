@@ -1,5 +1,8 @@
+import LifeSettingsMeta
+
 #if DEBUG
     import LifeNavigation
+    import LifeSettingsMeta
     import LifeReadState
     import LifeUI
     import LifeWire
@@ -264,6 +267,7 @@
         private static var isLargestText: Bool { CommandLine.arguments.contains("-demoLargestText") }
 
         let scene: Scene
+        @Environment(\.systemRailEdge) private var sideBar
 
         var body: some View {
             Group {
@@ -288,6 +292,7 @@
                     AIPreview.page(.pausedUnchecked) { MemoryAIPage() }
                 }
             }
+            .environment(\.hasTrailingSideBar, sideBar == .trailing)
             .preferredColorScheme(CatalogView.scheme)
             .dynamicTypeSize(Self.isLargestText ? .accessibility5 : .large)
         }

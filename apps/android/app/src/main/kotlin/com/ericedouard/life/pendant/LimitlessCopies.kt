@@ -3,6 +3,12 @@ package com.ericedouard.life.pendant
 import com.ericedouard.life.press.ButtonReport
 import com.ericedouard.life.press.PressMode
 
+internal fun RecordingState.toPressMode(): PressMode = when (this) {
+    is RecordingState.Paused -> PressMode.Paused
+    is RecordingState.Recording -> PressMode.Recording
+    else -> PressMode.Unknown
+}
+
 import java.util.TreeSet
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -281,7 +287,7 @@ class LimitlessCopies(
             }
             is LimitlessMessage.Button -> {
                 store.pressGate.accept(message, Uploader.LIMITLESS_SOURCE, now())?.let {
-                    val mode = PressMode.of(recording.state)
+                    val mode = recording.state.toPressMode()
                     if (mode != PressMode.Paused) askPressStatus(device)
                     pressed(it.copy(device = pendant), mode)
                 }

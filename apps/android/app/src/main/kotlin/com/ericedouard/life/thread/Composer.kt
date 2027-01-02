@@ -1,5 +1,7 @@
 package com.ericedouard.life.thread
 
+import com.ericedouard.life.connector.AskedFrom
+
 
 /** Ask Life's field, its rules (`AskField` draws them). */
 object Composer {

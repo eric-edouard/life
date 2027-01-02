@@ -14,7 +14,7 @@ import {
   parsePickPaths,
   REGULAR_FILE_MODES,
   spliceSelectedHunks,
-} from "../doors/promotion-candidate";
+} from "../shared/diff-hunks";
 import { execSyncResult } from "../shared/script-cli";
 import { mapPool } from "../shared/worker-pool";
 import { readChangedPaths } from "./check-scope";

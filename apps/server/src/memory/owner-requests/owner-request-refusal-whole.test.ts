@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import { realpathSync } from "node:fs";
 
 import { HOUR, MIN } from "../../core/clock";
 import { OWNER_ASKER } from "../../core/life-names";
+import { WINDOWS } from "../../core/platform";
 import { submitOwnerRequest } from "../needs-owner/submit-owner-request";
 import { askFieldsProblemOf } from "./owner-request-problems";
 
@@ -137,4 +139,171 @@ describe("an agent's or a whole card", () => {
     });
     expect(why).toBe("");
   });
+});
+
+describe("actionable form errors and kept protections", () => {
+  test("names exact offending option label, reserved id, Life icon and numbered list in one refusal alongside shape errors", async () => {
+    const why = await refusalOf({
+      context: "1. First step\n2. Second step\nSee matter_abcdef123456.",
+      options: [
+        { icon: "send", id: "discard", label: "Got it" },
+        { id: "later-pick", label: "Not right now, thanks" },
+      ],
+      question: "Did this notification reach you",
+      title: "Test notification",
+    });
+    for (const part of [
+      "deadline",
+      "`question` must end in a ?",
+      "remove reserved option id(s) `discard`",
+      'shorten "Not right now, thanks" (21 chars)',
+      "omit `icon` (`send` on `discard`)",
+      "numbered list in `context`",
+      '"matter_abcdef123456" is Life\'s inside',
+    ]) {
+      expect(why).toContain(part);
+    }
+  });
+
+  test("stale `revises` names the card that replaced it and never silently revises another card", async () => {
+    const first = await submitOwnerRequest(
+      OWNER_ASKER,
+      {
+        context: "First version.",
+        deadline: IN_TIME,
+        options: OPTIONS,
+        question: "Approve v1?",
+        title: "First card",
+      },
+      NOW,
+      undefined,
+      { mainSession: { cards: new Map() } }
+    );
+    const second = await submitOwnerRequest(
+      OWNER_ASKER,
+      {
+        context: "Second version.",
+        deadline: IN_TIME,
+        options: OPTIONS,
+        question: "Approve v2?",
+        revises: first.id,
+        title: "Second card",
+      },
+      NOW,
+      undefined,
+      { mainSession: { cards: new Map() } }
+    );
+    const staleWhy = await refusalOf(
+      {
+        context: "Third version targeting stale id.",
+        deadline: IN_TIME,
+        options: OPTIONS,
+        question: "Approve v3?",
+        revises: first.id,
+        title: "Third card",
+      },
+      { mainSession: { cards: new Map() } }
+    );
+    expect(staleWhy).toContain(`${first.id} was replaced by ${second.id}`);
+    expect(staleWhy).toContain("still open");
+  });
+
+  test("protections still refuse: outgoingProblemOf, VERIFIES_OWNER_ONLY_REFUSAL, edit:hand, and worker-only signin/admin", async () => {
+    const withFakeDraft = await submitOwnerRequest(
+      OWNER_ASKER,
+      {
+        context: "Draft without outgoing mark.",
+        deadline: IN_TIME,
+        draft: { channel: "whatsapp", text: "Hello there", to: "Mai" },
+        options: OPTIONS,
+        question: "Send to Mai?",
+        title: "Draft check",
+      },
+      NOW,
+      () =>
+        Promise.resolve({
+          channel: "whatsapp" as const,
+          chat: "chat:whatsapp|test",
+          text: "Hello there",
+          to: "Mai",
+        })
+    ).then(
+      () => "",
+      (e: unknown) => (e instanceof Error ? e.message : String(e))
+    );
+    expect(withFakeDraft).toContain("marked `outgoing`");
+
+    const blockedDraftWithOutgoing = await submitOwnerRequest(
+      OWNER_ASKER,
+      {
+        context: "Copy-only draft with outgoing mark.",
+        deadline: IN_TIME,
+        draft: { channel: "whatsapp", text: "Hello there", to: "Mai" },
+        options: [{ id: "send", label: "Send", outgoing: true }, OPTIONS[1]],
+        question: "Send to Mai?",
+        title: "Blocked draft check",
+      },
+      NOW,
+      () =>
+        Promise.resolve({
+          channel: "whatsapp" as const,
+          chat: "chat:whatsapp|test",
+          sendBlocked: "bridge offline",
+          text: "Hello there",
+          to: "Mai",
+        })
+    ).then(
+      () => "",
+      (e: unknown) => (e instanceof Error ? e.message : String(e))
+    );
+    expect(blockedDraftWithOutgoing).toContain("no option is `outgoing`");
+
+    const verifiesWhy = await refusalOf({
+      context: "Confirm identity.",
+      deadline: IN_TIME,
+      options: [
+        { id: "ok", label: "Confirm", verifiesOwner: true },
+        { id: "no", label: "No" },
+      ],
+      question: "Confirm?",
+      title: "Verify",
+    });
+    expect(verifiesWhy).toContain(
+      "`verifiesOwner` and `unlocksHost` are internal"
+    );
+
+    const handWhy = await refusalOf({
+      changed: ["edit:hand"],
+      context: "Trying to stamp edit:hand.",
+      deadline: IN_TIME,
+      options: OPTIONS,
+      question: "Approve?",
+      title: "Hand edit guard",
+    });
+    expect(handWhy).toContain("`edit:hand` is his own edit");
+  });
+
+  test.skipIf(WINDOWS)(
+    "protections still refuse worker-only admin",
+    async () => {
+      const adminWhy = await refusalOf({
+        context: "Run a privileged command.",
+        deadline: IN_TIME,
+        needs: [
+          {
+            affects: "Test file",
+            command: [realpathSync("/usr/bin/true"), "ok"],
+            kind: "admin",
+          },
+        ],
+        options: [
+          { id: "run", label: "Run", runsAdmin: true },
+          { id: "no", label: "No" },
+        ],
+        question: "Run it?",
+        title: "Admin check",
+      });
+      expect(adminWhy).toContain("an `admin` card is a worker's");
+    }
+  );
 });

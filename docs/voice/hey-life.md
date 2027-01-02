@@ -38,7 +38,10 @@ One "Hey Life" ask, from the wake to Life's answer. Start here before changing a
   so a real request missed here is asked late, never lost.
   Other unsuccessful checks say “Waiting for the recording…” while the recording can still answer. An upload or a late
   transcription update cannot overwrite the verdict. Speaking again starts a fresh check.
-  On both phones an unsent wake with no result expires three minutes after its join window closes.
+  On both phones words on screen wait for the recording 30 seconds past his last word, then say why and wait for his
+  tap on Send, as they do at once when Life ends the wake without running it. The recording still starts the request
+  if it arrives later. A wake with no words shows Life's reason as soon as it has one, or expires three minutes after
+  its join window closes.
 - A follow-up is his speech after a wake whose words already went. It names that wake as `wakeStart` and its own start
   as `speechStart`. Life matches a first send by its wake, and a follow-up only by its own start and span, so one never
   passes for the other. A cancelled wake refuses its follow-ups too.

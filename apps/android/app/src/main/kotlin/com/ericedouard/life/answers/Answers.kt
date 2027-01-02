@@ -3,7 +3,6 @@ package com.ericedouard.life.answers
 import com.ericedouard.life.connector.OutOfReachReason
 import com.ericedouard.life.connector.LifeError
 
-import com.ericedouard.life.messaging.OwnerComposedMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -125,6 +124,7 @@ class Answers(
                 card.unlocksHost(request) -> when (val outcome = unlock.unlock()) {
                     is HostUnlock.Outcome.Unlocked -> request.copy(ownerVerified = OwnerProof.from(outcome))
                     HostUnlock.Outcome.Cancelled -> null
+                    is HostUnlock.Outcome.AlreadyOpen -> null.also { fail(request, ActionFailure(outcome.why, isRetryAllowed = true, kind = CallError.UNSENT)) }
                     is HostUnlock.Outcome.Failed -> null.also { fail(request, ActionFailure(outcome.why, isRetryAllowed = true, kind = CallError.UNSENT)) }
                 }
                 card.verifiesOwner(request) -> {
@@ -333,7 +333,7 @@ class Answers(
      * again before answering, then answers `send` under the captured pairing. Never queues.
      */
     suspend fun askAndSendTyped(
-        card: OwnerComposedMessage,
+        card: TypedMessageCard,
         isReachable: () -> Boolean,
         sameSecond: () -> List<String> = { emptyList() },
         asked: (ref: String, cardVersion: String) -> Unit = { _, _ -> },
@@ -343,7 +343,7 @@ class Answers(
         val submit = submitTyped
         if (submit == null || target == null || outOfReach.value || !isReachable()) return ChatAnswerEnd.OutOfReach
         val extra = card.sameSecond ?: sameSecond().takeIf { it.isNotEmpty() }
-        val prepared = if (card.seenUpTo != null && extra != null) card.copy(sameSecond = extra) else card
+        val prepared = if (card.hasSeenUpTo && extra != null) card.withSameSecond(extra) else card
         val submission = try {
             submit.submit(prepared, target)
         } catch (e: CancellationException) {
@@ -355,7 +355,7 @@ class Answers(
         if (pairing() != target) return ChatAnswerEnd.Answered(submission.ref, ActionState.Failed(ActionFailure.of(CallError.NotPaired)))
         asked(submission.ref, submission.cardVersion)
         if (outOfReach.value || !isReachable()) return ChatAnswerEnd.OutOfReach
-        val request = AnswerRequest(submission.ref, listOf(OwnerComposedMessage.SEND), cardVersion = submission.cardVersion)
+        val request = AnswerRequest(submission.ref, listOf(TypedMessageCard.SEND), cardVersion = submission.cardVersion)
         val state = sendAndWait(request, target, DeliveryMode.SEND_NOW, isSend = true)
         return ChatAnswerEnd.Answered(submission.ref, state)
     }
@@ -367,7 +367,7 @@ class Answers(
     suspend fun answerTypedCard(
         ref: String,
         cardVersion: String,
-        options: List<String> = listOf(OwnerComposedMessage.SEND),
+        options: List<String> = listOf(TypedMessageCard.SEND),
         isReachable: () -> Boolean,
     ): ChatAnswerEnd {
         follow()

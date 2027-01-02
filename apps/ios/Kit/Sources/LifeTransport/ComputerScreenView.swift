@@ -1,5 +1,6 @@
 import Foundation
 import LifeWire
+import MacLink
 import Observation
 
 /// One look at his computer, from his tap to its end: what is shown, and his hands' batches, one on its way at a time.
@@ -75,6 +76,8 @@ import Observation
     public private(set) var notice: Notice?
     /// What his last clipboard or card tap needs his computer updated for; the screen itself goes on.
     public private(set) var updateNeeded: String?
+    /// Why his last clipboard or card tap didn't do all he asked, said over the screen; never with `updateNeeded`.
+    public private(set) var problem: Notice?
 
     /// Acknowledgements travel alone at most this often.
     private static let ackEvery = Duration.milliseconds(120)
@@ -274,10 +277,30 @@ import Observation
         }
     }
 
+    /// What his clipboard or card tap came to: words stand in place of the last ones, nil leaves none.
+    public func say(_ words: String?) {
+        guard let words, phase == .live else {
+            problem = nil
+            return
+        }
+        noticeCount += 1
+        (problem, updateNeeded) = (Notice(id: noticeCount, message: words), nil)
+    }
+
+    /// The cards `saved` holds now; nil, and said here, when they couldn't be read, which is not none.
+    public func read(_ saved: SavedCards) -> [SavedCard]? {
+        let cards = saved.available()
+        say(cards == nil ? "Couldn’t read your saved cards. Try again." : nil)
+        return cards
+    }
+
     /// Whether his computer is proven too old for what he tapped; shown only while `asked` is still the view here.
     private func needsUpdate(_ error: any Error, in asked: String) -> Bool {
         let words: String? = if case .needsUpdate(let why) = MCPError.of(error) { why } else { nil }
-        if asked == view { updateNeeded = words }
+        if asked == view {
+            updateNeeded = words
+            if words != nil { problem = nil }
+        }
         return words != nil
     }
 
@@ -375,7 +398,7 @@ import Observation
     private func stop() {
         for task in [reading, retrySoon, sending, ackSoon, clipboardRefresh] { task?.cancel() }
         (reading, retrySoon, sending, ackSoon, clipboardRefresh) = (nil, nil, nil, nil, nil)
-        (screen, canFillCard, updateNeeded) = (nil, false, nil)
+        (screen, canFillCard, updateNeeded, problem) = (nil, false, nil, nil)
         (view, batches, waiting, asked, pendingPhoneScreen, drawn, acked, clipboardPreview, notice) = (
             nil, 0, [], (nil, nil, false), nil, nil, nil, nil, nil
         )

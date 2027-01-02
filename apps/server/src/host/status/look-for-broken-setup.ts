@@ -76,6 +76,11 @@ import { SPEECH_NEEDS_SETUP_WHY, voiceStatus } from "../processes/voice";
 /** Why voice can't run before he sets speech up: a step of setup, never something broken. */
 const NOT_SET_UP = new Set<string>(Object.values(SPEECH_NEEDS_SETUP_WHY));
 
+export const accessCheckOf = (
+  access: ReturnType<typeof readFullDiskAccess>
+): Check =>
+  access === undefined ? "unread" : access === "done" ? "works" : "broken";
+
 /** His AI: one that didn't answer, or can't while offline, says nothing. Pure. */
 export function aiCheckOf(
   check: Awaited<ReturnType<typeof readEngineCheckFor>>,
@@ -310,11 +315,7 @@ const readSetup = async (now: Date): Promise<SetupRead> => {
     ? Boolean(liveVoice.value.pendant)
     : undefined;
   return {
-    access: on.some(needsAccess)
-      ? readFullDiskAccess() === "done"
-        ? "works"
-        : "broken"
-      : "off",
+    access: on.some(needsAccess) ? accessCheckOf(readFullDiskAccess()) : "off",
     ai: { ...aiCheckOf(check, integration), name: label },
     backup: backupCheckOf(isOn("backup"), readBackup(), now),
     bridgesDown: bridgesDownOf(bridgeChecks, signedOut),

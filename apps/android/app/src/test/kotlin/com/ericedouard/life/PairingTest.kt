@@ -1,5 +1,10 @@
 package com.ericedouard.life
 
+import com.ericedouard.life.maclink.LifePairing
+import com.ericedouard.life.maclink.MacLinkAddress
+import com.ericedouard.life.maclink.PairLink
+import com.ericedouard.life.maclink.Pairing
+
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject

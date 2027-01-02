@@ -1,5 +1,11 @@
 package com.ericedouard.life.messaging
 
+import com.ericedouard.life.connector.ReadTo
+import com.ericedouard.life.connector.ChatMarksChange
+import com.ericedouard.life.connector.ChatMarksResult
+import com.ericedouard.life.connector.changeHiddenInLife
+import com.ericedouard.life.connector.changeNotificationSound
+
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -11,9 +17,6 @@ import kotlinx.serialization.json.put
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.failingAsLifeError
-
-/** One chat, and how far he read it: a message of its own; null: that is not known, or not what is asked. */
-data class ReadTo(val chat: String, val message: String?)
 
 /** The read receipt one chat's network gets: only `readReceipt` makes one. */
 data class ReadReceipt(val chat: String, val message: String)
@@ -51,58 +54,6 @@ suspend fun LifeAPI.changePersonNotify(person: String, level: String?) = confirm
     },
     level,
 )
-
-/** One change of these marks for `change_local_chat_state` (matches Swift `ChatMarksChange`, #5468). */
-data class ChatMarksChange(
-    val scope: Scope,
-    val hiddenInLife: Boolean? = null,
-    /** What its notifications play: a sound's id or `default`; `JsonNull` clears it, back to the wider choice. */
-    val sound: JsonPrimitive? = null,
-) {
-    sealed interface Scope {
-        data class Chats(val chats: List<ReadTo>) : Scope
-        data class Person(val ref: String) : Scope
-        /** A messaging app, by its source. */
-        data class Source(val source: String) : Scope
-        data class Matter(val id: String) : Scope
-    }
-
-    fun toArguments(): JsonObject = buildJsonObject {
-        when (scope) {
-            is Scope.Chats -> put("chats", JsonArray(scope.chats.map { (chat, message) ->
-                buildJsonObject {
-                    put("chat", chat)
-                    if (message != null) put("readInLifeThrough", message)
-                }
-            }))
-            is Scope.Person -> put("person", scope.ref)
-            is Scope.Source -> put("source", scope.source)
-            is Scope.Matter -> put("matter", scope.id)
-        }
-        hiddenInLife?.let { put("hiddenInLife", it) }
-        sound?.let { put("sound", it) }
-    }
-}
-
-/** `change_local_chat_state`'s answer: each scope's marks as they now stand (`ChatMarksResult`, #5468). */
-@Serializable data class ChatMarksResult(val marks: List<Scope> = emptyList()) {
-    @Serializable data class Scope(
-        val scope: String = "",
-        val notify: String? = null,
-        val hiddenInLife: Boolean? = null,
-    )
-}
-
-/** Applies a Hide/Show visibility toggle via `change_local_chat_state`. */
-suspend fun LifeAPI.changeHiddenInLife(change: ChatMarksChange): ChatMarksResult {
-    val answer = call("change_local_chat_state", change.toArguments(), isChange = true)
-    return failingAsLifeError { LifeAPI.json.decodeFromString<ChatMarksResult>(answer) }
-}
-
-/** What notifications of `scope` play (a sound's id or `default`; null: back to the wider choice), confirmed by Life's answer. */
-suspend fun LifeAPI.changeNotificationSound(scope: ChatMarksChange.Scope, sound: String?) = confirm(
-    call("change_local_chat_state", ChatMarksChange(scope, sound = JsonPrimitive(sound)).toArguments(), isChange = true),
-) { it.sound == sound }
 
 private suspend fun LifeAPI.changeLocalChatState(change: JsonObjectBuilder.() -> Unit): String =
     call("change_local_chat_state", buildJsonObject(change), isChange = true)
