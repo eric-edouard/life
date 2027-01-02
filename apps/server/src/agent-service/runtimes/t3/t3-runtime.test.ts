@@ -813,7 +813,7 @@ test("an updated brief reaches an already-running T3 session via setInstructions
   const origDispatch = f.client.dispatch.bind(f.client);
   f.client.dispatch = async (cmd) => {
     if (cmd.type === "message.dispatch") {
-      seen.push({ kind: "dispatch", threadId: cmd.threadId });
+      seen.push({ kind: "dispatch", threadId: String(cmd.threadId) });
     }
     return await origDispatch(cmd);
   };
