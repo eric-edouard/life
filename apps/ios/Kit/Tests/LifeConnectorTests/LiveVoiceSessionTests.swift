@@ -697,8 +697,9 @@ struct LiveVoiceSessionTests {
         let session = LiveVoiceSession()
         network.emit(try JSONDecoder().decode(LiveVoiceEvent.self, from: Data(line.utf8)))
         session.start(network: network, audio: FakeLiveVoiceAudio())
-        await waitUntil { session.phase == .idle }
-        #expect(session.phase == .idle)
+        // Starting audio and opening the stream each schedule work on the shared main actor.
+        await waitUntil(timeout: .seconds(10)) { session.phase == .idle }
+        try #require(session.phase == .idle)
         return session
     }
 
