@@ -26,7 +26,7 @@ code:
   - apps/server/src/host/windows/encrypt-new-install.ts
 ---
 
-Life stores your memory, recordings and keys on your computer. On Windows editions and NTFS volumes that support Encrypting File System (EFS), a new install encrypts that folder before setup opens. An existing install encrypts it once a backup is verified and your recovery key is saved: automatically on Windows, and after your approval on a Mac with macOS 26 or later. Otherwise Life does not encrypt those files. Backups are encrypted, and phones encrypt keys and passwords.
+Life stores your memory, recordings and keys on your computer. A new install encrypts that folder before setup opens, on macOS 26 or later and on Windows editions and NTFS volumes that support Encrypting File System (EFS). An existing install encrypts it once a backup is verified and your recovery key is saved: automatically on Windows, and after your approval on a Mac with macOS 26 or later. Otherwise Life does not encrypt those files. Backups are encrypted, and phones encrypt keys and passwords.
 
 ## On your computer
 
@@ -42,7 +42,13 @@ The files are in `~/Library/Application Support/Life` on a Mac, and `%LOCALAPPDA
 | Saved copies in **Codes and passwords** | Yes, with your separate Vault recovery key; the computer holds only ciphertext, record IDs, sizes and deleted IDs |
 | Backups | Yes |
 
-### Turn on encryption on a Mac
+### A new install on a Mac
+
+Opened from Applications on macOS 26 or later, Life encrypts its empty folder at the first launch. It asks for nothing and needs no backup first. If macOS refuses, setup goes on without encryption. Setup and **Settings → Computer → Encryption** say why when your Mac can't encrypt.
+
+After a restart, macOS may show a window asking for a password to open Life's volume. You can close it: Life opens the volume by itself. To stop the window, open **Encryption** on your paired phone, tap **Stop asking** and approve with your computer's password.
+
+### Turn on encryption on a Mac that already has Life
 
 Life asks once, and the switch stays in **Settings → Computer → Encryption**. It needs macOS 26 or later, a backup verified on this Mac in the last 48 hours (voice backups too when recordings exist), a saved recovery key, and free space for a second copy of Life's folder plus 10 GiB.
 

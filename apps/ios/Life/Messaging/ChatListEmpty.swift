@@ -10,8 +10,25 @@ struct ChatListEmpty: View {
     let title: String
     let message: String
     var mark: Glyph.Mark = .bubble
+    /// The one thing that fills it: its words, and the tap, given the id its page zooms out of.
+    var action: (title: String, open: (String) -> Void)?
+    @State private var zoomScope = UUID()
 
     var body: some View {
+        VStack(spacing: Metrics.Spacing.l) {
+            words
+            if let action {
+                let source = zoomID(zoomScope, "action")
+                Button(action.title) { action.open(source) }
+                    .buttonStyle(.pill(.filled))
+                    .pageZoomSource(source)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, Metrics.Spacing.xl).padding(.top, Metrics.Spacing.xl).padding(.bottom, Metrics.Spacing.l)
+    }
+
+    private var words: some View {
         VStack(spacing: Metrics.Spacing.s) {
             Glyph(mark, size: Metrics.Chat.rowFace / 2).foregroundStyle(Palette.muted)
                 .frame(width: Metrics.Chat.rowFace, height: Metrics.Chat.rowFace)
@@ -21,8 +38,6 @@ struct ChatListEmpty: View {
             Text(message).font(.body15).foregroundStyle(Palette.muted)
         }
         .multilineTextAlignment(.center)
-        .frame(maxWidth: .infinity)
-        .padding(.horizontal, Metrics.Spacing.xl).padding(.top, Metrics.Spacing.xl).padding(.bottom, Metrics.Spacing.l)
         .accessibilityElement(children: .combine)
     }
 }

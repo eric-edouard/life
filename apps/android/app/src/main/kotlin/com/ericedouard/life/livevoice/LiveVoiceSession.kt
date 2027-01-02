@@ -108,6 +108,8 @@ data class LiveVoiceState(
     val level: Float = 0f,
     val notice: String? = null,
     val isPermissionRefused: Boolean = false,
+    /** The one step that settles what `notice` says, when it is known. */
+    val step: LiveVoiceStep? = null,
     /** Typed words never sent, or never answered over a lost connection, restored to the field once. */
     val returnedDraft: String? = null,
 ) {
@@ -183,6 +185,7 @@ class LiveVoiceSession(
 
     /** Checks `GET /live-voice` alongside thread refreshes; errors change nothing. */
     suspend fun refreshAvailability() {
+        val seen = _state.value
         val loaded = try {
             withContext(ioDispatcher) { transport.checkAvailable() }
         } catch (_: CancellationException) {
@@ -191,7 +194,26 @@ class LiveVoiceSession(
             return
         }
         onPresenceChanged(loaded)
-        _state.update { it.copy(info = loaded) }
+        _state.update {
+            val isSettled = loaded != null && it.step == seen.step && it.step.isSettledBy(loaded)
+            if (isSettled) it.copy(info = loaded, notice = null, step = null) else it.copy(info = loaded)
+        }
+    }
+
+    /** A voice is ready on his computer: what it lacked is there. A refused key still counts as one, so only another
+     * company's voice settles that. */
+    private fun LiveVoiceStep?.isSettledBy(info: LiveVoiceInfo): Boolean {
+        val setup = (this as? LiveVoiceStep.Setup)?.setup ?: return false
+        return setup.need != LiveVoiceSetup.Need.RefusedKey || (setup.provider != null && setup.provider != info.id)
+    }
+
+    /** `provider` took a new key. */
+    fun keyTaken(provider: String) {
+        _state.update {
+            val setup = (it.step as? LiveVoiceStep.Setup)?.setup
+            val isSettled = setup != null && setup.need != LiveVoiceSetup.Need.Off && (setup.provider == null || setup.provider == provider)
+            if (isSettled) it.copy(notice = null, step = null) else it
+        }
     }
 
     /** Starts a live voice conversation. Opens the mic immediately so early words are buffered until `ready`. */
@@ -222,6 +244,7 @@ class LiveVoiceSession(
                 level = 0f,
                 notice = null,
                 isPermissionRefused = false,
+                step = null,
             )
         }
         startJob = scope.launch {
@@ -297,7 +320,7 @@ class LiveVoiceSession(
 
     /** Takes the conversation up again by itself, unless it never began, this phone was signed out, or the limit passed. */
     private fun connectionLost(gen: Long, attempt: Int, error: Throwable?) {
-        val isSignOut = error is LifeError.NotPaired || error is LifeError.UnknownPhone
+        val isSignOut = error.isSignOut
         val afterMs: Long
         val lost: List<Job?>
         synchronized(lock) {
@@ -320,7 +343,7 @@ class LiveVoiceSession(
             }
         }
         if (afterMs < 0) {
-            finish(gen, notice = if (isSignOut) null else CONNECTION_LOST_NOTICE, notifyServer = false)
+            finishLost(gen, error)
             return
         }
         lost.forEach { it?.cancel() }
@@ -370,7 +393,7 @@ class LiveVoiceSession(
     }
 
     fun dismissNotice() {
-        _state.update { it.copy(notice = null, isPermissionRefused = false) }
+        _state.update { it.copy(notice = null, isPermissionRefused = false, step = null) }
     }
 
     /** Pairing changed or unpaired: ends any live conversation and clears remembered presence. */
@@ -481,8 +504,10 @@ class LiveVoiceSession(
             is LiveVoiceEvent.Ended -> {
                 if (event.reason == "goodbye") {
                     beginGoodbyeDrain(gen, notice = event.message)
+                } else if (event.setup?.need == LiveVoiceSetup.Need.Unpaired && !event.message.isNullOrBlank()) {
+                    finishLost(gen, LifeError.UnknownPhone)
                 } else {
-                    finish(gen, notice = event.message, notifyServer = false)
+                    finish(gen, notice = event.message, notifyServer = false, step = event.setup?.let(LiveVoiceStep::Setup))
                 }
             }
         }
@@ -648,8 +673,7 @@ class LiveVoiceSession(
                 if (retryable) {
                     connectionLost(gen, attempt, e)
                 } else {
-                    val isSignOut = e is LifeError.NotPaired || e is LifeError.UnknownPhone
-                    finish(gen, notice = if (isSignOut) null else CONNECTION_LOST_NOTICE, notifyServer = false)
+                    finishLost(gen, e)
                 }
                 return false
             }
@@ -659,7 +683,15 @@ class LiveVoiceSession(
 
     private fun isStale(gen: Long) = synchronized(lock) { generation != gen }
 
-    private fun finish(gen: Long, notice: String?, notifyServer: Boolean) {
+    private val Throwable?.isSignOut get() = this is LifeError.NotPaired || this is LifeError.UnknownPhone
+
+    /** Only a pairing proven gone offers to pair again. */
+    private fun finishLost(gen: Long, error: Throwable?) {
+        if (error is LifeError && error.isSignOut) finish(gen, notice = error.reason, notifyServer = false, step = LiveVoiceStep.Pair)
+        else finish(gen, notice = CONNECTION_LOST_NOTICE, notifyServer = false)
+    }
+
+    private fun finish(gen: Long, notice: String?, notifyServer: Boolean, step: LiveVoiceStep? = null) {
         val activeConversation: String?
         val stJob: Job?
         val sJob: Job?
@@ -710,6 +742,7 @@ class LiveVoiceSession(
                 level = 0f,
                 notice = notice?.takeIf { msg -> msg.isNotBlank() },
                 isPermissionRefused = false,
+                step = step.takeIf { _ -> !notice.isNullOrBlank() },
                 returnedDraft = returned ?: it.returnedDraft,
             )
         }

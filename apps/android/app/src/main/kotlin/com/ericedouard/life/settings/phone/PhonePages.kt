@@ -21,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.neverEqualPolicy
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -39,14 +40,14 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
-import androidx.health.connect.client.PermissionController
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
+import com.ericedouard.life.health.HealthAccess
 import com.ericedouard.life.health.HealthAvailability
 import com.ericedouard.life.health.HealthConnectReader
-import com.ericedouard.life.health.HealthPermissions
 import com.ericedouard.life.health.HealthStatus
 import com.ericedouard.life.health.HealthSyncWorker
+import com.ericedouard.life.health.rememberHealthRequest
 import com.ericedouard.life.location.mayAlwaysLocate
 import com.ericedouard.life.pendant.PendantState
 import com.ericedouard.life.pendant.SyncService
@@ -70,6 +71,7 @@ import com.ericedouard.life.settings.SwitchRow
 import com.ericedouard.life.settings.WhileInFront
 import com.ericedouard.life.settings.openSettings
 import com.ericedouard.life.settings.text
+import kotlinx.coroutines.launch
 
 /** Life light, dark, or as the phone is: his pick at once, what this phone kept while Life is out of reach. Android
  * keeps it for the app, so the next start opens in it. */
@@ -176,17 +178,14 @@ internal fun permissionsSummary(app: App): String {
     val total = PhonePermission.asked(state).size
     var healthAvailability by remember { mutableStateOf(HealthConnectReader.availability(context)) }
     val store = app.store
-    val healthGranted by store.healthGranted.collectAsStateWithLifecycle()
+    val healthAccess by store.health.state.collectAsStateWithLifecycle()
     val healthEnabled by store.healthStore.isEnabled.collectAsStateWithLifecycle()
     WhileInFront {
         healthAvailability = HealthConnectReader.availability(context)
-        if (healthAvailability == HealthAvailability.Available) {
-            val granted = runCatching { HealthConnectReader.grantedPermissions(context) }.getOrDefault(emptySet())
-            store.setHealthGranted(granted)
-        }
+        if (healthAvailability == HealthAvailability.Available) store.refreshHealth()
     }
     if (healthAvailability != HealthAvailability.Available) return "$allowed of $total allowed"
-    val healthStatus = HealthStatus.of(healthAvailability, healthGranted, healthEnabled)
+    val healthStatus = HealthStatus.of(healthAvailability, healthAccess, healthEnabled)
     val extra = if (healthStatus.isActive) 1 else 0
     return "${allowed + extra} of ${total + 1} allowed"
 }
@@ -200,22 +199,14 @@ internal fun PermissionsContent(app: App) {
     var allowed by rememberAllowed(state)
     val locationOn by app.store.locationSwitch.isEnabled.collectAsStateWithLifecycle()
     var healthAvailability by remember { mutableStateOf(HealthConnectReader.availability(context)) }
-    val healthGranted by app.store.healthGranted.collectAsStateWithLifecycle()
+    val healthAccess by app.store.health.state.collectAsStateWithLifecycle()
     val healthEnabled by app.store.healthStore.isEnabled.collectAsStateWithLifecycle()
     WhileInFront {
         healthAvailability = HealthConnectReader.availability(context)
-        val granted = runCatching { HealthConnectReader.grantedPermissions(context) }.getOrDefault(emptySet())
-        app.store.setHealthGranted(granted)
+        app.store.refreshHealth()
     }
-    val healthLauncher = rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) { granted ->
-        app.store.setHealthGranted(granted)
-        val hasAny = HealthPermissions.READ_SLEEP in granted || HealthPermissions.READ_EXERCISE in granted
-        if (hasAny) {
-            app.store.healthStore.setEnabled(true)
-            HealthSyncWorker.schedule(context)
-            HealthSyncWorker.syncNow(context)
-        }
-    }
+    val scope = rememberCoroutineScope()
+    val healthRequest = rememberHealthRequest(app.store.health) { app.store.refreshHealth(it) }
     fun explains(permission: PhonePermission) = permission.names.any { activity?.shouldShowRequestPermissionRationale(it) == true }
     fun openSettings() =
         context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri()))
@@ -266,7 +257,7 @@ internal fun PermissionsContent(app: App) {
             }
             HealthPermissionRow(
                 availability = healthAvailability,
-                granted = healthGranted,
+                access = healthAccess,
                 isEnabled = healthEnabled,
                 onToggle = { enabled ->
                     app.store.healthStore.setEnabled(enabled)
@@ -277,7 +268,8 @@ internal fun PermissionsContent(app: App) {
                         HealthSyncWorker.cancel(context)
                     }
                 },
-                onAllow = { healthLauncher.launch(HealthConnectReader.readPermissions) },
+                onAllow = healthRequest.ask,
+                onCheck = { scope.launch { app.store.refreshHealth() } },
                 onUpdate = { HealthConnectReader.openUpdate(context) },
                 onOpenSettings = { HealthConnectReader.openSettings(context) },
             )
@@ -289,19 +281,26 @@ internal fun PermissionsContent(app: App) {
 @Composable
 private fun HealthPermissionRow(
     availability: HealthAvailability,
-    granted: Set<String>,
+    access: HealthAccess.State,
     isEnabled: Boolean,
     onToggle: (Boolean) -> Unit,
     onAllow: () -> Unit,
+    onCheck: () -> Unit,
     onUpdate: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     val why = "Reads sleep and workouts, read-only"
-    val status = HealthStatus.of(availability, granted, isEnabled)
+    val status = HealthStatus.of(availability, access, isEnabled)
     when (status) {
         HealthStatus.Unavailable -> PlainRow("Health Connect", "${status.label}\n$why")
         HealthStatus.UpdateRequired -> PlainRow("Health Connect", "${status.label}\n$why", trailing = {
             RowButton("Update", "Health Connect", onUpdate)
+        })
+        HealthStatus.Unread -> PlainRow("Health Connect", "${status.label}\n$why", trailing = {
+            RowButton("Try again", "Health Connect", onCheck)
+        })
+        HealthStatus.Refused -> PlainRow("Health Connect", "${status.label}\nAllow sleep or workouts in Health Connect", trailing = {
+            RowButton("Open", "Health Connect", onOpenSettings)
         })
         HealthStatus.NeedsPermission -> PlainRow("Health Connect", "${status.label}\n$why", trailing = {
             RowButton("Allow", "Health Connect", onAllow)

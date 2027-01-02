@@ -80,6 +80,7 @@ struct AIAccountsOverviewTests {
             ("open_agents_settings", MainSessionFailureAction.openAgentsSettings),
             ("open_ai_accounts", .openAIAccounts),
             ("sign_in_on_computer", .signInOnComputer),
+            ("set_up_ai", .setUpAI),
             ("future_action", .unknown),
         ] {
             let json = """

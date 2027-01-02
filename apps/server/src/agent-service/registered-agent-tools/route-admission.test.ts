@@ -144,6 +144,7 @@ const HIS_DATA = [
   "/admin/run",
   "/storage/encryption",
   "/code-saves",
+  "/vault/items",
   "/vault/1password",
   "/vault/1password/connect",
   "/vault/1password/disconnect",

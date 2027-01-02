@@ -181,7 +181,7 @@ internal class OwnerCodes(
                     if (journal != null) {
                         saved = journal.saves.records.mapNotNull { record -> journal.labels[record.id]?.let { Item(it, record) } }
                         pending = journal.pending != null
-                        checkingDeletions = journal.saves.deleted.isNotEmpty()
+                        checkingDeletions = journal.cancelling != null || journal.saves.deleted.isNotEmpty()
                     }
                 }
                 refresh(session)
@@ -366,7 +366,21 @@ internal class OwnerCodes(
                             recoveryCode = recovery.code
                             return@withContext
                         }
-                        val host = if (remove) null else try {
+                        val known = bound.exists() && bound.readText() == session.identifier("pairing")
+                        val removalKey = if (remove) {
+                            val journal = checkNotNull(local)
+                            val key = journal.unlock(deviceKey("copies." + journal.saves.vault))
+                            checkVisit()
+                            check(known)
+                            journal.remove(checkNotNull(item?.record?.id ?: journal.pending?.save?.id))
+                            journal.write(file)
+                            saved = saved.filterNot { it.id == item?.id }
+                            items = items.filterNot { it.id == item?.id }
+                            pending = journal.pending != null
+                            checkingDeletions = true
+                            key
+                        } else null
+                        val host = try {
                             client.readCodeSaves()
                         } catch (e: LifeError) {
                             if (save || code != null || (e !== LifeError.Unreachable && !(e is LifeError.Failed && e.isGateways))) throw e
@@ -374,14 +388,13 @@ internal class OwnerCodes(
                             null
                         }
                         checkVisit()
-                        val known = bound.exists() && bound.readText() == session.identifier("pairing")
                         if (offline && !known) {
                             check(item == null)
                             return@withContext
                         }
                         val journal = local?.takeUnless {
                             val mismatch = host != null && host.vault != it.saves.vault
-                            check(!mismatch || it.isEmpty)
+                            check(!mismatch || it.canAdopt(known))
                             mismatch
                         } ?: run {
                             if (host != null && code == null) {
@@ -399,21 +412,14 @@ internal class OwnerCodes(
                                 check(host.vault == recovery.identity)
                                 host.records.forEach { recovery.restore(it.decoded()) }
                             }
-                            VaultCopies.enroll(recovery, deviceKey("copies." + recovery.identity), file)
+                            VaultCopies.enroll(recovery, deviceKey("copies." + recovery.identity), file, sameComputer = known)
                         }
-                        val key = journal.unlock(deviceKey("copies." + journal.saves.vault))
+                        val key = removalKey ?: journal.unlock(deviceKey("copies." + journal.saves.vault))
                         checkVisit()
                         needsKey = false
                         hasRecoveryKey = true
-                        if (remove) {
-                            check(known)
-                            journal.remove(checkNotNull(item?.record?.id ?: journal.pending?.save?.id))
-                            journal.write(file)
-                            saved = saved.filterNot { it.id == item?.id }
-                            items = items.filterNot { it.id == item?.id }
-                        }
                         pending = journal.pending != null
-                        checkingDeletions = journal.saves.deleted.isNotEmpty()
+                        checkingDeletions = journal.cancelling != null || journal.saves.deleted.isNotEmpty()
                         if (acknowledged || host != null) {
                             kept.writeText(key.identity)
                             recoveryCode = null
@@ -428,7 +434,7 @@ internal class OwnerCodes(
                                 return@withContext
                             }
                             bound.writeText(session.identifier("pairing"))
-                            var useFirstRead = !remove
+                            var useFirstRead = true
                             suspend fun sync() {
                                 journal.sync(file, key, {
                                     checkVisit()

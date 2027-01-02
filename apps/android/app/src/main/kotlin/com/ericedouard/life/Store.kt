@@ -48,6 +48,7 @@ import com.ericedouard.life.dictation.OggOpusWriter
 import com.ericedouard.life.files.PhoneFiles
 import com.ericedouard.life.files.readNotificationSound
 import com.ericedouard.life.health.HealthAPI
+import com.ericedouard.life.health.HealthAccess
 import com.ericedouard.life.health.HealthConnectReader
 import com.ericedouard.life.health.HealthCursorStore
 import com.ericedouard.life.health.HealthSync
@@ -97,6 +98,7 @@ import com.ericedouard.life.press.ButtonReport
 import com.ericedouard.life.press.PressCoordinator
 import com.ericedouard.life.press.PressMode
 import com.ericedouard.life.pendant.RecordingState
+import com.ericedouard.life.pendant.SyncService
 import com.ericedouard.life.pendant.SystemPendantNotices
 import com.ericedouard.life.pendant.UploadWorker
 import com.ericedouard.life.push.AndroidLiveNotificationSink
@@ -253,15 +255,18 @@ class Store(private val context: Context) {
         HealthSyncWorker.cancel(context)
     }
     @Volatile private var lastHealthSyncAttemptMs: Long = 0L
-    private val _healthGranted = MutableStateFlow<Set<String>>(emptySet())
-    val healthGranted: StateFlow<Set<String>> = _healthGranted.asStateFlow()
-    fun setHealthGranted(granted: Set<String>) {
-        _healthGranted.value = granted
+    val health by lazy { HealthAccess(refusals) { HealthConnectReader.grantedPermissions(context) } }
+    /** Reads what Health Connect allows, and starts reading his sleep and workouts once he has just allowed it. */
+    suspend fun refreshHealth(answer: Set<String>? = null) {
+        if (!health.refresh(answer)) return
+        healthStore.setEnabled(true)
+        HealthSyncWorker.schedule(context)
+        HealthSyncWorker.syncNow(context)
     }
     val healthSync by lazy {
         HealthSync(
             availability = { HealthConnectReader.availability(context) },
-            grantedPermissions = { HealthConnectReader.grantedPermissions(context).also { _healthGranted.value = it } },
+            grantedPermissions = { HealthConnectReader.grantedPermissions(context) },
             cursors = healthStore,
             currentPairingId = ::currentVoicePairingId,
             readSleep = { from, to -> HealthConnectReader.readSleep(context, from, to) },
@@ -1359,6 +1364,7 @@ class Store(private val context: Context) {
                 override val hasPendant get() = pendant.chosen.value != null
                 override val kind get() = pendant.kind
                 override val isSyncOn get() = pendant.isSyncOn
+                override val isAllowed get() = SyncService.maySyncPendant(context)
                 override val status get() = pendant.status
                 override fun askRecording(toRecord: Boolean) {
                     pendant.recordingAsked.trySend(toRecord)

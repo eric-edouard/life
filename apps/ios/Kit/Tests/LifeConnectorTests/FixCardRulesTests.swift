@@ -256,6 +256,72 @@ private func decodeFixCard(
             == .reconnectNetwork("messenger"))
 }
 
+@Test func aStoppedNetworkOffersTheStepOnlyItsComputerCanDo() throws {
+    let noAccess = #"{"kind":"permission","check":"full_disk_access","done":false}"#
+    func integrations(_ id: String, _ requirement: String, _ more: String = "") throws -> IntegrationList {
+        try JSONDecoder.wire.decode(
+            IntegrationList.self,
+            from: Data(
+                #"[{"id":"\#(id)","name":"N","group":"messaging","icon":"n","privacy":"","requirements":[\#(requirement)],"state":"waiting_on_user"\#(more)}]"#
+                    .utf8))
+    }
+    func settings(_ steps: [String: String]) throws -> SettingsView {
+        let rows = steps.map {
+            #"{"id":"\#($0.key)","label":"L","section":"host","status":"\#($0.value)","canOpen":false}"#
+        }
+        return try JSONDecoder.wire.decode(
+            SettingsView.self,
+            from: Data(#"{"sections":[],"settings":[],"macSteps":[\#(rows.joined(separator: ","))]}"#.utf8))
+    }
+    func reach(_ state: String) throws -> NetworkReach {
+        try JSONDecoder.wire.decode(NetworkReach.self, from: Data(#"{"state":"\#(state)"}"#.utf8))
+    }
+    let signedOut = try reach("signed_out")
+    let access = "permission:full_disk_access"
+
+    // iMessage is no bridge: its integration is `source:imessage`.
+    let imessage = try integrations("source:imessage", noAccess)
+    for status in ["needed", "broken", "waiting"] {
+        let step = signedOut.computerStep(
+            for: "imessage", integrations: imessage, settings: try settings([access: status]))
+        #expect(step?.id == access)
+    }
+    for status in ["done", "unknown"] {
+        #expect(
+            signedOut.computerStep(for: "imessage", integrations: imessage, settings: try settings([access: status]))
+                == nil)
+    }
+    // Windows has no such step, and nothing is offered before the settings are read.
+    #expect(signedOut.computerStep(for: "imessage", integrations: imessage, settings: try settings([:])) == nil)
+    #expect(signedOut.computerStep(for: "imessage", integrations: imessage, settings: nil) == nil)
+    #expect(
+        signedOut.computerStep(for: "imessage", integrations: nil, settings: try settings([access: "needed"])) == nil)
+    // No Messages library there: no permission reads it.
+    let absent = try integrations("source:imessage", noAccess, #","storeAbsent":true"#)
+    #expect(
+        signedOut.computerStep(for: "imessage", integrations: absent, settings: try settings([access: "needed"])) == nil
+    )
+    // A check that couldn't be read is no refusal.
+    let unread = try integrations(
+        "source:imessage", #"{"kind":"permission","check":"full_disk_access","done":false,"isUnread":true}"#)
+    #expect(
+        signedOut.computerStep(for: "imessage", integrations: unread, settings: try settings([access: "needed"])) == nil
+    )
+
+    // A network the phone can't sign in to has its own step there; one it can keeps Reconnect.
+    let both = try settings([access: "needed", "network:line": "needed"])
+    let keys = try integrations("network:line", #"{"kind":"key","name":"LINE","done":false}"#)
+    #expect(signedOut.computerStep(for: "line", integrations: keys, settings: both)?.id == "network:line")
+    let reconnectable = try integrations("network:line", "", #","canReconnectFromPhone":true"#)
+    #expect(signedOut.computerStep(for: "line", integrations: reconnectable, settings: both) == nil)
+    #expect(
+        signedOut.reconnectPage(for: "line", integrations: reconnectable, card: nil) == .reconnectNetwork("line"))
+
+    for state in ["ready", "connecting", "down", "unknown"] {
+        #expect(try reach(state).computerStep(for: "imessage", integrations: imessage, settings: both) == nil)
+    }
+}
+
 @Test func signedOutWhatsAppOffersPhoneRecovery() throws {
     let integrations = try JSONDecoder.wire.decode(
         IntegrationList.self,

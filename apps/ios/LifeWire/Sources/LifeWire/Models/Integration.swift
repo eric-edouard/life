@@ -135,6 +135,9 @@ public struct Integration: Decodable, Sendable, Equatable, Identifiable {
         requirements.contains { $0.kind == "permission" && $0.check == "full_disk_access" && $0.isUnread == true }
     }
 
+    /// Full Disk Access is what stops it. A library that isn't there can't be read with any permission.
+    public var isStoppedByAccess: Bool { needsFullDiskAccess && storeAbsent != true }
+
     public var isWorkingOrConnecting: Bool { state == .connecting || state == .working }
 }
 

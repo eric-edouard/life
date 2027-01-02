@@ -43,6 +43,7 @@ struct DraftCard: View {
     @Environment(ThreadRequests.self) private var cards
     @Environment(ComposerStore<AskAttachment>.self) private var composers
     @Environment(ReadStore<AgentWorkNow>.self) private var agentWork
+    @Environment(ReadStore<IntegrationList>.self) private var integrations
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(\.isTopLayer) private var isTopLayer
     @Environment(\.openURL) private var openURL
@@ -107,6 +108,7 @@ struct DraftCard: View {
         }
         .motion(Motion.turn, value: isDiscarded)
         .task(id: isRedrafting) { await followSteps() }
+        .task(id: sendBlocker) { if sendBlocker == .signedOut { await life.refreshIntegrations() } }
         .task(id: life.runs.heardAt(.answer(ref: card.ref))) { await watchStillWorking() }
         .task(id: card.scheduledFor) { await followSchedule() }
         .onChange(of: confirmedCount) { old, new in
@@ -385,7 +387,8 @@ struct DraftCard: View {
             isMessageEdit: draft.replacesMessage != nil, namesRecipient: card.isGuessed || context == .matter,
             sendAt: card.sendAt,
             notice: taps.refusal(of: card.ref, cardVersion: card.cardVersion) ?? (isNotChanged ? "Not changed" : nil),
-            whyNotSend: whyNotSend(draft), blockedBy: blockedBy,
+            whyNotSend: whyNotSend(draft), keepsRecoveryRoom: sendBlocker != nil, recovery: sendRecovery,
+            blockedBy: blockedBy,
             whyNotOption: { option in
                 card.request?.unavailableProofReason(forOption: option.id, failedFileIDs: failedReviewFileIDs)
             },
@@ -428,14 +431,31 @@ struct DraftCard: View {
     /// On `.card`, `RequestReviewFilesView` already shows the single proof error beside Retry, while `whyNotOption` disables
     /// Send and `moreMenu` options and preserves their accessible reason.
     private func whyNotSend(_ draft: RequestForOwner.Draft) -> String? {
-        if context != .card, let sendID = answers.send?.id,
-            let proofWhy = card.request?.unavailableProofReason(
-                forOption: sendID, failedFileIDs: failedReviewFileIDs)
-        {
-            return proofWhy
-        }
+        if context != .card, let proofWhy { return proofWhy }
         if life.isOutOfReach { return "Your computer is offline" }
         return messaging.whyNotSendDraft(through: draft.isMail ? nil : draft.channel, in: card.chatTarget)
+    }
+
+    private var proofWhy: String? {
+        answers.send.flatMap {
+            card.request?.unavailableProofReason(forOption: $0.id, failedFileIDs: failedReviewFileIDs)
+        }
+    }
+
+    /// What holds Send that he can lift from here. In its chat, and on a page with that chat's composer, the notices
+    /// already offer it (`ChatNetworkNotice`, `ChatComposer`): never a second time. A proof file that didn't load comes
+    /// first, and signing in would not lift it.
+    private var sendBlocker: SendBlocker? {
+        guard context != .chat, let draft = card.draft, !draft.isMail, proofWhy == nil else { return nil }
+        let blocker = messaging.sendBlocker(through: draft.channel, in: card.chatTarget)
+        return blocker == .unpaired && context == .card && card.request?.chatPage != nil ? nil : blocker
+    }
+
+    private var sendRecovery: SendRecovery? {
+        guard sendBlocker != nil, let channel = card.draft?.channel else { return nil }
+        return messaging.sendRecovery(
+            through: channel, in: card.chatTarget, integrations: integrations[""].value,
+            card: cards.signInCard(for: channel))
     }
 
     // MARK: His taps

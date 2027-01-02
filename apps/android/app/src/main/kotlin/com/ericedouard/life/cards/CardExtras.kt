@@ -33,6 +33,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
+import com.ericedouard.life.messaging.heldSendOf
+import com.ericedouard.life.messaging.openRecovery
 import com.ericedouard.life.thread.AskedFrom
 import com.ericedouard.life.thread.AskField
 import com.ericedouard.life.R
@@ -424,6 +426,8 @@ data class PeopleWalkPage(val initialRefs: List<String>) : Page {
                         discard = { option -> ask.card?.let { app.discard(option, it) } },
                         signIns = app.store.signIns,
                         refresh = app::refresh,
+                        held = app.heldSendOf(ask.card),
+                        onRecover = app::openRecovery,
                         onSkip = ::advance,
                         onDone = ::advance,
                         everyone = peopleDirectory,

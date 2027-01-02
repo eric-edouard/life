@@ -50,19 +50,20 @@ extension PaymentCard {
     /// Fills the page with the card `read` gives after Face ID. Answers what to tell him; nil: the screen shows it.
     public func fill(_ read: () async -> PaymentCard?, with fill: Fill) async -> String? {
         guard step != .filling else { return nil }
-        let (before, asked) = (step, round)
+        letGo()
+        let asked = round
         step = .filling
         let read = await read()
         guard asked == round else { return nil }
         guard let read else {
-            step = before
+            step = .ready
             return "Card not filled"
         }
         let outcome = await fill(read.parts, false)
         guard asked == round else { return nil }
         switch outcome {
         case .failed(let why):
-            step = before
+            step = .ready
             return why
         case .filled(let kinds):
             (card, placed) = (read, kinds)
@@ -91,7 +92,7 @@ extension PaymentCard {
     /// The screen is gone or away: the card goes with it.
     public func letGo() {
         round += 1
-        (card, byHand) = (nil, [])
+        (card, byHand, placed) = (nil, [], [])
         if step != .filled { step = .ready }
     }
 

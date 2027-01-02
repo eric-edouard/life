@@ -16,6 +16,7 @@ class SystemComputerNotice(private val context: Context) : ComputerNotice {
     override fun post(change: ComputerReach.Change): Boolean {
         if (!manager.areNotificationsEnabled()) return false
         manager.createNotificationChannel(NotificationChannel(CHANNEL, "Your computer", NotificationManager.IMPORTANCE_DEFAULT))
+        if (manager.getNotificationChannel(CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE) return false
         val (title, words) = when (change) {
             ComputerReach.Change.Down ->
                 "Your computer isn’t answering" to "Life can’t reach it right now. Everything waits safely on this phone until it’s back."
