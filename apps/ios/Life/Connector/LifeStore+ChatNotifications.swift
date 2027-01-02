@@ -183,7 +183,9 @@ extension LifeStore {
                 let request = AnswerRequest(
                     ref: submitted.ref, options: [OwnerComposedMessage.send], cardVersion: submitted.cardVersion)
                 let ended = await answer(request, for: paired, delivery: .sendNow)
-                let delivery = DraftDelivery(ended)
+                // `.idle`: another pairing began during the send, so nothing proves it stayed here.
+                let delivery: DraftDelivery =
+                    if case .idle = ended { .mayHaveGone() } else { DraftDelivery(ended) }
                 await Self.removeChatNotifications(named: [pushId])
                 switch delivery {
                 case .sent:
