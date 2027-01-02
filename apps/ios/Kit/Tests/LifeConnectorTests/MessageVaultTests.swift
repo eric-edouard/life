@@ -454,6 +454,56 @@ private func vaultJSON(
     #expect(visit.context == nil)
 }
 
+@MainActor @Test func messageVaultFirstSave() async throws {
+    for cancel in [true, false] {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let api = FakeLife()
+        let messaging = MessagingStore(api: api, generation: PairingGeneration())
+        let life = PairedLife(origin: lifeA, clientID: "test", generation: 1)
+        messaging.pairedLife = { life }
+        let device = SyntheticKey()
+        let file = directory.appendingPathComponent("code-copies/records")
+        let page = try vaultPage("Password: syntheticviolet", merged: true)
+        let linked = try MessageVault(
+            root: directory.appendingPathComponent("message-vault"),
+            origin: lifeA.absoluteString, client: "test"
+        ) { _ in device }
+        try await linked.enable(reason: "enable")
+        let ticket = try #require(await linked.ticket())
+        try await linked.capture(page, ticket: ticket)
+        let codes = OwnerCodes(directory: directory, visit: VaultVisit { _, _ in true }, deviceKey: { _ in device })
+        defer { codes.lock() }
+        api.codeRead = { nil }
+        api.codeWrite = { _ in throw MCPError.unreachable }
+        api.paged = { _ in try vaultJSON("Password: syntheticviolet") }
+        await codes.pair(life, messaging: messaging, api: api).value
+        let source = try #require(codes.items.first)
+        await codes.show(source, save: true)
+        let offered = try #require(codes.recoveryCode)
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+        if cancel {
+            codes.lock()
+            let other = VaultRecovery()
+            let first = try #require(page.messages.first)
+            let message = try #require(VaultMessage.read(first, in: page))
+            let record = try other.seal(message, verified: Date())
+            let host = CodeSaves(vault: other.identity, records: [record], deleted: [])
+            api.codeRead = { host }
+            await codes.unlock()
+            #expect(codes.needsKey)
+            await codes.unlock(code: offered)
+            #expect(!FileManager.default.fileExists(atPath: file.path))
+            await codes.unlock(code: other.code)
+            #expect(codes.items.contains { $0.saved })
+        } else {
+            await codes.show(source, save: true, acknowledged: true)
+            let journal = try JSONDecoder().decode(VaultCopies.self, from: Data(contentsOf: file))
+            #expect(try journal.unlock(device, reason: "verify").code == offered)
+        }
+    }
+}
+
 @MainActor @Test func messageVaultOwnerController() async throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: directory) }

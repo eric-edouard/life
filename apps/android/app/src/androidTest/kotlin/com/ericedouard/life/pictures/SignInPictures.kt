@@ -151,6 +151,15 @@ class SignInPictures : Pictures() {
         see("Disconnecting deletes")
     }
 
+    @Test fun connectedWithoutTool() = at("vault-missing-tool", "Settings, Your Vault", "The token remains removable when the tool is missing.", "security", life = {
+        vault("""{"connected":true,"opFound":false,"opSupported":false}""")
+    }) {
+        scrollTo("Your Vault")
+        tap("Your Vault")
+        scrollTo("Install 1Password")
+        see("Disconnect")
+    }
+
     @Test fun onePasswordConnecting() = at("saved-logins-connect", "Settings, Your Vault", "Connect tapped: the three steps and the field for the token.", "security", Light, LargeText, life = {
         vault("""{"connected":false,"opFound":true,"opSupported":true,"opVersion":"2.30.0"}""")
     }) {
