@@ -45,13 +45,22 @@ const BARE_ASSIGNMENT = /[:=：][\t\p{Zs}]*\r?$/u;
 /** What a label is of, before its value: "password for the Wi-Fi", "mot de passe du site", "password (guests)". */
 const LABEL_OF =
   /(?:[\t\p{Zs}]*\([^()\r\n]{0,30}\)|[\t\p{Zs}]+(?:for|of|to|on|here|below|du|de|des|d['’]|pour|sur|provisoire|temporaire|actuel|wi-?fi|code|value)(?![\p{L}\p{N}])[^:=：.,!?\r\n]{0,40}?)?/u;
+// "was reset to" gives a value, "was reset" none.
 const ASSIGNED =
-  /["']?[\t\p{Zs}]*(?:[:=：]|(?:is|was|est|était|c['’]est)(?![\p{L}\p{N}])(?:[\t\p{Zs}]*[:=：])?)[\t\p{Zs}]*/u;
+  /(?:[\t\p{Zs}]+(?:\p{L}+[\t\p{Zs}]+){0,3}?(?:(?:re)?set|changed|updated|switched|changée?|modifiée?|réinitialisée?)[\t\p{Zs}]+(?:to|en|à)(?!\p{L})[\t\p{Zs}]*[:=：]?|["']?[\t\p{Zs}]*(?:[:=：]|(?:is|was|est|était|c['’]est)(?![\p{L}\p{N}])(?:[\t\p{Zs}]*[:=：])?))[\t\p{Zs}]*/u;
 /** A label with its assignment, then the value up to the end of its sentence. */
 const PASSWORD_VALUE = new RegExp(
   `(${PASSWORD.source}${LABEL_OF.source}${ASSIGNED.source})((?:(?!\\.(?:[\\t\\p{Zs}]|\\r?$))[^\\r])*)`,
   "giu"
 );
+/** The same said of who changes it: "I changed the password to tulip", "mets le mot de passe à tulipe". */
+const PASSWORD_CHANGED_TO = new RegExp(
+  `((?<![\\p{L}\\p{N}])(?:(?:re)?set|changed?|updated?|switch(?:ed)?|changez?|changé|modifiez?|modifié|mets|mettez|mis|réinitialisé)[\\t\\p{Zs}]+(?:[\\p{L}\\p{N}'’-]+[\\t\\p{Zs}]+){0,4}?${PASSWORD.source}[\\t\\p{Zs}]+(?:[\\p{L}\\p{N}'’-]+[\\t\\p{Zs}]+){0,3}?(?:to|en|à)[\\t\\p{Zs}]+)((?:(?!\\.(?:[\\t\\p{Zs}]|\\r?$))[^\\r])+)`,
+  "giu"
+);
+/** Why or how it is changed: "reset your password to continue", "modifiez votre mot de passe en ligne". */
+const WHY_OR_HOW =
+  /^(?:expire|change|continue|proceed|access|keep|protect|secure|help|log|sign|get|regain|restore|recover|start|finish|complete|avoid|prevent|unlock|activate|use|stay|be|make|ensure|view|see|receive|something|anything|quelques|ligne|cas|moins|tout|toute|\p{Ll}{3,}ant)(?=[,;:.!?)…]?(?:\s|$))/u;
 /** A code can be a word too, when its label assigns it: "Door code: tulip". "PIN:" alone is too ordinary a word. */
 const CODE_WORD = new RegExp(
   `((?!pin)${CODE.source}${ASSIGNED.source})((?:(?!\\.(?:[\\t\\p{Zs}]|\\r?$))[^\\r])+)`,
@@ -110,6 +119,7 @@ function saysNoValue(label: string, value: string) {
   const clause = (value.split(/[,;:!?(…]/u)[0] ?? "").trim();
   const count = clause.split(/\s+/).length;
   if (count > 1 && TITLE.test(clause)) return false;
+  if (/\s(?:to|en|à)\s+$/iu.test(label) && WHY_OR_HOW.test(value)) return true;
   const isColon = /[:=：][\t\p{Zs}]*$/u.test(label);
   if (!isColon && [QUALIFIES, IS_IN_STATE, STATE].some((r) => r.test(value)))
     return true;
@@ -375,6 +385,13 @@ function hideSecrets(texts: readonly string[], isSpeech: boolean): string[] {
         inPhrase ||= isPhrase;
         return label + HIDDEN;
       });
+    line = line.replace(
+      PASSWORD_CHANGED_TO,
+      (all, label: string, value: string) =>
+        value.startsWith(HIDDEN) || saysNoValue(label, value)
+          ? all
+          : label + HIDDEN
+    );
     line = line.replace(CODE_WORD, (all, label: string, value: string) =>
       // In speech only a code in capitals: a turn goes on after "the door code is".
       (isSpeech && !/^[A-Z]{4,8}(?![\p{L}\p{N}])/u.test(value)) ||

@@ -761,3 +761,42 @@ test("redact-shapes: the messages services send hide their code whole, wherever 
       expect(safe).not.toContain(code.slice(-3));
     }
 });
+
+test("redact-shapes: a password set or changed to a value hides it; the news that it was changed stays", () => {
+  for (const value of ["TempPass!", "tulip", "Blue House", "482913"])
+    for (const text of [
+      `Your password is being reset to ${value}`,
+      `Your password has been reset to ${value}. Sign in to change it.`,
+      `Your password was changed to ${value}`,
+      `The Wi-Fi password is now set to: ${value}`,
+      `I changed the password to ${value}`,
+      `Set the Wi-Fi password to ${value}`,
+      `Please change the password for the guests to ${value}`,
+      `J'ai changé le mot de passe en ${value}`,
+      `Mets le mot de passe du wifi à ${value}`,
+      `The password got changed to ${value}, tell Sam`,
+      `Votre mot de passe a été changé en ${value}`,
+      `Le mot de passe est réinitialisé à ${value}`,
+    ])
+      expect(leaksOf(text, new RegExp(value.slice(0, 5)))).toEqual([]);
+  expect(redact("The door code was changed to tulip")).not.toContain("tulip");
+  for (const text of [
+    "Your password is being reset.",
+    "Your password was changed yesterday",
+    "Your password has been reset by Sam",
+    "Your password is set to expire in 3 days.",
+    "Your password is set to never expire",
+    "Reset your password to continue",
+    "Change your password to protect your account",
+    "Please change your password to something stronger",
+    "Update your password to keep your account safe",
+    "Réinitialisez votre mot de passe en quelques clics",
+    "Modifiez votre mot de passe en cliquant ici",
+    "Votre mot de passe peut être modifié en ligne",
+    "The password was reset to the default one",
+    "Votre mot de passe a été modifié hier",
+    "Votre mot de passe a été modifié par Sam",
+  ])
+    for (const safe of [redact(text), redactSpokenSecrets(text)])
+      expect(safe).toBe(text);
+});
