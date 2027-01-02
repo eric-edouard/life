@@ -8,7 +8,7 @@
         @MainActor private static var endBefore: (@MainActor () -> Void)?
 
         /// How many more tries the computer answers that speech isn't set up (`E2E_COMPOSER_HOST_OFF`).
-        private static let hostOffLeft: Mutex<Int> = .init(
+        nonisolated private static let hostOffLeft: Mutex<Int> = .init(
             ProcessInfo.processInfo.environment["E2E_COMPOSER_HOST_OFF"].flatMap { Int($0) } ?? 0)
 
         /// Lands made-up words in any real field without opening the microphone; `E2E_COMPOSER_UNSURE` marks them, and

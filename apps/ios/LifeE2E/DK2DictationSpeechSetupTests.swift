@@ -28,8 +28,11 @@ import XCTest
         appears(setUp, "the recording still waits")
         XCTAssertFalse(stop.exists || tryAgain.exists, "nothing started by itself")
 
-        // Set up meanwhile: Try again is his, still blocked once, then the same words land.
+        // Set up while he was away: Try again is his, still blocked once, then the same words land.
         step(1)
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10), "in the background")
+        app.activate()
         appears(tryAgain, "nothing is left to set up")
         XCTAssertFalse(stop.exists || setUp.exists, "nothing started by itself")
         tapAtRest(tryAgain)

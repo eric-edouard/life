@@ -12,8 +12,6 @@ import Wire
 @Suite
 internal struct SpeechSetupTests {
     private static let audio: Data = pcm([(2, -20)])
-    private static let off: AppleThenHost.HostFailure = .init(
-        ServerClient.ClientError.server(status: 503, code: "transcription_off", message: "off"))
 
     /// A read of his computer, with its speech models and its `transcription` step where given.
     private static func read(models: String? = nil, mode: String = "full", step: String? = nil) throws -> SettingsView {
@@ -77,7 +75,10 @@ internal struct SpeechSetupTests {
                     heard.append(audio)
                     return heard.count
                 }
-                if count < 3 { throw Self.off }
+                if count < 3 {
+                    throw AppleThenHost.HostFailure(
+                        ServerClient.ClientError.server(status: 503, code: "transcription_off", message: "off"))
+                }
                 return .init(text: "Bonjour", isFromHost: true)
             },
             refused: { false })
