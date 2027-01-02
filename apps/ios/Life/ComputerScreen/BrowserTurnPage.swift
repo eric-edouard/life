@@ -15,6 +15,10 @@ struct BrowserTurnPage: View {
         @MainActor (AnswerRequest, PairedLife?, @escaping @MainActor (ActionState<ActionProof>) -> Void) async ->
         ActionState<ActionProof>
 
+    typealias Stream =
+        @MainActor (BrowserTurn.Viewport, PairedLife, @escaping @Sendable (BrowserTurnStream.Heard) -> Void)
+        async throws -> Void
+
     /// A page made for a phone stays one on a wide window.
     static let widest: CGFloat = 430
     private static let sideWidth: CGFloat = 200
@@ -27,6 +31,7 @@ struct BrowserTurnPage: View {
     @State private var paired: PairedLife?
     let savedCards: BrowserTurnSavedCards
     let send: @MainActor (BrowserTurn.LookRequest, PairedLife) async throws -> BrowserTurn.Answer
+    let stream: Stream
     let sendCard: @MainActor (BrowserTurn.CardWrite, PairedLife) async -> BrowserTurn.CardFillOutcome
     let answerRequest: Answer
     let close: () -> Void
@@ -36,6 +41,7 @@ struct BrowserTurnPage: View {
         paired: PairedLife?,
         savedCards: BrowserTurnSavedCards,
         send: @escaping @MainActor (BrowserTurn.LookRequest, PairedLife) async throws -> BrowserTurn.Answer,
+        stream: @escaping Stream,
         sendCard: @escaping @MainActor (BrowserTurn.CardWrite, PairedLife) async -> BrowserTurn.CardFillOutcome,
         answerRequest: @escaping Answer,
         close: @escaping () -> Void
@@ -44,6 +50,7 @@ struct BrowserTurnPage: View {
         _paired = State(initialValue: paired)
         self.savedCards = savedCards
         self.send = send
+        self.stream = stream
         self.sendCard = sendCard
         self.answerRequest = answerRequest
         self.close = close
@@ -113,6 +120,11 @@ struct BrowserTurnPage: View {
                 $turn, of: presentation.card, viewport: { viewport }, send: { try await send($0, paired) })
         }
         .onChange(of: turn.actions) { _, now in looks.giveWay(to: now) }
+        // Closed with the page or the app, and opened again with it: the browser on his computer stays as it is.
+        .task(id: isFollowing ? viewport : nil) {
+            guard isFollowing, let paired, let viewport else { return }
+            await looks.stream($turn) { try await stream(viewport, paired, $0) }
+        }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
             keyboardTop = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect)?.minY
         }

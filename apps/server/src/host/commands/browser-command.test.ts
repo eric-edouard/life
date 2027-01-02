@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 
 import { isHandCommand } from "../../core/helper-environment";
-import { parsePublicBrowserUrl } from "./browser-command";
+import { buildBrowserCommand, parsePublicBrowserUrl } from "./browser-command";
 
 test("parsePublicBrowserUrl allows http/https (including & and parentheses) and refuses unsafe or malformed URLs", () => {
   expect(parsePublicBrowserUrl("https://example.com/docs")).toBe(
@@ -21,5 +21,18 @@ test("parsePublicBrowserUrl allows http/https (including & and parentheses) and 
 
 test("isHandCommand admits browser alongside events, pair and visual", () => {
   expect(isHandCommand(["browser", "status"])).toBe(true);
+  expect(isHandCommand(["browser", "verify-checkout-url"])).toBe(true);
   expect(isHandCommand(["memory", "validate"])).toBe(false);
+});
+
+test("buildBrowserCommand exposes verify-checkout-url and hand --checkout-url", () => {
+  const cmd = buildBrowserCommand({ code: 0 });
+  const verify = cmd.commands.find((c) => c.name() === "verify-checkout-url");
+  expect(verify).toBeDefined();
+  expect(verify?.options.map((o) => o.long)).toEqual([
+    "--expect-item",
+    "--expect-total",
+  ]);
+  const hand = cmd.commands.find((c) => c.name() === "hand");
+  expect(hand?.options.map((o) => o.long)).toEqual(["--checkout-url"]);
 });

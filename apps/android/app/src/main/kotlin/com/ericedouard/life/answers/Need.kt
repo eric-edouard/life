@@ -40,6 +40,8 @@ data class Need(
     val site: String? = null,
     /** Whether a `browser` need is an inline CAPTCHA (`captcha`) or a full-screen page (`page`). */
     val mode: BrowserMode? = null,
+    /** A handed-over page's own address, when it opens as well with no cookies of Life's (`browser`, `page` only). */
+    val checkoutUrl: String? = null,
     /** When true, signing in lets the worker act on the site, not only read it (`signin`). */
     val interactive: Boolean? = null,
     /** What a payment code asks, in Life's words, and whether that is another amount than the card's. */
@@ -98,7 +100,7 @@ data class Need(
             url = o.orNull("url"), vendor = o.orNull("vendor"), place = o.orNull("place"), reminders = o.orNull("reminders"),
             missingCalendar = o.orNull("missingCalendar"),
             name = o.orNull("name"), copy = o.orNull("copy"), role = o.orNull("role"), payload = o.orNull("payload"),
-            source = o.orNull("source"), account = o.orNull("account"), site = o.orNull("site"), mode = o.orNull("mode"), interactive = o.orNull("interactive"), asks = o.orNull("asks"), asksOther = o.orNull("asksOther"),
+            source = o.orNull("source"), account = o.orNull("account"), site = o.orNull("site"), mode = o.orNull("mode"), checkoutUrl = o.orNull("checkoutUrl"), interactive = o.orNull("interactive"), asks = o.orNull("asks"), asksOther = o.orNull("asksOther"),
             ref = o.orNull("ref"), googleMapsUrl = o.orNull("googleMapsUrl"), appleMapsUrl = o.orNull("appleMapsUrl"),
             boltUrl = o.orNull("boltUrl"), steps = o.orNull("steps"),
             commandLine = o.orNull("commandLine"), computer = o.orNull("computer"),
@@ -186,6 +188,9 @@ data class Need(
 
     /** The site handed over full-screen (`browser`, `mode: "page"`), such as checkout or a bank check. */
     val browserPageSite: String? get() = site?.wordsOrNull()?.takeIf { kind == Kind.BROWSER && mode == BrowserMode.PAGE }
+
+    /** The handed-over page's address for his own browser, https alone. */
+    val browserCheckoutUrl: String? get() = checkoutUrl?.takeIf { browserPageSite != null && httpsHost(it) != null }
 
     /** The account a sign-in's form starts with; he may change it. */
     val signInAccount: String? get() = account.takeIf { kind == Kind.SIGNIN }

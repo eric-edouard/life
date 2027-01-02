@@ -60,6 +60,8 @@ extension RequestForOwner {
         let site: String?
         /// Whether a `browser` need is an inline `captcha` or a full-screen `page`.
         let mode: BrowserMode?
+        /// A handed-over page's own address, when it opens as well with no cookies of Life's (`browser`, `page` only).
+        let checkoutUrl: URL?
         /// When true, signing in lets Life act on the site, not only read it (`signin`).
         public let interactive: Bool?
         /// What a PromptPay code asks, in Life's words, and whether that is another amount than the card's (Life's
@@ -133,6 +135,7 @@ extension RequestForOwner {
             googleMapsUrl = link(.googleMapsUrl)
             appleMapsUrl = link(.appleMapsUrl)
             boltUrl = link(.boltUrl)
+            checkoutUrl = link(.checkoutUrl)
         }
 
         private enum CodingKeys: String, CodingKey {
@@ -140,7 +143,7 @@ extension RequestForOwner {
                 role, place,
                 reminders, missingCalendar, copy,
                 payload, source, account, site, mode, interactive, asks, asksOther, ref, googleMapsUrl, appleMapsUrl,
-                boltUrl,
+                boltUrl, checkoutUrl,
                 steps,
                 commandLine,
                 computer, affects, uses
@@ -277,6 +280,15 @@ extension RequestForOwner {
 
         /// The site whose handed-over page he opens full screen (`browser` with `mode == .page`).
         public var browserPageSite: String? { kind == .browser && mode == .page ? site?.wordsOrNil : nil }
+
+        /// The handed-over page's address for his own browser, https alone: another scheme would open another app or run
+        /// code, and plain http can be changed on the way.
+        public var browserCheckoutURL: URL? {
+            guard browserPageSite != nil, let checkoutUrl, checkoutUrl.scheme?.lowercased() == "https",
+                checkoutUrl.host()?.isEmpty == false
+            else { return nil }
+            return checkoutUrl
+        }
 
         /// A sign-in's address, for the phone's saved logins to match its exact origin (`signin`).
         public var signInURL: URL? { kind == .signin ? url : nil }

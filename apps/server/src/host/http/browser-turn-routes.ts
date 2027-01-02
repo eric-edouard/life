@@ -4,7 +4,7 @@ import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 
 import { clock } from "../../core/clock";
-import { HEADERS, text } from "../connector/connector-http";
+import { HEADERS, liftIdleLimit, text } from "../connector/connector-http";
 import { isOverMacLink } from "../connector/mac-link";
 import { isPairedClient } from "../connector/oauth-store";
 import { BROWSER_TURN_KEYS } from "../platform/browser-view";
@@ -12,6 +12,7 @@ import { CardPart } from "../platform/card-field";
 import {
   fillBrowserTurnCard,
   handleBrowserTurn,
+  openBrowserTurnStream,
 } from "../site-sign-in/owner-browser-turns";
 import { type Admitted, appKindOfAuth, requireOwnerRoute } from "./auth";
 import {
@@ -144,12 +145,69 @@ const BrowserTurnCardBody = z
       (isTapped !== true || parts.length === 1)
   );
 
-/** `POST /browser-turn` and `POST /browser-turn/card`: unified owner browser-turn routes. */
-export const browserTurnRoutes = (): Hono<Admitted> => {
+const BrowserTurnStreamDim = (min: number, max: number) =>
+  z
+    .string()
+    .regex(/^\d+(?:\.\d+)?$/u)
+    .transform(Number)
+    .pipe(z.number().finite().min(min).max(max));
+
+const BrowserTurnStreamQuery = z
+  .object({
+    cardVersion: z.string().min(1).max(MAX_FIELD),
+    height: BrowserTurnStreamDim(320, 1600).optional(),
+    ref: z.string().min(1).max(MAX_FIELD),
+    width: BrowserTurnStreamDim(280, 800).optional(),
+  })
+  .strict();
+
+/** `GET /browser-turn/stream`, `POST /browser-turn`, and `POST /browser-turn/card`: unified owner browser-turn routes. */
+export const browserTurnRoutes = (
+  deps: { isPaired?: (clientId: string) => boolean } = {}
+): Hono<Admitted> => {
+  const isPaired = deps.isPaired ?? isPairedClient;
   const owner = requireOwnerRoute("phoneOrMac");
   const limit = signInBodyLimit();
   const phoneOverMacLink = requireOwnerRoute("phone", { macLink: true });
   return new Hono<Admitted>()
+    .get("/browser-turn/stream", owner, async (c: Context<Admitted>) => {
+      const query = BrowserTurnStreamQuery.safeParse(c.req.query());
+      if (!query.success) {
+        return text("not a browser turn stream", BAD_REQUEST);
+      }
+      const auth = c.get("auth");
+      const canFillCard =
+        appKindOfAuth(auth) === "phone" && isOverMacLink(c.env, c.req.raw);
+      const { clientId, expiresAt } = auth;
+      const mayGoOn = (): boolean =>
+        !c.req.raw.signal.aborted &&
+        (expiresAt === undefined || clock().getTime() < expiresAt * 1000) &&
+        isPaired(clientId);
+      const { cardVersion, height, ref, width } = query.data;
+      const viewport =
+        width !== undefined || height !== undefined
+          ? { height: height ?? 760, width: width ?? 400 }
+          : undefined;
+      try {
+        const stream = await openBrowserTurnStream({
+          canFillCard,
+          cardVersion,
+          mayGoOn,
+          ref,
+          signal: c.req.raw.signal,
+          viewport,
+        });
+        liftIdleLimit(c);
+        return new Response(stream.body, {
+          headers: {
+            ...HEADERS,
+            "content-type": "application/octet-stream",
+          },
+        });
+      } catch (error: unknown) {
+        return signInRefusalOf(error);
+      }
+    })
     .post("/browser-turn", owner, limit, async (c: Context<Admitted>) => {
       const body = BrowserTurnBody.safeParse(await signInJsonOf(c));
       if (!body.success) {
@@ -185,7 +243,7 @@ export const browserTurnRoutes = (): Hono<Admitted> => {
           performance.now() < until &&
           !c.req.raw.signal.aborted &&
           (expiresAt === undefined || clock().getTime() < expiresAt * 1000) &&
-          isPairedClient(clientId);
+          isPaired(clientId);
         try {
           const filled = await fillBrowserTurnCard({
             cardVersion: body.data.cardVersion,

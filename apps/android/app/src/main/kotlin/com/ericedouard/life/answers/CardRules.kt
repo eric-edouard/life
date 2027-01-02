@@ -205,6 +205,9 @@ val RequestForOwner.captchaSite: String? get() = needs.firstNotNullOfOrNull { it
 /** The site handed over full-screen (`browser`, `mode: "page"`), such as checkout or a bank check. */
 val RequestForOwner.browserPageSite: String? get() = needs.firstNotNullOfOrNull { it.browserPageSite }
 
+/** The handed-over page's address, when his own browser can open it (`browser` with `checkoutUrl`). */
+val RequestForOwner.browserCheckoutUrl: String? get() = needs.firstNotNullOfOrNull { it.browserCheckoutUrl }
+
 /** The single plain completion answer on a `mode: "page"` card (e.g. `I paid`), ignoring decline and fallback options. */
 val RequestForOwner.browserPageDone: Option?
     get() {

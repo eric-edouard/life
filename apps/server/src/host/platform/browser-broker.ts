@@ -13,7 +13,7 @@ import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { stagehandExtensionDir, verifyLifeBrowser } from "./browser-binary";
-import type { Send } from "./browser-pipe";
+import type { Listen, Send } from "./browser-pipe";
 import { pipeOf } from "./browser-pipe";
 import { isolatedBrowserEnvOf, lockProfileDir } from "./browser-platform";
 import type { PipeBroker } from "./pipe-broker";
@@ -69,6 +69,7 @@ export interface LaunchIsolatedBrowserOptions {
 
 export interface IsolatedBrowserSession {
   readonly browser: Awaited<ReturnType<typeof localBrowser.connect>>;
+  readonly listen: Listen;
   readonly send: Send;
   readonly stagehand: Stagehand;
   /** Answers the currently open owner-mode JS dialog, if any. */
@@ -262,6 +263,7 @@ export async function launchIsolatedBrowser(
       },
       browser,
       close,
+      listen,
       pendingDialog: () =>
         openDialog === undefined
           ? undefined
