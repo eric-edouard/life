@@ -299,13 +299,16 @@ class MacPassword(
 
     /** Unpaired, or paired with another computer: deletes every password whose link ID is not `keeping`. */
     fun sweep(keeping: String?) {
-        val emptyAfter = synchronized(this) {
+        synchronized(this) {
             sweeps++
-            writeStored { list ->
-                if (keeping.isNullOrBlank()) emptyList() else list.filter { it.link == keeping }
+            if (keeping.isNullOrBlank()) {
+                // Even unreadable records or a failed preferences write must lose their key on unpair.
+                prefs.edit().remove(PREF_KEY).commit()
+                key.delete()
+            } else if (writeStored { list -> list.filter { it.link == keeping } } == true) {
+                key.delete()
             }
         }
-        if (emptyAfter == true) key.delete()
     }
 
     private fun cipherToSave(): Cipher {
