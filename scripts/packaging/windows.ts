@@ -366,6 +366,7 @@ export async function stageLocalSpeech(app: string, root = ROOT) {
     "models.py",
     "scheduler.py",
     "server.py",
+    "state.py",
     "pyproject.toml",
     "uv.lock",
     "fixtures/two-voices.ogg",

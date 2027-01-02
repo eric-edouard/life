@@ -16,6 +16,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LoginImportTest {
+    @Test fun maskedAccountsAreDistinctWithinASite() {
+        val entries = listOf("alex", "amy").map { ImportCandidate("example.test", "$it@example.test", "synthetic") }
+        val labels = importAccountLabels(entries)
+        assertEquals(2, labels.values.toSet().size)
+        assertTrue(labels.values.all { it.startsWith("a•••@example.test · Account ") })
+    }
+
     private val prefs = FakePreferences()
     private val key = MadeUpKey()
     private var hasLock = true

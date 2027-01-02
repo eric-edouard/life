@@ -1,0 +1,18 @@
+{
+  "vault": "5c266de063e211b291c45203a8b2dad0b2dcaa47a28580876c3cf5022ff63839",
+  "records": [
+    {
+      "id": "11111111111111111111111111111111",
+      "sealed": "AQEBAQEBAQEBAQEBDOGOXAbhSlz2OAh/cQlw9Okd5q/0oSz+lqNmge1lmx/YsxE7xLp4UjtBmKpc0axKqYEtYCG/5GGcG1RSogz/unkbYpSnVagelkovJEzJH5SayOPkDqAzRIFtqNyaUDXps7eyypfePj8j6Qq21MFq3Wdp"
+    },
+    {
+      "id": "22222222222222222222222222222222",
+      "sealed": "AgICAgICAgICAgIC4Apy0te9E2Hp5sOKV1v2MXKcwg7xJlrLYGrjN0Vfe/bizOpWLQLB7OtIrpOClyL8F6sup2T9vRd48gvRfnYbOqjhf09SRTHlgp83/2Acc4OcxK2NkPWN0hufwsDH7AqTY64+4gpFvZU9PLFb4Wpqof8o6Roehg=="
+    },
+    {
+      "id": "33333333333333333333333333333333",
+      "sealed": "AwMDAwMDAwMDAwMDlWlXv2X2cCz8OWMSqN4xYzh61IConUrY7cg1Pz4AzzT9ZVq4w+ERgy7NImgNLVt8lbARys3EIMxYmyp34YneJwFmlPHC52EJoDCQl+wE9Jk="
+    }
+  ],
+  "deleted": ["ffffffffffffffffffffffffffffffff"]
+}

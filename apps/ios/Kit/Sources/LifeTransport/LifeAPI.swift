@@ -493,6 +493,14 @@ public struct MCPLifeAPI: LifeAPI {
         try await client.signIn(request, path: "sign-in/1password", for: target)
     }
 
+    public func readVaultItems(for target: PairingTarget) async throws -> CodeSaves? {
+        try await client.readVaultItems(for: target)
+    }
+
+    public func changeVaultItems(_ change: CodeSaves.Change, for target: PairingTarget) async throws {
+        try await client.changeVaultItems(change, for: target)
+    }
+
     public func readCodeSaves(for target: PairingTarget) async throws -> CodeSaves? {
         try await client.readCodeSaves(for: target)
     }

@@ -28,6 +28,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.settings.ChoiceSelector
+import com.ericedouard.life.settings.OpenUpdates
 import com.ericedouard.life.settings.PhonePage
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPath

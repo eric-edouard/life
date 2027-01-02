@@ -418,6 +418,9 @@ class Store(internal val context: Context) {
 
     internal val liveAudio: HeyLifeAudioController = createLiveAudio()
 
+    // Before `init`, whose collectors use it at once on another thread.
+    val presses: PressCoordinator by lazy { createPresses() }
+
     init {
         startPendantAndNetworkObservers()
     }
@@ -505,8 +508,6 @@ class Store(internal val context: Context) {
         liveAudio.liveAudio.resetTranscription()
         liveAudio.clearHeyLife()
     }
-
-    val presses: PressCoordinator by lazy { createPresses() }
 
     internal fun onButton(report: ButtonReport, mode: PressMode, hurryCopy: () -> Unit) =
         doOnButton(report, mode, hurryCopy)

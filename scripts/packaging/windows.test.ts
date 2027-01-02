@@ -284,6 +284,7 @@ test("the Windows speech package contains the offline check and locked software 
       "pyproject.toml",
       "scheduler.py",
       "server.py",
+      "state.py",
       "uv.lock",
       "version.json",
     ]);

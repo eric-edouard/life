@@ -352,6 +352,7 @@ const copyResources = async (): Promise<void> => {
       "models.py",
       "scheduler.py",
       "server.py",
+      "state.py",
       "pyproject.toml",
       "uv.lock",
     ].map((f) =>

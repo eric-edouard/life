@@ -7,13 +7,21 @@ struct VaultCopies: Codable {
     private(set) var saves: CodeSaves
     var labels: [String: MessageVault.Row] = [:]
     private(set) var pending: CodeSaves.Change?
+    private(set) var cancelling: CodeSaves.Change?
 
-    var isEmpty: Bool { pending == nil && saves.records.isEmpty && saves.deleted.isEmpty && labels.isEmpty }
+    // A different vault on the same computer rules out a committed first save.
+    func canAdopt(sameComputer: Bool) -> Bool {
+        pending == nil && saves.records.isEmpty && saves.deleted.isEmpty && labels.isEmpty
+            && (cancelling == nil || (sameComputer && cancelling?.remove == nil))
+    }
 
-    static func enroll(_ recovery: VaultRecovery, key: any VaultKey, at file: URL, reason: String) throws -> Self {
+    static func enroll(
+        _ recovery: VaultRecovery, key: any VaultKey, at file: URL, reason: String, sameComputer: Bool = false
+    ) throws -> Self {
         if FileManager.default.fileExists(atPath: file.path) {
             let previous = try JSONDecoder().decode(Self.self, from: Data(contentsOf: file))
-            guard previous.isEmpty, previous.saves.vault != recovery.identity else { throw VaultFailure.stale }
+            guard previous.canAdopt(sameComputer: sameComputer), previous.saves.vault != recovery.identity
+            else { throw VaultFailure.stale }
         }
         try key.enroll()
         let wrapped = try key.seal(Data(recovery.code.utf8))
@@ -41,7 +49,7 @@ struct VaultCopies: Codable {
     }
 
     mutating func prepare(_ record: CodeSaves.Record, replacing old: String?, using recovery: VaultRecovery) throws {
-        guard pending == nil, recovery.identity == saves.vault, !saves.deleted.contains(record.id),
+        guard pending == nil, cancelling == nil, recovery.identity == saves.vault, !saves.deleted.contains(record.id),
             !saves.records.contains(where: { $0.id == record.id })
         else { throw VaultFailure.stale }
         let next = try recovery.restore(record).message
@@ -55,8 +63,11 @@ struct VaultCopies: Codable {
 
     mutating func remove(_ id: String) throws {
         if pending?.save?.id == id {
+            cancelling = pending
             pending = nil
-        } else if !saves.records.contains(where: { $0.id == id }) {
+            return
+        }
+        if !saves.records.contains(where: { $0.id == id }) {
             throw VaultFailure.stale
         }
         saves.records.removeAll { $0.id == id }
@@ -90,12 +101,15 @@ struct VaultCopies: Codable {
         for record in saves.records where !present.contains(record.id) {
             changes.append(.init(vault: vault, save: record, remove: nil))
         }
-        if let pending, let save = pending.save {
-            if deleted.contains(save.id) {
-                self.pending = nil
-            } else if let echoed = records[save.id] {
+        if let pending = cancelling ?? pending, let save = pending.save {
+            if let echoed = records[save.id] {
                 guard echoed == save, pending.remove.map(deleted.contains) ?? true else { throw VaultFailure.stale }
+            }
+            if deleted.contains(save.id) || records[save.id] != nil {
                 self.pending = nil
+                cancelling = nil
+            } else if cancelling != nil {
+                changes.append(.init(vault: vault, save: nil, remove: save.id, unlessCommitted: true))
             } else if pending.remove.map({ !deleted.contains($0) }) ?? true {
                 changes.append(pending)
             }
@@ -131,7 +145,11 @@ extension VaultCopies {
             guard attempt == 0 else { throw VaultFailure.stale }
             for change in changes {
                 try Task.checkCancellation()
-                try await send(change)
+                do {
+                    try await send(change)
+                } catch MCPError.failed("Encrypted save not confirmed") where change.unlessCommitted == true {
+                    // The save may have won the race. Read back before resolving cancellation.
+                }
             }
         }
     }

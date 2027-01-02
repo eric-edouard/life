@@ -132,10 +132,7 @@ const refuseKeptUse = async (
   }
 };
 
-const nameOf = ({ account, origin }: BrowserProfileRecord): string =>
-  `${origin} (${account})`;
-
-/** The one sign-in kept for `origin` and, when named, `account`; else a refusal that says what is kept. */
+/** The one sign-in kept for `origin` and, when named, `account`; else a refusal scoped to this site. */
 const keptProfileFor = async (
   store: BrowserProfileStore,
   origin: string,
@@ -158,7 +155,7 @@ const keptProfileFor = async (
     );
   }
   throw notDone(
-    `no sign-in is kept for ${origin}${account === undefined ? "" : ` as ${account}`}: ask him with a \`signin\` card. Kept now: ${kept.map(nameOf).join(", ") || "none"}.`
+    `no sign-in is kept for ${origin}${account === undefined ? "" : ` as ${account}`}. If existing access cannot complete the task, ask him with a \`signin\` card.`
   );
 };
 

@@ -105,6 +105,7 @@ val SettingsPath.isBuilt: Boolean
     @Serializable data object Updates : SettingsPath
     @Serializable data object Codes : SettingsPath
     @Serializable data object Vault : SettingsPath
+    @Serializable data object VaultSync : SettingsPath
     @Serializable data object VoiceRecognition : SettingsPath
     @Serializable data object Plugins : SettingsPath
     @Serializable data class Plugin(val id: String) : SettingsPath

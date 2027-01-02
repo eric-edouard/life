@@ -12,6 +12,7 @@ import com.ericedouard.life.settings.phone.ComputerSystem
 import com.ericedouard.life.settings.phone.FinishStage
 import com.ericedouard.life.settings.phone.FinishStep
 import com.ericedouard.life.settings.phone.FinishWindow
+import com.ericedouard.life.settings.phone.ScreenUse
 
 class FinishStageTest {
     private fun view(
