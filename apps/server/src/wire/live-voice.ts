@@ -101,7 +101,7 @@ export const LiveVoiceEvent = z.discriminatedUnion("kind", [
     message: z.string().min(1).max(1000).optional(),
     provider: LiveVoiceProviderId.optional(),
     reason: LiveVoiceEndReason,
-    setup: z.enum(["off", "missing_key", "refused_key"]).optional(),
+    setup: z.enum(["off", "missing_key", "refused_key", "unpaired"]).optional(),
   }),
 ]);
 export type LiveVoiceEvent = z.infer<typeof LiveVoiceEvent>;

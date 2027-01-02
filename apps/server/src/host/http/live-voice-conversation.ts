@@ -161,7 +161,12 @@ interface OpenedLiveVoice {
 }
 
 /** What the end reason alone does not tell, for the log. */
-type EndCause = "end-button" | "never-ready" | "unpaired" | "voice-restarts";
+type EndCause =
+  | "end-button"
+  | "never-ready"
+  | "unpaired"
+  | "expired"
+  | "voice-restarts";
 type VoiceSetup =
   | Extract<ReturnType<typeof readLiveVoiceState>, { setup: string }>
   | {
@@ -280,6 +285,12 @@ export function createLiveVoiceManager(
     const lastEnd = lastEnds.get(auth.clientId);
     if (resume !== undefined && lastEnd?.id === resume) {
       const { ended, keyDigest } = lastEnd;
+      if (ended.setup === "unpaired") {
+        return refusedLiveVoice(
+          resume,
+          isPaired(auth.clientId) ? { kind: "ended", reason: "owner" } : ended
+        );
+      }
       if (ended.setup !== undefined) {
         // A phone can miss the end, then come back after the owner has repaired it elsewhere.
         const now = readVoice();
@@ -348,7 +359,7 @@ export function createLiveVoiceManager(
       reason: LiveVoiceEndReason,
       message?: string,
       cause?: EndCause,
-      setup?: VoiceSetup
+      setup?: VoiceSetup | { setup: "unpaired" }
     ) => {
       if (isEnded) return;
       isEnded = true;
@@ -399,6 +410,11 @@ export function createLiveVoiceManager(
     };
 
     const finishSetup = (setup: VoiceSetup) => {
+      // Changing a setting during a conversation ends it without asking him to undo his choice.
+      if (readyAt !== undefined && setup.setup !== "refused_key") {
+        finish("off");
+        return;
+      }
       const message =
         readyAt === undefined
           ? START_FAILED
@@ -546,11 +562,19 @@ export function createLiveVoiceManager(
       /** A provider refusal belongs only to the key this session used, never a replacement. */
       const finishIfRevoked = (isKeyRefused = false): boolean => {
         if (
-          (admittedUntil !== undefined &&
-            clock().getTime() >= admittedUntil * 1000) ||
-          !isPaired(auth.clientId)
+          admittedUntil !== undefined &&
+          clock().getTime() >= admittedUntil * 1000
         ) {
-          finish("owner", undefined, "unpaired");
+          finish("owner", undefined, "expired");
+          return true;
+        }
+        if (!isPaired(auth.clientId)) {
+          finish(
+            "owner",
+            "Your computer doesn’t know this phone right now.",
+            "unpaired",
+            { setup: "unpaired" }
+          );
           return true;
         }
         const current = readVoice();

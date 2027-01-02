@@ -693,12 +693,7 @@ describe("live-voice routes and conversation manager", () => {
     const ended = await readNdjsonEvents(res, (e) =>
       e.some((x) => x.kind === "ended")
     );
-    expect(ended.at(-1)).toEqual({
-      kind: "ended",
-      message: "Live voice is turned off.",
-      reason: "off",
-      setup: "off",
-    });
+    expect(ended.at(-1)).toEqual({ kind: "ended", reason: "off" });
     expect(voice.opened.at(-1)).toEqual({ isClosed: true });
   });
 
@@ -1130,7 +1125,11 @@ describe("live-voice routes and conversation manager", () => {
       await unpaired.app.request("/live-voice/conversation"),
       hasEnded
     );
-    expect(unpairedEvents).toEqual([{ kind: "ended", reason: "owner" }]);
+    expect(unpairedEvents.at(-1)).toMatchObject({
+      kind: "ended",
+      reason: "owner",
+      setup: "unpaired",
+    });
 
     // It says it is alive while the voice starts, so a slow start never reads as a lost connection.
     const { app } = makeApp({ ...voice.deps, aliveMs: 50 });
@@ -1278,6 +1277,44 @@ describe("live-voice routes and conversation manager", () => {
       kind: "ended",
       reason: "replaced",
     });
+  });
+
+  test("a muted conversation reports revocation without waiting for input, but token expiry stays quiet", async () => {
+    const voice = heldVoice();
+    const live = await voice.openReady();
+    voice.unpair();
+    const ended = (events: LiveVoiceEventType[]) =>
+      events.some((event) => event.kind === "ended");
+    expect((await readNdjsonEvents(live.res, ended)).at(-1)).toEqual({
+      kind: "ended",
+      message: "Your computer doesn’t know this phone right now.",
+      reason: "owner",
+      setup: "unpaired",
+    });
+    const expired = makeApp(new FakeVoice().deps, PHONE, "phone-1", 1);
+    const res = await expired.app.request("/live-voice/conversation");
+    expect((await readNdjsonEvents(res, ended)).at(-1)).toEqual({
+      kind: "ended",
+      reason: "owner",
+    });
+  });
+
+  test("removing a key during a conversation ends it quietly, including on return", async () => {
+    const source = new FakeVoice();
+    let removed = false;
+    const voice = heldVoice({
+      readVoice: () =>
+        removed
+          ? { provider: "openai", setup: "missing_key" }
+          : source.deps.readVoice?.(),
+    });
+    const live = await voice.openReady();
+    removed = true;
+    const end = { kind: "ended", reason: "off" };
+    expect(
+      (await readNdjsonEvents(live.res, (e) => e.length > 0)).at(-1)
+    ).toEqual(end);
+    expect((await voice.open(`?resume=${live.id}`)).first).toEqual(end);
   });
 
   test("a refused current key ends startup, resume and a working voice, never blaming a replacement", async () => {
