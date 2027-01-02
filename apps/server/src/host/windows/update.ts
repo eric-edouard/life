@@ -502,16 +502,24 @@ const downloadAcceptedUpdate = async (
   return await downloadUpdate(asset, source, join(root, "packages"), cancelled);
 };
 
-/** Whether Windows treats the network as unlimited: a phone's hotspot, a data plan or no answer waits. */
+/**
+ * Whether the network's cost and roaming, as Windows tells them, leave a download free: a phone's hotspot, a data plan or
+ * no answer waits. Windows knows no cost for some wired networks, and its guidance is to treat those as free. Pure.
+ */
+export const isFreeCost = (answer: string): boolean =>
+  ["Unknown False", "Unrestricted False"].includes(answer.trim());
+
 const isFreeNetwork = async () =>
-  (
-    await exec(
-      powershellCommandOf(
-        "[Windows.Networking.Connectivity.NetworkInformation,Windows.Networking.Connectivity,ContentType=WindowsRuntime]::GetInternetConnectionProfile().GetConnectionCost().NetworkCostType"
-      ),
-      { timeout: 20 * SECOND }
-    )
-  ).stdout.trim() === "Unrestricted";
+  isFreeCost(
+    (
+      await exec(
+        powershellCommandOf(
+          "$cost = [Windows.Networking.Connectivity.NetworkInformation,Windows.Networking.Connectivity,ContentType=WindowsRuntime]::GetInternetConnectionProfile().GetConnectionCost(); [string]$cost.NetworkCostType + ' ' + $cost.Roaming"
+        ),
+        { timeout: 20 * SECOND }
+      )
+    ).stdout
+  );
 
 /** `downloadAcceptedUpdate`'s package handed to `Update.exe`, where Velopack installed Life, the supervisor still there for it to wait on. */
 const handoffToVelopack = (file: string) => {

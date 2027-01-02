@@ -79,6 +79,8 @@ public final class UnlockStore {
     public var gate: UnlockResult.Shows?
     public private(set) var memory = UnlockMemory()
     public private(set) var link: String?
+    /// A tap on Unlock waits for the sheet: it closes once the password is kept, and the unlock goes on.
+    public var isAwaitingPassword = false
     private let defaults: UserDefaults
     /// The computer's password, one item shared with "Run once".
     private let passwords: MacPassword
@@ -99,12 +101,17 @@ public final class UnlockStore {
     public var hasBiometry: Bool { device.hasBiometry() }
     public var isBusy: Bool { phase != .idle && phase != .unlocked }
 
+    /// This iPhone keeps the paired computer's password. Known without asking the computer.
+    public var hasPassword: Bool {
+        // "Run once" can have forgotten it.
+        memory.hasPassword && link.map { !passwords.isMissing(for: $0) } == true
+    }
+
     public func beginRead() -> ReadToken { ReadToken(revision: revision, link: link) }
 
     public func state(_ view: SettingsView?) -> UnlockState {
         var held = memory
-        // "Run once" can have forgotten it.
-        if held.hasPassword, let link, passwords.isMissing(for: link) { held.forgot(held.again) }
+        if held.hasPassword, link != nil, !hasPassword { held.forgot(held.again) }
         return UnlockState.of(
             view, memory: held, hasBiometry: hasBiometry,
             isSwitchConfirmed: awaitingServerOn && held.hasPassword)
@@ -223,8 +230,9 @@ public final class UnlockStore {
 
     /// One try. A card's Unlock answers only on `.unlocked`.
     public func run(api: any LifeAPI, isOutOfReach: Bool, state: UnlockState) async -> HostUnlockOutcome {
-        guard case .ready = state, let link, !isBusy else { return .failed(state.summary) }
+        if isBusy { return .failed("Still unlocking…") }
         if isOutOfReach { return end(.outOfReach) }
+        guard case .ready = state, let link else { return .failed(state.whyNot) }
         (phase, trouble, gate) = (.looking, nil, nil)
         settling?.cancel()
         var slow: Task<Void, Never>?
@@ -287,8 +295,8 @@ public final class UnlockStore {
             return .failed(found.title)
         case .allowTyping:
             gate = result.shows
-            return .failed("Let Life type there")
-        case .off: return .failed(UnlockState.off.summary)
+            return .failed("Let Life type on your computer, then tap Unlock again.")
+        case .off: return .failed("Unlock is off on your computer. Tap Unlock to turn it on.")
         }
     }
 }

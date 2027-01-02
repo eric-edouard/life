@@ -196,7 +196,7 @@ judgement the menu bar's dots show. A source also carries `holds` (what it holds
 messages since 2014") and `backfill` (the year it reads and its hours left, or "Import paused: ..."); the AI carries
 `howFarBack` (`choices`: three ranges, each its `from` day, `label`, `tokens`, `hours` and `usd` when billed, and `picked`,
 the day he chose, written with `change_setting`'s `backfillFrom`). A row setup never offers (Gmail, Apple Health, Payments,
-an export not imported) carries `isHiddenInSetup`, so no setup keeps its own list. Nothing stored; each read is cached (newest 3 s, bridges
+an export not imported) carries `isHiddenInSetup`, so no setup keeps its own list. A confirmed need can include a settings link (`fixAt`) or a computer step (`openStep`). Each agent turn reads connections alongside the screen and permissions for at most a second. A timeout gives no advice. Agent reads bypass the app caches for bridge, engine, voice and local setup checks. The apps cache these reads (newest 3 s, bridges
 15 s, the engine check 1 minute, voice 15 s, holding and a source's lines 1 hour).
 
 ## changes

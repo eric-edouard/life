@@ -1,7 +1,9 @@
 import AVFAudio
 import Accessibility
 import FieldDictation
+import LifeReadState
 import LifeUI
+import LifeWire
 import SwiftUI
 
 struct ProblemLine: View {
@@ -11,8 +13,16 @@ struct ProblemLine: View {
     let fix: () -> Void
     var discard: (() -> Void)?
 
+    @Environment(ReadStore<SettingsView>.self) private var settings: ReadStore<SettingsView>?
+    @Environment(LifeSettingsActions.self) private var settingsActions: LifeSettingsActions?
+    @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
+    @Environment(\.scenePhase) private var scenePhase
+
+    private var isHostOff: Bool { if case .hostOff = problem { true } else { false } }
+
     var body: some View {
-        let parts = problem.line.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: true)
+        let shown = problem.shown(in: door == nil ? nil : settings?.value)
+        let parts = shown.line.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: true)
         HStack(spacing: Metrics.Spacing.s) {
             Glyph(.alert, size: 16).foregroundStyle(Palette.flag)
             VStack(alignment: .leading, spacing: 2) {
@@ -30,7 +40,11 @@ struct ProblemLine: View {
                 }
             }
             Spacer(minLength: Metrics.Spacing.xs)
-            if let link = problem.fix { QuietChip(link.title, action: fix).fixedSize() }
+            if let setup = shown.setup {
+                QuietChip("Set up") { open(setup) }.fixedSize()
+            } else if let link = problem.fix {
+                QuietChip(link.title, action: fix).fixedSize()
+            }
             if problem.hasSavedAudio, let discard {
                 Button {
                     Motion.animate(Motion.standard) { discard() }
@@ -44,6 +58,18 @@ struct ProblemLine: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(GlanceCopy.cancelDictation)
             }
+        }
+        // What is left to set up is read again as he comes back, and nothing else happens by itself.
+        .task(id: isHostOff && scenePhase == .active) {
+            if isHostOff, scenePhase == .active { await settingsActions?.refreshSettings() }
+        }
+    }
+
+    private func open(_ setup: SpeechSetup) {
+        switch setup {
+        case .models: door?.open(.computerSpeechModels, zoom: .system)
+        case .computerStep(let isRepair):
+            door?.open(.setupStep(.init(id: "transcription", isRepair: isRepair)), zoom: .system)
         }
     }
 }

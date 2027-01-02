@@ -18,6 +18,7 @@ import {
   checkForUpdate,
   downloadUpdate,
   HANDOFF_GRACE_MS,
+  isFreeCost,
   isNewerVersion,
   isSafeVersion,
   newestUpdateOf,
@@ -1187,6 +1188,22 @@ test("windows-update-ahead: a late word on the network starts nothing once the s
   cost.resolve(true);
   await Bun.sleep(5);
   expect(loop.seen.downloads).toEqual([]);
+});
+
+test("windows-update-ahead: only a limited plan, roaming or no answer counts as a limited network", () => {
+  for (const answer of ["Unrestricted False\r\n", "Unknown False\r\n"]) {
+    expect(isFreeCost(answer)).toBe(true);
+  }
+  for (const answer of [
+    "Fixed False",
+    "Variable False",
+    "Unrestricted True",
+    "Unknown True",
+    " ",
+    "",
+  ]) {
+    expect(isFreeCost(answer)).toBe(false);
+  }
 });
 
 test("windows-update-ahead: a limited network waits, and switching off or a newer release removes the package", async () => {

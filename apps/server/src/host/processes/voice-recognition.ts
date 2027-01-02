@@ -27,7 +27,7 @@ import {
  * Whether this computer can recognize a voice now, as setup shows it. `ready` says the speaker model answers, never
  * that Life knows his voice. A `failed` one is tried again by the host itself. `off` is his own choice.
  */
-export type VoiceRecognition =
+export type VoiceRecognition = { mode?: SpeechMode } & (
   | { state: "downloading"; line: string; percent?: number }
   | { state: "failed"; reason: string }
   | {
@@ -37,7 +37,8 @@ export type VoiceRecognition =
       requiredFreeGb: number;
     }
   | { state: "off" }
-  | { state: "ready" };
+  | { state: "ready" }
+);
 
 /** An install writes its line every 2 seconds, so one silent for this long has stopped. */
 const INSTALL_SILENT = MIN;
@@ -121,10 +122,14 @@ export async function voiceRecognitionOf(
   ) {
     return { reason: "Local speech isn’t installed.", state: "failed" };
   }
-  if (!isInstallingLocal && (await isAnswering())) {
-    return { state: "ready" };
-  }
-  return recognitionOfRecord(record, now);
+  // Dictation needs full speech. Recordings can still need its own setup after that download is accepted.
+  const progress: VoiceRecognition =
+    !isInstallingLocal && (await isAnswering())
+      ? { state: "ready" }
+      : recognitionOfRecord(record, now);
+  return activeMode === undefined
+    ? progress
+    : { ...progress, mode: activeMode };
 }
 
 /** Read from his own Life alone: another one's service would answer on the same port. */

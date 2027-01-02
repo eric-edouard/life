@@ -140,6 +140,7 @@ class CardStandingTest {
         val card = page(cardJson("b1")).card("b1")!!.card!!
         assertTrue(isYesNoRow(card.options, isMultiSelect = false))
         assertFalse(isYesNoRow(card.options, isMultiSelect = true))
+        assertFalse(isYesNoRow(card.options.map { it.copy(unlocksHost = true) }, isMultiSelect = false))
     }
 
     @Test fun silenceOrUnconfirmedSendSaysMayHaveGoneNeverNotSent() {

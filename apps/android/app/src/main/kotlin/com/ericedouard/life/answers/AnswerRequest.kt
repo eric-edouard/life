@@ -139,6 +139,9 @@ fun interface OwnerCheck {
 fun interface HostUnlock {
     suspend fun unlock(): Outcome
 
+    /** This phone doesn't keep the computer's password yet: the tap asks for it, then goes on. */
+    val needsSetUp: Boolean get() = false
+
     sealed interface Outcome {
         class Unlocked @SaysItIsHim constructor() : Outcome
         data object Cancelled : Outcome
