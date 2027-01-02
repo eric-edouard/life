@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { forgetCached } from "../core/cached";
 import { insideDataTagOf } from "../core/data-tag";
+import { recordGoogleConsentRevision } from "../core/gog";
 import type { Integration } from "../host/integrations/integrations";
 import type { AccessStatuses } from "../memory/asks/access";
 import { readComputerNow } from "./computer-now";
@@ -143,7 +144,7 @@ describe("computer_now", () => {
         row("Off", "off"),
         {
           ...row("Chat", "broken", "Signed out."),
-          canReconnectFromPhone: true,
+          fixAt: "life://open?screen=settings/phone/messaging-networks",
         },
         row("Mail", "waiting_on_user", "Needs a sign-in."),
       ])
@@ -158,6 +159,29 @@ describe("computer_now", () => {
       { name: "Mail", state: "waiting_on_user", why: "Needs a sign-in." },
     ]);
     expect(Date.parse(said.connectionsCheckedAt ?? "")).not.toBeNaN();
+  });
+
+  it("an AI setup link is never repeated from the cache after sign-in", async () => {
+    const signedOut = {
+      ...row("Memory", "waiting_on_user"),
+      id: "ai",
+      openStep: "ai",
+    };
+    const blocked = await settled(() => Promise.resolve([signedOut]));
+    expect(blocked.connectionsNotWorking).toMatchObject([
+      { name: "Memory", openStep: "ai" },
+    ]);
+    const fixed = await settled(() =>
+      Promise.resolve([row("Memory", "working")])
+    );
+    expect(fixed.connectionsNotWorking).toEqual([]);
+  });
+
+  it("a Google consent change drops even a settled connection summary", async () => {
+    await settled(() => Promise.resolve([row("Old", "broken")]));
+    recordGoogleConsentRevision();
+    const refreshed = await settled(() => Promise.resolve([]));
+    expect(refreshed.connectionsNotWorking).toEqual([]);
   });
 
   it("says none when all work, and not checked when the read failed", async () => {
@@ -194,9 +218,17 @@ describe("computer_now", () => {
         }),
     });
     expect(said.permissionsOff).toMatchObject([
-      { openStep: "permission:reminders", status: "unknown" },
+      { status: "unknown" },
       { openStep: "permission:screen_recording", status: "refused" },
     ]);
+    expect(said.permissionsOff?.[0]).not.toHaveProperty("openStep");
+    const managed = await read(unlocked, undefined, true, {
+      readAccess: () =>
+        Promise.resolve({
+          statuses: { ...ALL_ON.statuses, accessibility: "restricted" },
+        }),
+    });
+    expect(managed.permissionsOff?.[0]).not.toHaveProperty("openStep");
   });
 
   it("names Messages automation without a step, and never calls it off while Messages may only be closed", async () => {

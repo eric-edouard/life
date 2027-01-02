@@ -6,7 +6,7 @@ import { readSystemResourceSamples, runs } from "../../../memory/runs/run-log";
 import { MAX_PAGE } from "../../../memory/store/page-cursor";
 import { isoDateTime } from "../../../records/fields";
 import { readActionLog } from "../../agents/action-log";
-import { integrationsNow } from "../../integrations/integrations";
+import { readAgentIntegrations } from "../../integrations/integrations";
 import { computerLoadOf } from "../../status/computer-load";
 import { readHeyLifeReadiness } from "../../status/hey-life-readiness";
 import {
@@ -104,7 +104,7 @@ export const LIFE_STATUS_TOOLS = [
     input: z.object({}),
     isHisOnly: true,
     name: "read_integrations",
-    run: () => integrationsNow(),
+    run: () => readAgentIntegrations(),
     says: [
       "What {{owner}} can turn on and where each stands, for setup and onboarding (JSON array): group, name, privacy, requirements, `state`, `why`, and AI `howFarBack` choices.",
       [

@@ -93,6 +93,7 @@
     }
   },
   {
+    "openStep": "network:telegram",
     "backfill": "reading 2019, about 3 hours left",
     "bridgeLinked": false,
     "group": "messaging",
