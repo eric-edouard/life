@@ -1093,12 +1093,14 @@ class HeyLifeLiveTest {
         try {
             suspend fun runCase(dictating: Boolean, quiet: Boolean): Int {
                 var warmed = 0
+                var dictatingNow = false
+                var quietNow = false
                 val coord = HeyLifeLiveCoordinator(
                     scope = scope,
                     pairingId = { "p1" },
                     audioWindow = { _, _ -> HeyLifeAudioWindow(byteArrayOf(1, 2), 1_000L, 2_200L) },
-                    isDictating = { dictating },
-                    isQuiet = { _, _ -> quiet },
+                    isDictating = { dictatingNow },
+                    isQuiet = { _, _ -> quietNow },
                     fetchWords = { HeyLifeWords(text = "Hey Life check my schedule") },
                     fetchRequestEnd = {
                         warmed++
@@ -1114,6 +1116,9 @@ class HeyLifeLiveTest {
                 coord.onWake(1_000L, 1_300L)
                 coord.onSpeechFrame(1_000L, isVoice = true, frameMs = 600L)
                 delay(40L)
+                assertEquals("preview words must be populated before cutAndVerify", "Hey Life check my schedule", coord.state.value?.words)
+                dictatingNow = dictating
+                quietNow = quiet
                 // Quiet cut at 1.2 s past lastVoice (1_600 -> 2_800), with previewToMs (2_200) >= throughMs (1_600).
                 coord.onSpeechFrame(2_800L, isVoice = false, frameMs = 100L)
                 delay(30L)
