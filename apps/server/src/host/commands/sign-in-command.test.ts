@@ -273,7 +273,6 @@ await child.exited;
                   stagedPath: fakeCodex,
                 },
                 ok: true,
-                rejections: [],
               }),
             signal: deps?.signal,
           }),

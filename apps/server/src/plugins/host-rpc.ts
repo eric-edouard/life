@@ -1,8 +1,8 @@
 import { z } from "zod";
 
 import { clock, MIN } from "../core/clock";
+import { isObject } from "../core/json";
 import type { PluginId } from "../core/plugin-id";
-import { isObject } from "../core/settings-schema";
 import { EntityRefSchema } from "../wire/plugin-annotation";
 import type {
   PluginCapability,

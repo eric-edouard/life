@@ -1,9 +1,9 @@
 import { parentPort } from "node:worker_threads";
 
 import { clock } from "../core/clock";
+import { isObject } from "../core/json";
 import { log } from "../core/log";
 import { spawnGroupedChild, stopGroupedChild } from "../core/proc";
-import { isObject } from "../core/settings-schema";
 import type {
   PluginCapability,
   PluginPermissions,

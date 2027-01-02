@@ -5,8 +5,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { isObject } from "@life/server/src/core/json";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
-import { isObject } from "@life/server/src/core/settings";
 
 /** The A-round rebuild's last day: a later `due` needs `approved` naming an owner ruling. */
 export const REBUILD_END = "2026-12-31";

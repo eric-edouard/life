@@ -1,6 +1,7 @@
 import { z } from "zod";
 
-import { isObject, Settings } from "../../core/settings-schema";
+import { isObject } from "../../core/json";
+import { Settings } from "../../core/settings-schema";
 import type { SettingChange } from "./setting-definitions";
 
 // The automation level: one name for how much Life does without being asked, made of four settings and never stored. Its

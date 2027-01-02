@@ -5,10 +5,10 @@ import { z } from "zod";
 
 import { clock } from "../core/clock";
 import { readJsonIfThere, writeJson } from "../core/files";
+import { isObject } from "../core/json";
 import { pathInside } from "../core/path-inside";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { PluginId } from "../core/plugin-id";
-import { isObject } from "../core/settings-schema";
 import type {
   EntityRef,
   EntityRefKind,

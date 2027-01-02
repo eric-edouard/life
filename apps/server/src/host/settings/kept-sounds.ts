@@ -1,5 +1,5 @@
+import { isObject } from "../../core/json";
 import { keepSound } from "../../core/notification-sounds";
-import { isObject } from "../../core/settings";
 import type { SettingChange } from "../../wire/settings/setting-definitions";
 
 /**

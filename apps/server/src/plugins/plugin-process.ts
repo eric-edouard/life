@@ -1,6 +1,6 @@
 import { dirname } from "node:path";
 
-import { isObject } from "../core/settings-schema";
+import { isObject } from "../core/json";
 import type { LifePlugin, PluginManifest, PluginPillBlock } from "./contract";
 import {
   buildSubprocessActions,

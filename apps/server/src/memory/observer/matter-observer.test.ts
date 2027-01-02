@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { mkdirSync, rmSync } from "node:fs";
 
+import { isObject } from "../../core/json";
 import { appendJsonl } from "../../core/jsonl";
-import { isObject } from "../../core/settings";
 import { LearnedSkillEvent } from "../../records/learned-skill";
 import { madeBy } from "../../test-data/record-fixtures";
 import { matterNowFixture } from "../../test-data/test-matters";

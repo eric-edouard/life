@@ -1,5 +1,9 @@
 import type { z } from "zod";
 
+/** A JSON object: not null, not an array. */
+export const isObject = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
 /** External JSON text validated with `schema`; throws when it is not JSON or does not match. */
 export const parseJsonWith = <S extends z.ZodType>(
   raw: string,

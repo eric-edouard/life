@@ -2,12 +2,12 @@ import { z } from "zod";
 
 import { clock } from "../../core/clock";
 import type { EngineChoice } from "../../core/engine";
+import { isObject } from "../../core/json";
 import { FLASH_MODEL } from "../../core/model-selection";
 import { isAgentServiceEnabled, off } from "../../core/outputs";
 import { notDone, Refused } from "../../core/refused";
 import { readOpenRouterKey } from "../../core/secret";
 import {
-  isObject,
   RecordingChoice,
   Settings as SettingsSchema,
   setSettings,

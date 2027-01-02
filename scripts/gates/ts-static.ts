@@ -2,7 +2,7 @@
 
 import { relative } from "node:path";
 
-import { isObject } from "@life/server/src/core/settings";
+import { isObject } from "@life/server/src/core/json";
 import { z } from "zod";
 
 import { execSyncResult, parseScriptArgs } from "../shared/script-cli";

@@ -7,6 +7,7 @@ import { z } from "zod";
 import { clock } from "./clock";
 import type { Engine } from "./engine";
 import { writeWhole } from "./files";
+import { isObject } from "./json";
 import { withSyncLock } from "./lock";
 import {
   FLASH_MODEL,
@@ -17,16 +18,10 @@ import { LIFE_STATE_DIR } from "./paths";
 import { HOME, isAppState, isPathInAppState } from "./platform";
 import type { Preferences } from "./preferences";
 import { PREFERENCE_DEFAULTS } from "./preferences";
-import {
-  isObject,
-  isServiceOn,
-  SERVICE_DEFAULTS,
-  Settings,
-} from "./settings-schema";
+import { isServiceOn, SERVICE_DEFAULTS, Settings } from "./settings-schema";
 
 export {
   Currency,
-  isObject,
   OPENROUTER_MODEL_PATTERN,
   OpenRouterSpeed,
   PayerRef,

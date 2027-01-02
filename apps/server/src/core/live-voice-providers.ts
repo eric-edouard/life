@@ -2,8 +2,9 @@ import { readFileSync, rmSync } from "node:fs";
 
 import { z } from "zod";
 
+import { isObject } from "./json";
 import { SECRETS, writePrivate } from "./secret";
-import { isObject, settings } from "./settings";
+import { settings } from "./settings";
 import type {
   LiveVoiceChoices as StoredChoices,
   Settings,

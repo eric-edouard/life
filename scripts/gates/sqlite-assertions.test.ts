@@ -3,8 +3,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { repoFiles } from "@life/server/src/core/git";
+import { isObject } from "@life/server/src/core/json";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
-import { isObject } from "@life/server/src/core/settings";
 
 import type { SyntaxNode } from "./gate-source.test";
 import { nodeAt, nodesAt, nodesOf, strAt } from "./gate-source.test";

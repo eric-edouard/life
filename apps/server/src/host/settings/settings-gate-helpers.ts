@@ -7,15 +7,12 @@ import {
   reportToDeveloper,
 } from "../../core/developer-reporting";
 import { readGoogleAccountsAfresh } from "../../core/gog";
+import { isObject } from "../../core/json";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { notDone } from "../../core/refused";
 import { readOpenRouterKey } from "../../core/secret";
 import type { Settings } from "../../core/settings";
-import {
-  isObject,
-  Settings as SettingsSchema,
-  settings,
-} from "../../core/settings";
+import { Settings as SettingsSchema, settings } from "../../core/settings";
 import {
   readAreaIds,
   readProjectAreas,

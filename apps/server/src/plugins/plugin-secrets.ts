@@ -1,10 +1,10 @@
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
+import { isObject } from "../core/json";
 import { pathInside } from "../core/path-inside";
 import { PLUGIN_SECRET_KEY_PATTERN, PluginId } from "../core/plugin-id";
 import { SECRET_DIRS, writePrivate } from "../core/secret";
-import { isObject } from "../core/settings-schema";
 
 function assertSecretKey(key: string): string {
   if (!PLUGIN_SECRET_KEY_PATTERN.test(key)) {

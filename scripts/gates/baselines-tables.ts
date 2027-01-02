@@ -2,7 +2,7 @@
 import { types } from "node:util";
 import { runInNewContext } from "node:vm";
 
-import { isObject } from "@life/server/src/core/settings";
+import { isObject } from "@life/server/src/core/json";
 import { z } from "zod";
 
 /**

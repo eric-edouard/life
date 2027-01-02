@@ -6,10 +6,7 @@ import { join } from "node:path";
 import { LIFE_CODE_DIR } from "../../../core/paths";
 import { isMac } from "../../../core/platform";
 import { CODEX } from "../../../test-data/codex-fixture";
-import {
-  resolveTrustedCodexBinary,
-  stageAndVerifyCodexBinary,
-} from "./codex-trust";
+import { stageAndVerifyCodexBinary } from "./codex-trust";
 import type { CodexVerificationReport } from "./codex-verify";
 import { probeCodexBinary } from "./codex-verify";
 
@@ -21,13 +18,6 @@ const PROBE_OUTPUT_TOKENS = 6;
 const resolveVerifiedCodexBinary = async (
   stagingRoot: string
 ): Promise<string | undefined> => {
-  const local = await resolveTrustedCodexBinary({
-    publisherCache: new Map(),
-    stagingRoot,
-  });
-  if (local.ok) {
-    return local.binary.stagedPath;
-  }
   const bundled = await stageAndVerifyCodexBinary(join(LIFE_CODE_DIR, CODEX), {
     publisherCache: new Map(),
     stagingRoot,

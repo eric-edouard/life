@@ -22,14 +22,12 @@ import type {
   BinaryIdentity,
   CodexBinaryOps,
   CodexDiscoveryRejection,
-  CodexResolveResult,
   SignatureVerifyResult,
   StagedCodexBinary,
 } from "./codex-binary";
 import {
   checkNativeBinaryFormat,
   codexHostName,
-  discoverCodexCandidates,
   hostPlatform,
 } from "./codex-binary";
 import {
@@ -455,71 +453,6 @@ const stageAndVerifyCodexBinary = async (
   });
 };
 
-const findFirstTrusted = async (
-  candidates: string[],
-  index: number,
-  opts: CodexBinaryOps,
-  rejections: CodexDiscoveryRejection[]
-): Promise<StagedCodexBinary | undefined> => {
-  const candidate = candidates[index];
-  if (candidate === undefined) {
-    return undefined;
-  }
-  const res = await stageAndVerifyCodexBinary(candidate, opts);
-  if (res.ok) {
-    return res.binary;
-  }
-  rejections.push(res.rejection);
-  return await findFirstTrusted(candidates, index + 1, opts, rejections);
-};
-
-const resolveFailureOf = (
-  rejections: CodexDiscoveryRejection[]
-): Extract<CodexResolveResult, { ok: false }> => {
-  const stageFailure = rejections.find(
-    (r: CodexDiscoveryRejection): boolean => r.code === "stage_failed"
-  );
-  if (stageFailure !== undefined) {
-    return {
-      kind: "cli_error",
-      message: `Found a Codex binary, but staging it into Life's private directory failed: ${stageFailure.detail}. Check folder permissions or disk space and retry.`,
-      ok: false,
-      rejections,
-    };
-  }
-  const hasUntrusted = rejections.some(
-    (r: CodexDiscoveryRejection): boolean =>
-      r.code === "untrusted_signature" ||
-      r.code === "world_writable" ||
-      r.code === "wrong_arch" ||
-      r.code === "wrong_format" ||
-      r.code === "wrapper_unresolved"
-  );
-  return {
-    kind: hasUntrusted ? "untrusted_cli" : "missing_cli",
-    message: hasUntrusted
-      ? "Found a Codex binary, but it failed OpenAI signature or native executable verification. Reinstall or update @openai/codex from OpenAI."
-      : "Codex CLI is not installed. Install @openai/codex (`npm install -g @openai/codex`) and retry.",
-    ok: false,
-    rejections,
-  };
-};
-
-/**
- * Discovers local native Codex installations in priority order and returns the first
- * publisher-verified, privately staged executable. Never runs an unverified binary.
- */
-const resolveTrustedCodexBinary = async (
-  opts: CodexBinaryOps = {}
-): Promise<CodexResolveResult> => {
-  const { candidates, rejections } = await discoverCodexCandidates(opts);
-  const binary = await findFirstTrusted(candidates, 0, opts, rejections);
-  if (binary !== undefined) {
-    return { binary, ok: true, rejections };
-  }
-  return resolveFailureOf(rejections);
-};
-
 // Active copies already live in the private staging tree. Never replace one to verify it.
 const readPublishedCodex = async (
   root: string,
@@ -612,8 +545,4 @@ const checkPublishedPath = async (
       ]));
 };
 
-export {
-  readPublishedCodex,
-  resolveTrustedCodexBinary,
-  stageAndVerifyCodexBinary,
-};
+export { readPublishedCodex, stageAndVerifyCodexBinary };

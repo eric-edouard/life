@@ -2,9 +2,9 @@ import { expect, spyOn, test } from "bun:test";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 
 import { cliEnv, MODEL_ENV } from "../../core/cli-env";
+import { isObject } from "../../core/json";
 import { logEvents, logFileOf } from "../../core/log";
 import { SECRETS } from "../../core/secret";
-import { isObject } from "../../core/settings";
 import { claudeEnvOf } from "../../models/runtime-auth";
 import {
   claudeLoginProblemOf,

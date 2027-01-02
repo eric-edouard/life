@@ -2,12 +2,12 @@ import { existsSync, readFileSync } from "node:fs";
 import { basename, join, relative } from "node:path";
 
 import { writeWhole } from "../../core/files";
+import { isObject } from "../../core/json";
 import { releasePath, takeOwned } from "../../core/lock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { isPathInAppMachineDir, isPathInAppState } from "../../core/platform";
 import { writePrivate } from "../../core/secret";
-import { isObject } from "../../core/settings-schema";
 import { SubmittedRequestEvent } from "../../memory/owner-requests/submitted-request-events";
 import { commitMemory, memoryLockPath } from "../../memory/store/memory-lock";
 import { OWNER_REQUESTS } from "../../memory/store/memory-paths";

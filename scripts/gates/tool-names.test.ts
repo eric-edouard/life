@@ -1,8 +1,8 @@
 import { describe, expect, it, test } from "bun:test";
 
 import { repoFiles } from "@life/server/src/core/git";
+import { isObject } from "@life/server/src/core/json";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
-import { isObject } from "@life/server/src/core/settings";
 import { CONNECTOR_TOOLS } from "@life/server/src/host/http/mcp";
 import { SETUP_STEPS } from "@life/server/src/wire/settings/setup-step-catalog";
 

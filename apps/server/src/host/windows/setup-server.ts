@@ -8,11 +8,12 @@ import {
   reportToDeveloper,
   UiFailureEvent,
 } from "../../core/developer-reporting";
+import { isObject } from "../../core/json";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { MACHINE_DIR } from "../../core/platform";
-import { isObject, settings } from "../../core/settings";
+import { settings } from "../../core/settings";
 import { readAll } from "../../memory/owner-requests/submitted-request-state";
 import { forgetBridgeChecks } from "../bridges/bridge-check";
 import {

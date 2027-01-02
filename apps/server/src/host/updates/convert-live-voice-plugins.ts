@@ -12,6 +12,7 @@ import { z } from "zod";
 
 import { DAY, realTime } from "../../core/clock";
 import { writeJson } from "../../core/files";
+import { isObject } from "../../core/json";
 import {
   readLiveVoiceKeys,
   writeLiveVoiceKeys,
@@ -25,11 +26,7 @@ import { log } from "../../core/log";
 import { isPathInAppState } from "../../core/platform";
 import { writePrivate } from "../../core/secret";
 import { readSettings, writeSettings } from "../../core/settings";
-import {
-  isObject,
-  LiveVoiceChoices,
-  Settings,
-} from "../../core/settings-schema";
+import { LiveVoiceChoices, Settings } from "../../core/settings-schema";
 import { withdrawRequestsByLife } from "../../memory/needs-owner/submit-owner-request";
 
 // One-time (his yes of 31 Dec 2026): Gemini Live and ChatGPT Live were plugins. Their keys and how he set them become

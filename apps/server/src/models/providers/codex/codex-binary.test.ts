@@ -9,28 +9,19 @@ import {
   realpath,
   rm,
   stat,
-  symlink,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { LIFE_CODE_DIR } from "../../../core/paths";
 import { isMac, WINDOWS_SYSTEM } from "../../../core/platform";
 import { WINDOWS_POWERSHELL } from "../../../core/windows-powershell";
-import type {
-  CodexBinaryOps,
-  CodexRejectionCode,
-  SignatureVerifyResult,
-} from "./codex-binary";
-import {
-  checkNativeBinaryFormat,
-  discoverCodexCandidates,
-} from "./codex-binary";
+import { CODEX } from "../../../test-data/codex-fixture";
+import type { CodexBinaryOps, SignatureVerifyResult } from "./codex-binary";
+import { checkNativeBinaryFormat } from "./codex-binary";
 import { verifyOsPublisherSignature } from "./codex-signature";
-import {
-  resolveTrustedCodexBinary,
-  stageAndVerifyCodexBinary,
-} from "./codex-trust";
+import { stageAndVerifyCodexBinary } from "./codex-trust";
 import { publishWindowsStage } from "./codex-windows-stage";
 
 const PRIVATE_DIR_MODE = 0o700;
@@ -54,9 +45,6 @@ const PE_MACHINE_X64 = 0x86_64;
 const PE_MACHINE_ARM64 = 0xaa_64;
 const PE_TAG_OFF = 160;
 const EXPECTED_TWO_CALLS = 2;
-
-const envOf = (entries: [string, string][]): Record<string, string> =>
-  Object.fromEntries(entries);
 
 const isPresent = async (p: string): Promise<boolean> => {
   try {
@@ -105,101 +93,6 @@ const fakePe = (arch: "x64" | "arm64", tag = "win1"): Buffer => {
   return buf;
 };
 
-const makeNvmCodex = async (home: string, ver: string): Promise<string> => {
-  const bin = join(
-    home,
-    ".nvm",
-    "versions",
-    "node",
-    ver,
-    "lib",
-    "node_modules",
-    "@openai",
-    "codex",
-    "node_modules",
-    "@openai",
-    "codex-darwin-arm64",
-    "vendor",
-    "aarch64-apple-darwin",
-    "bin",
-    "codex"
-  );
-  await mkdir(join(bin, ".."), { recursive: true });
-  await writeFile(bin, fakeMachO("arm64", ver));
-  return bin;
-};
-
-const makeWrapperDirs = async (
-  root: string
-): Promise<{
-  badBin: string;
-  brewBin: string;
-  home: string;
-  hoistedPkg: string;
-  hoistedVendor: string;
-  projectBin: string;
-}> => {
-  const dirs = {
-    badBin: join(root, "bad", "bin"),
-    brewBin: join(root, "brew", "bin"),
-    home: join(root, "home"),
-    hoistedPkg: join(root, "global", "node_modules", "@openai", "codex", "bin"),
-    hoistedVendor: join(
-      root,
-      "global",
-      "node_modules",
-      "@openai",
-      "codex-darwin-arm64",
-      "vendor",
-      "aarch64-apple-darwin",
-      "bin"
-    ),
-    projectBin: join(root, "repo", "node_modules", ".bin"),
-  };
-  await Promise.all(
-    [...Object.values(dirs), join(dirs.home, ".local", "bin")].map(
-      async (d: string): Promise<void> => {
-        await mkdir(d, { recursive: true });
-      }
-    )
-  );
-  return dirs;
-};
-
-const seedWrapperFixture = async (
-  root: string
-): Promise<{
-  badBin: string;
-  brewBin: string;
-  home: string;
-  native: string;
-  projectBin: string;
-}> => {
-  const dirs = await makeWrapperDirs(root);
-  const native = join(dirs.hoistedVendor, "codex");
-  await Promise.all([
-    writeFile(join(dirs.projectBin, "codex"), fakeMachO("arm64", "proj")),
-    writeFile(join(dirs.hoistedPkg, "codex.js"), "#!/usr/bin/env node\n"),
-    writeFile(native, fakeMachO("arm64", "hoisted")),
-    writeFile(join(dirs.home, ".local-raw.js"), "console.log(1)\n"),
-  ]);
-  await Promise.all([
-    symlink(join(dirs.hoistedPkg, "codex.js"), join(dirs.brewBin, "codex")),
-    symlink(join(root, "missing-target"), join(dirs.badBin, "codex")),
-    symlink(
-      join(dirs.home, ".local-raw.js"),
-      join(dirs.home, ".local", "bin", "codex")
-    ),
-  ]);
-  return {
-    badBin: dirs.badBin,
-    brewBin: dirs.brewBin,
-    home: dirs.home,
-    native,
-    projectBin: dirs.projectBin,
-  };
-};
-
 const runFormatChecks = async (
   dir: string
 ): Promise<{ code?: string; ok: boolean }[]> => {
@@ -242,14 +135,10 @@ const setupSwapFixture = async (
   await writeFile(src, goodBytes);
   const state = { verifyCalls: 0 };
   const opts: CodexBinaryOps = {
-    appBinaries: [],
     arch: "arm64",
-    env: envOf([["PATH", binDir]]),
-    home: root,
     platform: "darwin",
     publisherCache: new Map(),
     stagingRoot,
-    systemDirs: [],
     verifySignature: async (target: string): Promise<SignatureVerifyResult> => {
       state.verifyCalls += 1;
       return (await readFile(target)).includes("GOOD_SIGNED")
@@ -263,7 +152,7 @@ const setupSwapFixture = async (
 const runSwapScenario = async (
   root: string
 ): Promise<{
-  afterSwapKind: string;
+  afterSwapCode: string;
   isFirstOk: boolean;
   isPreserved: boolean;
   isSecondOk: boolean;
@@ -272,18 +161,18 @@ const runSwapScenario = async (
   verifyCalls: number;
 }> => {
   const fx = await setupSwapFixture(root);
-  const first = await resolveTrustedCodexBinary(fx.opts);
+  const first = await stageAndVerifyCodexBinary(fx.src, fx.opts);
   const stagedPath = first.ok ? first.binary.stagedPath : "";
   const [rootStat, stagedStat] = await Promise.all([
     stat(fx.stagingRoot),
     stat(stagedPath),
   ]);
-  const second = await resolveTrustedCodexBinary(fx.opts);
+  const second = await stageAndVerifyCodexBinary(fx.src, fx.opts);
   await writeFile(fx.src, fakeMachO("arm64", "EVIL_SWAPPED"));
   const isPreserved = (await readFile(stagedPath)).equals(fx.goodBytes);
-  const afterSwap = await resolveTrustedCodexBinary(fx.opts);
+  const afterSwap = await stageAndVerifyCodexBinary(fx.src, fx.opts);
   return {
-    afterSwapKind: afterSwap.ok ? "ok" : afterSwap.kind,
+    afterSwapCode: afterSwap.ok ? "ok" : afterSwap.rejection.code,
     isFirstOk: first.ok,
     isPreserved,
     isSecondOk: second.ok,
@@ -293,7 +182,7 @@ const runSwapScenario = async (
   };
 };
 
-describe("codex-binary format validation and nvm discovery", (): void => {
+describe("codex-binary format validation", (): void => {
   it("checks Mach-O and PE headers and rejects wrong architectures and scripts", async (): Promise<void> => {
     await withTempDir("life-codex-fmt-", async (dir: string): Promise<void> => {
       const checks = await runFormatChecks(dir);
@@ -314,98 +203,6 @@ describe("codex-binary format validation and nvm discovery", (): void => {
         "wrong_format",
       ]);
     });
-  });
-
-  it("discovers nvm native binaries with empty PATH, honoring alias/default then descending versions", async (): Promise<void> => {
-    await withTempDir(
-      "life-codex-nvm-",
-      async (home: string): Promise<void> => {
-        const [v20, v22, v24] = await Promise.all([
-          makeNvmCodex(home, "v20.11.0"),
-          makeNvmCodex(home, "v22.5.0"),
-          makeNvmCodex(home, "v24.13.0"),
-        ]);
-        await mkdir(join(home, ".nvm", "alias"), { recursive: true });
-        await writeFile(join(home, ".nvm", "alias", "default"), "22\n");
-        const { candidates } = await discoverCodexCandidates({
-          appBinaries: [],
-          arch: "arm64",
-          env: envOf([["PATH", ""]]),
-          home,
-          platform: "darwin",
-          systemDirs: [],
-        });
-        expect(candidates).toStrictEqual([v22, v24, v20]);
-      }
-    );
-  });
-});
-
-describe("codex-binary wrapper unwrapping", (): void => {
-  it("unwraps npm JS symlink to hoisted native vendor binary and rejects project bins, broken links, and raw wrappers", async (): Promise<void> => {
-    await withTempDir(
-      "life-codex-wrap-",
-      async (root: string): Promise<void> => {
-        const fx = await seedWrapperFixture(root);
-        const { candidates, rejections } = await discoverCodexCandidates({
-          appBinaries: [],
-          arch: "arm64",
-          env: envOf([["PATH", `${fx.projectBin}:${fx.badBin}:${fx.brewBin}`]]),
-          home: fx.home,
-          platform: "darwin",
-          systemDirs: [],
-        });
-        expect(candidates).toStrictEqual([fx.native]);
-        const codes = rejections.map((r): CodexRejectionCode => r.code);
-        for (const expected of [
-          "project_bin",
-          "missing",
-          "wrapper_unresolved",
-        ] as const) {
-          expect(codes).toContain(expected);
-        }
-      }
-    );
-  });
-});
-
-describe("codex-binary Windows discovery", (): void => {
-  it("discovers Windows %APPDATA%\\npm native codex.exe without running cmd/Node", async (): Promise<void> => {
-    await withTempDir(
-      "life-codex-win-",
-      async (root: string): Promise<void> => {
-        const appData = join(root, "AppData", "Roaming");
-        const native = join(
-          appData,
-          "npm",
-          "node_modules",
-          "@openai",
-          "codex",
-          "node_modules",
-          "@openai",
-          "codex-win32-x64",
-          "vendor",
-          "x86_64-pc-windows-msvc",
-          "bin",
-          "codex.exe"
-        );
-        await mkdir(join(native, ".."), { recursive: true });
-        await writeFile(native, fakePe("x64"));
-        const { candidates } = await discoverCodexCandidates({
-          appBinaries: [],
-          arch: "x64",
-          env: envOf([
-            ["APPDATA", appData],
-            ["LOCALAPPDATA", join(root, "AppData", "Local")],
-            ["PATH", ""],
-          ]),
-          home: root,
-          platform: "win32",
-          systemDirs: [],
-        });
-        expect(candidates).toStrictEqual([native]);
-      }
-    );
   });
 });
 
@@ -477,7 +274,7 @@ describe("codex-binary stage-then-verify and launch binding", (): void => {
       async (root: string): Promise<void> => {
         const out = await runSwapScenario(root);
         expect(out).toStrictEqual({
-          afterSwapKind: "untrusted_cli",
+          afterSwapCode: "untrusted_signature",
           isFirstOk: true,
           isPreserved: true,
           isSecondOk: true,
@@ -514,110 +311,69 @@ describe("codex-binary stage-then-verify and launch binding", (): void => {
     });
   });
 
-  it("returns missing_cli when no candidate exists", async (): Promise<void> => {
-    await withTempDir(
-      "life-codex-miss-",
-      async (root: string): Promise<void> => {
-        const res = await resolveTrustedCodexBinary({
-          appBinaries: [],
-          arch: "arm64",
-          env: envOf([["PATH", ""]]),
-          home: root,
-          platform: "darwin",
-          stagingRoot: join(root, "staged"),
-          systemDirs: [],
-        });
-        expect(res).toMatchObject({ kind: "missing_cli", ok: false });
-      }
-    );
-  });
-});
-
-const seedImpostorDirs = async (
-  root: string
-): Promise<{ machoDir: string; scriptDir: string; sentinel: string }> => {
-  const scriptDir = join(root, "script-bin");
-  const machoDir = join(root, "macho-bin");
-  const sentinel = join(root, "impostor-ran.txt");
-  await Promise.all([
-    mkdir(scriptDir, { mode: PRIVATE_DIR_MODE, recursive: true }),
-    mkdir(machoDir, { mode: PRIVATE_DIR_MODE, recursive: true }),
-  ]);
-  await Promise.all([
-    writeFile(
-      join(scriptDir, "codex"),
-      `#!/bin/sh\necho ran > "${sentinel}"\n`
-    ),
-    writeFile(join(machoDir, "codex"), fakeMachO("arm64", "UNSIGNED")),
-  ]);
-  await Promise.all([
-    chmod(join(scriptDir, "codex"), PRIVATE_DIR_MODE),
-    chmod(join(machoDir, "codex"), PRIVATE_DIR_MODE),
-  ]);
-  return { machoDir, scriptDir, sentinel };
-};
-
-const runImpostorOnPathScenario = async (
-  root: string
-): Promise<{ isSentinelCreated: boolean; kind: string; ok: boolean }> => {
-  const { machoDir, scriptDir, sentinel } = await seedImpostorDirs(root);
-  const res = await resolveTrustedCodexBinary({
-    appBinaries: [],
-    arch: "arm64",
-    env: envOf([["PATH", `${scriptDir}:${machoDir}`]]),
-    home: root,
-    platform: "darwin",
-    publisherCache: new Map(),
-    stagingRoot: join(root, "staged"),
-    systemDirs: [],
-    verifySignature: (): Promise<SignatureVerifyResult> =>
-      Promise.resolve({ detail: "unsigned", ok: false }),
-  });
-  return {
-    isSentinelCreated: await isPresent(sentinel),
-    kind: res.ok ? "ok" : res.kind,
-    ok: res.ok,
-  };
-};
-
-describe("codex-binary rejects untrusted PATH executables", (): void => {
-  it("rejects untrusted executables on PATH without ever executing them", async (): Promise<void> => {
+  it("rejects scripts and unsigned binaries without ever executing them", async (): Promise<void> => {
     await withTempDir(
       "life-codex-impostor-",
       async (root: string): Promise<void> => {
-        const out = await runImpostorOnPathScenario(root);
-        expect(out).toStrictEqual({
-          isSentinelCreated: false,
-          kind: "untrusted_cli",
+        const binDir = join(root, "bin");
+        const sentinel = join(root, "impostor-ran.txt");
+        await mkdir(binDir, { mode: PRIVATE_DIR_MODE, recursive: true });
+        const scriptPath = join(binDir, "script-codex");
+        const unsignedPath = join(binDir, "unsigned-codex");
+        await Promise.all([
+          writeFile(scriptPath, `#!/bin/sh\necho ran > "${sentinel}"\n`),
+          writeFile(unsignedPath, fakeMachO("arm64", "UNSIGNED")),
+        ]);
+        await Promise.all([
+          chmod(scriptPath, PRIVATE_DIR_MODE),
+          chmod(unsignedPath, PRIVATE_DIR_MODE),
+        ]);
+        const opts: CodexBinaryOps = {
+          arch: "arm64",
+          platform: "darwin",
+          publisherCache: new Map(),
+          stagingRoot: join(root, "staged"),
+          verifySignature: (): Promise<SignatureVerifyResult> =>
+            Promise.resolve({ detail: "unsigned", ok: false }),
+        };
+        const [scriptRes, unsignedRes] = await Promise.all([
+          stageAndVerifyCodexBinary(scriptPath, opts),
+          stageAndVerifyCodexBinary(unsignedPath, opts),
+        ]);
+        expect(scriptRes).toMatchObject({
           ok: false,
+          rejection: { code: "wrong_format" },
         });
+        expect(unsignedRes).toMatchObject({
+          ok: false,
+          rejection: { code: "untrusted_signature" },
+        });
+        expect(await isPresent(sentinel)).toBe(false);
       }
     );
   });
 
-  it("propagates unwritable staging destination as cli_error instead of missing_cli", async (): Promise<void> => {
+  it("reports unwritable staging destinations as stage_failed", async (): Promise<void> => {
     await withTempDir(
       "life-codex-stage-err-",
       async (root: string): Promise<void> => {
         const binDir = join(root, "bin");
         await mkdir(binDir, { mode: PRIVATE_DIR_MODE, recursive: true });
-        await writeFile(join(binDir, "codex"), fakeMachO("arm64", "VALID"));
-        await chmod(join(binDir, "codex"), PRIVATE_DIR_MODE);
+        const src = join(binDir, "codex");
+        await writeFile(src, fakeMachO("arm64", "VALID"));
+        await chmod(src, PRIVATE_DIR_MODE);
         const blockingFile = join(root, "not-a-dir");
         await writeFile(blockingFile, "blocked");
-        const res = await resolveTrustedCodexBinary({
-          appBinaries: [],
+        const res = await stageAndVerifyCodexBinary(src, {
           arch: "arm64",
-          env: envOf([["PATH", binDir]]),
-          home: root,
           platform: "darwin",
           publisherCache: new Map(),
           stagingRoot: blockingFile,
-          systemDirs: [],
         });
-        expect(res).toMatchObject({ kind: "cli_error", ok: false });
-        expect(res.ok ? "" : res.message).toContain("staging");
-        expect(res.ok ? "" : res.message).not.toContain("npm install -g");
+        expect(res).toMatchObject({
+          ok: false,
+          rejection: { code: "stage_failed" },
+        });
       }
     );
   });
@@ -726,20 +482,19 @@ describe("codex-windows-trust: Windows publisher evidence", (): void => {
 });
 
 describe.skipIf(!isMac)("codex-binary macOS live codesign", (): void => {
-  it("real macOS codesign rejects /bin/ls and stages locally installed OpenAI Codex", async (): Promise<void> => {
+  it("real macOS codesign rejects /bin/ls and stages the pinned OpenAI Codex fixture", async (): Promise<void> => {
     const lsCheck = await verifyOsPublisherSignature("/bin/ls", "darwin");
     expect(lsCheck.ok).toBe(false);
-    const { candidates } = await discoverCodexCandidates();
-    const [first] = candidates;
     await withTempDir(
       "life-real-stage-",
       async (root: string): Promise<void> => {
-        const isStagedOk =
-          first === undefined
-            ? true
-            : (await stageAndVerifyCodexBinary(first, { stagingRoot: root }))
-                .ok;
-        expect(isStagedOk).toBe(true);
+        const res = await stageAndVerifyCodexBinary(
+          join(LIFE_CODE_DIR, CODEX),
+          {
+            stagingRoot: root,
+          }
+        );
+        expect(res.ok).toBe(true);
       }
     );
   });

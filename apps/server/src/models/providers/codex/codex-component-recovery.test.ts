@@ -195,7 +195,7 @@ const setupInstalledFixture = async (
     prevHost,
     root,
     verifiedCurrent: (): ReturnType<ResolveFn> =>
-      Promise.resolve({ binary: prevBinary, ok: true, rejections: [] }),
+      Promise.resolve({ binary: prevBinary, ok: true }),
   };
 };
 

@@ -8,8 +8,8 @@ import { existsSync, readdirSync, renameSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 import { isReplayedCopy } from "@life/server/src/core/clock";
+import { isObject as isRow } from "@life/server/src/core/json";
 import { OWNER_DATA_DIR } from "@life/server/src/core/paths";
-import { isObject as isRow } from "@life/server/src/core/settings";
 import { convertedPluginIconLineOf } from "@life/server/src/host/updates/convert-retired-plugin-icons";
 
 import { linesOf } from "../../apps/server/src/core/file-lines";

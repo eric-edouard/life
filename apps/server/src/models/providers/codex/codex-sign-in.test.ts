@@ -23,7 +23,6 @@ const fakeResolve = (): Promise<CodexResolveResult> =>
       stagedPath: "/stub/codex",
     },
     ok: true,
-    rejections: [],
   });
 
 const signedIn = {

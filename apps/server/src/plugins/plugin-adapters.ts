@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { isObject } from "../core/settings-schema";
+import { isObject } from "../core/json";
 import type { PaymentsBackend } from "../payments/contract";
 import { Payment, PaymentsSync } from "../payments/contract";
 import { PluginSourceKindSchema } from "../records/plugin-source";

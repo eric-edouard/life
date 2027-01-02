@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { isObject } from "../../core/settings";
+import { isObject } from "../../core/json";
 import type { SourceName } from "../../core/source-name";
 import type { MatterNow } from "../../records/matter-event";
 import {

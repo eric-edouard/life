@@ -1,6 +1,6 @@
 import { afterAll, expect, test } from "bun:test";
 
-import { isObject } from "../../core/settings";
+import { isObject } from "../../core/json";
 import { newSetupPage } from "../../test-data/setup-page-browser";
 import type {
   TestBrowser as Browser,

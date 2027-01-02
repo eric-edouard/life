@@ -120,7 +120,6 @@ const runOpposingHomesScenario = async (
     Promise.resolve({
       binary: stagedAt("9", fakeBin),
       ok: true,
-      rejections: [],
     });
   const call = {
     dir,
@@ -193,7 +192,6 @@ const runLoginOperationalStates = async (
       Promise.resolve({
         binary: stagedAt("7", binPath),
         ok: true,
-        rejections: [],
       });
   return await Promise.all([
     readCodexReadiness({
@@ -309,7 +307,7 @@ describe("codex verified readiness: transient launch failure recovery", (): void
         expect(recovered.ok).toBe(true);
         const readiness = await readCodexReadiness({
           resolveBinary: (): Promise<CodexResolveResult> =>
-            Promise.resolve({ binary: vanished, ok: true, rejections: [] }),
+            Promise.resolve({ binary: vanished, ok: true }),
         });
         expect(readiness).toMatchObject({
           failure: "cli_error",
@@ -351,7 +349,6 @@ const runUncreatedHomeCases = async (
         Promise.resolve({
           binary: stagedAt("5", binPath),
           ok: true,
-          rejections: [],
         }),
       verifyBinary: verifiedReport,
     });
@@ -419,7 +416,6 @@ describe("codex verified sign-in", (): void => {
               kind: "untrusted_cli",
               message: "bad sig",
               ok: false,
-              rejections: [],
             }),
           runExec,
         });
@@ -432,7 +428,6 @@ describe("codex verified sign-in", (): void => {
             Promise.resolve({
               binary: stagedAt("4", "/staged/verified-codex"),
               ok: true,
-              rejections: [],
             }),
           runExec,
         });

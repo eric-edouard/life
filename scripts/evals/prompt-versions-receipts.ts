@@ -3,8 +3,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { sha256Hex } from "@life/server/src/core/hash";
+import { isObject } from "@life/server/src/core/json";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
-import { isObject } from "@life/server/src/core/settings";
 import { missingFirstRouteKeyOf } from "@life/server/src/models/runtime-auth";
 import { blockSplitter, parseBlock } from "@life/server/src/wire/answer-blocks";
 import { z } from "zod";
