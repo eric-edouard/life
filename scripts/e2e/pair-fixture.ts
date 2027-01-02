@@ -252,6 +252,7 @@ const form = (fields: Record<string, string>) =>
 const base64url = (bytes: Buffer) => bytes.toString("base64url");
 
 export interface PairedPhone {
+  ask: (method: string, path: string, body?: string) => Promise<Answer>;
   accessToken: string;
   /** One `tools/call` to `/mcp` as the phone makes it: the result's text, or a thrown error. */
   call: (
@@ -382,6 +383,8 @@ export async function pairPhone(
     const accessToken = tokens.access_token;
     return {
       accessToken,
+      ask: (method: string, path: string, body = "") =>
+        exchange(connection, method, at(path), { authorization: `Bearer ${accessToken}`, "content-type": "application/json" }, body),
       call: async (name, args = {}, options = {}): Promise<string> => {
         const answer = await exchange(
           connection,
