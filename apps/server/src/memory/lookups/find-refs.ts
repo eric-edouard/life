@@ -229,16 +229,32 @@ const isNotFetched = (
 function refusalOf(ref: Ref) {
   switch (ref.kind) {
     case "ask":
-      return readAskPage(ref.id) ? undefined : noAskPageOf(ref.id);
+      return (readAskPage(ref.id) ?? "") !== ""
+        ? undefined
+        : noAskPageOf(ref.id);
     case "person":
       return personPartProblemOf(ref.read);
     case "message":
       return messageSourceProblemOf(ref.source);
     case "payments":
       return payments() ? undefined : "payments are off";
-    default:
-      return undefined;
+    case "appointment":
+    case "chat":
+    case "conversation":
+    case "episode":
+    case "file":
+    case "instruction":
+    case "matter":
+    case "observation":
+    case "question":
+    case "requestForOwner":
+    case "slip":
+    case "turn":
+    case "unit":
+    case "visual":
+      break;
   }
+  return undefined;
 }
 
 /**
@@ -399,7 +415,7 @@ export const openAppointment = (
       const ref = parseRef(`msg:${key}`);
       const found =
         "error" in ref || ref.kind !== "message" ? null : readMessageById(ref);
-      return found?.found ? found.event : null;
+      return found?.found === true ? found.event : null;
     },
   });
 
@@ -415,7 +431,8 @@ const personPartProblemOf = (read: ReadPartRef) =>
 /** A person as `fetch` reads them by id (`personFor`), their read part already checked (`personPartProblemOf`). */
 async function findPerson(subject: string, reads: SharedReads) {
   const id = subject.slice("person:".length);
-  return personFor(id, meant(id, await reads.people()), true).known
+  return (personFor(id, meant(id, await reads.people()), true).known ?? "") !==
+    ""
     ? hit({ kind: "person" })
     : miss(`no one is ${subject}`);
 }

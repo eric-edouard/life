@@ -19,6 +19,7 @@ import {
   toolAnswerOf,
   useMessagingToolsSetup,
 } from "../../test-data/messaging-tools-test-harness";
+import { MainSessionAsk } from "../../wire/main-session-wire";
 import type { Admitted, Verify } from "./auth";
 import { admittedPort } from "./auth";
 import { phoneReportingRoute } from "./phone-reporting-route";
@@ -131,6 +132,72 @@ describe("phone reporting", (): void => {
       );
       expect(relay).not.toHaveBeenCalled();
       expect(JSON.parse(await siriFrom(true)).kind).toBe("reply");
+    } finally {
+      relay.mockRestore();
+    }
+  });
+  it("only the paired phone can set byTap, and only with wakeStart and words", async (): Promise<void> => {
+    const relay = spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(reply)
+    );
+    const wakeStart = "2026-10-19T10:42:00.000Z";
+    const send = async (
+      isPhone: boolean,
+      argsObj: Record<string, unknown>
+    ): Promise<string> => {
+      const auth = await token({ agent: undefined, phone: isPhone });
+      const result = await rpc(auth, "tools/call", {
+        _meta: { "life/answerKey": "by-tap-guard" },
+        arguments: argsObj,
+        name: "ask_life",
+      });
+      const body = z
+        .object({
+          result: z.object({
+            content: z.tuple([z.object({ text: z.string() })]),
+          }),
+        })
+        .parse(result.json);
+      return body.result.content[0].text;
+    };
+    try {
+      expect(
+        await send(false, {
+          byTap: true,
+          wakeStart,
+          words: "Hey Life check my calendar",
+        })
+      ).toContain("only his phone");
+      expect(relay).not.toHaveBeenCalled();
+      expect(
+        MainSessionAsk.safeParse({
+          byTap: true,
+          words: "Hey Life check my calendar",
+        }).success
+      ).toBe(false);
+      expect(
+        MainSessionAsk.safeParse({
+          byTap: true,
+          stop: true,
+          wakeStart,
+        }).success
+      ).toBe(false);
+      expect(
+        MainSessionAsk.safeParse({
+          byTap: true,
+          wakeStart,
+          words: "Hey Life check my calendar",
+        }).success
+      ).toBe(true);
+      expect(
+        JSON.parse(
+          await send(true, {
+            byTap: true,
+            wakeStart,
+            words: "Hey Life check my calendar",
+          })
+        )
+      ).toMatchObject({ kind: "reply" });
     } finally {
       relay.mockRestore();
     }

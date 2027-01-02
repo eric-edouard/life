@@ -86,10 +86,22 @@ interface Ctx {
 
 const contentOf = (e: MatrixEvent) => matrixEventJsonOf(e.json).content ?? {};
 
+const reactionRelatesSchema = z.object({
+  event_id: z.string().min(1),
+  key: z.string().min(1),
+});
+
+const stickerInfoSchema = z.object({
+  h: z.unknown().optional(),
+  mimetype: z.unknown().optional(),
+  size: z.unknown().optional(),
+  w: z.unknown().optional(),
+});
+
 /** A chat reaction's or sticker's row from its event, `removed` 1 for its redaction's; none for the bridge's own room. */
 function rowOf(e: MatrixEvent, ctx: Ctx, removed: number) {
   if (e.sender === ctx.bot || !ctx.isChat(e.room)) {
-    return;
+    return undefined;
   }
   const c = contentOf(e);
   const head = {
@@ -102,16 +114,15 @@ function rowOf(e: MatrixEvent, ctx: Ctx, removed: number) {
     sender: bridgedHandleOf(storedSenderOf(e.sender, ctx.self), ctx.prefix),
   };
   if (e.type === "m.reaction") {
-    const on = c["m.relates_to"] as
-      | { event_id?: string; key?: string }
-      | undefined;
-    return on?.event_id && on.key
+    const on = reactionRelatesSchema.safeParse(c["m.relates_to"]);
+    return on.success
       ? {
-          reaction: { ...head, key: on.key, onEventId: on.event_id },
+          reaction: { ...head, key: on.data.key, onEventId: on.data.event_id },
         }
       : undefined;
   }
-  const info = (c.info ?? {}) as Record<string, unknown>;
+  const parsedInfo = stickerInfoSchema.safeParse(c.info);
+  const info = parsedInfo.success ? parsedInfo.data : {};
   const file = {
     h: info.h ?? null,
     mime: info.mimetype ?? null,
@@ -123,7 +134,7 @@ function rowOf(e: MatrixEvent, ctx: Ctx, removed: number) {
   return {
     sticker: {
       ...head,
-      alt: (c.body as string | undefined) ?? null,
+      alt: typeof c.body === "string" ? c.body : null,
       file: JSON.stringify(file),
       stream: e.stream,
     },
@@ -136,12 +147,12 @@ function rowOf(e: MatrixEvent, ctx: Ctx, removed: number) {
  */
 export function addChatRowOf(e: MatrixEvent, ctx: Ctx, rows: BridgedChatRows) {
   const isChatRow = (t: string) => t === "m.reaction" || t === "m.sticker";
+  const rawRedacts = contentOf(e).redacts;
   const target =
     e.type === "m.room.redaction"
       ? ctx.find(
           matrixEventJsonOf(e.json).redacts ??
-            (contentOf(e).redacts as string | undefined) ??
-            ""
+            (typeof rawRedacts === "string" ? rawRedacts : "")
         )
       : e;
   if (!(target && isChatRow(target.type))) {
@@ -162,7 +173,7 @@ function kindOf(
   content: DetailsContent,
   info: DetailsContent["info"]
 ): string | null {
-  if (info?.["fi.mau.gif"] || info?.["fi.mau.loop"]) {
+  if (info?.["fi.mau.gif"] === true || info?.["fi.mau.loop"] === true) {
     return "gif";
   }
   return content["org.matrix.msc3245.voice"] ? "voice" : null;
@@ -216,8 +227,14 @@ export function versionDetailsOf(
       sharedPostOf({ ...content, ...shown })
   );
   const thumbnail = info?.thumbnail_url ?? null;
-  if (!(isEdit || replyTo || kind || preview || thumbnail)) {
-    return;
+  if (
+    !isEdit &&
+    (replyTo === null || replyTo === "") &&
+    kind === null &&
+    preview === null &&
+    (thumbnail === null || thumbnail === "")
+  ) {
+    return undefined;
   }
   return {
     chat: original.room,

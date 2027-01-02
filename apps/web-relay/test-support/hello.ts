@@ -1,21 +1,28 @@
 import { once } from "node:events";
-import type { AddressInfo } from "node:net";
 import { createServer } from "node:net";
 import { connect } from "node:tls";
 
 /** A real ClientHello, as Bun's TLS writes it for `servername`. */
-export async function helloFor(servername?: string) {
+export async function helloFor(servername?: string): Promise<Buffer> {
   const server = createServer();
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
-  const got = once(server, "connection").then(async ([socket]) => {
-    const [chunk] = await once(socket, "data");
-    socket.destroy();
-    return chunk as Buffer;
+  const address = server.address();
+  if (address === null || typeof address === "string") {
+    server.close();
+    throw new Error("Expected TCP server address");
+  }
+  const got = new Promise<Buffer>((resolve) => {
+    server.once("connection", (socket) => {
+      socket.once("data", (chunk: Buffer) => {
+        socket.destroy();
+        resolve(chunk);
+      });
+    });
   });
   const client = connect({
     host: "127.0.0.1",
-    port: (server.address() as AddressInfo).port,
+    port: address.port,
     servername,
   });
   client.on("error", () => undefined);

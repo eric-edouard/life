@@ -107,18 +107,21 @@ const indexedOf = (units: Unit[], people: People, verdicts: Verdicts) =>
   units.map((unit) => {
     const now = unitNow(unit, people.refOf);
     const withThem =
-      kindOf(unit.source) === "chat" &&
-      now.people.every((p) => p === OWNER) &&
-      onlyHisWithOf(
-        {
-          chat: unit.key,
-          chatName: unit.title === unit.key ? null : unit.title,
-          source: unit.source,
-        },
-        people.resolve
-      );
+      kindOf(unit.source) === "chat" && now.people.every((p) => p === OWNER)
+        ? onlyHisWithOf(
+            {
+              chat: unit.key,
+              chatName: unit.title === unit.key ? null : unit.title,
+              source: unit.source,
+            },
+            people.resolve
+          )
+        : undefined;
     return {
-      unit: withThem ? { ...now, people: [...now.people, withThem] } : now,
+      unit:
+        typeof withThem === "string" && withThem !== ""
+          ? { ...now, people: [...now.people, withThem] }
+          : now,
       verdict: verdictOf(verdicts, unit),
     };
   });
@@ -435,7 +438,7 @@ async function readProjection(
         : [],
     statusInputs,
     units,
-    verdicts: units.length > 0 ? await readVerdicts() : new Map(),
+    verdicts: units.length > 0 ? readVerdicts() : new Map(),
   };
 }
 
@@ -574,8 +577,8 @@ export async function reindex(path = INDEX) {
         writeProjectionStamp(db, k, v);
       }
     }).immediate();
-    console.error(
-      `${read.observations.length} observations and ${read.units.length} units indexed in ${path}`
+    process.stderr.write(
+      `${read.observations.length} observations and ${read.units.length} units indexed in ${path}\n`
     );
     return true;
   } finally {

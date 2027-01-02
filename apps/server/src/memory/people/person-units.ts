@@ -118,7 +118,7 @@ export const onlyHisWithOf = (o: ChatHeld, resolve: Resolve) => {
   const handle = sourceOf(o.source).handleOf?.(o.chat);
   return (
     oneToOnePersonOf({ ...o, others: new Set() }, resolve) ??
-    (handle ? `${UNKNOWN}${handle}` : null)
+    (typeof handle === "string" && handle !== "" ? `${UNKNOWN}${handle}` : null)
   );
 };
 

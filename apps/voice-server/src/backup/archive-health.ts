@@ -7,30 +7,14 @@
 // - strandedNames: the owner's speaker names on a job no live conversation holds;
 // - pagesTwice: Pendant page ranges a source's job holds that another job not failed holds too
 //   (paid work happens once), and speech fragments the same (`twice`).
-// A count that rose since the last check emails the owner, at most once per 12 hours; a mail that didn't go is tried
-// again the next hour.
 
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 
-import type { AlertConfig } from "../push/index";
-import { emailOwner } from "../push/index";
-import {
-  lastArchiveCheck,
-  readArchiveCounts,
-  readLiveRanges,
-  record,
-} from "../store/index";
+import { readArchiveCounts, readLiveRanges, record } from "../store/index";
 import { runArchiveWorker } from "./archive-copy";
 
 const HOUR_MS = 3600 * 1000;
-const ALERT_EVERY_MS = 12 * HOUR_MS;
-const HTTP_OK = 200;
-const HTTP_MULTIPLE_CHOICES = 300;
-
-/** Whether Resend took the mail: a 2xx. */
-const isMailTaken = (status: number): boolean =>
-  status >= HTTP_OK && status < HTTP_MULTIPLE_CHOICES;
 
 /**
  * Counts pairs `(i, j)` (`i < j`) of intervals with `start_i < end_j && start_j < end_i` in O(n log n) via an ordered
@@ -77,14 +61,8 @@ export function archiveHealth(db: Db) {
 
 export type ArchiveHealth = ReturnType<typeof archiveHealth>;
 
-// The counts that rose since `before` (the last check), with their value now.
-export const worse = (now: ArchiveHealth, before: Partial<ArchiveHealth>) =>
-  Object.entries(now).filter(
-    ([kind, n]) => n > (before[kind as keyof ArchiveHealth] ?? 0)
-  );
-
-// Checks once an hour and emails the owner when a count rose.
-export function healthWatch(db: Db, config: AlertConfig, workerUrl: string) {
+// Checks once an hour and records the archive's health counts for `GET /status`.
+export function healthWatch(db: Db, workerUrl: string) {
   let checkedAt = 0;
   let running: Promise<ArchiveHealth> | null = null;
   // The counts now, read by the worker; who asks while it reads shares its answer.
@@ -101,22 +79,7 @@ export function healthWatch(db: Db, config: AlertConfig, workerUrl: string) {
         return null;
       }
       checkedAt = at;
-      const last = lastArchiveCheck(db);
       const health = await check();
-      const rose = worse(health, last?.fields ?? {});
-      if (rose.length > 0) {
-        // A mail that throws or that Resend refuses leaves this check unrecorded: the next hour compares with the same
-        // last check and mails again, rather than taking the rise as already told.
-        const status = await emailOwner(config, {
-          key: `archive-${Math.floor(at / ALERT_EVERY_MS)}`,
-          subject: "Life: the voice archive breaks its invariants",
-          text: `${rose.map(([kind, n]) => `${kind} ${n}`).join(", ")}.\n\nGET /status shows the details (archive-health.ts).`,
-        });
-        record(db, "archive.alert", { status });
-        if (status !== null && !isMailTaken(status)) {
-          return health;
-        }
-      }
       record(db, "archive.checked", health);
       return health;
     },

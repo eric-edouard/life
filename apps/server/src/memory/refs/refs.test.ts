@@ -234,21 +234,20 @@ test("ref-kinds-are-the-servers: a ref of every kind and form, as the phone's `L
     "fix:signed-out/whatsapp",
     "move:matter_0123456789ab/step-1",
   ];
-  expectWire(
-    "ref_kinds",
-    refs.map((ref) => {
-      const r = parseRef(ref);
-      if ("error" in r) {
-        throw new Error(r.error);
-      }
-      return {
-        kind: r.kind,
-        part: r.kind === "person" ? r.read.part : null,
-        ref,
-        thread: r.kind === "matter" && r.thread !== undefined,
-      };
-    })
-  );
+  const parsed = refs.map((ref) => {
+    const r = parseRef(ref);
+    if ("error" in r) {
+      throw new Error(r.error);
+    }
+    return {
+      kind: r.kind,
+      part: r.kind === "person" ? r.read.part : null,
+      ref,
+      thread: r.kind === "matter" && r.thread !== undefined,
+    };
+  });
+  expect(parsed).toHaveLength(refs.length);
+  expectWire("ref_kinds", parsed);
 });
 
 test("a thread entry ref is exactly threadEntryRefOf of a positive id", () => {
@@ -267,7 +266,7 @@ test("a thread entry ref is exactly threadEntryRefOf of a positive id", () => {
 // Regression case recipient-shown-by-name: a draft's chat is shown by a name, never a bridge tag or an account id.
 test("shownCardOf: a chat draft's recipient reads as a name or a grouped number; a mail's stays as written", () => {
   const card = (draft: { chat?: string; to: string }) =>
-    shownCardOf({ context: null, draft, options: [] }).draft?.to;
+    shownCardOf({ context: null, draft, options: [] }).draft.to;
   expect(
     card({
       chat: "66812345678@s.whatsapp.net",

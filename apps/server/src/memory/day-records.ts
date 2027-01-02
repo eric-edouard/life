@@ -48,12 +48,12 @@ const episodeRevisionOf = (e: Episode) => ({
   day: e.day,
   end: e.end ?? null,
   id: e.id,
-  importance: e.importance ?? null,
+  importance: e.importance,
   place: e.place ?? null,
   start: e.start ?? null,
   title: e.title,
   units: e.units.toSorted(),
-  what: e.what ?? null,
+  what: e.what,
   within: e.within ?? null,
 });
 
@@ -139,7 +139,14 @@ export async function dayRecords(
     step ?? (await begin("day-records", "main", { prompts: [PROMPT] }));
   const asked = askedDaysOf(days);
   const [first, last] = [asked[0], asked.at(-1)];
-  if (!(first && last)) {
+  if (
+    !(
+      typeof first === "string" &&
+      first !== "" &&
+      typeof last === "string" &&
+      last !== ""
+    )
+  ) {
     return run.end({ calls: 0, stored: 0 });
   }
   const readAt = clock();

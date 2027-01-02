@@ -40,7 +40,8 @@ export const GMAIL_CALL_MS = MIN;
 const BACKFILL_QUERY = "-in:drafts -in:spam";
 /** His newer mail: from a day before the completed checkpoint (clamped to now; Gmail's `after:` takes seconds), else the last 2 days. */
 const liveQueryOf = (newest: string | undefined) => {
-  const ms = newest ? Date.parse(newest) : Number.NaN;
+  const ms =
+    newest !== undefined && newest !== "" ? Date.parse(newest) : Number.NaN;
   const start = Number.isFinite(ms)
     ? `after:${Math.floor((Math.min(clock().getTime(), ms) - DAY) / 1000)}`
     : "newer_than:2d";
@@ -155,7 +156,7 @@ function atOf(m: Message, date: string | undefined) {
  */
 function filesOf(parts: Part[] | undefined, id: string): SourceFile[] {
   return (parts ?? []).flatMap((p) => [
-    ...(p.filename
+    ...(p.filename !== undefined && p.filename !== ""
       ? [
           sourceFile({
             mime: p.mimeType,
@@ -185,8 +186,8 @@ function archivedRowOf(
   const subject = header("subject") ?? "";
   const from = header("from") ?? "";
   const at = atOf(m, header("date"));
-  if (!at) {
-    return;
+  if (at === undefined || at === "") {
+    return undefined;
   }
   const eventId = isExport ? `export:${m.id}` : m.id;
   const files = filesOf(m.payload?.parts, m.id);
@@ -201,7 +202,7 @@ function archivedRowOf(
       chat: m.threadId,
       chatName: subject,
       eventId,
-      fromMe: m.labelIds?.includes("SENT") ? 1 : 0,
+      fromMe: m.labelIds?.includes("SENT") === true ? 1 : 0,
       id: normalizeMessageId(header("message_id")) || m.id,
       recipients: recipientsOf(header("to"), header("cc"), header("bcc")),
       seenAt,
@@ -308,7 +309,10 @@ async function insertNew(
       got = await opts.get(id);
     } catch (error) {
       if (
-        !(error instanceof z.ZodError || GONE.test((error as Error).message))
+        !(
+          error instanceof z.ZodError ||
+          GONE.test(error instanceof Error ? error.message : String(error))
+        )
       ) {
         throw error;
       }
@@ -316,7 +320,7 @@ async function insertNew(
       continue;
     }
     // A draft can later be sent with the same id. Keep it out of both the archive and the undated cache.
-    const isDraft = got.message.labelIds?.includes("DRAFT");
+    const isDraft = got.message.labelIds?.includes("DRAFT") === true;
     const made = isDraft
       ? undefined
       : archivedRowOf(account, got, seenAt, opts.isExport);
@@ -474,7 +478,7 @@ export function gmailCopier({
     get: (id: string) => Promise<GmailMessage>
   ): Promise<number> => {
     const cursor = db.readCursor(account);
-    if (cursor?.done) {
+    if ((cursor?.done ?? 0) !== 0) {
       return 0;
     }
     const page = cursor?.page ?? "";
@@ -557,7 +561,11 @@ export function gmailCopier({
       return result;
     } catch (error) {
       const wait = Math.min(paused ? paused.wait * 2 : POLL_MS, PAUSE_MAX);
-      pauses.set(account, { at: now + wait, error: error as Error, wait });
+      pauses.set(account, {
+        at: now + wait,
+        error: error instanceof Error ? error : new Error(String(error)),
+        wait,
+      });
       return undefined;
     }
   };

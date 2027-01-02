@@ -70,49 +70,64 @@ test("sync pages after its copied cursor, replaces a changed id and rebuilds a l
   let hasDay = false;
   let hasBadCursor = false;
   const cursors: number[] = [];
-  const fetch = spyOn(globalThis, "fetch").mockImplementation(((
-    input: string | URL | Request
-  ) => {
-    const after = Number(new URL(String(input)).searchParams.get("after"));
-    cursors.push(after);
-    if (fail) {
-      return Promise.resolve(new Response("unavailable", { status: 503 }));
-    }
-    if (hasBadCursor) {
-      return Promise.resolve(
-        Response.json({ measurements: [{ ...base, kcal: 99, seq: after }] })
-      );
-    }
-    if (hasDay && after < 5) {
-      return Promise.resolve(
-        Response.json({
-          measurements: [
-            {
-              ...sleep("night", "2026-10-09T21:30:00Z", "2026-10-09T22:40:00Z"),
-              seq: 4,
-            },
-            {
-              activity: "running",
-              endAt: "2026-10-10T06:42:00Z",
-              id: "run",
-              kcal: 315.4,
-              kind: "workout",
-              seq: 5,
-              startAt: "2026-10-10T06:00:00Z",
-            },
-          ],
-        })
-      );
-    }
-    const seq = changed ? 3 : 1;
-    return Promise.resolve(
-      Response.json(
-        after < seq
-          ? { measurements: [{ ...base, kcal: changed ? 280 : 140, seq }] }
-          : { measurements: [] }
-      )
-    );
-  }) as typeof globalThis.fetch);
+  const fetch = spyOn(globalThis, "fetch").mockImplementation(
+    Object.assign(
+      (input: Parameters<typeof globalThis.fetch>[0]) => {
+        const url =
+          typeof input === "string"
+            ? input
+            : input instanceof URL
+              ? input.href
+              : input.url;
+        const after = Number(new URL(url).searchParams.get("after"));
+        cursors.push(after);
+        if (fail) {
+          return Promise.resolve(new Response("unavailable", { status: 503 }));
+        }
+        if (hasBadCursor) {
+          return Promise.resolve(
+            Response.json({ measurements: [{ ...base, kcal: 99, seq: after }] })
+          );
+        }
+        if (hasDay && after < 5) {
+          return Promise.resolve(
+            Response.json({
+              measurements: [
+                {
+                  ...sleep(
+                    "night",
+                    "2026-10-09T21:30:00Z",
+                    "2026-10-09T22:40:00Z"
+                  ),
+                  seq: 4,
+                },
+                {
+                  activity: "running",
+                  endAt: "2026-10-10T06:42:00Z",
+                  id: "run",
+                  kcal: 315.4,
+                  kind: "workout",
+                  seq: 5,
+                  startAt: "2026-10-10T06:00:00Z",
+                },
+              ],
+            })
+          );
+        }
+        const seq = changed ? 3 : 1;
+        return Promise.resolve(
+          Response.json(
+            after < seq
+              ? {
+                  measurements: [{ ...base, kcal: changed ? 280 : 140, seq }],
+                }
+              : { measurements: [] }
+          )
+        );
+      },
+      { preconnect: globalThis.fetch.preconnect }
+    )
+  );
   try {
     expect(hasAppleHealthCopy(dir)).toBe(false);
     expect(await hasUploadedAppleHealth()).toBe(true);
@@ -195,12 +210,15 @@ test("syncAppleHealth avoids creating an empty copy before the first page succee
   setSettings({ voice: { url: "https://voice.example" } });
   process.env.VOICE_TOKEN = "made-up-device-token";
   let mode: "down" | "empty" = "down";
-  const fetch = spyOn(globalThis, "fetch").mockImplementation((() =>
-    mode === "down"
-      ? Promise.resolve(new Response("down", { status: 503 }))
-      : Promise.resolve(
-          Response.json({ measurements: [] })
-        )) as unknown as typeof globalThis.fetch);
+  const fetch = spyOn(globalThis, "fetch").mockImplementation(
+    Object.assign(
+      () =>
+        mode === "down"
+          ? Promise.resolve(new Response("down", { status: 503 }))
+          : Promise.resolve(Response.json({ measurements: [] })),
+      { preconnect: globalThis.fetch.preconnect }
+    )
+  );
   try {
     await expect(syncAppleHealth(dir)).rejects.toThrow("503");
     expect(hasAppleHealthCopy(dir)).toBe(false);

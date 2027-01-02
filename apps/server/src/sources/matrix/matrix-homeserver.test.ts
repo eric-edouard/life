@@ -11,6 +11,7 @@ import {
   configOf,
   ghostOf,
   mediaOf,
+  memberNamesOf,
   readHomeserverRooms,
   readInvitedRooms,
   roomFeaturesOf,
@@ -199,4 +200,38 @@ test("where an open file can't be deleted, reading a bridge's database leaves no
   expect(existsSync(folder)).toBe(false);
   // No bridge: nothing, as with a kept one.
   expect(read()).toBeUndefined();
+});
+
+test("room features and member events tolerate null optional fields from Synapse and mautrix-go", () => {
+  const synapse = synapseWith({
+    "!nulls": {
+      allowed_reactions: null,
+      delete: null,
+      edit: null,
+      file: {
+        "m.image": { caption: null, max_size: null, mime_types: null },
+      },
+      formatting: null,
+      reaction: 1,
+      read_receipts: null,
+      reply: null,
+      typing_notifications: null,
+    },
+  });
+  expect(roomFeaturesOf("!nulls", synapse)).toEqual({
+    file: { "m.image": {} },
+    reaction: 1,
+  });
+  const db = new Database(synapse);
+  db.run("alter table current_state_events add column state_key text");
+  db.run(
+    "insert into current_state_events (room_id, type, event_id, state_key) values ('!nulls', 'm.room.member', '$m1', '@alice:life.local')"
+  );
+  db.run("insert into event_json values ('$m1', ?)", [
+    JSON.stringify({ content: { displayname: null } }),
+  ]);
+  db.close();
+  expect(memberNamesOf("!nulls", ["@alice:life.local"], synapse)).toEqual([
+    "alice",
+  ]);
 });

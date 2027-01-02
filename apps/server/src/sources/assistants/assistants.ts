@@ -94,17 +94,17 @@ let lastRead: {
  * One conversation whole, every turn of its latest version (`<source>:<id>`, as search cites it), or none. Parsed on
  * demand from the copy holding it; the last one is kept, so paging through it does not read the copy again.
  */
+const ASSISTANTS: readonly Assistant[] = ["chatgpt", "claude"];
+
 export function readImportedConversation(key: string, dir?: string) {
-  const source = (Object.keys(FORMATS) as Assistant[]).find((a) =>
-    key.startsWith(`${a}:`)
-  );
+  const source = ASSISTANTS.find((a) => key.startsWith(`${a}:`));
   const found = source
     ? latestVersions(exportCopiesOf(source, dir)).get(
         key.slice(`${source}:`.length)
       )
     : undefined;
   if (!(source && found)) {
-    return;
+    return undefined;
   }
   if (lastRead?.latest !== found.latest) {
     const conversation = readAssistantRecords(found.path)

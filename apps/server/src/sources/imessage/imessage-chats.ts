@@ -37,9 +37,9 @@ import {
   guidOf,
   isSet,
   imessageMessageOf,
+  parseStoredImessageFiles,
   reactionsOf,
   type Row,
-  type StoredFile,
   versionsOf,
 } from "./imessage-chat-format";
 
@@ -390,7 +390,7 @@ function readThroughOf(path: string, chats: string[]) {
               from chat where chat_identifier = ?`
           )
           .get(chat);
-        if (!c?.rows) {
+        if (c === null || c.rows === 0) {
           through.set(chat, none);
           continue;
         }
@@ -404,23 +404,25 @@ function readThroughOf(path: string, chats: string[]) {
           0
         );
         const isOneToOne = !isImessageGroup(chat);
+        const delivered = isOneToOne
+          ? newestOf(
+              chat,
+              "m.is_from_me = 1 and (m.date_delivered > 0 or m.is_delivered = 1)"
+            )?.id
+          : undefined;
+        const mine =
+          c.lastRead !== null && isSet(c.lastRead)
+            ? newestOf(chat, "1", c.lastRead)
+            : undefined;
+        const theirs = isOneToOne
+          ? newestOf(chat, "m.is_from_me = 1 and m.date_read > 0")?.id
+          : undefined;
         through.set(chat, {
-          delivered:
-            (isOneToOne &&
-              newestOf(
-                chat,
-                "m.is_from_me = 1 and (m.date_delivered > 0 or m.is_delivered = 1)"
-              )?.id) ||
-            null,
-          mine:
-            (isSet(c.lastRead) && newestOf(chat, "1", c.lastRead as number)) ||
-            null,
+          delivered: delivered ?? null,
+          mine: mine ?? null,
           network: { ...NO_NETWORK_MARKS, archived: c.archived === 1 },
-          theirs:
-            (isOneToOne &&
-              newestOf(chat, "m.is_from_me = 1 and m.date_read > 0")?.id) ||
-            null,
-          unread: unread ?? 0,
+          theirs: theirs ?? null,
+          unread,
         });
       }
       return through;
@@ -485,7 +487,11 @@ function readChanged(path: string, from: ChangeCursor) {
         messages: changedMessagesOf(
           new Map(
             rows.map((r) => [
-              messageIdOf(r.type && r.on ? tapbackTargetOf(r.on) : r.guid),
+              messageIdOf(
+                r.type !== 0 && r.on !== null && r.on !== ""
+                  ? tapbackTargetOf(r.on)
+                  : r.guid
+              ),
               r.chat,
             ])
           )
@@ -539,7 +545,7 @@ export function imessageMessaging({
         path,
         (db) => {
           const row = readMessageRow(db, id);
-          const files = (JSON.parse(row?.files ?? "[]") as StoredFile[]).map(
+          const files = parseStoredImessageFiles(row?.files).map(
             imessageChatFileOf
           );
           if (part === "sticker") {

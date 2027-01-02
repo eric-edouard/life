@@ -50,7 +50,10 @@ export function cbor(value: unknown): Buffer {
   if (Array.isArray(value)) {
     return Buffer.concat([head(4, value.length), ...value.map(cbor)]);
   }
-  const entries = Object.entries(value as object);
+  if (typeof value !== "object" || value === null) {
+    throw new Error("CBOR expects an object");
+  }
+  const entries = Object.entries(value);
   return Buffer.concat([
     head(5, entries.length),
     ...entries.flatMap(([k, v]) => [cbor(k), cbor(v)]),
@@ -61,7 +64,7 @@ const ec = ["-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes"];
 let caDir: string | undefined;
 /** The made-up root and intermediate, made once per process: each attestation only issues its own leaf. */
 function madeUpCa() {
-  if (caDir) {
+  if (caDir !== undefined && caDir !== "") {
     return caDir;
   }
   const dir = mkdtempSync(join(tmpdir(), "attest-"));

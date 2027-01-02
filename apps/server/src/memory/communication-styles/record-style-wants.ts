@@ -67,9 +67,10 @@ export async function styleOrWant(
   ) {
     return style;
   }
-  await inWantsTurn(async () =>
-    appendJsonl(path, StyleWant, [{ at: now.toISOString(), ref, sample }])
-  );
+  await inWantsTurn(() => {
+    appendJsonl(path, StyleWant, [{ at: now.toISOString(), ref, sample }]);
+    return Promise.resolve();
+  });
   return { state: "being made" };
 }
 
@@ -148,10 +149,12 @@ export const readChatsStyleLines = async (
   { nameOf }: { nameOf: (ref: string) => string },
   readSent: ReadSentDrafts
 ) =>
-  person
+  typeof person === "string" && person !== ""
     ? communicationStylesOf([person], nameOf)
     : await readChatStyles(
-        chat ? chatRefsOfKey(chat, clock(), { source, sources }) : [],
+        typeof chat === "string" && chat !== ""
+          ? chatRefsOfKey(chat, clock(), { source, sources })
+          : [],
         readSent
       );
 
@@ -169,11 +172,11 @@ export async function readMailStyleNow(
 ) {
   const address = name.trim().toLowerCase();
   if (!ADDRESS.test(address)) {
-    return;
+    return undefined;
   }
   const ref = styleTargetOfMail(address, "mail", await people());
   if (ref.startsWith("person:")) {
-    return;
+    return undefined;
   }
   const style = await styleOrWant(ref, ref, now, readSent);
   return {

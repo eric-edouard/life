@@ -23,10 +23,11 @@ export type MainSessionScreen = z.infer<typeof MainSessionScreen>;
  */
 export function hisOwnWordsOf(ask: Pick<MainSessionAsk, "screen" | "words">) {
   const words = ask.words ?? "";
-  const about = ask.screen?.title && `About ${ask.screen.title}`;
-  if (!about) {
+  const title = ask.screen?.title;
+  if (title === undefined || title === "") {
     return words;
   }
+  const about = `About ${title}`;
   if (words === about) {
     return "";
   }
@@ -249,6 +250,8 @@ export type ConfirmVoice = z.infer<typeof ConfirmVoice>;
  */
 export const MainSessionAskFields = z
   .object({
+    /** Only with a "Hey Life" wake's words: he explicitly tapped Send on the preview, so no intent screening is needed. */
+    byTap: z.literal(true).optional(),
     /** Only with `stop: true` and `wakeStart`: why the wake was cancelled (`spoken_cancelled` surfaces a calm thread note). */
     cancelReason: z.literal("spoken_cancelled").optional(),
     catalog: z.number().int().min(1).optional(),
@@ -314,14 +317,15 @@ export const MainSessionAsk = MainSessionAskFields.refine(
     (a) =>
       isAskOf(a) ||
       !(
-        a.phoneChanges ||
-        (a.wroteAt &&
+        a.phoneChanges !== undefined ||
+        (a.wroteAt !== undefined &&
+          a.wroteAt !== "" &&
           !(
             a.stop === true &&
             (a.wakeStart !== undefined || a.key !== undefined)
           )) ||
-        a.matter ||
-        a.continues
+        (a.matter !== undefined && a.matter !== "") ||
+        (a.continues !== undefined && a.continues !== 0)
       ),
     {
       message:
@@ -333,7 +337,7 @@ export const MainSessionAsk = MainSessionAskFields.refine(
       !siri ||
       (key !== undefined &&
         words !== undefined &&
-        Object.values(rest).every((v) => v === undefined)),
+        Object.values(rest).every((v: unknown) => v === undefined)),
     { message: "`siri` goes only with `words` and a key" }
   )
   .refine(
@@ -379,6 +383,12 @@ export const MainSessionAsk = MainSessionAskFields.refine(
   .refine((a) => a.speechStart === undefined || a.wakeStart !== undefined, {
     message: "`speechStart` goes only with `wakeStart`",
   })
+  .refine(
+    (a) =>
+      a.byTap === undefined ||
+      (a.wakeStart !== undefined && a.words !== undefined),
+    { message: "`byTap` goes only with `wakeStart` and `words`" }
+  )
   .refine(
     (a) =>
       a.closed === undefined ||

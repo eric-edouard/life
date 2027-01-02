@@ -24,10 +24,21 @@ test("a delete is offered only where the room's own features allow it, and only 
 
 test("a redaction is put as him, and reported deleted only once the bridge's record of it is gone", async () => {
   const calls: string[] = [];
-  fetched = spyOn(globalThis, "fetch").mockImplementation(((url: string) => {
-    calls.push(url);
-    return Promise.resolve(new Response("{}", { status: 200 }));
-  }) as never);
+  fetched = spyOn(globalThis, "fetch").mockImplementation(
+    Object.assign(
+      (input: Parameters<typeof fetch>[0]) => {
+        calls.push(
+          typeof input === "string"
+            ? input
+            : input instanceof URL
+              ? input.href
+              : input.url
+        );
+        return Promise.resolve(new Response("{}", { status: 200 }));
+      },
+      { preconnect: globalThis.fetch.preconnect }
+    )
+  );
   const at = { confirmMs: 1000, homeserver: "http://hs.test", token: "t" };
   let checks = 0;
   await redactMatrixEvent("!room", "$event", at, () => {

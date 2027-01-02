@@ -90,7 +90,7 @@ const at = (
       arguments: args,
       cursor,
       name: MESSAGE_RECEIVED,
-      ...(maxEvents ? { maxEvents } : {}),
+      ...(maxEvents !== undefined && maxEvents !== 0 ? { maxEvents } : {}),
     },
     sources,
     turnedOn
@@ -151,13 +151,13 @@ test("a cursor resumes page by page: nothing skipped, nothing twice, and what ca
   lists.whatsapp.push(message("whatsapp"));
   const seen: (string | undefined)[] = [];
   /** One page of one event from `c`: what it saw, and whether more waits. */
-  const next = async (c: string, more: boolean) => {
+  const step = async (c: string, more: boolean) => {
     const page = await at({}, c, sources, 1);
     seen.push(...page.events.map((e) => e.eventId));
     expect(page.hasMore).toBe(more);
     return page.cursor;
   };
-  const last = await next(await next(await next(cursor, true), true), false);
+  const last = await step(await step(await step(cursor, true), true), false);
   lists.mail.push(message("mail"));
   seen.push(...(await at({}, last, sources)).events.map((e) => e.eventId));
   expect(seen).toEqual([
@@ -365,9 +365,9 @@ test("default LINE poll recovers a long call by hangup and keeps its chat partic
     );
     expect(
       rows
-        .filter((e) => e.phoneCall?.seconds)
-        .map((e) => [e.id, e.fromMe])
-        .sort()
+        .filter((e) => (e.phoneCall?.seconds ?? 0) !== 0)
+        .map((e): [string, boolean] => [e.id, e.fromMe])
+        .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
     ).toEqual([
       ["line:!incoming/7", false],
       ["line:!team/1", true],

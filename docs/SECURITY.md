@@ -935,9 +935,14 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   and forgets the ID; on again, a new ID. Local "Save diagnostics" in the Mac menu bar and setup error screen,
   and "Save diagnostics" in Windows' tray, write only an allowlisted non-PII summary archive (`setup-summary.json` and enum `setup-events.json`, never raw logs) to
   `~/Downloads` and uploads nothing.
-- With OpenRouter as his engine, its key alone to OpenRouter's credits API (`creditsNow`, `models/providers/api-engines.ts`), at most once a
-  minute while the integrations or model spending are read, to show whether his balance is above zero and what is left: nothing of his data.
-  While he changes to OpenRouter in setup, also every 3 seconds until his credits are in, 10 minutes at most (`waitForOpenRouterCredits`).
+- While OpenRouter is an active provider (memory, agents, or cloud speech), its key alone goes to OpenRouter's credits
+  API (`openrouter.ai/api/v1/credits`, `creditsNow` in `models/providers/api-engines.ts`) and key-usage API
+  (`openrouter.ai/api/v1/key`, `readOpenRouterKeyUsage` in `models/providers/api-engines.ts`), each cached for at most
+  once a minute while integrations or current-month model spending are read, to show whether his balance is above zero,
+  what is left, and his key's monthly spend: nothing of his data. Switching away from OpenRouter stops these polls even
+  when earlier days in the month have OpenRouter spend.
+  While he changes to OpenRouter in setup, `/api/v1/credits` is also checked every 3 seconds until his credits are in,
+  10 minutes at most (`waitForOpenRouterCredits`).
   With any engine, also while the list after a move shows an OpenRouter key that didn't come over, to tick it only once OpenRouter takes the new one
   (`host/status/move-summary.ts`), until he clicks Done.
 - Before asking the selected model who spoke, Life masks recognized secrets in the conversation title and
@@ -1039,8 +1044,11 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   The watching stays on the phone; nothing is sent. Off: refuse it, or remove Life's companion device in Android's settings.
 - The Omi's Bluetooth address goes to his own computer, inside the name its recordings are kept under (`android-omi-<address>`), so two
   Omis are never mixed. No one else gets it: a conversation's id carries only a digest of that name.
-- Claude Code and Codex, when Life runs them on his subscription (its model calls), send Anthropic and
-  OpenAI their own usage telemetry besides the calls themselves. Off: turn telemetry off in that CLI's own settings.
+- Claude Code and Codex, when Life runs them on his subscription (its memory and voice model calls): Life disables
+  Claude Code's non-essential traffic, cloud MCP servers and IDE auto-connect (`CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`,
+  `ENABLE_CLAUDEAI_MCP_SERVERS=false`, `CLAUDE_CODE_AUTO_CONNECT_IDE=0`) on both macOS and Windows (`models/providers/claude.ts`),
+  and passes `-c analytics.enabled=false` and `-c check_for_update_on_startup=false` to Codex (`models/providers/codex/codex-verify.ts`).
+  Off: choose another engine.
 - To a registered agent's runtime on the embedded T3: Codex, which sends its turns to OpenAI on his ChatGPT sign-in, or
   Claude Code, which sends them to Anthropic on the Claude login he chose (`agentService.claudeLogin`) with Claude Code's
   own telemetry on (its sessions read none of his settings, so his telemetry switch there doesn't reach them), and T3's

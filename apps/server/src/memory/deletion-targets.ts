@@ -217,11 +217,20 @@ async function readRefTarget(
       }
       return namedTargetOf(id, "instruction", `${line.scope}: ${line.text}`);
     }
-    default:
-      throw new Error(
-        `Not done: a deletion names no ${ref.kind}: its units, its messages or its turns instead.`
-      );
+    case "appointment":
+    case "ask":
+    case "chat":
+    case "conversation":
+    case "payments":
+    case "person":
+    case "question":
+    case "slip":
+    case "visual":
+      break;
   }
+  throw new Error(
+    `Not done: a deletion names no ${ref.kind}: its units, its messages or its turns instead.`
+  );
 }
 
 /**
@@ -236,7 +245,7 @@ export async function readResolvedTarget(
   } = { entryWords: () => undefined, reminderWords: () => undefined }
 ): Promise<ResolvedTarget> {
   const refusal = deletionRefusalOf(id);
-  if (refusal) {
+  if (typeof refusal === "string" && refusal !== "") {
     throw new Error(`Not done: ${refusal}.`);
   }
   const entry = parseThreadEntryRef(id);
@@ -280,7 +289,9 @@ function matterTitleOf(id: string) {
   if (!m) {
     throw new Error(`Not done: no matter ${id}.`);
   }
-  return m.mergedInto ? m.goal : titleOfMatter(m);
+  return typeof m.mergedInto === "string" && m.mergedInto !== ""
+    ? m.goal
+    : titleOfMatter(m);
 }
 
 /** Maps resolved interior messages and turns to their unit id (and matching frozen voice chapters). */
@@ -299,7 +310,13 @@ export function extraUnitRefsOf(
     ) {
       add(r.unit, r.named.id);
     }
-    if (r.named.kind === "turn" && r.conversation && r.turnAt) {
+    if (
+      r.named.kind === "turn" &&
+      typeof r.conversation === "string" &&
+      r.conversation !== "" &&
+      typeof r.turnAt === "string" &&
+      r.turnAt !== ""
+    ) {
       for (const u of frozen) {
         if (
           u.key === r.conversation &&

@@ -120,7 +120,7 @@ export function parseJudged(
 
 function judgeableDoorOf(folder: string) {
   const source = SOURCES.find(
-    (s) => s.exports?.judgeable && s.exports.isExport(folder)
+    (s) => s.exports?.judgeable !== undefined && s.exports.isExport(folder)
   );
   if (!source?.exports?.judgeable) {
     throw new Error(`${folder} is not a judgeable assistant export`);
@@ -156,7 +156,7 @@ function planOf(folder: string) {
         if (!line) {
           return true;
         }
-        if (line.hash) {
+        if (typeof line.hash === "string" && line.hash !== "") {
           return line.hash !== gistHash(v.latest, isKept);
         }
         return (
@@ -347,7 +347,7 @@ export const exportContextNow = async (): Promise<ExportContext> => ({
 
 /** Whether importing a source's export reaches memory now (judged, or its files described, then collected), so it runs as a step; else it is only kept, for its source's own reader. */
 export const isMemoryImport = (source: Exportable) =>
-  Boolean(source.imported || source.exports.filesOf);
+  source.imported === true || source.exports.filesOf !== undefined;
 
 /** `import <path> --dry` of an export no model judges: what importing it would bring, printed, nothing kept; exit 2 when Life can't read its shape. */
 export async function dryImportFolder(path: string, source: Exportable) {
@@ -356,7 +356,7 @@ export async function dryImportFolder(path: string, source: Exportable) {
     throw new Error(`${source.label} has no dry run`);
   }
   const counted = dry(path, await exportContextNow());
-  console.log(JSON.stringify(counted.counts));
+  process.stdout.write(`${JSON.stringify(counted.counts)}\n`);
   return counted.isUnreadable ? 2 : 0;
 }
 
@@ -382,8 +382,10 @@ export async function keepExport(
       release("archive");
     }
   }
-  if (done.message) {
-    (done.isRefused ? console.error : console.log)(done.message);
+  if (typeof done.message === "string" && done.message !== "") {
+    (done.isRefused ? process.stderr : process.stdout).write(
+      `${done.message}\n`
+    );
   }
   return done;
 }
@@ -406,7 +408,7 @@ export async function importFolder(
   if (!source) {
     throw new Error(NOT_AN_EXPORT);
   }
-  if (source.imported) {
+  if (source.imported === true) {
     return await importJudged(path, guard, onLeft);
   }
   const ctx = await exportContextNow();
@@ -414,7 +416,15 @@ export async function importFolder(
   await guard(engine);
   const done = await keepExport(path, source, ctx);
   const { filesOf } = source.exports;
-  if (!(filesOf && done.first && done.last)) {
+  if (
+    !(
+      filesOf &&
+      typeof done.first === "string" &&
+      done.first !== "" &&
+      typeof done.last === "string" &&
+      done.last !== ""
+    )
+  ) {
     return { ...done.counts, failed: done.isRefused ? 1 : 0, units: undefined };
   }
   const described = await describeFiles(filesOf(new Date(done.first)), {

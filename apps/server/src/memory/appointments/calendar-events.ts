@@ -94,7 +94,7 @@ const LINK_NAME_MAX = 80;
 /** A name as Life shows it: well-formed (a lone surrogate would throw in `encodeURIComponent`), none when `redact` would hide part of it. */
 const shownOf = (name: string | null | undefined) => {
   const n = name?.toWellFormed();
-  return n && redact(n) === n ? n : null;
+  return typeof n === "string" && n !== "" && redact(n) === n ? n : null;
 };
 
 /** The name a link carries: its first `LINK_NAME_MAX` characters, of a name shown whole (redact reads it whole). */
@@ -107,20 +107,26 @@ export const locationOf = (p: MapPlace) => shownOf(p.name) ?? pointOf(p);
 /** Google Maps on a place: its coordinates when Life has them, else its name; null with neither. */
 export const googleMapsUrlOf = (p: MapPlace) => {
   const q = pointOf(p) ?? linkNameOf(p);
-  return (
-    q &&
-    `https://www.google.com/maps/search/?api=1&query=${pointOf(p) ? q : encodeURIComponent(q)}`
-  );
+  return typeof q === "string" && q !== ""
+    ? `https://www.google.com/maps/search/?api=1&query=${(pointOf(p) ?? "") !== "" ? q : encodeURIComponent(q)}`
+    : null;
 };
 
 /** Google Maps and Apple Maps on a place (`googleMapsUrlOf`, Apple's by its name else its coordinates); none with neither. */
 export function mapUrlsOf(p: MapPlace) {
   const [q, google] = [linkNameOf(p) ?? pointOf(p), googleMapsUrlOf(p)];
-  if (!(q && google)) {
-    return;
+  if (
+    !(
+      typeof q === "string" &&
+      q !== "" &&
+      typeof google === "string" &&
+      google !== ""
+    )
+  ) {
+    return undefined;
   }
   const point = pointOf(p);
-  const apple = `https://maps.apple.com/?q=${encodeURIComponent(q)}${point ? `&ll=${point}` : ""}`;
+  const apple = `https://maps.apple.com/?q=${encodeURIComponent(q)}${typeof point === "string" && point !== "" ? `&ll=${point}` : ""}`;
   return { apple, google };
 }
 

@@ -31,8 +31,14 @@ const updatedOf = (
   stated: number | string | null | undefined,
   turns: ExportMessage[]
 ) =>
-  [...(stated ? [iso(stated)] : []), ...turns.map((m) => m.at)].sort().at(-1) ??
-  "";
+  [
+    ...(stated !== null && stated !== undefined && stated !== "" && stated !== 0
+      ? [iso(stated)]
+      : []),
+    ...turns.map((m) => m.at),
+  ]
+    .sort()
+    .at(-1) ?? "";
 
 // The exports are undocumented and change: only the fields read here are checked, the rest pass.
 const ClaudeExport = z.array(
@@ -62,7 +68,9 @@ const ClaudeExport = z.array(
 /** A message's files as tags, a file with no name left out. */
 const tagsOf = (files?: { file_name?: string | null }[] | null) => {
   const tags = (files ?? []).flatMap((f) =>
-    f.file_name ? [`[file ${f.file_name}]`] : []
+    f.file_name !== null && f.file_name !== undefined && f.file_name !== ""
+      ? [`[file ${f.file_name}]`]
+      : []
   );
   return tags.length ? { tags } : {};
 };
@@ -70,23 +78,36 @@ const tagsOf = (files?: { file_name?: string | null }[] | null) => {
 /** claude.ai's `conversations.json`: an array of conversations, each its `chat_messages` (`sender` human or assistant). */
 function parseClaude(json: unknown): Conversation[] {
   return ClaudeExport.parse(json).map((c) => {
-    const messages = c.chat_messages.map((m): ExportMessage => ({
-      at: iso(m.created_at),
-      fromMe: m.sender === "human",
-      id: m.uuid,
-      ...tagsOf(m.files),
-      // Newer exports carry the text in `content` blocks too; `text` is the whole message.
-      text: (
-        m.text ||
-        (m.content ?? [])
-          .flatMap((b) => (b.type === "text" && b.text ? [b.text] : []))
-          .join("\n")
-      ).trim(),
-    }));
+    const messages = c.chat_messages.map((m): ExportMessage => {
+      const rawText =
+        m.text !== null && m.text !== undefined && m.text !== ""
+          ? m.text
+          : (m.content ?? [])
+              .flatMap((b) =>
+                b.type === "text" &&
+                b.text !== null &&
+                b.text !== undefined &&
+                b.text !== ""
+                  ? [b.text]
+                  : []
+              )
+              .join("\n");
+      return {
+        at: iso(m.created_at),
+        fromMe: m.sender === "human",
+        id: m.uuid,
+        ...tagsOf(m.files),
+        // Newer exports carry the text in `content` blocks too; `text` is the whole message.
+        text: rawText.trim(),
+      };
+    });
     return {
       id: c.uuid,
       messages,
-      title: c.name || "(untitled)",
+      title:
+        c.name !== null && c.name !== undefined && c.name !== ""
+          ? c.name
+          : "(untitled)",
       updatedAt: updatedOf(c.updated_at, messages),
     };
   });
@@ -156,7 +177,7 @@ function parseChatgpt(json: unknown): Conversation[] {
     const branch: z.infer<typeof Node>[] = [];
     const seen = new Set<string>();
     let id = c.current_node ?? undefined;
-    while (id && !seen.has(id)) {
+    while (id !== undefined && id !== "" && !seen.has(id)) {
       seen.add(id);
       const node = Object.hasOwn(c.mapping, id) ? c.mapping[id] : undefined;
       if (!node) {
@@ -169,7 +190,7 @@ function parseChatgpt(json: unknown): Conversation[] {
     const messages = branch.flatMap(({ message: m }): ExportMessage[] => {
       if (
         !(m && ["assistant", "user"].includes(m.author.role)) ||
-        m.metadata?.is_visually_hidden_from_conversation ||
+        m.metadata?.is_visually_hidden_from_conversation === true ||
         !["multimodal_text", "text"].includes(m.content.content_type)
       ) {
         return [];
@@ -189,7 +210,10 @@ function parseChatgpt(json: unknown): Conversation[] {
     return {
       id: c.conversation_id ?? c.id ?? String(c.create_time),
       messages,
-      title: c.title || "(untitled)",
+      title:
+        c.title !== null && c.title !== undefined && c.title !== ""
+          ? c.title
+          : "(untitled)",
       updatedAt: updatedOf(c.update_time, messages),
     };
   });
@@ -216,11 +240,15 @@ export const FORMATS: Record<
   },
 };
 
+const ASSISTANTS: readonly Assistant[] = ["chatgpt", "claude"];
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null;
+
 /** Which export a parsed `conversations.json` is, from its first conversation. */
 export const formatOf = (json: unknown) =>
-  (Object.keys(FORMATS) as Assistant[]).find((a) => {
-    const first = Array.isArray(json) ? json[0] : undefined;
-    return first && typeof first === "object" && FORMATS[a].test(first);
+  ASSISTANTS.find((a) => {
+    const first: unknown = Array.isArray(json) ? json[0] : undefined;
+    return isRecord(first) && FORMATS[a].test(first);
   });
 
 const FENCE =

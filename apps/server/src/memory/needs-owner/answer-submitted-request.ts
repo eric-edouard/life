@@ -428,7 +428,7 @@ export async function answerSubmittedRequest(
         now: atNow,
         via,
       });
-      if (problem) {
+      if (typeof problem === "string" && problem !== "") {
         throw notDone(problem);
       }
       const act = actOf(card, options, note);

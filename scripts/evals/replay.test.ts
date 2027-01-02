@@ -462,6 +462,29 @@ test("replay refuses a window starting before the 6 Dec enrichment commit and al
   }
 });
 
+test("upgradeCopy gives a card stored with the retired microphone icon today's icon, and leaves other lines alone", () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-replay-upgrade-"));
+  const requests = join(dir, "memory", "requests-for-owner.jsonl");
+  mkdirSync(join(dir, "memory"));
+  const other = '{"kind":"withdrawn","note":"microphone"}';
+  const card = (icon: string) =>
+    JSON.stringify({ kind: "asked", plugin: { facts: [{ icon }] } });
+  writeFileSync(requests, `${card("microphone")}\n${other}\n`);
+  const prevClock = process.env.LIFE_REPLAY_CLOCK;
+  process.env.LIFE_REPLAY_CLOCK = join(dir, "clock");
+  try {
+    upgradeCopy(dir);
+    expect(readFileSync(requests, "utf8")).toBe(`${card("chat")}\n${other}\n`);
+  } finally {
+    if (prevClock === undefined) {
+      delete process.env.LIFE_REPLAY_CLOCK;
+    } else {
+      process.env.LIFE_REPLAY_CLOCK = prevClock;
+    }
+    rmSync(dir, { force: true, recursive: true });
+  }
+});
+
 test("upgradeCopy renames matter-icons.jsonl to icon-picks.jsonl when only the old file exists", async () => {
   const dir = mkdtempSync(join(tmpdir(), "life-replay-upgrade-"));
   const memory = join(dir, "memory");

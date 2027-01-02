@@ -61,11 +61,9 @@ let keptPeople:
   | undefined;
 
 async function readPeopleUncached() {
-  const [truth, inferred, corrections] = await Promise.all([
-    loadTruth(),
-    readInferred(),
-    readCorrections(),
-  ]);
+  const truth = await loadTruth();
+  const inferred = readInferred();
+  const corrections = readCorrections();
   const contacts = contactsNow(readContactLines());
   const lidPhones = lidPhonesNow();
   const parties = directoryPartiesOf(truth);
@@ -102,7 +100,9 @@ async function readPeopleUncached() {
   const relations = new Map<string, string>([
     ...outsideDirectory.map((p) => [`person:${p.id}`, p.relation] as const),
     ...parties.flatMap((p) =>
-      p.relation ? [[`person:${p.id}`, p.relation] as const] : []
+      typeof p.relation === "string" && p.relation !== ""
+        ? [[`person:${p.id}`, p.relation] as const]
+        : []
     ),
   ]);
   /** Last: their role now at an organization of his directory ("Founder, Atelier Morel"), the first that names them. */
@@ -303,14 +303,11 @@ async function liveUnresolvedOf(
  * is not a test of whether a name is an agent's anywhere.
  */
 export async function readUnresolvedPeople() {
-  const unresolved = await liveUnresolvedOf(
-    await readUnresolved(),
-    deletionsNow()
-  );
+  const unresolved = await liveUnresolvedOf(readUnresolved(), deletionsNow());
   // An agent unit's day is its report's: reports from the day before the oldest unresolved unit on (zones apart) cover them all.
   const [oldest] = unresolved.map((u) => u.date).sort();
   const agentOf = new Map(
-    oldest
+    typeof oldest === "string" && oldest !== ""
       ? readAgentReports(new Date(daysBefore(oldest, 1))).map((r) => [
           dayUnitId(r.event),
           r.agent,
@@ -319,7 +316,11 @@ export async function readUnresolvedPeople() {
   );
   return unresolved.filter((u) => {
     const agent = agentOf.get(u.unit);
-    return !agent || nameKey(agent) !== nameKey(u.nameAsWritten);
+    return (
+      typeof agent !== "string" ||
+      agent === "" ||
+      nameKey(agent) !== nameKey(u.nameAsWritten)
+    );
   });
 }
 
@@ -338,7 +339,7 @@ export function aboutNow(
   chatOf = new Map<string, string>()
 ) {
   const found = unresolved.flatMap((u) =>
-    u.observation
+    typeof u.observation === "string" && u.observation !== ""
       ? [{ observation: u.observation, ref: resolve(u.nameAsWritten) }]
       : []
   );
@@ -363,7 +364,7 @@ export function aboutNow(
         (x) => resolve(x, o.source.channel),
         from,
         unknown ? was.slice(UNKNOWN.length) : null
-      ) || was;
+      ) ?? was;
     return { now, unit: o.unit, unknown, was };
   });
   // A person an author was filed as is someone else in every fact of the unit, whoever wrote it, when every author
@@ -387,7 +388,9 @@ export function aboutNow(
     const subjects = [
       ...new Set([
         ...o.subjects.map(canon).map((e) => moved.get(e) ?? e),
-        ...(named.get(o.id) ?? []).flatMap((n) => (n.ref ? [n.ref] : [])),
+        ...(named.get(o.id) ?? []).flatMap((n) =>
+          typeof n.ref === "string" && n.ref !== "" ? [n.ref] : []
+        ),
         ...(resolvedNow ? [a.now] : []),
       ]),
     ].sort();
@@ -407,7 +410,10 @@ export function aboutNow(
           renamed(t, namesOf.get(was) ?? [], namesOf.get(now)?.[0] ?? now),
         o.text
       ),
-      unmapped: !!named.get(o.id)?.some((n) => !n.ref),
+      unmapped:
+        named
+          .get(o.id)
+          ?.some((n) => typeof n.ref !== "string" || n.ref === "") === true,
     };
   });
 }
@@ -484,7 +490,8 @@ export function personFor(
   meaning: ReturnType<typeof meant>,
   byId?: boolean
 ) {
-  const exact = byId ? meaning.all.find((p) => p.id === name) : undefined;
+  const exact =
+    byId === true ? meaning.all.find((p) => p.id === name) : undefined;
   return exact ? { ...meaning, known: exact.id, same: [] } : meaning;
 }
 
@@ -503,19 +510,19 @@ export function placementOf(
     return null;
   }
   const ref = people.resolve(mention.who);
-  if (ref) {
+  if (typeof ref === "string" && ref !== "") {
     return { proof: "name" as const, ref };
   }
   const word = relationWordOf(mention.who);
   const speaker = mention.by === OWNER ? OWNER : people.resolve(mention.by);
-  if (!(word && namesOne(word))) {
+  if (!(typeof word === "string" && word !== "" && namesOne(word))) {
     return null;
   }
   const of = new Set(
     ties.filter((t) => t.by === speaker && t.word === word).map((t) => t.of)
   );
   const [only] = of;
-  return of.size === 1 && only
+  return of.size === 1 && typeof only === "string" && only !== ""
     ? { proof: "relation_word" as const, ref: only }
     : null;
 }

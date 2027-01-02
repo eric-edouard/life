@@ -128,12 +128,15 @@ export function readScreen(
   const to = before?.toISOString();
   const groups = Map.groupBy(rows, (r) => `${r.device}|${r.stream}`);
   return [...groups.values()]
-    .flatMap((g) => stintsOf(g, (g[0] as (typeof g)[number]).stream))
+    .flatMap((g) => {
+      const first = g[0];
+      return first ? stintsOf(g, first.stream) : [];
+    })
     .map((s) => ({
       ...s,
       at: s.at < from ? from : s.at,
       id: `screen:${s.device}/${s.what}/${s.at}`,
-      until: to && s.until > to ? to : s.until,
+      until: to !== undefined && s.until > to ? to : s.until,
     }))
     .filter((s) => s.at < s.until)
     .map((s): SourceEvent => ({
@@ -179,7 +182,7 @@ export function newestScreen(dir = ARCHIVE, biome = BIOME): Newest {
         .filter((value): value is string => Boolean(value))
         .sort((a, b) => a.localeCompare(b))
         .at(-1);
-      return at ? [{ at, label: peer.id }] : [];
+      return at !== undefined && at !== "" ? [{ at, label: peer.id }] : [];
     })
     .sort((a, b) => b.at.localeCompare(a.at) || a.label.localeCompare(b.label));
   const platformOf = (id: string) => peers.find((p) => p.id === id)?.platform;

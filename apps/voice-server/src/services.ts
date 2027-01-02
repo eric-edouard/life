@@ -102,8 +102,8 @@ export function services(
       config.IDENTITY_RECOGNITION === "off" ? {} : config,
       audio
     ),
-    // The archive's invariants, hourly, with an email to the owner when one breaks.
-    health = healthWatch(db, config, ARCHIVE_HEALTH_WORKER_URL),
+    // The archive's invariants, hourly, recorded for GET /status.
+    health = healthWatch(db, ARCHIVE_HEALTH_WORKER_URL),
     // The daily restic snapshot, when RESTIC_* is set.
     restic = resticFor(db, config, ARCHIVE_COPY_WORKER_URL),
     // Nightly tiered audio storage: transcode blocks >=30d/90d and prune cold restic-verified packs.
@@ -211,10 +211,6 @@ export type Services = ReturnType<typeof services>;
 
 // Environment is parsed once at wiring; stages declare the inputs they consume.
 const Env = z.object({
-  // Archive alerts (alert.ts), through Resend: from ALERT_EMAIL_FROM (`Name <alerts@your.domain>`, a
-  // domain verified there) to ALERT_EMAIL_TO. No alert email without both and RESEND_API_KEY.
-  ALERT_EMAIL_FROM: z.string().min(1).optional(),
-  ALERT_EMAIL_TO: z.email().optional(),
   // Pushes to the phone (apns.ts), with a token-based .p8 key: an install holding the app's own key (the
   // developer's) signs and sends its pushes itself, to APNS_ENVIRONMENT and with APNS_TOPIC; every other
   // install sends them through the push relay (`pushRelayUrl`), which holds that key. A token APNS_ENVIRONMENT
@@ -284,7 +280,6 @@ const Env = z.object({
   // Where an install without the app's own APNs key posts its pushes (apns.ts pushRelayPusher): the relay holds
   // that key and always sends to APNs production, so a development build's pushes need the key on this install.
   READ_TOKEN_HASH: Hex64.optional(),
-  RESEND_API_KEY: z.string().min(1).optional(),
   // The daily restic backup (restic.ts), all three or none: the restic executable, the repository
   // (a path or URL) and its password. The Mac host sets them.
   RESTIC_BINARY: z.string().min(1).optional(),

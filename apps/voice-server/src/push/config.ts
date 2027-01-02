@@ -9,8 +9,3 @@ export interface PushConfig {
   APNS_TOPIC: string;
   pushRelayUrl: string;
 }
-export interface AlertConfig {
-  ALERT_EMAIL_FROM?: string;
-  ALERT_EMAIL_TO?: string;
-  RESEND_API_KEY?: string;
-}

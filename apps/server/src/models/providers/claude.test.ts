@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { setSettings, settings } from "../../core/settings";
-import { claude, claudeQuotaOf } from "./claude";
+import { claude, claudeEnvOf, claudeQuotaOf } from "./claude";
 
 const NOW = new Date("2026-12-10T12:00:00Z");
 const reply = (result: string, fields = {}) =>
@@ -97,6 +97,20 @@ const readConfigDirs = async (): Promise<string[]> => {
     await rm(bin, { force: true, recursive: true });
   }
 };
+
+test("claudeEnvOf disables Claude Code non-essential traffic, cloud MCP servers, and IDE auto-connect on all platforms", () => {
+  expect(claudeEnvOf()).toMatchObject({
+    CLAUDE_CODE_AUTO_CONNECT_IDE: "0",
+    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+    ENABLE_CLAUDEAI_MCP_SERVERS: "false",
+  });
+  expect(claudeEnvOf(LOGIN_DIR)).toMatchObject({
+    CLAUDE_CODE_AUTO_CONNECT_IDE: "0",
+    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+    CLAUDE_CONFIG_DIR: LOGIN_DIR,
+    ENABLE_CLAUDEAI_MCP_SERVERS: "false",
+  });
+});
 
 describe("the claude provider's login", () => {
   it("claude-provider-uses-configured-login: Life's own claude calls, quota and check run on the agent service's Claude login, else the default", async (): Promise<void> => {

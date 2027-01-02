@@ -41,9 +41,20 @@ export const isSentToAny = (
 export const fileMimeOf = (
   mime: string | null | undefined,
   ...fallbacks: (string | null | undefined)[]
-) =>
-  (mime && mime !== "application/octet-stream" ? mime : undefined) ||
-  Bun.file(fallbacks.find(Boolean) ?? "").type;
+) => {
+  if (
+    mime !== null &&
+    mime !== undefined &&
+    mime !== "" &&
+    mime !== "application/octet-stream"
+  ) {
+    return mime;
+  }
+  const fallback = fallbacks.find(
+    (f): f is string => f !== null && f !== undefined && f !== ""
+  );
+  return Bun.file(fallback ?? "").type;
+};
 
 /** One Contacts record, whole (shared by Apple Contacts and Google Contacts). */
 export interface Contact {
@@ -139,7 +150,7 @@ export function mergeOwnMailAccounts(
       own(a, mail.find((m) => m.address === a)?.addresses ?? [a])
     ),
     ...mail.flatMap((m) =>
-      m.address && !read.includes(m.address)
+      m.address !== undefined && m.address !== "" && !read.includes(m.address)
         ? [own(m.address, m.addresses)]
         : []
     ),
@@ -150,7 +161,8 @@ export function mergeOwnMailAccounts(
 export const isWithin = (since: Date, before?: Date) => {
   const from = since.toISOString();
   const to = before?.toISOString();
-  return (item: { at: string }) => item.at >= from && (!to || item.at < to);
+  return (item: { at: string }) =>
+    item.at >= from && (to === undefined || item.at < to);
 };
 
 /** Default SQL LIMIT for `incoming` arrival queries (`MAX_PAGE + 1` so `events.ts` detects cut pages without reading unbounded backlogs). */
@@ -167,7 +179,14 @@ export const sourceFile = (f: {
   ref: string;
 }): SourceFile => ({
   mime: fileMimeOf(f.mime, f.name, f.path),
-  ...(f.name ? { name: f.name } : {}),
-  ...(f.path && existsSync(f.path) ? { path: f.path } : {}),
+  ...(f.name !== null && f.name !== undefined && f.name !== ""
+    ? { name: f.name }
+    : {}),
+  ...(f.path !== null &&
+  f.path !== undefined &&
+  f.path !== "" &&
+  existsSync(f.path)
+    ? { path: f.path }
+    : {}),
   ref: f.ref,
 });

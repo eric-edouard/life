@@ -107,7 +107,7 @@ export function foldsOf(
     const says = saidBy(c, self, read, people, isRuledOut);
     if (says.people.length > 1) {
       torn.push({ card: self, people: says.people });
-    } else if (says.people[0] ?? says.maybe) {
+    } else if ((says.people[0] ?? says.maybe ?? "") !== "") {
       into.set(self, (says.people[0] ?? says.maybe) as string);
     }
   }
@@ -172,11 +172,21 @@ function saidBy(
 ) {
   const named = read(c.name);
   const byName =
-    named && named !== self && !isRuledOut(c, named) ? named : undefined;
-  const whole = byName && isWholeNameOf(c, byName, people) ? byName : undefined;
+    typeof named === "string" &&
+    named !== "" &&
+    named !== self &&
+    !isRuledOut(c, named)
+      ? named
+      : undefined;
+  const whole =
+    typeof byName === "string" &&
+    byName !== "" &&
+    isWholeNameOf(c, byName, people)
+      ? byName
+      : undefined;
   const handled = c.handles.flatMap((nameOrHandle) => {
     const ref = read(nameOrHandle, "contacts");
-    return ref && ref !== self ? [ref] : [];
+    return typeof ref === "string" && ref !== "" && ref !== self ? [ref] : [];
   });
   const born = people.flatMap((p) => {
     const ref = `person:${p.id}`;
@@ -187,8 +197,19 @@ function saidBy(
       : [];
   });
   return {
-    maybe: byName && namesTheSame(byName, people) ? byName : undefined,
-    people: [...new Set([...(whole ? [whole] : []), ...handled, ...born])],
+    maybe:
+      typeof byName === "string" &&
+      byName !== "" &&
+      namesTheSame(byName, people)
+        ? byName
+        : undefined,
+    people: [
+      ...new Set([
+        ...(typeof whole === "string" && whole !== "" ? [whole] : []),
+        ...handled,
+        ...born,
+      ]),
+    ],
   };
 }
 
@@ -199,15 +220,20 @@ function saidBy(
  */
 function namesTheSame(ref: string, people: DirectoryParty[]) {
   const person = people.find((p) => `person:${p.id}` === ref);
-  return !person || phonesAndEmailsOf(person).every((h) => !contactKeyOf(h));
+  return (
+    !person ||
+    phonesAndEmailsOf(person).every((h) => (contactKeyOf(h) ?? "") === "")
+  );
 }
 
 /** Whether a card has the first name and the birthday of someone in truth/: proof enough, never one alone. The first word is taken before `nameKey`, which would split "Jean-Pierre". */
 const isSameFirstNameAndBirthday = (c: ContactNow, p: DirectoryParty) => {
   const first = (name: string) => nameKey(firstNameOf(name));
   return (
-    !!c.birthday &&
-    !!p.birthday &&
+    typeof c.birthday === "string" &&
+    c.birthday !== "" &&
+    typeof p.birthday === "string" &&
+    p.birthday !== "" &&
     first(c.name) !== "" &&
     first(c.name) === first(p.name) &&
     isSameBirthday(c.birthday, p.birthday)
@@ -231,14 +257,16 @@ export const voicePersonOf = (
   resolve: (s: string) => string | null,
   id: string | null | undefined,
   name: string | null | undefined
-) => (id ? resolve(id) : null) ?? (name ? resolve(name) : null);
+) =>
+  (typeof id === "string" && id !== "" ? resolve(id) : null) ??
+  (typeof name === "string" && name !== "" ? resolve(name) : null);
 
 /**
  * The handle or name a fact's author came from: the one it kept (`speakerFrom`), an unknown author's label, or for a
  * fact from before `speakerFrom`, its 1:1 chat's handle (`chatHandles`); none for the owner.
  */
 export function authorFrom(o: Observation, chatOf: Map<string, string>) {
-  if (o.speakerFrom) {
+  if (typeof o.speakerFrom === "string" && o.speakerFrom !== "") {
     return o.speakerFrom;
   }
   if (o.speaker.startsWith(UNKNOWN)) {
@@ -268,7 +296,7 @@ export function namedIn(
         const s = words.slice(i, i + n).join(" ");
         const ref =
           resolve(s) ?? (nameKey(s) ? projectNamed.get(nameKey(s)) : undefined);
-        if (ref) {
+        if (typeof ref === "string" && ref !== "") {
           found.add(ref);
         }
       }
@@ -293,7 +321,9 @@ export function chatHandles(units: Unit[]) {
   return new Map(
     units.flatMap((u) => {
       const handle = sourceOf(u.source).handleOf?.(u.key);
-      return handle ? [[u.id, handle] as const] : [];
+      return typeof handle === "string" && handle !== ""
+        ? [[u.id, handle] as const]
+        : [];
     })
   );
 }

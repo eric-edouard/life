@@ -61,7 +61,10 @@ interface IconCheck {
 /** The asks whose look Life picks: a registered agent's card and his your move card, never one whose mark says what it is (a draft's app). Its words: a step's sentence, else the card's title and question. Pure. */
 export const askItemsOf = (checks: readonly IconCheck[]): IconItem[] =>
   checks.flatMap((c) => {
-    if (c.draft || (c.group !== "agent question" && c.group !== "your move")) {
+    if (
+      Boolean(c.draft) ||
+      (c.group !== "agent question" && c.group !== "your move")
+    ) {
       return [];
     }
     const isStep = c.group === "your move";
@@ -105,7 +108,9 @@ export const withIconPicks = <C extends IconCheck>(
       ? {
           ...c,
           ...(pick.icon ? { icon: pick.icon } : {}),
-          ...(pick.line ? { title: pick.line } : {}),
+          ...(typeof pick.line === "string" && pick.line !== ""
+            ? { title: pick.line }
+            : {}),
         }
       : c;
   });

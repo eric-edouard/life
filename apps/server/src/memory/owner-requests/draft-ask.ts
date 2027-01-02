@@ -63,14 +63,19 @@ const RECENT = 3;
 
 /** A recent message's file as his card shows it: its kind, its readable name (never a UUID or source ref), its size when it is on this Mac. */
 const recentFileOf = async (f: SourceFile) => {
-  const size = f.path
-    ? await stat(f.path).then(
-        (x) => x.size,
-        () => undefined
-      )
-    : undefined;
+  const size =
+    typeof f.path === "string" && f.path !== ""
+      ? await stat(f.path).then(
+          (x) => x.size,
+          () => undefined
+        )
+      : undefined;
   const kind = fileKindOf(f.mime);
-  const raw = f.name ?? (f.path ? basename(f.path) : undefined);
+  const raw =
+    f.name ??
+    (typeof f.path === "string" && f.path !== ""
+      ? basename(f.path)
+      : undefined);
   return {
     kind,
     name: redact(shownRecentFileNameOf(raw, kind)),
@@ -96,8 +101,10 @@ function recentOf(
       .filter(
         (e) =>
           (mail || (e.at >= since && e.at <= now.toISOString())) &&
-          !(e.phoneCall || e.deleted || e.isReaction) &&
-          (messageWordsOf(e.text) || e.files?.length)
+          e.phoneCall === undefined &&
+          e.deleted !== true &&
+          e.isReaction !== true &&
+          (messageWordsOf(e.text) !== "" || (e.files?.length ?? 0) > 0)
       )
       .toSorted((a, b) => a.at.localeCompare(b.at))
       .slice(-RECENT)
@@ -107,7 +114,7 @@ function recentOf(
         const text = mail
           ? oneLineOf(redact(bodyOf(words, e.chatName)), 200)
           : redact(words);
-        const file = !mail && e.files?.[0];
+        const file = mail ? undefined : e.files?.[0];
         return {
           at: e.at,
           ...(mail ? {} : { id: e.id }),
@@ -123,9 +130,10 @@ function recentOf(
 const bodyOf = (text: string, subject?: string) => {
   const [first = "", ...rest] = text.split("\n");
   return (
-    (subject && first.includes(subject) ? rest : [first, ...rest]).find((l) =>
-      l.trim()
-    ) ?? ""
+    (typeof subject === "string" && subject !== "" && first.includes(subject)
+      ? rest
+      : [first, ...rest]
+    ).find((l) => l.trim()) ?? ""
   );
 };
 
@@ -145,15 +153,16 @@ async function readWhere(
   const { chat, events, name } = mail
     ? {
         chat: undefined,
-        events: draft.onMessage
-          ? readRaw(s, new Date(now.getTime() - KNOWN_FOR))
-          : [],
+        events:
+          typeof draft.onMessage === "string" && draft.onMessage !== ""
+            ? readRaw(s, new Date(now.getTime() - KNOWN_FOR))
+            : [],
         name: draft.to,
       }
     : await resolveDraftChat(draft, s, send, now, people);
   const there = mail ? events : events.filter((e) => e.chat === chat);
   const found = there.find((e) => e.id === draft.onMessage);
-  if (draft.onMessage && !found) {
+  if (typeof draft.onMessage === "string" && draft.onMessage !== "" && !found) {
     throw new Error(
       mail
         ? `Not done: \`onMessage\` ${draft.onMessage} isn't a message of ${s.label}: give the id \`search\` cites for that mail, after \`msg:${s.name}|\` (\`read_chat_history\` reads no mail).`
@@ -192,11 +201,14 @@ async function readWhere(
     sender: found.fromMe
       ? ME
       : people.partyOf(speakerOf(found.source, found, people.resolve)).name,
-    ...(mail && found.chatName ? { subject: redact(found.chatName) } : {}),
+    ...(mail && typeof found.chatName === "string" && found.chatName !== ""
+      ? { subject: redact(found.chatName) }
+      : {}),
     // A reaction's message is shown whole (it is all he sees); a reply's, its first 300 characters.
-    text: draft.reaction
-      ? redact(messageWordsOf(found.text))
-      : redact(messageWordsOf(found.text)).slice(0, 300),
+    text:
+      typeof draft.reaction === "string" && draft.reaction !== ""
+        ? redact(messageWordsOf(found.text))
+        : redact(messageWordsOf(found.text)).slice(0, 300),
     // Its first file, as a recent message's: a photo sent alone is all there is of it.
     ...(!mail && found.files?.[0]
       ? { file: await recentFileOf(found.files[0]) }
@@ -232,11 +244,11 @@ async function readStoredDraftCopy(
 ): Promise<StoredDraft> {
   if (
     draft.files ||
-    draft.reaction ||
-    draft.onMessage ||
+    (typeof draft.reaction === "string" && draft.reaction !== "") ||
+    (typeof draft.onMessage === "string" && draft.onMessage !== "") ||
     draft.mentions ||
     draft.forwards ||
-    draft.replacesMessage
+    (typeof draft.replacesMessage === "string" && draft.replacesMessage !== "")
   ) {
     throw notDone(
       `${block}, so the draft is his to copy and send himself: text only.`
@@ -260,7 +272,7 @@ async function readStoredDraftCopy(
   return {
     ...fields,
     channel: s.name,
-    ...(chat ? { chat } : {}),
+    ...(typeof chat === "string" && chat !== "" ? { chat } : {}),
     ...(formatting && formatting.length > 0
       ? { formatting: [...formatting] }
       : {}),
@@ -295,14 +307,14 @@ export async function resolveDraft(
     );
   }
   const problem = draftProblemOf(asked, s.kind === "mail" ? "mail" : "chat");
-  if (problem) {
+  if (typeof problem === "string" && problem !== "") {
     throw notDone(`${problem}.`);
   }
   const draft = asked.forwards
     ? forwardedOf({ ...asked, forwards: asked.forwards }, sources)
     : asked;
   const block = await s.send.block();
-  if (block) {
+  if (typeof block === "string" && block !== "") {
     return await readStoredDraftCopy(draft, s, s.send, block, now, origin);
   }
   const where = await readWhere(draft, s, s.send, now, origin).catch(
@@ -344,14 +356,15 @@ export async function resolveDraft(
   );
   // Kept on a group's draft only, so a phone reads any count as "Send to group": over 2 with him, or a group by its
   // id or its bridge's record, however few are left.
-  const people = chat ? (s.send.people?.(chat) ?? 0) : 0;
+  const people =
+    typeof chat === "string" && chat !== "" ? (s.send.people?.(chat) ?? 0) : 0;
   const isGroup =
     people > 2 ||
     (chat !== undefined && chat !== "" && isRecordedGroup(s, chat));
   const stored: StoredDraft = {
     ...fields,
     channel: s.name,
-    ...(chat ? { chat } : {}),
+    ...(typeof chat === "string" && chat !== "" ? { chat } : {}),
     ...(formatting && formatting.length > 0
       ? { formatting: [...formatting] }
       : {}),
@@ -362,7 +375,7 @@ export async function resolveDraft(
     to: name,
   };
   const refusal = await readPathRefusal(s.send, stored);
-  if (refusal) {
+  if (refusal !== undefined && refusal !== "") {
     throw notDone(
       `${s.label} can't send this: ${typeof refusal === "string" ? refusal : refusal.words}.`
     );
@@ -391,12 +404,13 @@ export function readHisMailTo(
   sources = enabledSources(),
   most = 3
 ): HisMail[] {
-  const addresses = d?.subject
-    ? d.to
-        .split(",")
-        .map((a) => a.trim())
-        .filter(isMailAddress)
-    : [];
+  const addresses =
+    d !== undefined && typeof d.subject === "string" && d.subject !== ""
+      ? d.to
+          .split(",")
+          .map((a) => a.trim())
+          .filter(isMailAddress)
+      : [];
   if (addresses.length === 0) {
     return [];
   }

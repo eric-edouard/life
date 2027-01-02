@@ -30,7 +30,7 @@ export const isOwnerHoldingOf = (
     )
   );
   return (id: string | null | undefined) =>
-    Boolean(id && held.has(matterNow(id)));
+    Boolean(typeof id === "string" && id !== "" && held.has(matterNow(id)));
 };
 
 /** Whether he holds a matter now (`isOwnerHoldingOf`), read once. */

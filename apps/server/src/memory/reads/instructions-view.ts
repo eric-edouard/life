@@ -111,7 +111,7 @@ function defaultsOf(
       (i) =>
         i.effect?.about === "all" &&
         (effects as readonly string[]).includes(i.effect.kind) &&
-        decision(i).deciding
+        decision(i).deciding === true
     );
     return {
       ...row,
@@ -200,7 +200,9 @@ async function readScopeNames() {
   const truth = await loadTruth();
   return new Map<string, string>([
     ...readOpenMatters().flatMap((m) =>
-      m.title ? [[`matter:${m.id}`, m.title] as const] : []
+      typeof m.title === "string" && m.title !== ""
+        ? [[`matter:${m.id}`, m.title] as const]
+        : []
     ),
     ...truth.projects.map((p) => [`project:${p.id}`, p.name] as const),
     ...directoryPartiesOf(truth).map(
@@ -234,18 +236,24 @@ export async function readInstructionsView(
       id: i.id,
       ...(i.effect?.into ? { into: i.effect.into } : {}),
       label: i.effect ? EFFECT_LABELS[i.effect.kind] : NO_EFFECT_LABEL,
-      ...(name ? { name } : {}),
+      ...(typeof name === "string" && name !== "" ? { name } : {}),
       said: i.said,
       scope: i.scope,
       text: i.text,
       ...(i.understood === undefined ? {} : { understood: i.understood }),
-      ...(i.until ? { until: i.until } : {}),
+      ...(typeof i.until === "string" && i.until !== ""
+        ? { until: i.until }
+        : {}),
       ...(i.via ? { via: i.via } : {}),
     };
   };
   const isFound = (i: OwnerInstruction) =>
-    (!q.scope || i.scope === q.scope || i.effect?.about === q.scope) &&
-    (!needle ||
+    (typeof q.scope !== "string" ||
+      q.scope === "" ||
+      i.scope === q.scope ||
+      i.effect?.about === q.scope) &&
+    (typeof needle !== "string" ||
+      needle === "" ||
       [
         names.get(i.effect?.about ?? i.scope) ?? "",
         i.effect?.into?.name ?? "",
@@ -277,7 +285,7 @@ export async function readInstructionsView(
   });
   const preferences = lifePreferencesOf(live);
   const defaults = defaultsOf(live, decision, readPreferences());
-  if (!q.history) {
+  if (q.history !== true) {
     return { defaults, effects: EFFECT_CHOICES, groups, preferences };
   }
   const d = deletionsNow();

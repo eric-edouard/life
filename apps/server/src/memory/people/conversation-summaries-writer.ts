@@ -47,7 +47,9 @@ function pendingOf(
             day: part.day,
             lines: part.lines,
             people: part.people,
-            ...(previous ? { previous } : {}),
+            ...(typeof previous === "string" && previous !== ""
+              ? { previous }
+              : {}),
             words: maxWordsOf(part.chars),
           },
           keys: part.keys,
@@ -85,7 +87,7 @@ export async function conversationSummaries(
     ));
   const failed = new Set<string>();
   let [calls, stored] = [0, 0];
-  while (true) {
+  for (;;) {
     const work = pendingOf(
       found.parts,
       summaryOfKeys(await currentSummaries(open, where)),

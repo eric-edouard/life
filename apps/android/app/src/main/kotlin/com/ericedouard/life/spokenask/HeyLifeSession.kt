@@ -32,6 +32,7 @@ data class HeyLifeVerifiedSend(
     val wroteAtMs: Long,
     val isClosed: Boolean,
     val isPartlyUnconfirmed: Boolean,
+    val byTap: Boolean = false,
 )
 
 /** Result/progress updates from sending a verified Hey Life ask via `ask_life`. */
