@@ -38,9 +38,8 @@ struct OnePasswordSheet: View {
         .onChange(of: stage.state) { before, now in
             if before == .checking, now == .connected { Haptics.play(.success) }
         }
-        // Back in reach: what it says now, the token typed here kept.
         .onChange(of: life.isOutOfReach) { _, isAway in
-            if !isAway, !isReading, !isChecking, !isDisconnecting { Task { await read() } }
+            if !isAway { readBackInReach() }
         }
         .onDisappear { token = "" }
     }
@@ -53,6 +52,12 @@ struct OnePasswordSheet: View {
         case .paste: connect()
         case .connected: confirmDisconnect()
         }
+    }
+
+    /// What it says now, the token typed here kept.
+    private func readBackInReach() {
+        guard !isReading, !isChecking, !isDisconnecting else { return }
+        Task { await read() }
     }
 
     private func read() async {

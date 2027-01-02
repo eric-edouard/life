@@ -121,13 +121,18 @@ struct BackupSheet: View {
         .fittedSheet()
         .task { await refreshBackup() }
         .onChange(of: reachability.isOutOfReach) { _, isAway in
-            if !isAway, !isKeepingHostKey { Task { await refreshBackup() } }
+            if !isAway { refreshBackInReach() }
         }
     }
 
     private func finishedAtComputer() {
         finishing = (false, false)
         Task { await refreshHostBackup() }
+    }
+
+    private func refreshBackInReach() {
+        guard !isKeepingHostKey else { return }
+        Task { await refreshBackup() }
     }
 
     private func refreshBackup() async {

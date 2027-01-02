@@ -53,13 +53,15 @@ struct SettingsScreen: View {
             .onChange(of: door.settingsLinkStand()) { was, stand in
                 if stand == .left { hasOpenedInitial = true } else if was == .reconnecting { openInitial() }
             }
-            .task(id: isNowhere) {
-                guard isNowhere else { return }
-                do { try await Task.sleep(for: .seconds(5)) } catch { return }
-                Motion.animate(Motion.toast) { isNowhere = false }
-            }
+            .task(id: isNowhere) { await clearNowhereNote() }
             .task { await settingsActions.refreshSettings() }
         }
+    }
+
+    private func clearNowhereNote() async {
+        guard isNowhere else { return }
+        do { try await Task.sleep(for: .seconds(5)) } catch { return }
+        Motion.animate(Motion.toast) { isNowhere = false }
     }
 
     /// Opens where the link said, once: at once from a kept read, else when a read lands, however many failed before.
