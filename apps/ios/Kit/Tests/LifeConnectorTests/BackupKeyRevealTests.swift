@@ -8,12 +8,12 @@ struct BackupKeyRevealTests {
     private static let pairedAgain = PairedLife(origin: home.origin, clientID: "one", generation: 2)
     private static let other = PairedLife(origin: URL(fileURLWithPath: "/other"), clientID: "two", generation: 2)
 
-    private func noRead(_ id: String) -> String? {
+    private func noRead(_: String) -> String? {
         Issue.record("Read a key without an active owner check")
         return nil
     }
 
-    @Test(arguments: [nil, home] as [PairedLife?])
+    @Test(arguments: [nil, BackupKeyRevealTests.home] as [PairedLife?])
     func aSystemPromptMayReturnBeforeTheAppIsActive(_ pairing: PairedLife?) throws {
         var reveal = BackupKeyReveal(canKeep: true)
         reveal.resume(pairing: pairing, read: noRead)
@@ -28,7 +28,7 @@ struct BackupKeyRevealTests {
         #expect(reveal.shown == nil)
     }
 
-    @Test(arguments: [nil, pairedAgain, other] as [PairedLife?])
+    @Test(arguments: [nil, BackupKeyRevealTests.pairedAgain, BackupKeyRevealTests.other] as [PairedLife?])
     func anotherPairingCannotUseTheOwnersCheck(_ next: PairedLife?) throws {
         var reveal = BackupKeyReveal(canKeep: true)
         reveal.resume(pairing: Self.home, read: noRead)

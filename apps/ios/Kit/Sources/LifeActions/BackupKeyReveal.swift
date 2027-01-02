@@ -25,7 +25,10 @@ public struct BackupKeyReveal: Sendable {
         _ token: Int, passed: Bool, pairing: PairedLife?, read: (String) -> String?
     ) {
         guard token == attempt, let check = checking else { return }
-        guard check.pairing == pairing else { return reset() }
+        guard check.pairing == pairing else {
+            reset()
+            return
+        }
         guard passed else {
             checking = nil
             failure = (check.id, .refused)
