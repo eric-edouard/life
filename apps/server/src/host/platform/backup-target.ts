@@ -11,11 +11,13 @@ import { hostPlatform } from "./host-platform";
  * restore carries it, and a backup made before it, or a key he typed back in, never asks. */
 export const KEY_UNSAVED = join(MACHINE_DIR, "backup-key-unsaved");
 
-/** Whether his backup's key was minted here and he hasn't said he saved it: the one time setup shows it again. */
+/** Whether the recovery key was minted here and nobody has said it is kept elsewhere, with or without a backup. */
+export const isRecoveryKeyUnconfirmed = (): boolean =>
+  existsSync(KEY_UNSAVED) && existsSync(SECRETS.backupKey);
+
+/** Whether setup must show that key again: only a backup needs it kept before he goes on. */
 export const isBackupKeyUnsaved = (): boolean =>
-  existsSync(KEY_UNSAVED) &&
-  settings().backup?.repository !== undefined &&
-  existsSync(SECRETS.backupKey);
+  settings().backup?.repository !== undefined && isRecoveryKeyUnconfirmed();
 
 /**
  * Life's `backup` setting as voice needs it, its password read the way restic reads it: from Life's key file for a

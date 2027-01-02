@@ -53,6 +53,7 @@ import { recordOwnerChange } from "../health/owner-changes";
 import {
   KEY_UNSAVED,
   isBackupKeyUnsaved,
+  isRecoveryKeyUnconfirmed,
   readBackupTarget,
 } from "../platform/backup-target";
 import { freeSpaceOf } from "../platform/computer-facts";
@@ -150,8 +151,19 @@ const passwordOf = (target: { password?: string }) =>
     ? { RESTIC_PASSWORD_COMMAND: target.password }
     : { RESTIC_PASSWORD_FILE: SECRETS.backupKey };
 
+/** This computer's one recovery key: the one it has, else a new one. A key that can't be read throws, never replaced. */
+function recoveryKeyOf(): string {
+  const kept = existsSync(SECRETS.backupKey)
+    ? readFileSync(SECRETS.backupKey, "utf-8").trim()
+    : "";
+  if (kept) return kept;
+  const key = randomBytes(32).toString("base64url");
+  writeSecret("backupKey", key);
+  return key;
+}
+
 /**
- * `bun life backup start <folder>` (setup's Backups step): a new backup in `folder`, its password minted here and printed,
+ * `bun life backup start <folder>` (setup's Backups step): a new backup in `folder`, its password the recovery key (`recoveryKeyOf`), printed,
  * and voice's daily snapshot into it too (automatic). Setup shows the key until he says he saved it (`KEY_UNSAVED`).
  */
 function startBackup(
@@ -169,10 +181,10 @@ function startBackup(
   if (settings().backup?.repository !== undefined) {
     throw new Error("backup: a backup is already set");
   }
-  const key = randomBytes(32).toString("base64url");
   mkdirSync(MACHINE_DIR, { recursive: true });
+  // The key first: one that can't be read leaves no mark behind.
+  const key = recoveryKeyOf();
   writeFileSync(KEY_UNSAVED, "");
-  writeSecret("backupKey", key);
   setSettings({ backup: backupSettingsOf(dir) });
   recordOwnerChange({
     act: "setting",
@@ -186,7 +198,7 @@ function startBackup(
 
 /** The key he hasn't saved yet, for setup's window on this computer alone; refused once he said he saved it. */
 function readUnsavedKey(): string {
-  if (!isBackupKeyUnsaved()) {
+  if (!isRecoveryKeyUnconfirmed()) {
     throw new Error("backup: no key is waiting to be saved");
   }
   const key = readFileSync(SECRETS.backupKey, "utf-8").trim();
