@@ -106,7 +106,6 @@ const readShardedObject = (
   files: readonly string[]
 ): {
   duplicates: string[];
-  isLegacy: boolean;
   value: Record<string, unknown> | undefined;
 } => {
   const shards = shardPathsOf(files, dir)
@@ -114,35 +113,27 @@ const readShardedObject = (
     .filter(
       (item): item is { path: string; raw: string } => item.raw !== undefined
     );
-  if (shards.length > 0) {
-    const merged: Record<string, unknown> = {};
-    const owner = new Map<string, string>();
-    const duplicates: string[] = [];
-    for (const { path, raw } of shards) {
-      const parsed = ShardedRecordSchema.parse(JSON.parse(raw));
-      for (const [key, value] of Object.entries(parsed)) {
-        const existing = owner.get(key);
-        if (existing !== undefined) {
-          duplicates.push(
-            `${dir}: duplicate key "${key}" in ${existing} and ${path}`
-          );
-        } else {
-          owner.set(key, path);
-          merged[key] = value;
-        }
+  if (shards.length === 0) {
+    return { duplicates: [], value: undefined };
+  }
+  const merged: Record<string, unknown> = {};
+  const owner = new Map<string, string>();
+  const duplicates: string[] = [];
+  for (const { path, raw } of shards) {
+    const parsed = ShardedRecordSchema.parse(JSON.parse(raw));
+    for (const [key, value] of Object.entries(parsed)) {
+      const existing = owner.get(key);
+      if (existing !== undefined) {
+        duplicates.push(
+          `${dir}: duplicate key "${key}" in ${existing} and ${path}`
+        );
+      } else {
+        owner.set(key, path);
+        merged[key] = value;
       }
     }
-    return { duplicates, isLegacy: false, value: merged };
   }
-  const legacy = read(side, `${dir}.json`);
-  return {
-    duplicates: [],
-    isLegacy: true,
-    value:
-      legacy === undefined
-        ? undefined
-        : ShardedRecordSchema.parse(JSON.parse(legacy)),
-  };
+  return { duplicates, value: merged };
 };
 
 const readShardedDrift = (
@@ -152,7 +143,6 @@ const readShardedDrift = (
   files: readonly string[]
 ): {
   duplicates: string[];
-  isLegacy: boolean;
   rows: { key?: string; ruling?: string }[] | undefined;
 } => {
   const shards = shardPathsOf(files, dir)
@@ -160,37 +150,29 @@ const readShardedDrift = (
     .filter(
       (item): item is { path: string; raw: string } => item.raw !== undefined
     );
-  if (shards.length > 0) {
-    const rows: { key?: string; ruling?: string }[] = [];
-    const owner = new Map<string, string>();
-    const duplicates: string[] = [];
-    for (const { path, raw } of shards) {
-      const parsed = ShardedDriftSchema.parse(JSON.parse(raw));
-      for (const row of parsed) {
-        if (typeof row.key === "string") {
-          const existing = owner.get(row.key);
-          if (existing !== undefined) {
-            duplicates.push(
-              `${dir}: duplicate key "${row.key}" in ${existing} and ${path}`
-            );
-          } else {
-            owner.set(row.key, path);
-          }
-        }
-        rows.push(row);
-      }
-    }
-    return { duplicates, isLegacy: false, rows };
+  if (shards.length === 0) {
+    return { duplicates: [], rows: undefined };
   }
-  const legacy = read(side, `${dir}.json`);
-  return {
-    duplicates: [],
-    isLegacy: true,
-    rows:
-      legacy === undefined
-        ? undefined
-        : ShardedDriftSchema.parse(JSON.parse(legacy)),
-  };
+  const rows: { key?: string; ruling?: string }[] = [];
+  const owner = new Map<string, string>();
+  const duplicates: string[] = [];
+  for (const { path, raw } of shards) {
+    const parsed = ShardedDriftSchema.parse(JSON.parse(raw));
+    for (const row of parsed) {
+      if (typeof row.key === "string") {
+        const existing = owner.get(row.key);
+        if (existing !== undefined) {
+          duplicates.push(
+            `${dir}: duplicate key "${row.key}" in ${existing} and ${path}`
+          );
+        } else {
+          owner.set(row.key, path);
+        }
+      }
+      rows.push(row);
+    }
+  }
+  return { duplicates, rows };
 };
 
 /** Every rise between the base and the head across the registered inventories. Pure over `read`. */
@@ -382,12 +364,13 @@ export function baselineRisesOf(
   );
   problems.push(...headLint.duplicates);
   if (baseLint.value !== undefined && headLint.value !== undefined) {
-    const label =
-      baseLint.isLegacy && headLint.isLegacy
-        ? `${LINT_SUPPRESSIONS_DIR}.json`
-        : LINT_SUPPRESSIONS_DIR;
     problems.push(
-      ...risesOf(baseLint.value, headLint.value, label, existedAtBase)
+      ...risesOf(
+        baseLint.value,
+        headLint.value,
+        LINT_SUPPRESSIONS_DIR,
+        existedAtBase
+      )
     );
   }
   const baseDrift = readShardedDrift(
@@ -406,15 +389,11 @@ export function baselineRisesOf(
   if (baseDrift.rows !== undefined && headDrift.rows !== undefined) {
     const count = (rows: { ruling?: string }[]) =>
       rows.filter((line) => line.ruling?.startsWith(UNAUDITED) === true).length;
-    const label =
-      baseDrift.isLegacy && headDrift.isLegacy
-        ? `${APPROVED_DRIFT_DIR}.json`
-        : APPROVED_DRIFT_DIR;
     problems.push(
       ...risesOf(
         count(baseDrift.rows),
         count(headDrift.rows),
-        `${label} ${UNAUDITED} lines`,
+        `${APPROVED_DRIFT_DIR} ${UNAUDITED} lines`,
         () => true
       )
     );
