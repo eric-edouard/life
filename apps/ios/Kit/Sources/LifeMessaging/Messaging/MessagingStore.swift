@@ -39,12 +39,14 @@ extension NetworkReach {
 /// What holds a Send that only he can lift (`MessagingStore.sendBlocker`).
 public enum SendBlocker: Sendable, Equatable { case unpaired, signedOut }
 
-/// Where he lifts it (`MessagingStore.sendRecovery`).
+/// Where he lifts it (`MessagingStore.sendRecovery`), or what refused his last Send (`DraftBarState.notSent`).
 public enum SendRecovery: Sendable, Equatable {
     case pair
     case reconnect(SettingsPlace)
     /// The sign-in card that holds the PIN.
     case showPIN(String)
+    /// The Google account a mail goes from.
+    case signInToGoogle(String)
 }
 
 /// Shared chat reads and sends. A slow file download never marks the Mac unreachable.

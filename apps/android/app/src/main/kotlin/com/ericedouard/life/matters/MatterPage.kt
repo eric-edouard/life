@@ -87,6 +87,7 @@ import com.ericedouard.life.settings.HowLifeHandles
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.pluginSymbolDrawable
+import com.ericedouard.life.settings.privacy.GoogleSignIn
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn
@@ -612,6 +613,7 @@ private fun MatterInlineRequestRow(
                     replacing = replacing,
                     own = app.ownInPlaceOf(ask.ref),
                     heldSendLine = app.heldSendLineOf(card),
+                    googleSignIn = { address, close -> GoogleSignIn(app, address, isForDraft = true, close = close) },
                 )
                 if (rowState.isFullContentExpanded && (isHeld || (!isBusy && !hasCardLocalState))) {
                     // Out of sight while his answer runs, its room kept.

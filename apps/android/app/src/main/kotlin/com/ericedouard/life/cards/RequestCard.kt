@@ -163,6 +163,8 @@ fun RequestCard(
     own: OwnInPlace? = null,
     /** What holds its Send that he can lift: this phone's pairing, or its network's sign-in. */
     heldSendLine: (@Composable () -> Unit)? = null,
+    /** Signs in to the Google account that refused its Send, over the page; Send still waits for his tap. */
+    googleSignIn: (@Composable (address: String, close: () -> Unit) -> Unit)? = null,
 ) {
     val brand = Brand.current
     val card = ask.card
@@ -183,6 +185,7 @@ fun RequestCard(
     var tappedId by remember(ask.ref, card?.cardVersion) { mutableStateOf<String?>(null) }
     var moreOpen by remember(ask.ref, card?.cardVersion) { mutableStateOf(false) }
     var hasMultiSelectTicks by remember(ask.ref, card?.cardVersion) { mutableStateOf(false) }
+    var signingInTo by remember(ask.ref) { mutableStateOf<String?>(null) }
     val active = draftEdits?.answer?.takeIf { it.ref == ask.ref && it.cardVersion == card?.cardVersion }
     val activeComposerOption = active?.let { it.option ?: SOMETHING_ELSE_ID }
     val isPickingPerson = active?.naming == true
@@ -208,11 +211,13 @@ fun RequestCard(
         if (state is ActionState.Failed) tappedId = null
         if ((state as? ActionState.Failed)?.failure?.isDraftChanged == true) refusedCard = card else if (state != null) refusedCard = null
     }
-    LaunchedEffect(isPickingPerson, moreOpen, tappedId, hasMultiSelectTicks, isEditingDraft, isSavingEdit, activeComposerOption) {
+    LaunchedEffect(isPickingPerson, moreOpen, tappedId, hasMultiSelectTicks, isEditingDraft, isSavingEdit, activeComposerOption, signingInTo) {
         onLocalActivityChanged?.invoke(
-            isPickingPerson || moreOpen || tappedId != null || hasMultiSelectTicks || isEditingDraft || isSavingEdit || activeComposerOption != null,
+            isPickingPerson || moreOpen || tappedId != null || hasMultiSelectTicks || isEditingDraft || isSavingEdit || activeComposerOption != null ||
+                signingInTo != null,
         )
     }
+    signingInTo?.let { address -> googleSignIn?.invoke(address) { signingInTo = null } }
     val pairingId = api()?.pairingId
     var failedReviewFileIDs by remember(ask.ref, card?.cardVersion, pairingId) { mutableStateOf(emptySet<String>()) }
     var loadedReviewFileIDs by remember(ask.ref, card?.cardVersion, pairingId) { mutableStateOf(emptySet<String>()) }
@@ -745,7 +750,12 @@ fun RequestCard(
                 tap = tap, somethingElse = { SomethingElse() },
             )
         }
-        failureLine?.let { Line(it) }
+        failureLine?.let { line ->
+            val address = card.googleAddressToSignIn(state, given, unsure)
+                ?.takeIf { googleSignIn != null && changedLine == null && block == null && offered.any { it.outgoing } }
+            if (address == null) Line(line)
+            else CardWayOutLine(line.words, line.isProblem, label = "Sign in") { signingInTo = address }
+        }
         }
         captchaSite?.let { BasicText(browserTurnCaption(it), style = small(brand.muted)) }
         val isAnswering = isAnyBusy || isAnyConfirmed

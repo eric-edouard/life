@@ -72,6 +72,7 @@ import com.ericedouard.life.people.NetworkIdentityRow
 import com.ericedouard.life.screen.ComputerScreenPage
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPath
+import com.ericedouard.life.settings.privacy.GoogleSignIn
 import com.ericedouard.life.shell.LocalAskField
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
@@ -345,6 +346,7 @@ class CardPage(
                             own = chatBridge.own,
                             // His chat's composer stands on this page, with its own Pair again.
                             heldSendLine = app.heldSendLineOf(shown.card, hidePair = chatBridge.editsInComposer),
+                            googleSignIn = { address, close -> GoogleSignIn(app, address, isForDraft = true, close = close) },
                             dictationHost = app.dictationHost,
                             partyPicture = chatBridge.partyPicture,
                             matterLine = matterLine,

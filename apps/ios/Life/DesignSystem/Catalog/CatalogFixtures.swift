@@ -57,7 +57,9 @@
         static let barStates: [DraftBarState] = [
             .writing, .suggesting, .open(failure: nil), .open(failure: "WhatsApp is down"), .redrafting,
             .busy(option: "no-reply"),
-            .sending, .notSent("WhatsApp is down"), .mayHaveGone, .later(until: Date(timeIntervalSinceNow: 3600 * 20)),
+            .sending, .notSent("WhatsApp is down"),
+            .notSent("Not sent: Google refused access", googleAddress: "ana@example.test"),
+            .mayHaveGone, .later(until: Date(timeIntervalSinceNow: 3600 * 20)),
             .scheduled(at: Date(timeIntervalSinceNow: 3600 * 20)),
         ]
 

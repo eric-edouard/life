@@ -359,3 +359,17 @@ internal fun Line(line: CardLine) {
     val brand = Brand.current
     BasicText(line.words, style = small(if (line.isProblem) brand.flag else brand.muted))
 }
+
+/** Why nothing went, and the one button that lifts it (`label`; null: none known). */
+@Composable
+internal fun CardWayOutLine(words: String, isTrouble: Boolean, label: String?, onTap: () -> Unit) {
+    val brand = Brand.current
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = MIN_TOUCH_TARGET_DP.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        BasicText(words, Modifier.weight(1f), style = small(if (isTrouble) brand.flag else brand.muted))
+        label?.let { Pill(it, primary = false, onClick = onTap) }
+    }
+}

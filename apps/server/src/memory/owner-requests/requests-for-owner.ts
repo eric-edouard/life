@@ -23,6 +23,7 @@ import type { RefKind } from "../refs/refs";
 import type { PlanStep } from "./request-submission";
 import type {
   doneSeenShownOf,
+  SendFailed,
   SubmittedRequestForOwner,
 } from "./submitted-request-events";
 
@@ -346,6 +347,7 @@ export interface RequestForOwner {
   needs?: ReturnType<typeof needsShownOf>;
   /** A request whose draft his last answer did not send (nothing went): when, why, and whether the same tap could work again; null: none. */
   notSent: {
+    automationTarget?: SendFailed["automationTarget"];
     /** The account that refused this draft, for its own sign-in step. */
     googleAddress?: string;
     at: string;

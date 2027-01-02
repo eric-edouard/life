@@ -119,6 +119,36 @@ import LifeSettingsMeta
         }
     }
 
+    /// From a refused mail's draft: to open, open there, out of reach, then seen signed in. Both buttons keep their places.
+    private struct DraftSignInPreview: View {
+        var body: some View {
+            ScrollView {
+                VStack(spacing: Metrics.Spacing.xxl) {
+                    look("broken", hasOpened: false)
+                    look("waiting")
+                    look("waiting", isOutOfReach: true)
+                    look("done")
+                }
+                .padding(Metrics.gutter)
+            }
+            .background(Palette.raised)
+        }
+
+        private func look(_ status: String, hasOpened: Bool = true, isOutOfReach: Bool = false) -> some View {
+            var signIn = DraftSignIn(address: "ana@example.test")
+            if hasOpened { signIn.opened(after: view("broken")) }
+            return ComputerStepLook(stage: signIn.stage(view(status), isOutOfReach: isOutOfReach)) { /* made up */  }
+        }
+
+        private func view(_ status: String) -> SettingsView {
+            let text = """
+                {"sections":[],"settings":[],"macSteps":[{"id":"google","label":"Google sign-in","section":"host",
+                 "status":"\(status)","canOpen":true}]}
+                """
+            return madeUp { try JSONDecoder.wire.decode(SettingsView.self, from: Data(text.utf8)) }
+        }
+    }
+
     #Preview("Alerts, dark") { AlertsPreview().preferredColorScheme(.dark) }
     #Preview("Alerts, light") { AlertsPreview().preferredColorScheme(.light) }
     #Preview("Alerts, large text") {
@@ -142,5 +172,6 @@ import LifeSettingsMeta
         HomePreview(backup: "broken", power: "needed", isSignedOut: true, isWaitingOpen: true)
     }
     #Preview("Computer step") { StepsPreview() }
+    #Preview("A draft's sign-in") { DraftSignInPreview() }
     #Preview("Computer step, dark") { StepsPreview().preferredColorScheme(.dark) }
 #endif

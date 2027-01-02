@@ -5,8 +5,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import com.ericedouard.life.settings.phone.ComputerStepStage
+import com.ericedouard.life.settings.phone.ComputerSystem
+import com.ericedouard.life.settings.phone.DraftSignIn
 import com.ericedouard.life.settings.phone.FinishLine
 import com.ericedouard.life.settings.phone.FinishStage
+import com.ericedouard.life.settings.phone.resolveStepSheetStage
 
 class ComputerStepStageTest {
     private fun view(
@@ -25,6 +28,61 @@ class ComputerStepStageTest {
             agents = AiOverview.User("Claude"),
         ),
     )
+
+    /** From a refused mail, broken, waiting, then done is a sign-in: it says so, and the way back to the draft. */
+    @Test fun aDraftsSignInIsDoneOnceItsStepWasSeenToChange() {
+        val fresh = DraftSignIn("ana@example.test")
+        val broken = view("google", MacStep.Status.Broken)
+        val asked = fresh.stage(broken, isOutOfReach = false)
+        assertEquals(FinishStage.State.Ask, asked.state)
+        assertEquals("ana@example.test", asked.title)
+        assertEquals("Back to the draft", asked.back)
+        val signIn = fresh.opened(broken)
+        val open = signIn.stage(view("google", MacStep.Status.Waiting), isOutOfReach = false)
+        assertEquals(FinishStage.State.Open, open.state)
+        assertEquals("Back to the draft", open.back)
+        assertEquals(
+            listOf("This phone asked your computer", "Sign in to ana@example.test", "Tap Try again on your draft"),
+            open.lines.map { it.words },
+        )
+        assertEquals("This page updates by itself", open.lines[1].note)
+        assertEquals(FinishStage.State.NoAnswer, signIn.stage(view("google", MacStep.Status.Waiting), isOutOfReach = true).state)
+        val done = signIn.stage(view("google", MacStep.Status.Done), isOutOfReach = false)
+        assertEquals(FinishStage.State.Done, done.state)
+        assertEquals("Back to the draft", done.back)
+        assertTrue("ana@example.test" in done.lead && "Try again" in done.lead)
+        assertEquals("Open it again", done.button(isOpening = false))
+        // Opened again over that done read, it is no news any more.
+        val healthy = view("google", MacStep.Status.Done)
+        assertEquals(FinishStage.State.Open, signIn.opened(healthy).stage(healthy, isOutOfReach = false).state)
+    }
+
+    /** A step that read done all along says nothing of the account Google just refused. */
+    @Test fun aHealthyReadNeverEndsADraftsSignIn() {
+        val healthy = view("google", MacStep.Status.Done)
+        val fresh = DraftSignIn("ana@example.test")
+        fun resolved(signIn: DraftSignIn?) = resolveStepSheetStage(
+            "google", healthy, isOutOfReach = false, hasOpened = false, isRepair = false, didNotHold = false,
+            system = ComputerSystem.Mac, isOpening = false, draftSignIn = signIn,
+        )
+        assertEquals(FinishStage.State.Ask, resolved(fresh).state)
+        assertEquals("Back to the draft", resolved(fresh).back)
+        assertTrue("refused this mail" in resolved(fresh).lead)
+        val open = resolved(fresh.opened(healthy))
+        assertEquals(FinishStage.State.Open, open.state)
+        assertEquals("Back to the draft", open.back)
+        assertEquals("Sign in to ana@example.test", open.lines[1].words)
+        assertEquals("Google shows as signed in there, but Life can’t confirm this account", open.lines[1].note)
+        // No read just before the window opened: nothing to compare with.
+        assertEquals(FinishStage.State.Ask, fresh.stage(null, isOutOfReach = false).state)
+        assertEquals(FinishStage.State.Open, fresh.opened(null).stage(healthy, isOutOfReach = false).state)
+        // A window an earlier tap left open, opened again: never seen to need him, so done proves nothing.
+        assertEquals(FinishStage.State.Open, fresh.opened(view("google", MacStep.Status.Waiting)).stage(healthy, isOutOfReach = false).state)
+        // Settings keeps its own rule, its one button and no way back.
+        assertEquals("Done", resolved(null).buttonLabel)
+        assertEquals(FinishStage.State.Done, resolved(null).state)
+        assertNull(resolved(null).back)
+    }
 
     @Test fun genericStepStatesAndRepairCopy() {
         val open = ComputerStepStage.of("ai", view("ai", MacStep.Status.Waiting, isLocked = false), isOutOfReach = false)

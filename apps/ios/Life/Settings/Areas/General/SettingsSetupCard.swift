@@ -263,7 +263,8 @@ struct SetupStepSheet: View {
             } else {
                 ComputerStepView(
                     id: opening.id, isRepair: opening.isRepair, asksAgain: opening.asksAgain,
-                    didNotHold: opening.didNotHold, googleAddress: opening.googleAddress, onDone: close)
+                    didNotHold: opening.didNotHold, googleAddress: opening.googleAddress,
+                    isForDraft: opening.isForDraft, onDone: close)
             }
             if opening.didNotHold, !isDone {
                 Button("Send a problem report") {
@@ -292,6 +293,8 @@ struct ComputerStepView: View {
     var didNotHold = false
     /// From Google accounts: the account to sign in to again, empty for one more.
     var googleAddress: String?
+    /// From a refused mail's draft, which goes from `googleAddress` (`DraftSignIn`).
+    var isForDraft = false
     let onDone: () -> Void
     @Environment(LifeReachability.self) private var reachability
     @Environment(LifeSettingsActions.self) private var settingsActions
@@ -303,16 +306,25 @@ struct ComputerStepView: View {
     /// He, or a computer that can't hand it to this phone, chose the computer's own window for a sign-in.
     @State private var isAtComputer = false
     @State private var isSigningIn = false
+    /// The draft's sign-in once its window opened there.
+    @State private var opened: DraftSignIn?
+
+    private var draftSignIn: DraftSignIn? {
+        opened ?? (isForDraft ? googleAddress.map { DraftSignIn(address: $0) } : nil)
+    }
 
     var body: some View {
-        let now = ComputerStepStage(
-            id, view: settings.value, isRepair: isRepair, asksAgain: asksAgain, didNotHold: didNotHold,
-            isOutOfReach: reachability.isOutOfReach)
+        let now =
+            draftSignIn?.stage(settings.value, isOutOfReach: reachability.isOutOfReach)
+            ?? ComputerStepStage(
+                id, view: settings.value, isRepair: isRepair, asksAgain: asksAgain, didNotHold: didNotHold,
+                isOutOfReach: reachability.isOutOfReach)
         // Its page of the phone's setup is leaving: it goes as it was.
         let stage = presence.isShown ? now : last ?? now
         // While its sheet is up the page stays, whatever a read says of the step.
-        let isHere =
-            !isAtComputer && ComputerSignInOffer.steps.contains(id) && (stage.state == .ask || isSigningIn)
+        // For a draft this phone's sign-in comes first, whatever window an earlier tap left open there.
+        let canStart = draftSignIn == nil ? stage.state == .ask : stage.state != .noAnswer
+        let isHere = !isAtComputer && ComputerSignInOffer.steps.contains(id) && (canStart || isSigningIn)
         Group {
             if isHere {
                 PhoneSignIn(
@@ -324,9 +336,10 @@ struct ComputerStepView: View {
                     }, onDone: onDone)
             } else {
                 ComputerStepLook(
-                    stage: stage, isOpening: isOpening, failure: stage.state == .noAnswer ? nil : failure
+                    stage: stage, isOpening: isOpening, failure: stage.state == .noAnswer ? nil : failure,
+                    goBack: onDone
                 ) {
-                    if stage.state == .done { onDone() } else { open() }
+                    if stage.state == .done, stage.back == nil { onDone() } else { open() }
                 }
             }
         }
@@ -353,8 +366,14 @@ struct ComputerStepView: View {
         (isOpening, failure) = (true, nil)
         Task {
             // Back on the network since: only a read says so.
-            if reachability.isOutOfReach { _ = await settingsActions.rereadSettings() }
+            var isFresh = false
+            if reachability.isOutOfReach || draftSignIn != nil { isFresh = await settingsActions.rereadSettings() }
+            let before = isFresh ? settings.value : nil
             failure = await settingsActions.openMacSetupStep(id)
+            if failure == nil, var signIn = draftSignIn {
+                signIn.opened(after: before)
+                opened = signIn
+            }
             isOpening = false
         }
     }
@@ -364,15 +383,25 @@ struct ComputerStepLook: View {
     let stage: ComputerStepStage
     var isOpening = false
     var failure: String?
+    var goBack: () -> Void = {}
     let act: () -> Void
     @Environment(\.isSetupDay) private var isSetupDay
 
     var body: some View {
+        let button = stage.button(isOpening: isOpening)
+        // With a way back, both buttons keep their places in every state; only which one leads changes.
+        let back = stage.back
+        let isOpenNext = stage.state == .ask || stage.state == .noAnswer
         SetupStage(
             title: isSetupDay && stage.state == .ask ? "Finish at your computer" : stage.title, lead: stage.lead,
             lines: stage.lines, failure: failure,
-            button: stage.button(isOpening: isOpening), isMain: ![.open, .locked].contains(stage.state),
-            isBusy: isOpening, id: AID.finishAct, act: act
+            button: back ?? button, isMain: back == nil ? ![.open, .locked].contains(stage.state) : !isOpenNext,
+            isBusy: back == nil && isOpening, id: AID.finishAct, act: back == nil ? act : goBack,
+            others: back == nil
+                ? []
+                : [button].compactMap(\.self).map {
+                    SetupChoice(words: $0, isMain: isOpenNext, isBusy: isOpening, act: act)
+                }
         ) {
             LaptopPicture(screen: stage.state == .noAnswer ? .dark : stage.state == .locked ? .locked : .life)
                 .frame(maxWidth: Metrics.Settings.finishLaptop)

@@ -3,9 +3,10 @@ import { randomUUID } from "node:crypto";
 import type { z } from "zod";
 
 import { clock } from "../../../core/clock";
+import { sha256Hex } from "../../../core/hash";
 import {
   LIVE_VOICE_PROVIDERS,
-  readLiveVoiceNow,
+  readLiveVoiceState,
 } from "../../../core/live-voice-providers";
 import type { LiveVoiceNow } from "../../../core/live-voice-providers";
 import { releasePath, takeOwned } from "../../../core/lock";
@@ -70,6 +71,7 @@ const IDLE_WORD_MS = 5 * 60_000;
 const MAX_UNREAD_BYTES = 8 * 1024 * 1024;
 const MAX_NAME_CHARS = 100;
 const MAX_WORDS_CHARS = 8000;
+const START_FAILED = "Could not start the voice conversation.";
 
 export interface LiveVoiceAuth {
   clientId: string;
@@ -99,7 +101,7 @@ export interface LiveVoiceDeps {
   provenMs?: number;
   readContext?: () => Promise<LiveVoiceContext>;
   readNews?: (conversation: string) => () => Promise<string | undefined>;
-  readVoice?: () => LiveVoiceNow | undefined;
+  readVoice?: typeof readLiveVoiceState;
 }
 
 const openProviderSession = (
@@ -155,7 +157,21 @@ interface OpenedLiveVoice {
 }
 
 /** What the end reason alone does not tell, for the log. */
-type EndCause = "end-button" | "never-ready" | "unpaired" | "voice-restarts";
+type EndCause =
+  | "end-button"
+  | "never-ready"
+  | "unpaired"
+  | "expired"
+  | "voice-restarts";
+type VoiceSetup =
+  | Extract<ReturnType<typeof readLiveVoiceState>, { setup: string }>
+  | {
+      keyDigest: string;
+      provider: LiveVoiceNow["provider"];
+      setup: "refused_key";
+    };
+
+type VoiceEnd = Extract<LiveVoiceEvent, { kind: "ended" }>;
 
 interface ActiveSession {
   attach: (auth: LiveVoiceAuth) => OpenedLiveVoice;
@@ -215,7 +231,7 @@ export function createLiveVoiceManager(
   const idleWordMs = deps.idleWordMs ?? IDLE_WORD_MS;
   const maxUnreadBytes = deps.maxUnreadBytes ?? MAX_UNREAD_BYTES;
   const openSession = deps.openSession ?? openProviderSession;
-  const readVoice = deps.readVoice ?? readLiveVoiceNow;
+  const readVoice = deps.readVoice ?? readLiveVoiceState;
   const isPaired = deps.isPaired ?? isPairedClient;
   const isOpenDraftCard = deps.isOpenDraftCard ?? defaultIsOpenDraftCard;
   const readContext = deps.readContext ?? readLiveVoiceContext;
@@ -243,13 +259,16 @@ export function createLiveVoiceManager(
 
   let active: ActiveSession | null = null;
   // How each client's last conversation ended: its phone may have lost the connection before it heard.
-  const lastEnds = new Map<string, { ended: LiveVoiceEvent; id: string }>();
+  const lastEnds = new Map<
+    string,
+    { ended: VoiceEnd; id: string; keyDigest?: string }
+  >();
   // When anyone last spoke with a client's lost voice: starting it again never restarts the idle limit.
   const lostActivityAt = new Map<string, number>();
 
   function info(): LiveVoiceInfo | null {
     const voice = readVoice();
-    if (voice === undefined) return null;
+    if (voice === undefined || "setup" in voice) return null;
     const { accent, name } = LIVE_VOICE_PROVIDERS[voice.provider];
     return { appearance: { accent, symbol: "wave" }, id: voice.provider, name };
   }
@@ -261,7 +280,30 @@ export function createLiveVoiceManager(
   ): OpenedLiveVoice {
     const lastEnd = lastEnds.get(auth.clientId);
     if (resume !== undefined && lastEnd?.id === resume) {
-      return refusedLiveVoice(resume, lastEnd.ended);
+      const { ended, keyDigest } = lastEnd;
+      if (ended.setup === "unpaired") {
+        return refusedLiveVoice(
+          resume,
+          isPaired(auth.clientId) ? { kind: "ended", reason: "owner" } : ended
+        );
+      }
+      if (ended.setup !== undefined) {
+        // A phone can miss the end, then come back after the owner has repaired it elsewhere.
+        const now = readVoice();
+        const same =
+          now !== undefined &&
+          ("setup" in now
+            ? now.setup === ended.setup &&
+              ("provider" in now ? now.provider : undefined) === ended.provider
+            : now.provider === ended.provider &&
+              keyDigest === sha256Hex(now.apiKey));
+        if (!same)
+          return refusedLiveVoice(resume, {
+            kind: "ended",
+            reason: ended.reason,
+          });
+      }
+      return refusedLiveVoice(resume, ended);
     }
     if (resume !== undefined && active !== null) {
       if (active.clientId !== auth.clientId) {
@@ -312,7 +354,8 @@ export function createLiveVoiceManager(
     const finish = (
       reason: LiveVoiceEndReason,
       message?: string,
-      cause?: EndCause
+      cause?: EndCause,
+      setup?: VoiceSetup | { setup: "unpaired" }
     ) => {
       if (isEnded) return;
       isEnded = true;
@@ -326,12 +369,18 @@ export function createLiveVoiceManager(
         active = null;
       }
       if (runningLock !== null) releasePath(LIVE_VOICE_LOCK, runningLock);
-      const endedEvent: LiveVoiceEvent = {
+      const endedEvent: VoiceEnd = {
         kind: "ended",
         ...(message !== undefined && message.length > 0 ? { message } : {}),
+        provider: setup && "provider" in setup ? setup.provider : undefined,
         reason,
+        setup: setup?.setup,
       };
-      lastEnds.set(auth.clientId, { ended: endedEvent, id });
+      lastEnds.set(auth.clientId, {
+        ended: endedEvent,
+        id,
+        keyDigest: setup?.setup === "refused_key" ? setup.keyDigest : undefined,
+      });
       const ended = voice;
       voice = undefined;
       ended?.end();
@@ -354,6 +403,24 @@ export function createLiveVoiceManager(
           usage: [...used.values()],
         });
       }
+    };
+
+    const finishSetup = (setup: VoiceSetup) => {
+      // Changing a setting during a conversation ends it without asking him to undo his choice.
+      if (readyAt !== undefined && setup.setup !== "refused_key") {
+        finish("off");
+        return;
+      }
+      const message =
+        readyAt === undefined
+          ? START_FAILED
+          : "The voice stopped unexpectedly.";
+      finish(
+        setup.setup === "refused_key" ? "failed" : "off",
+        setup.setup === "off" ? "Live voice is turned off." : message,
+        undefined,
+        setup
+      );
     };
 
     /**
@@ -477,38 +544,53 @@ export function createLiveVoiceManager(
     async function runConversation(): Promise<void> {
       const now = readVoice();
       if (now === undefined) {
-        finish("off", "Live voice is turned off.");
+        finish("failed", START_FAILED);
         return;
       }
-      const { provider } = now;
+      if ("setup" in now) {
+        finishSetup(now);
+        return;
+      }
+      const { apiKey, provider } = now;
       // From before the voice is told his recent chat, so nothing falls between the two.
       const nextNews = readNews(id);
 
-      /** Why this conversation may no longer run, or undefined while it may. */
-      const revokedReason = (): LiveVoiceEndReason | undefined => {
+      /** A provider refusal belongs only to the key this session used, never a replacement. */
+      const finishIfRevoked = (isKeyRefused = false): boolean => {
         if (
-          (admittedUntil !== undefined &&
-            clock().getTime() >= admittedUntil * 1000) ||
-          !isPaired(auth.clientId)
+          admittedUntil !== undefined &&
+          clock().getTime() >= admittedUntil * 1000
         ) {
-          return "owner";
+          finish("owner", undefined, "expired");
+          return true;
         }
-        return readVoice()?.provider === provider ? undefined : "off";
-      };
-
-      const finishRevoked = (revoked: LiveVoiceEndReason): void => {
-        finish(
-          revoked,
-          undefined,
-          revoked === "owner" ? "unpaired" : undefined
-        );
-      };
-
-      /** Its key gone or the voice switched off is his act, not a failure. */
-      const failOrOff = (message: string): void => {
-        const revoked = revokedReason();
-        if (revoked === undefined) voiceLost("failed", message);
-        else finishRevoked(revoked);
+        if (!isPaired(auth.clientId)) {
+          finish(
+            "owner",
+            "Your computer doesn’t know this phone right now.",
+            "unpaired",
+            { setup: "unpaired" }
+          );
+          return true;
+        }
+        const current = readVoice();
+        if (current === undefined)
+          finish(
+            "failed",
+            readyAt === undefined
+              ? START_FAILED
+              : "The voice stopped unexpectedly."
+          );
+        else if ("setup" in current) finishSetup(current);
+        else if (current.provider !== provider) finish("off");
+        else if (isKeyRefused && current.apiKey === apiKey) {
+          finishSetup({
+            keyDigest: sha256Hex(apiKey),
+            provider,
+            setup: "refused_key",
+          });
+        } else return false;
+        return true;
       };
 
       const askForVoice: LiveVoiceIO["askLife"] = async ({
@@ -633,9 +715,8 @@ export function createLiveVoiceManager(
               finish("goodbye", message);
               return;
             }
-            const revoked = revokedReason();
-            if (revoked === undefined) voiceLost(report.reason, message);
-            else finishRevoked(revoked);
+            if (!finishIfRevoked(report.setup === "refused_key"))
+              voiceLost(report.reason, message);
             break;
           }
           default:
@@ -644,7 +725,11 @@ export function createLiveVoiceManager(
 
       const onReport = (report: LiveVoiceReport): void => {
         if (isEnded) return;
-        if (readyAt !== undefined) take(report);
+        if (
+          readyAt !== undefined ||
+          (report.kind === "ended" && report.setup === "refused_key")
+        )
+          take(report);
         else if (beforeReady.length < 64) beforeReady.push(report);
       };
 
@@ -652,7 +737,7 @@ export function createLiveVoiceManager(
         const context = await readContext();
         if (hasEnded()) return;
         const session = openSession(provider, {
-          apiKey: now.apiKey,
+          apiKey,
           choices: now.choices,
           greets,
           instructions: context.instructions,
@@ -665,11 +750,7 @@ export function createLiveVoiceManager(
         voice = session;
         const started = await session.start();
         if (hasEnded()) return;
-        const revokedAtStart = revokedReason();
-        if (revokedAtStart !== undefined) {
-          finishRevoked(revokedAtStart);
-          return;
-        }
+        if (finishIfRevoked()) return;
         ({ speed } = started);
         lastInputAt = clock().getTime();
         lastActivityAt = carriedActivityAt ?? clock().getTime();
@@ -682,11 +763,7 @@ export function createLiveVoiceManager(
         checkTimer = setInterval(() => {
           if (isEnded) return;
           const nowMs = clock().getTime();
-          const revoked = revokedReason();
-          if (revoked !== undefined) {
-            finishRevoked(revoked);
-            return;
-          }
+          if (finishIfRevoked()) return;
           if (nowMs - lastInputAt >= noInputMs) {
             finish("quiet");
             // Only the connection ended this one: its phone coming back starts a new one.
@@ -724,16 +801,11 @@ export function createLiveVoiceManager(
           });
         }, newsMs);
         newsTimer.unref();
-      } catch (error) {
-        log("live-voice.start-failed", {
-          conversation: id,
-          // A provider's refusal may quote the key it was given.
-          reason: (error instanceof Error
-            ? error.message
-            : String(error)
-          ).replaceAll(now.apiKey, "<key>"),
-        });
-        failOrOff("Could not start the voice conversation.");
+      } catch {
+        if (hasEnded() || finishIfRevoked()) return;
+        // A provider's refusal may quote even part of the key.
+        log("live-voice.start-failed", { conversation: id, provider });
+        voiceLost("failed", START_FAILED);
       }
     }
 
@@ -778,7 +850,8 @@ export function createLiveVoiceManager(
 
   async function voices(): Promise<z.infer<typeof LiveVoiceVoicesResponse>> {
     const now = readVoice();
-    if (now === undefined) throw new Error("Live voice is turned off.");
+    if (now === undefined || "setup" in now)
+      throw new Error("Live voice is turned off.");
     return LiveVoiceVoicesResponse.parse({
       voices:
         now.provider === "openai"
@@ -789,7 +862,8 @@ export function createLiveVoiceManager(
 
   async function sample(voiceId: string): Promise<Uint8Array> {
     const now = readVoice();
-    if (now === undefined) throw new Error("Live voice is turned off.");
+    if (now === undefined || "setup" in now)
+      throw new Error("Live voice is turned off.");
     const { apiKey, provider } = now;
     const params = { apiKey, choices: { ...now.choices, voice: voiceId } };
     return encodePcmAsWav(
