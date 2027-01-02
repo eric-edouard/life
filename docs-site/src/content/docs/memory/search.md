@@ -32,7 +32,7 @@ Turn it on or off in **Settings**, **AI usage**, **Accounts and models**, **Sear
 ## Privacy and security
 
 - Reads: Your memory, chats, mail, notes, photo descriptions, voice transcripts and screen words on your computer.
-- Stored: Search indexes stay on your computer unencrypted. Backups skip them, and Life rebuilds them if removed. See [Storage and encryption](../privacy-and-security/storage-and-encryption.md).
+- Stored: Search indexes stay on your computer (encrypted when folder encryption is on). Backups skip them, and Life rebuilds them if removed. See [Storage and encryption](../privacy-and-security/storage-and-encryption.md).
 - Leaves your computer: Nothing leaves for search itself. Downloading the model once sends your IP address to Hugging Face. Searching through Ask Life or a connected assistant sends the results it reads to your AI provider. See [What leaves your computer](../privacy-and-security/what-leaves-your-computer.md).
 - Who approves: You, in Life or through a connected assistant.
 - Turn it off: **Search by meaning** in **Settings**, **AI usage**, **Accounts and models** turns off meaning search. Hide a source in **Settings**, **Privacy**, **Data sources** to keep it out of search.

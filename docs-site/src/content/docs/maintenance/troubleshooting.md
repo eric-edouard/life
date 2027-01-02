@@ -8,7 +8,7 @@ code:
   - apps/mac/Sources/LifeApp/MenuBar.swift
   - apps/mac/Sources/LifeAppCore/Supervisor.swift
   - apps/server/src/host/windows/tray.ps1
-  - apps/ios/Kit/Sources/LifeNavigation/Navigation/SettingsAlert.swift
+  - apps/ios/Kit/Sources/LifeSettingsMeta/Settings/SettingsAlert.swift
 ---
 
 Most issues come from a sleeping computer, a revoked OS permission, a helper that keeps crashing or an expired pairing code. Check your computer's status in **Settings**, **Computer** first.
@@ -24,7 +24,7 @@ Most issues come from a sleeping computer, a revoked OS permission, a helper tha
 
 Life restarts stopped helpers with delays growing from 5 seconds to 5 minutes. After 5 crashes in a row, Life flags the helper in the menu and keeps retrying.
 
-**Settings** on your phone also shows problems that stop Life from working, each with its fix. If Life's menu says **Life isn't responding**, choose **Restart Life**.
+**Settings** on your phone also shows problems that stop Life from working, each with its fix. When a missing permission, sign-in or setup step blocks an action (such as asking Life, sending a draft, dictating, adding an event or to-do, or viewing your screen), Life opens the matching step and returns to your work after you finish it. If Life's menu says **Life isn't responding**, choose **Restart Life**.
 
 Open Life's menu on your computer and retry the failed item, or quit and reopen Life. Also check free disk space if speech models, backups or updates fail.
 

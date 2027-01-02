@@ -4,15 +4,15 @@ description: External services that receive data from Life, what each receives, 
 code:
   - apps/server/src/host/settings/settings-gate.ts
   - apps/server/src/models/llm.ts
-  - apps/ios/Kit/Sources/LifeNavigation/Navigation/OpenRouterPicker.swift
+  - apps/ios/Kit/Sources/LifeSettingsMeta/AI/OpenRouterPicker.swift
   - docs/SECURITY.md
   - apps/server/src/host/processes/voice.ts
   - apps/push-relay/apns-request.ts
   - apps/server/src/core/redact.ts
   - apps/server/src/core/developer-reporting.ts
   - apps/server/src/models/providers/*.ts
-  - apps/ios/Life/Settings/Areas/PrivacyPage.swift
-  - apps/ios/Kit/Sources/LifeNavigation/Navigation/PrivacyFacts.swift
+  - apps/ios/Life/Settings/Areas/Privacy/PrivacyPage.swift
+  - apps/ios/Kit/Sources/LifeSettingsMeta/Settings/PrivacyFacts.swift
 ---
 
 Life stores your memory on your computer and sends parts of it to other services. Each table says what a service receives and how to stop it. On your phone, **Settings**, **Privacy** shows what Life holds from each source and which services your settings allow.

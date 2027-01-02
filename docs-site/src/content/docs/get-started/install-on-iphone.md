@@ -22,7 +22,7 @@ Install the app through Apple's TestFlight, then scan the QR code on your comput
 
 The iPhone then connects to your computer over an encrypted link. Life also tries to register a web address for your computer. If Apple's check of the app fails, Life waits about a day before it tries again. The app works without it.
 
-During phone onboarding, you can optionally import website logins from a Google Password Manager or Chrome CSV export directly into your iPhone Keychain (see [Website sign-in](../agents-and-ai/website-sign-in.md)).
+During phone onboarding, you can bring website logins and payment cards directly from Apple Passwords, 1Password or Google Chrome with no file, or import a CSV from another password app into your iPhone Keychain (see [Website sign-in](../agents-and-ai/website-sign-in.md#bring-your-logins)).
 
 After setup, the empty conversation asks who matters most to you right now, what you are working on and one thing you want off your plate. Answer it, or tap **Later**. Life adds the people you name, and saves a goal only after you tap yes.
 

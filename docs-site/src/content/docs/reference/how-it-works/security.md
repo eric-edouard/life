@@ -57,7 +57,7 @@ Life stores the owner's memory on the owner's own Mac or Windows PC, in files th
 
 Some data has to leave: a model must read text, a phone must receive a notification, a message must reach a person. Each path has its own protection, enforced in code where possible: no Git remote, model calls without tools, end-to-end encryption, notifications that carry only ids, one approval for one send, encrypted backups.
 
-The limits are stated in public. The chosen AI provider reads the text it receives. An agent working at full power has the owner's access to the computer; the tool check only protects Life itself and does not block an agent from sending with its own tools. The computer encrypts Live Activity text for each iPhone. The phone can show it on the Lock Screen. Life can encrypt its folder on macOS 26 or later once backups are verified and the owner approves, and with Windows EFS on supported Windows editions (excluding `logs` and `tray`) from a new install's first start; otherwise Life does not encrypt its working files itself. On either system, anyone who can use the owner's computer account can read those files.
+The limits are stated in public. The chosen AI provider reads the text it receives. An agent working at full power has the owner's access to the computer; the tool check only protects Life itself and does not block an agent from sending with its own tools. The computer encrypts Live Activity text for each iPhone. The phone can show it on the Lock Screen. A new install encrypts Life's folder before setup opens on macOS 26 or later and with Windows EFS on supported Windows editions and NTFS volumes (excluding `Logs` and `tray`); an existing install encrypts once backups are verified and the recovery key is saved (automatically on Windows, and after the owner approves on macOS 26 or later). Otherwise Life does not encrypt its working files itself. On either system, anyone who can use the owner's computer account can read those files.
 
 [Privacy and security](https://github.com/eric-edouard/life/blob/main/docs/SECURITY.md) lists what leaves, who receives it and how to turn it off. It also shows how to verify downloads and inspect the relay code.
 
@@ -145,7 +145,7 @@ The limits are stated in public. The chosen AI provider reads the text it receiv
 
    The computer encrypts the backup before it writes to the folder. The cloud company holds bytes it cannot read.
 
-   Life creates the backup key on the computer. Each phone the owner pairs keeps a copy by itself, and setup shows the key until someone says it is saved. The key is not in the backup. If both the computer and the saved key are lost, nobody can open the backup. See [Encrypted backups and restore](backups.md).
+   Life creates the backup key on the computer. Each phone the owner pairs keeps a copy by itself, and setup shows the key only when backup is on and no phone will keep it. The key is not in the backup. If both the computer and the saved key are lost, nobody can open the backup. See [Encrypted backups and restore](backups.md).
 
 14. **Reports to the developer** (Outside service): Send fixed error and usage categories without personal content. Off by default, with a switch for each. Existing installations keep their settings.
 

@@ -6,8 +6,8 @@ code:
   - apps/android/wear/src/main/**
   - apps/ios/Kit/Sources/Capture/RecordingControl.swift
   - apps/ios/Life/Playback/**
-  - apps/ios/Life/Settings/Areas/RecordingPrivacyPage.swift
-  - apps/ios/Life/Settings/Areas/NewVoicesPage.swift
+  - apps/ios/Life/Settings/Areas/Privacy/RecordingPrivacyPage.swift
+  - apps/ios/Life/Settings/Areas/Voice/NewVoicesPage.swift
   - apps/ios/Life/Onboarding/Day/DayRecordingPrivacy.swift
   - apps/ios/Watch/**
 ---
