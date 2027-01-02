@@ -98,7 +98,7 @@ fun SettingEditorOf(
     val shown = model.shown(setting)
     val isSwitch = setting.control.kind == SettingControl.Kind.Switch
     if (isNamed && !(isSwitch && shown != null && setting.isKnown(shown))) SettingsHeading(setting.label)
-    if (setting.notYet == null) setting.caption?.let { Said(it) }
+    if (setting.notYet == null) DestinationAccessLine.lead(setting, shown, hasAbout)?.let { Said(it) }
     when {
         // A control that does nothing on Android yet isn't shown.
         setting.notYet != null -> {}

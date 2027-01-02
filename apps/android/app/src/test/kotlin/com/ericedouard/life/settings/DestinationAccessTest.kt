@@ -60,6 +60,26 @@ class DestinationAccessTest {
         assertEquals("Checking", DestinationAccessLine.of("todoList", google, null)?.detail)
     }
 
+    /** Regression case `destination-access-one-answer`: "Access unverified" stood above what the computer had checked. */
+    @Test fun aChosenDestinationSaysItsAccessOnce() {
+        fun setting(key: String, value: String) = settingOf(
+            """{"key":"$key","label":"One","section":"todosAndCalendar","isChanged":true,"caption":"Access unverified.","value":$value,
+                "info":{"title":"One","what":"What","effect":"Dates only","default":"Off"}}""",
+        )
+        for (key in DestinationAccessLine.keys) {
+            val chosen = setting(key, """{"account":"nora@home.example"}""")
+            assertNull(DestinationAccessLine.lead(chosen, chosen.value, hasAbout = true))
+            assertEquals("Dates only", DestinationAccessLine.lead(chosen, chosen.value, hasAbout = false))
+            // Just picked or turned off: the caption is still of the value before.
+            assertNull(DestinationAccessLine.lead(chosen, JsonNull, hasAbout = true))
+            val off = setting(key, "null")
+            assertNull(DestinationAccessLine.lead(off, chosen.value, hasAbout = true))
+            assertEquals("Access unverified.", DestinationAccessLine.lead(off, off.value, hasAbout = true))
+        }
+        val other = setting("pastCalendar", """{"account":"nora@home.example"}""")
+        assertEquals("Access unverified.", DestinationAccessLine.lead(other, other.value, hasAbout = true))
+    }
+
     /** The computer's Google step speaks for every account: its "done" never ends the sign-in of this one. */
     @Test fun aDoneGoogleStepStillAsksAgain() {
         val view = SettingsView(

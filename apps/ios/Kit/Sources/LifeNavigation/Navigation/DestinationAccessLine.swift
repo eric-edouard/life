@@ -12,6 +12,13 @@ public struct DestinationAccessLine: Hashable, Sendable {
 
     public static let appointments = "appointmentsCalendar"
 
+    /// What stands above the control. Life's caption for a chosen destination also carries the access of the read of every
+    /// setting, which checks none: the access row answers that, and the setting's "i" says what the choice does.
+    public static func lead(_ setting: Setting) -> String? {
+        if [TodoApp.key, appointments].contains(setting.key), case .record = setting.value { return nil }
+        return setting.caption
+    }
+
     public let title: String
     public let detail: String
     public private(set) var isFlagged = false

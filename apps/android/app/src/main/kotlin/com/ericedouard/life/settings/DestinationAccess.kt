@@ -50,6 +50,14 @@ internal data class DestinationAccessLine(
         private const val APPOINTMENTS = "appointmentsCalendar"
         val keys = setOf("todoList", APPOINTMENTS)
 
+        /** What stands above the control. Life's caption for a chosen destination also carries the access of the read of
+         * every setting, which checks none: what the choice does stands instead, unless the page says it below (`hasAbout`). */
+        fun lead(setting: Setting, shown: JsonElement?, hasAbout: Boolean): String? = when {
+            setting.key !in keys || setting.value !is JsonObject && shown !is JsonObject -> setting.caption
+            hasAbout -> null
+            else -> setting.about?.effect
+        }
+
         /** Null when nothing is chosen. `access` is null while the computer is still asked. */
         fun of(key: String, value: JsonElement, access: DestinationAccess?): DestinationAccessLine? {
             if (value !is JsonObject) return null

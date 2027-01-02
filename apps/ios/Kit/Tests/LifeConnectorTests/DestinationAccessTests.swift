@@ -53,3 +53,20 @@ private func access(_ json: String) throws -> DestinationAccess? {
     #expect(line(.off) == nil && line(.readable, value: .null) == nil)
     #expect(DestinationAccessLine(key: "todoList", value: google, access: nil)?.detail == "Checking")
 }
+
+/// Regression case `destination-access-one-answer`: "Access unverified" stood above what the computer had checked.
+@Test func aChosenDestinationSaysItsAccessOnce() throws {
+    func lead(_ key: String, _ value: String) throws -> String? {
+        let row = """
+            {"key":"\(key)","label":"One","section":"todosAndCalendar","isChanged":true,
+            "caption":"Access unverified.","value":\(value)}
+            """
+        return DestinationAccessLine.lead(try JSONDecoder().decode(Setting.self, from: Data(row.utf8)))
+    }
+    let chosen = #"{"account":"nora@home.example"}"#
+    for key in ["todoList", "appointmentsCalendar"] {
+        #expect(try lead(key, chosen) == nil)
+        #expect(try lead(key, "null") == "Access unverified.")
+    }
+    #expect(try lead("pastCalendar", chosen) == "Access unverified.")
+}
