@@ -35,11 +35,14 @@ declare module "*/setup-actions.js" {
   export function googleSignInWhy(said: string): string;
   export function createSetupActions(ctx: Record<string, unknown>): {
     activityScanTap: (action: string) => Promise<void>;
+    answerApproval: (id: string, option: string) => Promise<void>;
     clearActivityScan: () => void;
+    continueApproval: (id: string) => Promise<void>;
     syncActivityScan: (step: string) => void;
     connectAll: (signal?: AbortSignal) => Promise<void>;
     connectAnotherGoogle: (signal?: AbortSignal) => Promise<void>;
     deferAi: () => Promise<void>;
+    readApprovals: () => Promise<void>;
     readFolders: (isQuiet?: boolean, direction?: number) => Promise<void>;
   };
   const path: string;
@@ -106,6 +109,7 @@ declare module "*/setup-state.js" {
   }) => boolean;
   export const nextStep: () => string | null;
   export const isAlone: () => boolean;
+  export const isAnswerOff: () => boolean;
   export const isKnown: (id: string) => boolean;
   export const live: () => string[];
   export const phoneOriginProblem: () => string;

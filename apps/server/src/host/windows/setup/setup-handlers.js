@@ -169,6 +169,29 @@ export function createSetupHandlers(rawCtx) {
 
   /** @param {DOMStringMap} data */
   function handleFieldChoiceTap(data) {
+    if (data.agentAccess === "full" || data.agentAccess === "ask") {
+      S.agentAccess = data.agentAccess;
+      draw();
+      return true;
+    }
+    if (
+      data.approvalAnswer !== undefined &&
+      typeof data.approvalId === "string" &&
+      data.approvalId !== "" &&
+      typeof data.approvalOption === "string" &&
+      data.approvalOption !== ""
+    ) {
+      void actions.answerApproval(data.approvalId, data.approvalOption);
+      return true;
+    }
+    if (
+      data.approvalContinue !== undefined &&
+      typeof data.approvalId === "string" &&
+      data.approvalId !== ""
+    ) {
+      void actions.continueApproval(data.approvalId);
+      return true;
+    }
     if (data.aiConfirm !== undefined && data.aiConfirm !== "") {
       actions.confirmAi(data.aiConfirm);
       return true;

@@ -1546,6 +1546,8 @@ test.skipIf(!browser)(
         "What you send isn’t normally stored. Some models are marked “May keep a copy”"
       );
       await page.locator('[data-ai="codex"]').click();
+      await page.locator('[data-agent-access="full"]').click();
+      await page.locator("#go", { hasText: "Allow Full Access" }).click();
       await page.locator(".steps li.bad").waitFor();
       expect(await page.locator(".codex-advanced").count()).toBe(0);
       expect(await page.locator("[data-codex-update]").count()).toBe(0);
@@ -1999,9 +2001,20 @@ test.skipIf(!browser)(
       const drafts = page.locator("[data-draft-replies]");
       expect(await drafts.isChecked()).toBe(true);
       await drafts.uncheck();
+      await page.locator("#go", { hasText: "Choose one" }).waitFor();
+      expect(await page.locator("#go").isDisabled()).toBe(true);
+      await page.locator('[data-agent-access="ask"]').click();
+      await page.locator("#go", { hasText: "Ask me first" }).waitFor();
+      expect(await page.locator("#go").isDisabled()).toBe(true);
       await page.locator('[data-ai="claude"]').click();
+      expect(await page.locator("#go").isEnabled()).toBe(true);
+      await page.locator("#go", { hasText: "Ask me first" }).click();
       await page.locator("#go", { hasText: "Continue" }).waitFor();
       expect(initCommands).toHaveLength(1);
+      expect(initCommands[0]).toContain("--agent-access");
+      expect(
+        initCommands[0]?.[initCommands[0].indexOf("--agent-access") + 1]
+      ).toBe("ask");
       expect(initCommands[0]).toContain("--never-sleep");
       expect(initCommands[0]).toContain("--draft-replies");
       expect(

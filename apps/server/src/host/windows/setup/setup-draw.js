@@ -47,6 +47,7 @@ const escHtml = (text) =>
  *   getActions: () => {
  *     enterAddress: () => void,
  *     maybeAutoShowCode: () => void,
+ *     readApprovals: () => Promise<void>,
  *     readBackupCheck: () => Promise<void>,
  *     readFolders: () => Promise<void>,
  *     readFrom: () => Promise<void>,
@@ -164,6 +165,9 @@ export function createSetupDrawer(ctx) {
       if (S.app?.started === true) {
         void readAgents(true).then(draw);
         void actions.readBackupCheck().then(draw);
+        if (S.app.phonePaired !== true) {
+          void actions.readApprovals().then(draw);
+        }
       }
       if (S.app?.phonePaired === true) {
         void actions

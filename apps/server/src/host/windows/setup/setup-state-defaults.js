@@ -49,9 +49,14 @@ const doc =
  * @type {any} */
 export const S = {
   activityScan: undefined,
+  agentAccess: null,
   ai: null,
   aiInterrupted: "",
+  approvals: [],
+  approvalBusy: "",
+  approvalWhy: {},
   draftReplies: true,
+  pendingAi: null,
   app: null,
   backupKey: null,
   // The last read of a key he hasn't saved failed: the page says so, and asks again.

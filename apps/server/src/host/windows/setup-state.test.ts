@@ -14,6 +14,7 @@ import {
   aiCommand,
   aiPicks,
   hasPairedPendantIn,
+  isAnswerOff,
   isKnown,
   LANGS,
   live,
@@ -507,7 +508,17 @@ describe("windows-setup-claude", (): void => {
       S.app = { setup: { aiPicks: picks }, started: false };
       expect(aiPicks()).toEqual(picks);
       const html = createStepsUI(claudeContext).ai();
+      expect(html).toContain("What can agents do without asking?");
       expect(html).toContain("Full Access");
+      expect(html).toContain("Ask me first");
+      expect(html).toContain('data-agent-access="full"');
+      expect(html).toContain('data-agent-access="ask"');
+      expect(html).not.toMatch(
+        /data-agent-access="full"[^>]*aria-checked="true"/
+      );
+      expect(html).not.toMatch(
+        /data-agent-access="ask"[^>]*aria-checked="true"/
+      );
       expect(html).toMatch(/data-draft-replies[^>]* checked/);
       S.draftReplies = false;
       expect(createStepsUI(claudeContext).ai()).not.toMatch(
@@ -1279,8 +1290,17 @@ describe("D3 identity confirmation", () => {
 
     S.draftReplies = false;
     expect(aiCommand()).toContain("--draft-replies");
+    S.agentAccess = "ask";
+    const askCmd = aiCommand();
+    expect(askCmd).toContain("--agent-access");
+    expect(askCmd?.[askCmd.indexOf("--agent-access") + 1]).toBe("ask");
+    S.agentAccess = "full";
+    const fullCmd = aiCommand();
+    expect(fullCmd?.[fullCmd.indexOf("--agent-access") + 1]).toBe("full");
     S.ai = null;
     expect(aiCommand(true)).not.toContain("--draft-replies");
+    expect(aiCommand(true)).not.toContain("--agent-access");
+    S.agentAccess = null;
     S.ai = "claude";
     const hasYouStep = (ui: unknown): ui is { identity: () => string } =>
       typeof ui === "object" &&
@@ -1307,6 +1327,31 @@ describe("D3 identity confirmation", () => {
 
     S.computer = {};
     expect(ui.identity()).not.toContain("We found this name on your PC.");
+  });
+
+  test("fresh AI step disables Choose one until agent access and provider are chosen", () => {
+    S.app = { started: false };
+    S.current = "ai";
+    S.explicitStep = "";
+    S.name = "Sam Rivera";
+    S.youConfirmed = true;
+    S.agentAccess = null;
+    S.pendingAi = null;
+    S.flows = {};
+    S.confirmingDeepSeek = false;
+    expect(stepAnswerOf("ai", { S })).toBe("Choose one");
+    expect(isAnswerOff()).toBe(true);
+
+    S.agentAccess = "ask";
+    expect(stepAnswerOf("ai", { S })).toBe("Ask me first");
+    expect(isAnswerOff()).toBe(true);
+
+    S.pendingAi = "claude";
+    expect(isAnswerOff()).toBe(false);
+
+    S.agentAccess = "full";
+    expect(stepAnswerOf("ai", { S })).toBe("Allow Full Access");
+    expect(isAnswerOff()).toBe(false);
   });
 });
 

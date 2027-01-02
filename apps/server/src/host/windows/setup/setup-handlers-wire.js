@@ -17,7 +17,7 @@ import {
 import { elapsedOf, progressOf } from "./setup-steps.js";
 
 const TAP_SELECTOR =
-  "[data-accounts],[data-activity-scan],[data-ai-change],[data-defer-ai],[data-check-far],[data-check-pair],[data-clear-phone],[data-edit-details],[data-close-page],[data-copy-text],[data-move-continue],[data-move-discover],[data-move-line],[data-move-list],[data-move-open],[data-move-pick],[data-move-prepare],[data-move-restore],[data-move-resume],[data-move-start-fresh],[data-move-takeover],[data-open-step],[data-openrouter-key-save],[data-reload-qr],[data-retry-computer],[data-retry-report],[data-retry-web],[data-web],[data-agent-add-account],[data-agent-backup-account],[data-agent-backup-back],[data-agent-backup-cancel],[data-agent-backup-clear],[data-agent-backup-confirm],[data-agent-backup-model],[data-agent-backup-open],[data-agent-backup-review],[data-agent-cancel],[data-agent-drop],[data-agent-finish],[data-agent-install],[data-agent-keep],[data-agent-off],[data-agent-leave],[data-agent-remove],[data-agent-stay],[data-agent-on],[data-agent-sign-in],[data-agent-sign-out],[data-agent-update],[data-add-google],[data-ai-cancel-confirm],[data-ai-confirm],[data-check-agents],[data-refresh-folders],[data-resume-ai],[data-review],[data-ai],[data-bk],[data-cancel],[data-code],[data-codex-cancel],[data-codex-model],[data-codex-models],[data-codex-remove],[data-codex-retry],[data-codex-update],[data-copy],[data-far],[data-lang],[data-speech],[data-retry],[data-save-origin],[data-skip],[data-skip-sources],[data-stop-backup],[data-src],[data-voice-openrouter]";
+  "[data-accounts],[data-activity-scan],[data-agent-access],[data-ai-change],[data-approval-answer],[data-approval-continue],[data-defer-ai],[data-check-far],[data-check-pair],[data-clear-phone],[data-edit-details],[data-close-page],[data-copy-text],[data-move-continue],[data-move-discover],[data-move-line],[data-move-list],[data-move-open],[data-move-pick],[data-move-prepare],[data-move-restore],[data-move-resume],[data-move-start-fresh],[data-move-takeover],[data-open-step],[data-openrouter-key-save],[data-reload-qr],[data-retry-computer],[data-retry-report],[data-retry-web],[data-web],[data-agent-add-account],[data-agent-backup-account],[data-agent-backup-back],[data-agent-backup-cancel],[data-agent-backup-clear],[data-agent-backup-confirm],[data-agent-backup-model],[data-agent-backup-open],[data-agent-backup-review],[data-agent-cancel],[data-agent-drop],[data-agent-finish],[data-agent-install],[data-agent-keep],[data-agent-off],[data-agent-leave],[data-agent-remove],[data-agent-stay],[data-agent-on],[data-agent-sign-in],[data-agent-sign-out],[data-agent-update],[data-add-google],[data-ai-cancel-confirm],[data-ai-confirm],[data-check-agents],[data-refresh-folders],[data-resume-ai],[data-review],[data-ai],[data-bk],[data-cancel],[data-code],[data-codex-cancel],[data-codex-model],[data-codex-models],[data-codex-remove],[data-codex-retry],[data-codex-update],[data-copy],[data-far],[data-lang],[data-speech],[data-retry],[data-save-origin],[data-skip],[data-skip-sources],[data-stop-backup],[data-src],[data-voice-openrouter]";
 
 /**
  * @typedef {import("./setup-state.js").SetupPageState} SetupPageState
@@ -36,6 +36,8 @@ const TAP_SELECTOR =
  *     connectAll: (signal?: AbortSignal) => Promise<void>,
  *     connectAnotherGoogle: (signal?: AbortSignal) => Promise<void>,
  *     answerAddress: () => Promise<void>,
+ *     answerApproval: (id: string, option: string) => Promise<void>,
+ *     continueApproval: (id: string) => Promise<void>,
  *     deferAi: () => Promise<void>,
  *     pickAi: (choice: string) => void,
  *     readBackupCheck: () => Promise<void>,
@@ -418,7 +420,21 @@ export function createWireAndAnswerHandlers(ctx) {
     },
     ai: () => {
       if (S.confirmingDeepSeek === true) {
-        actions.confirmAi("openrouter");
+        if (S.app?.started === false) {
+          S.confirmingDeepSeek = false;
+          S.pendingAi = "openrouter";
+          if (S.agentAccess !== null) {
+            actions.confirmAi("openrouter");
+          } else {
+            draw();
+          }
+        } else {
+          actions.confirmAi("openrouter");
+        }
+      } else if (S.app?.started === false && S.flows.ai === undefined) {
+        if (S.agentAccess !== null && S.pendingAi !== null) {
+          actions.confirmAi(S.pendingAi);
+        }
       } else {
         go(1);
       }

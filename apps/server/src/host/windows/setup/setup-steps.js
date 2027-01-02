@@ -182,12 +182,27 @@ export function createStepsUI(ctx) {
             S.ai !== ""
           ? picks.find((p) => p.id === S.ai)
           : undefined;
+    const isFreshChoice =
+      !isInAccounts &&
+      app?.started === false &&
+      flows.ai === undefined &&
+      S.confirmingDeepSeek !== true;
     const cards =
       activePick !== undefined
         ? aiCardsHtml([aiCard(activePick, statusOf(activePick.id), true)])
         : aiCardsHtml(
             picks.map((pick) =>
-              aiCard(pick, statusOf(pick.id), running || isSigningIn)
+              isFreshChoice
+                ? optionCard({
+                    chosen: String(S.pendingAi === pick.id),
+                    data: `data-ai="${pick.id}"${running || isSigningIn ? " disabled" : ""}`,
+                    fig: pick.fig,
+                    figSmall: pick.figSmall,
+                    providerId: pick.id,
+                    text: pick.line,
+                    title: pick.name,
+                  })
+                : aiCard(pick, statusOf(pick.id), running || isSigningIn)
             )
           );
     const changeAccount =
@@ -262,6 +277,7 @@ export function createStepsUI(ctx) {
     agents: () => agentsPage(S, memoryControls(true)),
     ai() {
       const {
+        agentAccess,
         app,
         busy,
         flows,
@@ -271,11 +287,12 @@ export function createStepsUI(ctx) {
         settings,
         draftReplies,
       } =
-        /** @type {{ app?: { started?: boolean } | null, settings?: { aiDeferred?: boolean, engine?: string }, ai?: string | null, draftReplies?: boolean, confirmingDeepSeek?: boolean, saveWhy?: string, busy?: unknown, flows?: { ai?: Flow } }} */ (
+        /** @type {{ agentAccess?: string | null, app?: { started?: boolean } | null, settings?: { aiDeferred?: boolean, engine?: string }, ai?: string | null, draftReplies?: boolean, confirmingDeepSeek?: boolean, saveWhy?: string, busy?: unknown, flows?: { ai?: Flow } }} */ (
           /** @type {unknown} */ (S)
         );
       const canEdit =
         (busy === null || busy === undefined) && flows?.ai?.running !== true;
+      const accessLocked = !canEdit || flows?.ai !== undefined;
       const edit =
         app?.started === false && canEdit
           ? '<button type="button" class="chip quiet" data-edit-details>Edit details</button>'
@@ -284,9 +301,25 @@ export function createStepsUI(ctx) {
         edit !== "" && ai === null && confirmingDeepSeek !== true
           ? `<div class="say">Set up later skips agents and drafts. Memory and Ask Life wait until you connect AI.</div><div class="chips"><button type="button" class="chip" data-defer-ai>Set up later</button></div>${whyLine(saveWhy)}`
           : "";
+      const accessChoice =
+        app?.started === false
+          ? `<div class="agent-access-group"><h3 class="grp">What can agents do without asking?</h3><div class="opts agent-access-opts" role="radiogroup" aria-label="Agent access"${accessLocked ? " inert" : ""}>${optionCard(
+              {
+                chosen: String(agentAccess === "full"),
+                data: `data-agent-access="full"${accessLocked ? " disabled" : ""}`,
+                text: "Agents run commands, change files and use your apps without asking.",
+                title: "Full Access",
+              }
+            )}${optionCard({
+              chosen: String(agentAccess === "ask"),
+              data: `data-agent-access="ask"${accessLocked ? " disabled" : ""}`,
+              text: "Agents ask before each command, file change or app action.",
+              title: "Ask me first",
+            })}</div></div>`
+          : "";
       const freshAI =
         app?.started === false
-          ? `<div class="say">Agents get Full Access to your computer, including your files and apps. You can limit this later in Settings.</div><div><label class="toggle-row"><strong>Draft my replies</strong><input class="switch" type="checkbox" role="switch" data-draft-replies aria-describedby="draft-note"${draftReplies === false ? "" : " checked"}${canEdit ? "" : " disabled"}></label><div class="toggle-note" id="draft-note">When you owe someone a reply, Life prepares a draft for you to review. Your AI provider reads the chat and related details to write it. Life sends it only after you approve. You can change this later in Settings.</div></div>`
+          ? `${accessChoice}<div><label class="toggle-row"><strong>Draft my replies</strong><input class="switch" type="checkbox" role="switch" data-draft-replies aria-describedby="draft-note"${draftReplies === false ? "" : " checked"}${canEdit ? "" : " disabled"}></label><div class="toggle-note" id="draft-note">When you owe someone a reply, Life prepares a draft for you to review. Your AI provider reads the chat and related details to write it. Life sends it only after you approve. You can change this later in Settings.</div></div>`
           : "";
       const unfinishedProvider =
         app?.started === true &&

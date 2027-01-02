@@ -320,6 +320,15 @@ const aiStepAnswerOf = ({ S, aiIntegration }) => {
   if (S.flows.ai?.done === true) {
     return "Continue";
   }
+  if (S.app?.started === false && S.flows.ai === undefined) {
+    if (S.agentAccess === "full") {
+      return "Allow Full Access";
+    }
+    if (S.agentAccess === "ask") {
+      return "Ask me first";
+    }
+    return "Choose one";
+  }
   if (
     S.app?.started === true &&
     S.flows.ai?.running !== true &&

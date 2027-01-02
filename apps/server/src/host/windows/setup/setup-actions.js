@@ -4,6 +4,7 @@ import pageNow from "../page-clock.js";
 import { createSetupAiActions } from "./setup-actions-ai.js";
 import { createSetupPairActions } from "./setup-actions-pair.js";
 import { createAddressActions } from "./setup-address.js";
+import { READ_TIMEOUT_MS, readJson } from "./setup-run.js";
 import {
   isBackupSet,
   isKeyUnread,
@@ -505,14 +506,96 @@ export function createSetupActions(rawCtx) {
     pairActions.maybeAutoShowCode();
   }
 
+  /** Reads pending runtime approvals for the Windows fallback panel when no phone is paired. */
+  async function readApprovals() {
+    const reply = /** @type {{ approvals?: unknown[] } | null} */ (
+      await readJson("/approvals")
+    );
+    if (reply !== null && Array.isArray(reply.approvals)) {
+      S.approvals = reply.approvals;
+    }
+  }
+
+  /** Answers a pending runtime approval card via `POST /approvals/:id/answer`.
+   * @param {string} id
+   * @param {string} option */
+  async function answerApproval(id, option) {
+    if (!id || !option || S.approvalBusy !== "") {
+      return;
+    }
+    S.approvalBusy = id;
+    S.approvalWhy[id] = "";
+    draw();
+    try {
+      const reply = await fetch(`/approvals/${encodeURIComponent(id)}/answer`, {
+        body: JSON.stringify({ option }),
+        headers: {
+          authorization: `Bearer ${S.key}`,
+          "content-type": "application/json",
+        },
+        method: "POST",
+        signal: AbortSignal.timeout(READ_TIMEOUT_MS),
+      });
+      if (!reply.ok) {
+        const message = (await reply.text()).trim();
+        S.approvalWhy[id] = message || "Couldn’t send that answer.";
+        return;
+      }
+      await readApprovals();
+    } catch {
+      S.approvalWhy[id] = "Couldn’t send that answer.";
+    } finally {
+      S.approvalBusy = "";
+      draw();
+    }
+  }
+
+  /** Continues an expired or restart-cut runtime approval card via `POST /approvals/:id/continue`.
+   * @param {string} id */
+  async function continueApproval(id) {
+    if (!id || S.approvalBusy !== "") {
+      return;
+    }
+    S.approvalBusy = id;
+    S.approvalWhy[id] = "";
+    draw();
+    try {
+      const reply = await fetch(
+        `/approvals/${encodeURIComponent(id)}/continue`,
+        {
+          headers: {
+            authorization: `Bearer ${S.key}`,
+            "content-type": "application/json",
+          },
+          method: "POST",
+          signal: AbortSignal.timeout(READ_TIMEOUT_MS),
+        }
+      );
+      if (!reply.ok) {
+        const message = (await reply.text()).trim();
+        S.approvalWhy[id] = message || "Couldn’t continue that task.";
+        return;
+      }
+      await readApprovals();
+    } catch {
+      S.approvalWhy[id] = "Couldn’t continue that task.";
+    } finally {
+      S.approvalBusy = "";
+      draw();
+    }
+  }
+
   return {
     ...aiActions,
     ...pairActions,
     answerAddress,
+    answerApproval,
     connectAll,
     connectAnotherGoogle,
+    continueApproval,
     disableSource,
     enterAddress,
+    readApprovals,
     readBackupCheck,
     readFolders,
     readFrom,

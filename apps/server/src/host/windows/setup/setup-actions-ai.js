@@ -351,6 +351,7 @@ export function createSetupAiActions(ctx) {
       return;
     }
     S.confirmingDeepSeek = false;
+    S.pendingAi = null;
     S.aiInterrupted = "";
     S.openedUrl = "";
     S.popupBlocked = false;
@@ -432,6 +433,7 @@ export function createSetupAiActions(ctx) {
     }
     S.flows.ai = undefined;
     S.ai = null;
+    S.pendingAi = null;
     S.needsAI = false;
     S.confirmingDeepSeek = false;
     draw();
@@ -497,6 +499,7 @@ export function createSetupAiActions(ctx) {
     }
     const alreadyOpenRouter =
       S.ai === "openrouter" ||
+      S.pendingAi === "openrouter" ||
       (S.app?.started === true && S.settings.engine === "openrouter");
     if (choice === "openrouter") {
       if (S.confirmingDeepSeek === true) {
@@ -507,6 +510,12 @@ export function createSetupAiActions(ctx) {
         draw();
         return;
       }
+    }
+    if (S.app?.started === false && S.flows.ai === undefined) {
+      S.pendingAi = choice;
+      S.confirmingDeepSeek = false;
+      draw();
+      return;
     }
     confirmAi(choice);
   }

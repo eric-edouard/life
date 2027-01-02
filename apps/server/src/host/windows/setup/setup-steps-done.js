@@ -25,6 +25,46 @@ import { srcState } from "./setup-steps-helpers.js";
  *   webState?: string
  * }} DoneState */
 
+/** Minimal pending-approvals panel for Windows when no phone is paired.
+ * @param {unknown} rawState */
+function approvalsPanelHtml(rawState) {
+  const { approvalBusy, approvalWhy, approvals } =
+    /** @type {{ approvalBusy?: string, approvalWhy?: Record<string, string | undefined>, approvals?: { context?: string, continuedAt?: string, id: string, options?: { id: string, label: string }[], question: string, state: string }[] }} */ (
+      rawState
+    );
+  const list = Array.isArray(approvals)
+    ? approvals.filter(
+        (item) =>
+          item.state === "open" ||
+          ((item.state === "lapsed" || item.state === "withdrawn") &&
+            (item.continuedAt ?? "") === "")
+      )
+    : [];
+  if (list.length === 0) {
+    return "";
+  }
+  const cards = list
+    .map((item) => {
+      const isBusy = approvalBusy === item.id;
+      const context =
+        typeof item.context === "string" && item.context !== ""
+          ? `<div class="say approval-context">${esc(item.context)}</div>`
+          : "";
+      const actions =
+        item.state === "open"
+          ? `<div class="chips chips-start">${(item.options ?? [])
+              .map(
+                (opt, idx) =>
+                  `<button type="button" class="chip${idx === 0 ? " approval-primary" : " quiet"}" data-approval-answer data-approval-id="${esc(item.id)}" data-approval-option="${esc(opt.id)}"${isBusy ? " disabled" : ""}>${esc(opt.label)}</button>`
+              )
+              .join("")}</div>`
+          : `<div class="priv">The task stopped before you answered.</div><div class="chips chips-start"><button type="button" class="chip approval-primary" data-approval-continue data-approval-id="${esc(item.id)}"${isBusy ? " disabled" : ""}>Continue task</button></div>`;
+      return `<div class="tile approval-card" data-approval-card="${esc(item.id)}"><b>${esc(item.question)}</b>${context}${actions}${whyLine(approvalWhy?.[item.id])}</div>`;
+    })
+    .join("");
+  return `<div class="approvals-panel" data-approvals-panel><h3 class="grp">Waiting for your OK</h3>${cards}</div>`;
+}
+
 /** Single closing AI decision shared by paired (`nextAction`) and unpaired (`done-actions`) views.
  * @param {{
  *   aiInt: { isUnread?: boolean, openStep?: string, problem?: string, state?: string, why?: string } | undefined,
@@ -319,7 +359,8 @@ export function doneStepHtml({ S, aiIntegration, hasEnabledSources }) {
       ? ""
       : '<button type="button" class="chip sm quiet" data-web="open">Web address</button>';
   const moreSettings = `<details class="more-opts"><summary>More settings</summary><div class="chips chips-start">${sourcesChip}${langsChip}${backupChip}${accountsChip}${addressChip}<button type="button" class="chip sm quiet" data-open-step="computer_screen">Screen and remote control</button><button type="button" class="chip sm quiet" data-open-step="move">Move to another computer</button><button type="button" class="chip sm quiet" data-review>Review setup</button></div></details>`;
-  return `${mark()}<h2 class="q">${heading}</h2><p class="lead">${lead}</p>${readyTile}${deferredActions}${nextTile}<div class="chips chips-start">${isPaired ? '<a class="chip" href="/overview">Show Life</a>' : '<button type="button" class="chip quiet" data-close-page>Close for now</button>'}${finishMoveAction}</div><details class="more-opts"><summary>Where Life lives</summary><div class="say">Look for the <b>L</b> icon in the taskbar, by the clock (it may be under the ^ arrow). Right-click it for <b>Open Life</b>, <b>AI accounts…</b>, <b>Set up Life…</b>, <b>Pair an app…</b>, <b>Teach Life your voice…</b>, <b>Save diagnostics</b> and <b>Quit Life</b>.</div></details>${moreSettings}<div class="say closed" hidden id="closed">Your browser kept this tab open. You can close it now.</div>`;
+  const approvalsPanel = isPaired ? "" : approvalsPanelHtml(S);
+  return `${mark()}<h2 class="q">${heading}</h2><p class="lead">${lead}</p>${approvalsPanel}${readyTile}${deferredActions}${nextTile}<div class="chips chips-start">${isPaired ? '<a class="chip" href="/overview">Show Life</a>' : '<button type="button" class="chip quiet" data-close-page>Close for now</button>'}${finishMoveAction}</div><details class="more-opts"><summary>Where Life lives</summary><div class="say">Look for the <b>L</b> icon in the taskbar, by the clock (it may be under the ^ arrow). Right-click it for <b>Open Life</b>, <b>AI accounts…</b>, <b>Set up Life…</b>, <b>Pair an app…</b>, <b>Teach Life your voice…</b>, <b>Save diagnostics</b> and <b>Quit Life</b>.</div></details>${moreSettings}<div class="say closed" hidden id="closed">Your browser kept this tab open. You can close it now.</div>`;
 }
 
 /** Renders the sources step HTML.

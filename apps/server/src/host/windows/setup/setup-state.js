@@ -42,7 +42,8 @@ export {
  * @typedef {{ aiDeferred?: boolean, backfillFrom?: string, engine?: string, sources?: string[], backup?: { repository: string } | null, reporting?: { setup?: boolean | [string, number] }, voice?: { transcriber?: string }, connector?: { origin?: string } }} SetupSettings
  * @typedef {{ address?: string | null, name?: string | null, canChange?: boolean, pendingName?: string | null, refused?: string | null, customPick?: string | null, expires?: string | null, renewFailed?: string | null }} SetupWeb
  * @typedef {{
- *   activityScan?: ActivityScan, ai: string | null, aiInterrupted?: string, app: SetupApp | null,
+ *   activityScan?: ActivityScan, agentAccess: string | null, ai: string | null, aiInterrupted?: string,
+ *   approvals: unknown[], approvalBusy: string, approvalWhy: Record<string, string | undefined>, app: SetupApp | null,
  *   backupKey: string | null, backupWhy: string, busy: SetupBusy | null, checkedBackup: boolean,
  *   checkedFolders: boolean, checkingComputer?: boolean, checkingFar?: boolean, checkingFolders: boolean,
  *   checkingPair: boolean, code: string, codeExpired?: boolean, codeTimer: number,
@@ -58,7 +59,7 @@ export {
  *   moveMode?: "arrive" | "leave" | "resting" | "restored", moveSourcesLoaded?: boolean, name: string,
  *   needsAI: boolean, openedUrl: string, openRouterKey?: string, openRouterKeyWhy?: string,
  *   origin: string, originWhy: string, pairCheckNote?: string, pairedAtEntry: boolean | undefined,
- *   pairEpoch?: number, pairSince: number, phone: string, picked: Record<string, boolean>,
+ *   pairEpoch?: number, pairSince: number, pendingAi: string | null, phone: string, picked: Record<string, boolean>,
  *   popupBlocked?: boolean, qrFailed?: boolean, recoveringKey: boolean, recoveryReturn: string,
  *   reportFailed?: boolean, reportSaving?: boolean, reportWanted?: boolean | null, returnStep?: string,
  *   rowWhy: Record<string, string | undefined>, saveWhy: string, savingOpenRouterKey?: boolean,
@@ -395,13 +396,33 @@ export function stepNow() {
 /** Whether the foot's one answer can't be pressed: one runs, Life stopped answering (closing the finished page needs no
  * answer from it), his details aren't complete, or he picked no folder for the copy yet. */
 export function isAnswerOff() {
-  const { backupKey, busy, done, folder, lost, name, phone } =
-    /** @type {{ backupKey: string | null, busy: object | null, done: boolean, folder: object | null, lost: boolean, name: string, phone: string }} */ (
+  const {
+    agentAccess,
+    app,
+    backupKey,
+    busy,
+    confirmingDeepSeek,
+    done,
+    flows,
+    folder,
+    lost,
+    name,
+    pendingAi,
+    phone,
+  } =
+    /** @type {{ agentAccess: string | null, app: { started?: boolean } | null, backupKey: string | null, busy: object | null, confirmingDeepSeek?: boolean, done: boolean, flows: { ai?: unknown }, folder: object | null, lost: boolean, name: string, pendingAi: string | null, phone: string }} */ (
       /** @type {unknown} */ (S)
     );
   return (
     busy !== null ||
     (lost && !done) ||
+    (stepNow() === "ai" &&
+      !done &&
+      !needsIdentity() &&
+      app?.started === false &&
+      flows.ai === undefined &&
+      confirmingDeepSeek !== true &&
+      (agentAccess === null || pendingAi === null)) ||
     (stepNow() === "backup" &&
       !done &&
       (backupKey ?? "") === "" &&
@@ -552,7 +573,7 @@ export function picked() {
 /** The command a pick runs, from what the helper says now: `ai` once Life runs, else `init` with his name and email. */
 export function aiCommand(defer = false) {
   const state =
-    /** @type {{ ai: string | null, draftReplies: boolean, confirmedDraft: { email: string, name: string, phone: string } | null }} */ (
+    /** @type {{ agentAccess: string | null, ai: string | null, draftReplies: boolean, confirmedDraft: { email: string, name: string, phone: string } | null }} */ (
       /** @type {unknown} */ (S)
     );
   if (
@@ -573,6 +594,10 @@ export function aiCommand(defer = false) {
     return null;
   }
   const { email, name, phone: cleaned } = draft;
+  const accessArgs =
+    !defer && (state.agentAccess === "full" || state.agentAccess === "ask")
+      ? ["--agent-access", state.agentAccess]
+      : [];
   return [
     "init",
     "--name",
@@ -583,6 +608,7 @@ export function aiCommand(defer = false) {
     memoryLanguage(),
     "--never-sleep",
     "false",
+    ...accessArgs,
     ...(!defer && state.draftReplies === false
       ? ["--draft-replies", "false"]
       : []),
