@@ -63,7 +63,10 @@ const spawnBounded = async (
     try {
       stopRunningChild(child);
     } catch (error) {
-      log("windows.browser.stopFailed", { error: errorOf(error) });
+      log("run.error", {
+        ...errorOf(error),
+        step: "windows.open-browser.stop",
+      });
     }
   }, timeoutMs);
   try {
@@ -74,33 +77,25 @@ const spawnBounded = async (
   }
 };
 
-const waitBounded = async <T>(
+const waitBounded = <T>(
   promise: Promise<T>,
   timeoutMs: number,
   onTimeout: () => T
-): Promise<T> => {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let settled = false;
-  void promise.catch(() => {
-    if (settled) {
-      return;
-    }
+): Promise<T> =>
+  new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      resolve(onTimeout());
+    }, timeoutMs);
+    promise
+      .then((value) => {
+        clearTimeout(timer);
+        resolve(value);
+      })
+      .catch((error: unknown) => {
+        clearTimeout(timer);
+        reject(error instanceof Error ? error : new Error(String(error)));
+      });
   });
-  try {
-    return await Promise.race([
-      promise,
-      new Promise<T>((resolve) => {
-        timer = setTimeout(() => {
-          settled = true;
-          resolve(onTimeout());
-        }, timeoutMs);
-      }),
-    ]);
-  } finally {
-    settled = true;
-    clearTimeout(timer);
-  }
-};
 
 export async function openInBrowser(
   url: string,
