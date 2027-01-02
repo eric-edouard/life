@@ -173,6 +173,8 @@ const buildEnv = (bin: string, work: string) =>
           ...["PROCESSOR_ARCHITECTURE", "NUMBER_OF_PROCESSORS"],
         ],
         {
+          // The compiler's own variable: files of one library at once, where CMake alone builds them in turn.
+          CL: "/MP",
           LOCALAPPDATA: work,
           PATH: [
             bin,
