@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -389,6 +389,29 @@ test("settings-reads-budget: read_settings stays under the reads server's 30 KB 
 
   const one = JSON.parse(await callReads({ key: "budget.monthlyUsd" }));
   expect(one.settings[0].info?.title).toBe("Monthly limit");
+
+  const todoList = { account: "work@example.test", backend: "google" };
+  writeSettings(SETTINGS, { ...BEFORE, todoList });
+  const gog = await import("../../../core/gog");
+  const probe = spyOn(gog, "gogJson").mockRejectedValue(
+    new gog.GoogleAccessRefused("private details", "google_scope")
+  );
+  try {
+    const query = { key: "todoList" };
+    for (const text of [
+      await callReads(query),
+      (await call(await his(), "read_settings", query)).text,
+    ]) {
+      expect(JSON.parse(text)).toMatchObject({
+        settings: [
+          { destinationAccess: { state: "google_scope" }, value: todoList },
+        ],
+      });
+      expect(text).not.toContain("private details");
+    }
+  } finally {
+    probe.mockRestore();
+  }
 });
 
 test("ai-by-project-names: only his phone reads the names AI by project picks from, a finished project only while it holds a choice", async () => {
