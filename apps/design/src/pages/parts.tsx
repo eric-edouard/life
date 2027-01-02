@@ -1,5 +1,5 @@
-// What the designs app's own pages share: a page's header, a shown kind's sync status and its chip, and where a kind's
-// page is.
+// What the designs app's own pages share: a page's header, sections, design width, a shown kind's sync status and its
+// chip, and where a kind's page is.
 import type { IframeHTMLAttributes, ReactNode, Ref } from "react";
 import { createElement, useEffect, useRef, useState } from "react";
 
@@ -9,6 +9,9 @@ import type { SyncStatus } from "../shown-kind";
 import { syncStatusOf } from "../shown-kind";
 
 const LOCAL_FRAME = "iframe" as const;
+
+/** The width a design page is laid out for: the phone and its controls sit in it as on its page. */
+export const DESIGN_WIDTH = 1180;
 
 /** Same-origin local design iframe: docs/design prototypes need both scripts and parent `contentDocument` access. */
 export function LocalDesignFrame({
@@ -20,7 +23,15 @@ export function LocalDesignFrame({
   return createElement(LOCAL_FRAME, { ...props, ref: frameRef });
 }
 
-export function Header({ about, title }: { about?: ReactNode; title: string }) {
+export function Header({
+  about,
+  children,
+  title,
+}: {
+  about?: ReactNode;
+  children?: ReactNode;
+  title: string;
+}) {
   return (
     <header className="flex flex-col gap-3">
       <h1 className="m-0 text-[clamp(2rem,5vw,3.25rem)] leading-none font-bold tracking-tight">
@@ -32,7 +43,25 @@ export function Header({ about, title }: { about?: ReactNode; title: string }) {
       about !== "" ? (
         <p className="text-muted m-0 max-w-[60ch]">{about}</p>
       ) : null}
+      {children}
     </header>
+  );
+}
+
+export function Section({
+  children,
+  gap = "gap-3",
+  title,
+}: {
+  children: ReactNode;
+  gap?: "gap-1" | "gap-3" | "gap-4";
+  title: string;
+}) {
+  return (
+    <section className={`flex flex-col ${gap}`}>
+      <h2 className="text-heading text-muted m-0 font-semibold">{title}</h2>
+      {children}
+    </section>
   );
 }
 

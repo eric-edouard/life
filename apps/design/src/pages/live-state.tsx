@@ -5,11 +5,9 @@ import { useEffect, useRef, useState } from "react";
 
 import type { ShownKindState } from "../../../../scripts/gen/shown-kinds";
 import { urlOf } from "../catalog";
-import { LocalDesignFrame } from "./parts";
+import { PROTOTYPE } from "../site";
+import { DESIGN_WIDTH, LocalDesignFrame } from "./parts";
 
-const PROTOTYPE = "2026-11-23-chat-first/2026-11-25-app-v4.html";
-/** The prototype's own layout width: the phone sits in it as on its page. */
-const PAGE_WIDTH = 1180;
 const PAGE_HEIGHT = 960;
 /** How long the prototype takes to draw a click's lines (its own scenes ink in over about this). */
 const STEP_MS = 1500;
@@ -71,7 +69,8 @@ export function Live({ v }: { v: ShownKindState }) {
   const [crop, setCrop] = useState<Box | null>(null);
   // Brought to its scene in the frame mounted now; the last crop keeps the card's height while it is away.
   const [isDrawn, setIsDrawn] = useState(false);
-  const src = urlOf(v.page ?? PROTOTYPE);
+  const pagePath = v.page ?? PROTOTYPE?.path;
+  const src = pagePath === undefined ? undefined : urlOf(pagePath);
   const [width, setWidth] = useState(0);
   useEffect(() => {
     const el = box.current;
@@ -100,7 +99,7 @@ export function Live({ v }: { v: ShownKindState }) {
   }, []);
   useEffect(() => {
     const el = frame.current;
-    if (!(near && el)) {
+    if (!(near && el && src !== undefined)) {
       return undefined;
     }
     let tick = 0;
@@ -158,7 +157,7 @@ export function Live({ v }: { v: ShownKindState }) {
       ref={box}
       style={{ height: crop ? crop.height * scale : 240 }}
     >
-      {near ? (
+      {near && src !== undefined ? (
         // The drawing's own window, centred: the page around the part never shows beside it. Clipped, never hidden: a
         // scene that focuses a field would scroll a hidden box.
         <div
@@ -178,7 +177,7 @@ export function Live({ v }: { v: ShownKindState }) {
               transform: crop
                 ? `scale(${scale}) translate(${-crop.x}px, ${-crop.y}px)`
                 : undefined,
-              width: PAGE_WIDTH,
+              width: DESIGN_WIDTH,
             }}
             tabIndex={-1}
             title={v.name}
