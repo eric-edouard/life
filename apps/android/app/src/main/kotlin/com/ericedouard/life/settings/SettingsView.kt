@@ -170,6 +170,9 @@ data class SettingsView(
         }
 
     fun macStep(id: String): MacStep? = macSteps.firstOrNull { it.id == id }
+    /** Accessibility at the computer, while it says that step is still to do: what his hands on its screen need. */
+    val accessibilityStepToDo: MacStep?
+        get() = macStep("permission:accessibility")?.takeIf { it.needsHim || it.status == MacStep.Status.Waiting }
     fun setupStep(id: String): ListedSetupStep? = setupSteps?.firstOrNull { it.id == id }
     /** The setup step the computer's own step `id` finishes. */
     fun setupStepAt(id: String): ListedSetupStep? = setupSteps?.firstOrNull { it.landing == Landing.ComputerStep(id) }

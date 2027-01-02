@@ -1,5 +1,7 @@
+import LifeReadState
 import LifeTransport
 import LifeUI
+import LifeWire
 import SwiftUI
 import UIKit
 
@@ -15,6 +17,9 @@ struct ComputerScreenKeys: View {
     /// The page has a card's own Done: the keyboard goes by a mark, so no second Done stands where that one comes.
     let isForCard: Bool
     @Environment(Toasts.self) private var toasts
+    @Environment(LifeSettingsActions.self) private var settingsActions
+    @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
         VStack(spacing: Metrics.Spacing.s) {
@@ -81,11 +86,29 @@ struct ComputerScreenKeys: View {
         .appears(Motion.fade)
     }
 
-    /// Accessibility is off on the computer: he sees it, and why his taps do nothing.
+    /// Accessibility is off on the computer: he sees it, and why his taps do nothing. Its step opens from here while the
+    /// computer says it is still to do; else trying again is what shows a change, for the computer tells it as a view opens.
     private var lookOnly: some View {
         note(
             "To tap and type here, open System Settings on your computer, then Privacy & Security, then Accessibility, and turn on Life."
-        ) { RowButton(title: PhoneCopy.tryAgain) { view.open() } }
+        ) {
+            ZStack {
+                // The longer label holds the room, so a late read moves nothing.
+                RowButton(title: PhoneCopy.tryAgain) {}.hidden()
+                if let step = settings.value?.accessibilityStepToDo {
+                    RowButton(title: "Set up") { setUp(step) }
+                } else {
+                    RowButton(title: PhoneCopy.tryAgain) { view.open() }
+                }
+            }
+        }
+        .task { await settingsActions.refreshSettings() }
+    }
+
+    private func setUp(_ step: MacStep) {
+        door.open(.setupStep(.init(id: step.id, isRepair: step.status == .broken)), zoom: .system) {
+            Task { await settingsActions.refreshSettings() }
+        }
     }
 
     private var outOfReach: some View {
