@@ -202,7 +202,16 @@ export const actOnPage = async (
   },
   use: Exclude<
     BrowserUse,
-    { kind: "captcha" | "close" | "hand" | "look" | "screenshot" | "start" }
+    {
+      kind:
+        | "captcha"
+        | "close"
+        | "hand"
+        | "look"
+        | "screenshot"
+        | "start"
+        | "verifyCheckout";
+    }
   >
 ): Promise<void> => {
   const page = await frontPageOf(browser);
