@@ -1137,6 +1137,7 @@ final class LifeStore {
         ThreadNotificationCache.clearPendingWake(in: AppGroup.defaults)
         thread.startOver()
         liveVoiceSession.end()
+        liveVoiceSession.dismissProblem()
         if let target = pairedTarget {
             restoreRememberedLiveVoice(for: target)
         } else {

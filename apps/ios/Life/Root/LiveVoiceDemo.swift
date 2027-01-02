@@ -360,6 +360,16 @@
                     audio: ScriptedLiveVoiceAudio())
             case "error":
                 session.problem = .ended("Voice service stopped responding.")
+            case "needs-on":
+                session.problem = .needs(.setup(.init(.off)), message: "Live voice is turned off.")
+            case "needs-key":
+                session.problem = .needs(
+                    .setup(.init(.missingKey, provider: "openai")), message: "Live voice needs your OpenAI key.")
+            case "needs-new-key":
+                session.problem = .needs(
+                    .setup(.init(.refusedKey, provider: "openai")), message: "OpenAI refused your key.")
+            case "needs-pairing":
+                session.problem = .needs(.pair, message: MCPError.unknownPhone.reason)
             case "mic-denied":
                 session.problem = .micDenied
             default:

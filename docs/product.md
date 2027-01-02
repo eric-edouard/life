@@ -363,7 +363,10 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   ones fade in after those that stand, which never move back, the first lines fade away at the top, and his words give
   way to Life's. The bar says "Connecting" until the voice can hear him, and "Reconnecting" once the connection to his
   computer is lost: the microphone stays open and the conversation goes on by itself when it is back, for five minutes at
-  most. When he says he is done, the voice says goodbye, two soft falling notes say it is closed, and the bar goes: he hears it
+  most. A conversation that ends with something to say leaves one line over the field. Where his computer names what is
+  missing, the line has its one step: Set up when live voice is off, Add key or Change key for its company's key, and Pair again
+  once the computer refused this phone. An outage or any other end offers no step. The step only opens the page: the line is still
+  there if he comes back without doing it, goes by itself once it is done, and only his next tap talks again. When he says he is done, the voice says goodbye, two soft falling notes say it is closed, and the bar goes: he hears it
   with the phone in his pocket. Words he says over that goodbye ("oh wait") keep the conversation going; a cough doesn't. In it, typed words go into the conversation, and files go as an ordinary
   message. It is one conversation with the Life chat: a question carries the screen in front of him, what lands in the
   chat meanwhile can be asked about aloud, and what the voice answers without asking Life shows as his words, its
