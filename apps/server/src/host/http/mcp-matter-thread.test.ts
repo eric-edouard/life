@@ -1,22 +1,54 @@
 import { expect, spyOn, test } from "bun:test";
 
+import { z } from "zod";
+
+import type { MatterView } from "../../memory/matters/matters";
 import { byAsked } from "../../memory/needs-owner/owner-request-model";
+import type { Episode } from "../../records/episode";
+import type { Observation } from "../../records/observation";
+import type { SourceEvent } from "../../records/source";
 import { madeUpPartyOf } from "../../test-data/connector/mcp-phone-reads-fixture";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 import { expectWire } from "../../test-data/connector/wire-fixture";
+import { madeBy } from "../../test-data/record-fixtures";
 
 // A matter's thread (`<matter id>/thread`, `readMatterThread`), as the phone reads it through `fetch`.
 
 const GRAN_PHONE = "+33600000001";
 const CHAT = "33600000001@s.whatsapp.net";
 
-const fact = (id: string, at: string, channel: string, ref: string) => ({
+const fact = (
+  id: string,
+  at: string,
+  channel: "voice" | "whatsapp",
+  ref: string
+): Observation & {
+  refiled: boolean;
+  speakerName: string;
+  unmapped: boolean;
+} => ({
+  area: null,
   at,
+  confidence: 0.9,
   date: at.slice(0, 10),
   id,
+  importance: 2,
+  madeBy: { ...madeBy, unitHash: "0123456789abcdef" },
   quote: `words of ${id}`,
+  refiled: false,
+  schemaVersion: 1,
   source: { channel, ref },
   speaker: "person:gran",
+  speakerName: "Gran",
+  subjects: [],
+  text: `words of ${id}`,
+  type: "promise",
+  tz: "UTC",
+  unit: "unit_000000000001",
+  unmapped: false,
+  validFrom: null,
+  validTo: null,
+  when: null,
 });
 const observations = [
   // Two facts of one message: one line.
@@ -27,15 +59,28 @@ const observations = [
   fact("obs_000000000004", "2026-10-04T12:00:00Z", "whatsapp", "gone"),
   fact("obs_000000000005", "2026-10-05T08:00:00Z", "whatsapp", "C1"),
 ];
-const episode = {
+const episode: Episode = {
+  copies: [],
   day: "2026-10-02",
   end: "2026-10-02 12:00",
   id: "ep_000000000001",
+  importance: 2,
+  madeBy,
   people: [],
+  place: null,
+  schemaVersion: 1,
   start: "2026-10-02 09:00",
   title: "At the watch shop",
+  units: ["unit_000000000001"],
+  what: "Dropped off Gran's watch.",
+  within: null,
 };
-const step = (kind: string, ref: string, at: string, text = "") => ({
+const step = (
+  kind: "episode" | "promise" | "todo_item",
+  ref: string,
+  at: string,
+  text = ""
+) => ({
   at,
   day: at.slice(0, 10),
   kind,
@@ -43,17 +88,33 @@ const step = (kind: string, ref: string, at: string, text = "") => ({
   ref,
   text,
 });
-const matter = {
+const matter: MatterView = {
+  areas: [],
+  hasOwnOpenStep: false,
   id: "matter_aaaaaaaaaaaa",
+  important: false,
+  lifecycle: "open",
+  name: "Mend Gran's watch",
+  openSteps: [],
+  owedTo: [],
+  projects: [],
+  status: "moving",
   steps: [
     step("episode", episode.id, "2026-10-02T07:00:00Z"),
     ...observations.map((o) => step("promise", o.id, o.at)),
     step("todo_item", "entry_000000000001", "2026-10-06T09:00:00Z", "Call"),
   ],
+  waitingOn: [],
+  with: [],
 };
-const message = (id: string, at: string, over: object = {}) => ({
+const message = (
+  id: string,
+  at: string,
+  over: Partial<SourceEvent> = {}
+): SourceEvent => ({
   at,
   chat: CHAT,
+  files: [],
   fromMe: false,
   id,
   sender: GRAN_PHONE,
@@ -61,7 +122,7 @@ const message = (id: string, at: string, over: object = {}) => ({
   text: "The watch is ready",
   ...over,
 });
-const events: Record<string, object> = {
+const events: Record<string, SourceEvent> = {
   C1: message("C1", "2026-10-05T08:00:00Z", {
     phoneCall: {
       history: { at: "2026-10-05T08:00:00Z", seconds: 90 },
@@ -73,37 +134,70 @@ const events: Record<string, object> = {
   M1: message("M1", "2026-10-03T10:00:00Z"),
 };
 
+const ToolReply = z.object({
+  result: z.object({
+    content: z.array(z.object({ text: z.string() })).min(1),
+  }),
+});
+const ThreadPage = z
+  .object({
+    matter: z.string().optional(),
+    thread: z.array(z.object({ kind: z.string() }).loose()),
+  })
+  .loose();
+
 test("a matter's thread: the lines its facts cite, its moments with their payments, its events and to-do items, in time order", async () => {
   const appointments = await import("../../memory/appointments/appointments");
   const refs = await import("../../memory/units/message-by-id");
   const matters = await import("../../memory/matters/matters");
   const payments = await import("../../memory/reads/payments");
   const who = await import("../../memory/people/read-people");
+  const realPeople = await who.readPeople();
   const spies = [
     spyOn(matters, "readThreadBook").mockResolvedValue({
       book: [matter],
-      records: { episodes: [episode], observations },
-    } as never),
+      records: {
+        episodeOf: new Map([[episode.id, episode]]),
+        episodes: [episode],
+        isMailer: () => false,
+        ledger: [],
+        observations,
+        refOf: (ref: string) => ref,
+        retired: new Map(),
+        todoItems: [],
+      },
+    }),
     spyOn(who, "readPeople").mockResolvedValue({
+      ...realPeople,
       corrections: [],
       partyOf: madeUpPartyOf,
       resolve: (h: string) => (h === GRAN_PHONE ? "person:gran" : null),
-    } as never),
-    spyOn(refs, "readMessageById").mockImplementation(({ message: id }) =>
-      events[id]
-        ? ({ event: events[id], found: true, kind: "message" } as never)
-        : { found: false, why: "gone" }
-    ),
+    }),
+    spyOn(refs, "readMessageById").mockImplementation(({ message: id }) => {
+      const event = events[id];
+      return event
+        ? { event, found: true, kind: "message" }
+        : { found: false, why: "gone" };
+    }),
     spyOn(appointments, "readStoredAppointments").mockReturnValue({
       appointments: [
         {
+          allDay: false,
+          end: "2026-10-09 11:00",
           id: "apt_000000000001",
           observations: ["obs_000000000002"],
+          place: null,
           start: "2026-10-09 10:00",
+          timeGuessed: false,
           title: "Pick up the watch",
+          zone: null,
         },
       ],
-    } as never),
+      built: "2026-10-09T00:00:00.000Z",
+      inputs: "0123456789abcdef",
+      madeBy,
+      schemaVersion: 1,
+    }),
     spyOn(payments, "placedOn").mockResolvedValue({
       list: [
         {
@@ -123,19 +217,23 @@ test("a matter's thread: the lines its facts cite, its moments with their paymen
           },
         },
       ],
-    } as never),
+    }),
   ];
   try {
     const read = async (id: string) => {
-      const { json } = await rpc(await token(), "tools/call", {
-        arguments: { id },
-        name: "fetch",
-      });
-      return json.result.content[0].text as string;
+      const raw: unknown = (
+        await rpc(await token(), "tools/call", {
+          arguments: { id },
+          name: "fetch",
+        })
+      ).json;
+      return ToolReply.parse(raw).result.content[0]?.text ?? "";
     };
-    const page = JSON.parse(await read("matter_aaaaaaaaaaaa/thread"));
+    const page = ThreadPage.parse(
+      JSON.parse(await read("matter_aaaaaaaaaaaa/thread"))
+    );
     expectWire("fetch_matter_thread", page);
-    expect(page.thread.map((l: { kind: string }) => l.kind)).toEqual([
+    expect(page.thread.map((l) => l.kind)).toEqual([
       "moment",
       "payment",
       "message",
@@ -146,14 +244,11 @@ test("a matter's thread: the lines its facts cite, its moments with their paymen
       "todo_item",
     ]);
     // A step's id finds its matter, as `read_matter` does; `before` pages back by whole days.
-    const older = JSON.parse(
-      await read("obs_000000000003/thread/before/2026-10-03")
+    const older = ThreadPage.parse(
+      JSON.parse(await read("obs_000000000003/thread/before/2026-10-03"))
     );
     expect(older.matter).toBe("matter_aaaaaaaaaaaa");
-    expect(older.thread.map((l: { kind: string }) => l.kind)).toEqual([
-      "moment",
-      "payment",
-    ]);
+    expect(older.thread.map((l) => l.kind)).toEqual(["moment", "payment"]);
     expect(await read("matter_bbbbbbbbbbbb/thread")).toContain(
       "(no matter matter_bbbbbbbbbbbb)"
     );

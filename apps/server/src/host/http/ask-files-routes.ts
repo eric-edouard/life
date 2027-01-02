@@ -86,12 +86,16 @@ export function askFileRoutes() {
     .post("/files", async (c) => {
       liftIdleLimit(c);
       const length = c.req.header("content-length");
-      const refusal = await readChatRefusal(
-        c.req.header(CHAT_HEADER),
-        c.req.header("content-type"),
-        Number(length)
+      let refusal: string | undefined;
+      try {
+        refusal = await readChatRefusal(
+          c.req.header(CHAT_HEADER),
+          c.req.header("content-type"),
+          Number(length)
+        );
+      } catch {
         // A check that can't be made never stops an upload.
-      ).catch(() => undefined);
+      }
       if (refusal !== undefined) {
         return text(refusal, 422);
       }

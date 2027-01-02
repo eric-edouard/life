@@ -494,13 +494,12 @@ export const OWNER_REQUEST_AND_CONVERSATION_TOOLS = [
         if (stopRevise === true) {
           return stopRevision(ref);
         }
-        return revise !== undefined && revise.length > 0
-          ? reviseDraftWithVersion(ref, revise, a.cardVersion)
-          : editDraftWithVersion(
-              ref,
-              edit as NonNullable<typeof edit>,
-              a.cardVersion
-            );
+        if (revise !== undefined && revise.length > 0) {
+          return reviseDraftWithVersion(ref, revise, a.cardVersion);
+        }
+        if (edit !== undefined) {
+          return editDraftWithVersion(ref, edit, a.cardVersion);
+        }
       }
       if (undo === true || rate !== undefined) {
         return afterAnswer(ref, { rate, undo });

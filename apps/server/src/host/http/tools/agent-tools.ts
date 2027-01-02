@@ -93,6 +93,27 @@ export async function keepVoiceExchange(
   }
 }
 
+type NonAskReply = {
+  done: boolean;
+  ended?: boolean;
+  outcome?: string;
+  reminder?: ShownReminder | null;
+  spoke?: boolean;
+  why?: string;
+};
+
+const isNonAskReply = (value: unknown): value is NonAskReply =>
+  typeof value === "object" &&
+  value !== null &&
+  "done" in value &&
+  typeof value.done === "boolean";
+
+const isMainSessionLine = (value: unknown): value is MainSessionLine =>
+  typeof value === "object" &&
+  value !== null &&
+  "kind" in value &&
+  typeof value.kind === "string";
+
 /**
  * Hands `ask` to the agent service at `url`: with words or files (each uploaded first, `POST /files`), each line it streams goes to `report` and its answer is returned; with
  * none, his Stop, his reaction or his presence (`{done, why}`). An agent service that is off, can't be reached, or ends with no
@@ -147,14 +168,14 @@ export async function askLifeMainSession(
   }
   if (!isAskOf(ask)) {
     try {
-      return (await res.json()) as {
-        done: boolean;
-        ended?: boolean;
-        outcome?: string;
-        reminder?: ShownReminder | null;
-        spoke?: boolean;
-        why?: string;
-      };
+      const parsed: unknown = await res.json();
+      if (!isNonAskReply(parsed)) {
+        return error(
+          "Life’s agent service sent an unreadable response.",
+          "agent_service_unreachable"
+        );
+      }
+      return parsed;
     } catch (e) {
       return error(
         `Life’s agent service sent an unreadable response: ${errorOf(e).error}`,
@@ -165,7 +186,8 @@ export async function askLifeMainSession(
   try {
     for await (const text of linesFrom(res.body)) {
       // A blank line between two NDJSON records is nothing.
-      const line = text ? (JSON.parse(text) as MainSessionLine) : undefined;
+      const raw: unknown = text ? JSON.parse(text) : undefined;
+      const line = isMainSessionLine(raw) ? raw : undefined;
       if (line?.kind === "answer") {
         return line.answer;
       }

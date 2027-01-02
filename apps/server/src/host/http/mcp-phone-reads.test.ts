@@ -8,6 +8,7 @@ import * as clocks from "../../core/clock";
 import { readChangeStamp } from "../../core/file-stamp";
 import { writeJson } from "../../core/files";
 import { PERSON_PICTURES, pictureFileOf } from "../../memory/identity/party";
+import type { MatterView } from "../../memory/matters/matters";
 import { MATTER_BRIEFINGS_DIR } from "../../memory/pages/matter-briefing-pass";
 import {
   PROJECT_SITUATION_PROMPT,
@@ -28,6 +29,7 @@ import {
 } from "../../test-data/connector/mcp-phone-reads-fixture";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 import { expectWire } from "../../test-data/connector/wire-fixture";
+import { madeBy } from "../../test-data/record-fixtures";
 import { seedMatterEvents } from "../../test-data/test-matters";
 import type { WakeLine } from "../agents/registered-agents";
 import { writeMatterBriefingsNow } from "../matters/matter-briefing-inputs";
@@ -202,7 +204,12 @@ it("the phone's reads: read_pending_owner_requests, read_matters, read_matter, r
       { kind: "wide_net" },
     ] as WakeLine[],
   };
-  const step = (kind: string, text: string, day: string, ref: string) => ({
+  const step = (
+    kind: "episode" | "promise" | "to_do",
+    text: string,
+    day: string,
+    ref: string
+  ) => ({
     at: `${day}T10:00:00.000Z`,
     day,
     kind,
@@ -214,7 +221,7 @@ it("the phone's reads: read_pending_owner_requests, read_matters, read_matter, r
     step("episode", "Gran's watch", "2026-10-02", "ep_000000000001"),
     {
       ...step("promise", "Call the shop", "2026-10-12", "obs_000000000005"),
-      ending: { at: "2026-10-14T10:00:00.000Z", by: "todo_item" },
+      ending: { at: "2026-10-14T10:00:00.000Z", by: "todo_item" as const },
       with: "person:partner",
     },
   ];
@@ -230,17 +237,36 @@ it("the phone's reads: read_pending_owner_requests, read_matters, read_matter, r
     isGuess: () => false,
     resolve: madeUpBase.people.resolve,
   };
-  const view = (over: object) => ({
+  const view = (
+    over: Partial<MatterView> & Pick<MatterView, "id" | "name" | "status">
+  ): MatterView => ({
     areas: [],
+    hasOwnOpenStep: false,
+    important: false,
     lifecycle: "open",
-    lone: false,
     openSteps: [],
     owedTo: [],
     projects: [],
+    steps: [],
     waitingOn: [],
     with: [],
     ...over,
   });
+  const realPeople = await who.readPeople();
+  const leaseIconInputs = icons.iconInputsOf(
+    icons.matterItemOf({ name: "Renew the lease" })
+  );
+  const watchNextStep = {
+    at: "2026-10-13T09:00:00.000Z",
+    by: "life" as const,
+    // His word's context: on read_matter only, never in read_matters' list.
+    context: "The shop said Friday ([the call](life:obs_000000000005)).",
+    kind: "wait_event" as const,
+    text: "The shop's quote",
+    waitsOn: "the shop",
+  };
+  // Wire fixture read_matters.json pins the historical "owner" value for `nextStep.by`.
+  Reflect.set(watchNextStep, "by", "owner");
   const spies = [
     // Quotes in fixtures/wire/life/read_pending_owner_requests.json omit 2026 (`plain` in doubts.ts).
     spyOn(clocks, "clock").mockReturnValue(
@@ -267,41 +293,49 @@ it("the phone's reads: read_pending_owner_requests, read_matters, read_matter, r
     ),
     // Every kind of check, as Life's own builders make them over made-up records (`requestsForOwnerOf`), never by hand.
     spyOn(requestsForOwner, "ownerRequestsAndKeyNow").mockImplementation(
-      async (_held, _budget, o) => ({
-        generation: 0,
-        // As the open requests show them (`openRequestsForOwnerOf`: push ids, urgency), under a made-up key.
-        requestsForOwner: requestsForOwner.openRequestsForOwnerOf(
-          // The matter view reads no network identities, as the real one.
-          requestsForOwner
-            .requestsForOwnerOf(madeUpRequests)
-            .map((c) =>
-              o?.forMatters
-                ? c
-                : identity.withNetworkIdentity(c, kitOnWhatsapp, kits)
-            ),
-          "0".repeat(64)
-        ),
-        // The key moves with the project situations, as the real one does (`CHECKS_READ`).
-        key: `the phone's reads ${readChangeStamp([PROJECT_SITUATIONS])}`,
-      })
+      (_held, _budget, o) =>
+        Promise.resolve({
+          generation: 0,
+          // As the open requests show them (`openRequestsForOwnerOf`: push ids, urgency), under a made-up key.
+          requestsForOwner: requestsForOwner.openRequestsForOwnerOf(
+            // The matter view reads no network identities, as the real one.
+            requestsForOwner
+              .requestsForOwnerOf(madeUpRequests)
+              .map((c) =>
+                o?.forMatters === true
+                  ? c
+                  : identity.withNetworkIdentity(c, kitOnWhatsapp, kits)
+              ),
+            "0".repeat(64)
+          ),
+          // The key moves with the project situations, as the real one does (`CHECKS_READ`).
+          key: `the phone's reads ${readChangeStamp([PROJECT_SITUATIONS])}`,
+        })
     ),
-    spyOn(identity, "withNetworkIdentities").mockImplementation(async (cards) =>
-      cards.map((c) => identity.withNetworkIdentity(c, kitOnWhatsapp, kits))
+    spyOn(identity, "withNetworkIdentities").mockImplementation((cards) =>
+      Promise.resolve(
+        cards.map((c) => identity.withNetworkIdentity(c, kitOnWhatsapp, kits))
+      )
     ),
     spyOn(who, "readPeople").mockResolvedValue({
+      ...realPeople,
       isGuess: () => false,
       isKnownToHim: () => true,
       nameOf: (r: string) => r.replace("person:", ""),
       partyOf: madeUpPartyOf,
       truth: {
+        ...realPeople.truth,
         areas: [{ id: "home", name: "Home" }],
         chats: [{ id: "shop-group", name: "Shop group", whatsapp: "1@g.us" }],
-        me: { goals: "1. The shop opens in spring (`shop-fit-out`)." },
+        me: {
+          ...realPeople.truth.me,
+          goals: "1. The shop opens in spring (`shop-fit-out`).",
+        },
         organizations: [],
         people: [
           {
             aliases: [],
-            handles: {},
+            handles: { email: [], phone: [], whatsapp: [] },
             id: "partner",
             name: "Partner",
             projects: [],
@@ -311,25 +345,31 @@ it("the phone's reads: read_pending_owner_requests, read_matters, read_matter, r
           {
             area: "home",
             chats: ["shop-group"],
+            deadlines: [],
             id: "shop-fit-out",
             name: "Shop fit-out",
+            notes: "",
             people: ["partner"],
             repos: ["shop-site", "owner/shop-notes"],
+            schemaVersion: 1,
             status: "active",
           },
           // A done project: never lost, its chip after the parked ones.
           {
             area: "home",
             chats: [],
+            deadlines: [],
             id: "old-shop",
             name: "Old shop",
+            notes: "",
             people: [],
             repos: [],
+            schemaVersion: 1,
             status: "done",
           },
         ],
       },
-    } as never),
+    }),
     spyOn(items, "rankContextOf").mockReturnValue({
       goals: [],
       levels: new Map(),
@@ -363,15 +403,7 @@ it("the phone's reads: read_pending_owner_requests, read_matters, read_matter, r
         important: true,
         name: "Mend Gran's watch",
         newestOpenStep: steps[1],
-        nextStep: {
-          at: "2026-10-13T09:00:00.000Z",
-          by: "owner",
-          // His word's context: on read_matter only, never in read_matters' list.
-          context: "The shop said Friday ([the call](life:obs_000000000005)).",
-          kind: "wait_event",
-          text: "The shop's quote",
-          waitsOn: "the shop",
-        },
+        nextStep: watchNextStep,
         owedTo: ["person:gran"],
         projects: ["shop-fit-out"],
         status: "moving",
@@ -443,13 +475,19 @@ it("the phone's reads: read_pending_owner_requests, read_matters, read_matter, r
           },
         ],
       }),
-    ] as never),
+    ]),
     // Life's pick for the lease; none for the photo (the phone shows its area's icon).
     spyOn(icons, "readIconPicks").mockReturnValue(
       new Map([
         [
-          icons.iconInputsOf(icons.matterItemOf({ name: "Renew the lease" })),
-          { icon: "key" } as never,
+          leaseIconInputs,
+          {
+            at: "2026-10-14T00:00:00.000Z",
+            icon: "key",
+            inputs: leaseIconInputs,
+            madeBy,
+            schemaVersion: 1,
+          },
         ],
       ])
     ),
@@ -503,10 +541,7 @@ it("the phone's reads: read_pending_owner_requests, read_matters, read_matter, r
         { stamp: "made-up" }
       )
     ),
-    spyOn(agents, "readAgentsOnMatter").mockReturnValue([
-      agent,
-      waiting,
-    ] as never),
+    spyOn(agents, "readAgentsOnMatter").mockReturnValue([agent, waiting]),
   ];
   try {
     const read = async (name: string, args: object = {}) => {

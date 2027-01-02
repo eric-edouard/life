@@ -5,6 +5,7 @@ import { clock } from "../../core/clock";
 import { foldersOf, onFileChange } from "../../core/file-trigger";
 import { CHAT_CHANGES_WRITTEN } from "../../core/paths";
 import { notDone } from "../../core/refused";
+import { thrownErrorOf } from "../../core/thrown-error";
 import {
   channelEventTypes,
   isChannelEvent,
@@ -163,13 +164,15 @@ export type Poll = Awaited<ReturnType<typeof pollEvents>>;
  */
 export function watchEventSignal(
   name: string,
-  run: () => void,
+  run: () => Promise<void> | void,
   job = "events/poll"
 ) {
   const folders = foldersOf(signalOf(name));
   if (folders.length === 0) {
-    run();
-    const every = setInterval(run, HOLD_REPOLL_MS);
+    void run();
+    const every = setInterval(() => {
+      void run();
+    }, HOLD_REPOLL_MS);
     return () => clearInterval(every);
   }
   const stops = folders.map((f) =>
@@ -203,7 +206,7 @@ export async function pollEventsHeld(
   reader: Reader,
   abort: AbortSignal
 ): Promise<Poll> {
-  if (!p.wait) {
+  if (p.wait === undefined || p.wait === 0) {
     return await pollEvents(p, agent, reader);
   }
   if (heldPolls >= MAX_HELD_POLLS) {
@@ -271,43 +274,44 @@ async function readHeldPoll(
       abort.removeEventListener("abort", onAbort);
       fn();
     };
+    const runEnd = async (last: () => Promise<Poll> | Poll): Promise<void> => {
+      try {
+        const r = await last();
+        settle(() => answer(r));
+      } catch (e: unknown) {
+        settle(() => fail(thrownErrorOf(e)));
+      }
+    };
     const end = (last: () => Promise<Poll> | Poll) => {
       if (isWatchStopped || isSettled) {
         return;
       }
       stopWatch();
-      Promise.resolve()
-        .then(last)
-        .then(
-          (r) => settle(() => answer(r)),
-          (e: unknown) =>
-            settle(() => fail(e instanceof Error ? e : new Error(String(e))))
-        );
+      void runEnd(last);
     };
     const onAbort = () => settle(() => answer(emptyPollOf(cursor)));
     /** A signal heard while a read ran: read once more after it (two files' triggers may fire together). */
-    const state = { again: false };
+    let again = false;
+    const isAgain = (): boolean => again;
     const run = async () => {
       if (isWatchStopped || isSettled) {
         return;
       }
       if (reading) {
-        state.again = true;
+        again = true;
         return;
       }
       try {
-        state.again = false;
+        again = false;
         const r = await read();
-        cursor = r.cursor || cursor;
+        cursor = r.cursor !== null && r.cursor !== "" ? r.cursor : cursor;
         if (isNewsOf(r)) {
           end(() => r);
-        } else if (state.again) {
+        } else if (isAgain()) {
           await run();
         }
       } catch (e: unknown) {
-        end(() =>
-          Promise.reject(e instanceof Error ? e : new Error(String(e)))
-        );
+        end(() => Promise.reject(thrownErrorOf(e)));
       }
     };
     const onDeadline = () => end(() => reading ?? read());
@@ -344,7 +348,7 @@ export async function waitForEvents(
     if (isAborted()) {
       return undefined;
     }
-    cursor = r.cursor || cursor;
+    cursor = r.cursor !== null && r.cursor !== "" ? r.cursor : cursor;
     // A cut page (`hasMore`) with nothing matched is no news for a waiter: read on from it.
     if (r.events.length > 0) {
       return { ...r, cursor };

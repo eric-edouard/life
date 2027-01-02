@@ -97,7 +97,7 @@ type PageMessage = Awaited<
 function sealedOf(m: PageMessage, key?: string) {
   const { files, link, sticker } = m;
   let seal = (_: FilePart) => "";
-  if (files.length > 0 || link?.hasImage || sticker) {
+  if (files.length > 0 || link?.hasImage === true || sticker !== null) {
     const { id, source } = messageOf(m.id);
     const { chat } = chatOf(m.chat);
     seal = (p) => chatFileTokenOf({ c: chat, i: id, p, s: source }, key);
@@ -286,14 +286,23 @@ export function messagingToolsOf(
       run: async ({ watch, ...a }, caller) => {
         const page = await readPage(a, isOwnersApp(caller));
         // The page is open in his app: its lease drives what only an open chat gets (iMessage typing).
-        if (watch && a.chat) {
+        if (
+          watch === true &&
+          a.chat !== null &&
+          a.chat !== undefined &&
+          a.chat !== ""
+        ) {
           takeChatLease(a.chat);
         }
         let pageKey = key;
         return {
           ...page,
           messages: page.messages.map((m) => {
-            if (m.files.length || m.link?.hasImage || m.sticker) {
+            if (
+              m.files.length > 0 ||
+              m.link?.hasImage === true ||
+              m.sticker !== null
+            ) {
               pageKey ??= secretIn("chatFileKey");
             }
             return sealedOf(m, pageKey);
@@ -353,9 +362,10 @@ export function messagingToolsOf(
         const reads = messagingOf(source);
         const chat =
           idPartsOfSource(source, id)?.chat ?? reads?.chatOfMessage?.(id);
-        const m = chat
-          ? reads?.page(chat, { around: id }, 1).find((x) => x.id === id)
-          : undefined;
+        const m =
+          chat !== undefined && chat !== ""
+            ? reads?.page(chat, { around: id }, 1).find((x) => x.id === id)
+            : undefined;
         const file = m && voiceNoteOf(m);
         // What he deleted or cut is never heard: no words, nothing sent.
         const d = deps.deletions();
@@ -371,7 +381,12 @@ export function messagingToolsOf(
                 { file: m.files.indexOf(file) },
                 d
               ));
-        if (!(m && shown?.path && shown.present)) {
+        if (
+          !m ||
+          shown?.path === undefined ||
+          shown.path === "" ||
+          !shown.present
+        ) {
           return { text: "", words: [] };
         }
         const heard = await readChatVoiceNoteWords(
@@ -441,7 +456,7 @@ export function messagingToolsOf(
         // His hidden messages, hidden chats/people and hidden group senders are never hits.
         const isShown = ({ message: m, source }: ChatSearchHit) => {
           const ref = chatRefOf(source, m.chat);
-          if (fold.marks[ref]?.hidden?.includes(m.id)) {
+          if (fold.marks[ref]?.hidden?.includes(m.id) === true) {
             return false;
           }
           if (!hasAnyHidden(hidden)) {
@@ -467,7 +482,10 @@ export function messagingToolsOf(
         // One shown hit past the page says whether there is more, so a cursor never points at a hidden or deleted one.
         const max = limit ?? SEARCH_MAX;
         const shown: ChatSearchHit[] = [];
-        let from = before ? decode(before, ChatSearchCursor) : null;
+        let from =
+          before !== null && before !== undefined && before !== ""
+            ? decode(before, ChatSearchCursor)
+            : null;
         do {
           const found = searchChatIndex(
             q,
@@ -475,7 +493,9 @@ export function messagingToolsOf(
             fold.deletions,
             {
               ...(from ? { before: from } : {}),
-              ...(chat ? { chat: chatOf(chat) } : {}),
+              ...(chat !== null && chat !== undefined && chat !== ""
+                ? { chat: chatOf(chat) }
+                : {}),
             },
             SEARCH_BATCH
           );
@@ -484,7 +504,10 @@ export function messagingToolsOf(
         } while (from && shown.length <= max);
         const hits = shown.slice(0, max);
         const last = shown.length > max ? hits.at(-1)?.message : undefined;
-        if (caller.isHisPhone && !before) {
+        if (
+          caller.isHisPhone === true &&
+          (before === null || before === undefined || before === "")
+        ) {
           reportToDeveloper(LIFE_STATE_DIR, "messages_searched", started);
         }
         return {
@@ -590,8 +613,9 @@ export const MESSAGING_TOOLS = messagingToolsOf(
 export const warmChatFold = () =>
   liveList({}, true).then(
     () => undefined,
-    (e: unknown) =>
-      console.warn(
-        `Life: chat fold not warmed: ${e instanceof Error ? e.message : String(e)}`
-      )
+    (e: unknown) => {
+      process.stderr.write(
+        `Life: chat fold not warmed: ${e instanceof Error ? e.message : String(e)}\n`
+      );
+    }
   );

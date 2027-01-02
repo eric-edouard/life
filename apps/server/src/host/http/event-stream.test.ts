@@ -13,20 +13,33 @@ import { buildServer } from "./mcp";
 // open and hears each event as it comes, never polling. Its signal is fired by hand here: no real watcher or clock.
 
 const OWNER = { kind: "owner" } as const;
+const AT = "2026-11-20T10:00:00.000Z";
+const messageEvent = (eventId: string) => ({
+  data: {
+    at: AT,
+    chat: "chat:1",
+    id: eventId,
+    person: null,
+    source: "whatsapp",
+  },
+  eventId,
+  name: "message.received" as const,
+  timestamp: AT,
+});
+type MessagePoll = Awaited<ReturnType<typeof events.pollMessagesReceived>>;
 const page = (
   cursor: string,
   ids: string[],
   hasMore = false,
   truncated = false
-) =>
-  ({
-    cursor,
-    events: ids.map((eventId) => ({ eventId, name: "message.received" })),
-    hasMore,
-    nextPollMs: 1000,
-    resultType: "complete",
-    truncated,
-  }) as never;
+): MessagePoll => ({
+  cursor,
+  events: ids.map(messageEvent),
+  hasMore,
+  nextPollMs: 1000,
+  resultType: "complete",
+  truncated,
+});
 
 afterEach(() => {
   jest.useRealTimers();
@@ -44,7 +57,7 @@ async function settle() {
  * (`signal`): its frames, a wait for the `n`th, the client's going (`gone`) and its end (`ended`, the events count).
  */
 function openStream(
-  next: () => unknown,
+  next: () => MessagePoll,
   {
     endsAt,
     heartbeatMs,
@@ -52,9 +65,12 @@ function openStream(
   }: { endsAt?: number; heartbeatMs?: number; auth?: { clientId: string } } = {}
 ) {
   const read = spyOn(events, "pollMessagesReceived").mockImplementation(
-    () => Promise.resolve().then(next) as never
+    async () => {
+      await Promise.resolve();
+      return next();
+    }
   );
-  let fire: () => void = () => undefined;
+  let fire: () => Promise<void> | void = () => undefined;
   const watch = spyOn(poll, "watchEventSignal").mockImplementation(
     (_name, run) => {
       fire = run;
@@ -69,7 +85,7 @@ function openStream(
       arguments: {},
       cursor: null,
       name: "message.received",
-      ...(heartbeatMs ? { heartbeatMs } : {}),
+      ...(heartbeatMs !== undefined && heartbeatMs > 0 ? { heartbeatMs } : {}),
     },
     undefined,
     OWNER,
@@ -100,7 +116,9 @@ function openStream(
         };
         check();
       }),
-    signal: () => fire(),
+    signal: () => {
+      void fire();
+    },
   };
 }
 const methodsOf = (frames: { method: string }[]) =>
@@ -115,7 +133,7 @@ test("events-push: a stream confirms, then sends each event as its signal brings
   const read = spyOn(events, "pollMessagesReceived").mockImplementation(() =>
     Promise.resolve(pages.shift() ?? page("c3", []))
   );
-  let signal: () => void = () => undefined;
+  let signal: () => Promise<void> | void = () => undefined;
   let isStopped = false;
   const watch = spyOn(poll, "watchEventSignal").mockImplementation(
     (_name, run) => {
@@ -159,16 +177,16 @@ test("events-push: a stream confirms, then sends each event as its signal brings
       params: { cursor: "c1", heartbeatMs: 30_000, truncated: false },
     });
     // A message arrives: the cut empty page is read past at once, then both events go, the last with its page's cursor.
-    signal();
+    void signal();
     await framesSent(3);
     expect(frames.slice(1)).toEqual([
       {
         method: "notifications/events/event",
-        params: { cursor: "c2", eventId: "m1", name: "message.received" },
+        params: { ...messageEvent("m1"), cursor: "c2" },
       },
       {
         method: "notifications/events/event",
-        params: { cursor: "c3", eventId: "m2", name: "message.received" },
+        params: { ...messageEvent("m2"), cursor: "c3" },
       },
     ]);
     gone.abort();
@@ -235,7 +253,8 @@ const streamRequest = (args: object, signal?: AbortSignal) =>
 
 test("events-push: over the connector, a stream opens with `active` tagged with its subscription id; a bad filter is a JSON-RPC error, no stream", async () => {
   const refused = await (await streamRequest({ nope: 1 })).text();
-  expect(JSON.parse(refused).error).toBeDefined();
+  const parsedRefused: unknown = JSON.parse(refused);
+  expect(parsedRefused).toHaveProperty("error");
   const read = spyOn(events, "pollMessagesReceived").mockImplementation(() =>
     Promise.resolve(page("c1", []))
   );
@@ -245,7 +264,11 @@ test("events-push: over the connector, a stream opens with `active` tagged with 
   const gone = new AbortController();
   try {
     const res = await streamRequest({}, gone.signal);
-    const reader = (res.body as ReadableStream<Uint8Array>).getReader();
+    expect(res.body).not.toBeNull();
+    if (res.body === null) {
+      throw new Error("missing stream body");
+    }
+    const reader = res.body.getReader();
     let text = "";
     while (!(text.includes("\n\n") && text.includes("data:"))) {
       const { value, done } = await reader.read();
@@ -254,7 +277,7 @@ test("events-push: over the connector, a stream opens with `active` tagged with 
       }
       text += new TextDecoder().decode(value);
     }
-    const first = JSON.parse(
+    const first: unknown = JSON.parse(
       text
         .split("\n")
         .find((l) => l.startsWith("data:"))
@@ -349,7 +372,7 @@ test("events-push: a stream ends when its token does", async () => {
 
 test("events-push: a gap sends a fresh active, a failed read an error and a retry a heartbeat later", async () => {
   jest.useFakeTimers();
-  const reads: unknown[] = [
+  const reads: (MessagePoll | "fail")[] = [
     page("c1", []),
     page("c9", ["m9"], false, true),
     "fail",

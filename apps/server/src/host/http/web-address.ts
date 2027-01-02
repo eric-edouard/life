@@ -10,6 +10,7 @@ import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { setSettings } from "../../core/settings";
+import { thrownErrorOf } from "../../core/thrown-error";
 import { text } from "../connector/connector-http";
 import { macLinkAddress } from "../connector/mac-link";
 import { recordOwnerChange } from "../health/owner-changes";
@@ -171,20 +172,16 @@ export async function answerSetupAsk(
   ask: SetupAsk,
   onStage: OnStage = () => undefined
 ) {
-  switch (ask.op) {
-    case "change": {
-      return await changeAddress(ask.name);
-    }
-    case "check": {
-      return await askRelay({ name: ask.name, op: "check" });
-    }
-    case "pick": {
-      return await pickName(ask.name, onStage);
-    }
-    default: {
-      return { domain: await addOwnDomain(ask.domain) };
-    }
+  if (ask.op === "change") {
+    return await changeAddress(ask.name);
   }
+  if (ask.op === "check") {
+    return await askRelay({ name: ask.name, op: "check" });
+  }
+  if (ask.op === "pick") {
+    return await pickName(ask.name, onStage);
+  }
+  return { domain: await addOwnDomain(ask.domain) };
 }
 
 let signing: Promise<Record<string, string>> | undefined;
@@ -513,7 +510,7 @@ export async function hourly(isBeforeBoundary = isBeforeWriteBoundary) {
     await watchTransparencyIfDue(failure);
   }
   if (failure !== undefined) {
-    throw failure;
+    throw thrownErrorOf(failure);
   }
 }
 
@@ -528,12 +525,13 @@ export function startWebAddress(
   if (existsSync(WEB_ADDRESS_CERT)) {
     serveSafely();
   }
-  const tick = () =>
-    hourly().catch((error: unknown) =>
-      console.error(
-        `Life: the web address's check failed: ${error instanceof Error ? error.message : String(error)}`
-      )
-    );
+  const tick = (): void => {
+    void hourly().catch((error: unknown) => {
+      process.stderr.write(
+        `Life: the web address's check failed: ${thrownErrorOf(error).message}\n`
+      );
+    });
+  };
   tick();
   const timer = setInterval(tick, HOUR_MS);
   timer.unref();
@@ -555,7 +553,7 @@ export function webAddressStatus() {
     ...(state.originalAddress !== undefined
       ? { originalAddress: state.originalAddress }
       : {}),
-    ...(state.isRandomPick === false && !state.address
+    ...(state.isRandomPick === false && state.address === undefined
       ? { customPick: state.pick }
       : {}),
     domain: state.domain ?? null,
@@ -604,7 +602,7 @@ export function webAddressRoutes() {
       try {
         return c.json(proof ? await receiveProof(proof) : await proofRequest());
       } catch (error) {
-        return text((error as Error).message, 502);
+        return text(thrownErrorOf(error).message, 502);
       }
     }
   );

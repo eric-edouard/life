@@ -37,7 +37,12 @@ import {
 import { writeTranslations } from "../../messaging/message-translations";
 import { notHis } from "../mcp-tool";
 
-useMessagingToolsSetup();
+const setupMessagingTools = useMessagingToolsSetup;
+setupMessagingTools();
+
+const ToolTextResult = z.object({
+  content: z.array(z.object({ text: z.string() })).min(1),
+});
 
 test("voice-note-words-timed: read_voice_note_transcript gives the voice server's words and times as they are, his token only; a note he deleted or cut calls nothing", async () => {
   const dir = mkdtempSync(join(tmpdir(), "voice-note-"));
@@ -75,18 +80,31 @@ test("voice-note-words-timed: read_voice_note_transcript gives the voice server'
   const token = process.env.VOICE_TOKEN;
   setSettings({ voice: { url: "https://voice.example" } });
   process.env.VOICE_TOKEN = "made-up-token";
-  const fetch = spyOn(globalThis, "fetch").mockImplementation(((
-    input: string | URL | Request
-  ) => {
-    const url = new URL(String(input));
-    asked.push(url.searchParams.get("key") ?? "");
-    return Promise.resolve(Response.json(heard));
-  }) as typeof globalThis.fetch);
+  const fetchImpl = Object.assign(
+    (input: Parameters<typeof fetch>[0]) => {
+      const url = new URL(
+        input instanceof Request ? input.url : input.toString()
+      );
+      asked.push(url.searchParams.get("key") ?? "");
+      return Promise.resolve(Response.json(heard));
+    },
+    { preconnect: globalThis.fetch.preconnect }
+  );
+  const fetch = spyOn(globalThis, "fetch").mockImplementation(fetchImpl);
   try {
     const args = { message: `msg:whatsapp|${id("5")}` };
-    const agent = await callTool("read_voice_note_transcript", args, AGENT);
-    expect(agent.content[0].text).toBe(notHis().message);
-    const words = await toolAnswerOf("read_voice_note_transcript", args);
+    const agentRaw: unknown = await callTool(
+      "read_voice_note_transcript",
+      args,
+      AGENT
+    );
+    expect(ToolTextResult.parse(agentRaw).content[0]?.text).toBe(
+      notHis().message
+    );
+    const words: unknown = await toolAnswerOf(
+      "read_voice_note_transcript",
+      args
+    );
     expect(words).toEqual(heard);
     expect(asked).toEqual([digest("sha256", "OggS made-up", 64)]);
     expectWire("read_voice_note_transcript", words);
@@ -164,10 +182,10 @@ test("read_voice_note_transcript resolves an iMessage voice note's chat from its
   const token = process.env.VOICE_TOKEN;
   setSettings({ voice: { url: "https://voice.example" } });
   process.env.VOICE_TOKEN = "made-up-token";
-  const fetch = spyOn(globalThis, "fetch").mockImplementation((() =>
-    Promise.resolve(
-      Response.json(heard)
-    )) as unknown as typeof globalThis.fetch);
+  const fetchImpl = Object.assign(() => Promise.resolve(Response.json(heard)), {
+    preconnect: globalThis.fetch.preconnect,
+  });
+  const fetch = spyOn(globalThis, "fetch").mockImplementation(fetchImpl);
   try {
     expect(
       await toolAnswerOf("read_voice_note_transcript", {
@@ -189,10 +207,9 @@ test("read_voice_note_transcript resolves an iMessage voice note's chat from its
 });
 
 test("adapt_message_to_chat_language writes his words in the chat's language from its style and last messages, storing nothing", async () => {
-  const answer = await toolAnswerOf(
-    "adapt_message_to_chat_language",
-    ARGS.adapt_message_to_chat_language as never
-  );
+  const answer: unknown = await toolAnswerOf("adapt_message_to_chat_language", {
+    ...ARGS.adapt_message_to_chat_language,
+  });
   expect(translated).toHaveLength(1);
   expect(translated[0]).toMatchObject({
     into: "th",

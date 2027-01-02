@@ -24,13 +24,27 @@ import type { Admitted, Verify } from "./auth";
 import { admittedPort } from "./auth";
 import { phoneReportingRoute } from "./phone-reporting-route";
 
+const ToolText = z.object({
+  result: z.object({
+    content: z.tuple([z.object({ text: z.string() })]),
+  }),
+});
+const KindBody = z.object({ kind: z.string() }).loose();
+const SearchReply = z
+  .object({ earlier: z.string().nullable().optional() })
+  .loose();
+const ToolCallOutcome = z.object({ isError: z.boolean() }).loose();
+
 const askFrom = async (isPhone: boolean): Promise<string> => {
   const auth = await token({ agent: undefined, phone: isPhone });
-  const { json } = await rpc(auth, "tools/call", {
-    name: "ask_life",
-    arguments: { words: "Hello" },
-  });
-  return JSON.parse(json.result.content[0].text).kind;
+  const raw: unknown = (
+    await rpc(auth, "tools/call", {
+      name: "ask_life",
+      arguments: { words: "Hello" },
+    })
+  ).json;
+  const text = ToolText.parse(raw).result.content[0].text;
+  return KindBody.parse(JSON.parse(text)).kind;
 };
 const reply = JSON.stringify({
   kind: "answer",
@@ -120,18 +134,22 @@ describe("phone reporting", (): void => {
     );
     const siriFrom = async (isPhone: boolean): Promise<string> => {
       const auth = await token({ agent: undefined, phone: isPhone });
-      const { json } = await rpc(auth, "tools/call", {
-        arguments: { siri: true, words: "Hello" },
-        name: "ask_life",
-      });
-      return json.result.content[0].text;
+      const raw: unknown = (
+        await rpc(auth, "tools/call", {
+          arguments: { siri: true, words: "Hello" },
+          name: "ask_life",
+        })
+      ).json;
+      return ToolText.parse(raw).result.content[0].text;
     };
     try {
       expect(await siriFrom(false)).toContain(
         "only his phone hands over what he asked Siri"
       );
       expect(relay).not.toHaveBeenCalled();
-      expect(JSON.parse(await siriFrom(true)).kind).toBe("reply");
+      expect(KindBody.parse(JSON.parse(await siriFrom(true))).kind).toBe(
+        "reply"
+      );
     } finally {
       relay.mockRestore();
     }
@@ -209,21 +227,25 @@ describe("phone reporting", (): void => {
       "reportToDeveloper"
     );
     try {
-      const { earlier } = await toolAnswerOf("search_chat_messages", args);
+      const answerRaw: unknown = await toolAnswerOf(
+        "search_chat_messages",
+        args
+      );
+      const { earlier } = SearchReply.parse(answerRaw);
       expect(earlier).toBeString();
-      expect(
-        (
-          await callTool(
-            "search_chat_messages",
-            { ...args, before: earlier },
-            phone
-          )
-        ).isError
-      ).toBe(false);
+      const pagedRaw: unknown = await callTool(
+        "search_chat_messages",
+        { ...args, before: earlier },
+        phone
+      );
+      expect(ToolCallOutcome.parse(pagedRaw).isError).toBe(false);
       expect(send).not.toHaveBeenCalled();
-      expect(
-        (await callTool("search_chat_messages", args, phone)).isError
-      ).toBe(false);
+      const firstRaw: unknown = await callTool(
+        "search_chat_messages",
+        args,
+        phone
+      );
+      expect(ToolCallOutcome.parse(firstRaw).isError).toBe(false);
       expect(send.mock.calls.map(([, event]) => event)).toStrictEqual([
         "messages_searched",
       ]);

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { rm } from "node:fs/promises";
 
 import { createMcpHandler } from "@modelcontextprotocol/server";
+import { z } from "zod";
 
 import { INDEX } from "../../memory/store/memory-paths";
 import { buildIndex } from "../../test-data/build-index";
@@ -20,6 +21,14 @@ const ITEM_NUM_PAD = 3;
 const MAX_PAGES = 10;
 const OFFSET_PARTS = 4;
 const DATA_PREFIX_LEN = 5;
+
+const ReadsReply = z.object({
+  result: z
+    .object({
+      content: z.array(z.object({ text: z.string().optional() })).optional(),
+    })
+    .optional(),
+});
 
 const callReadsTool = async (
   handler: ReturnType<typeof createMcpHandler>,
@@ -43,8 +52,10 @@ const callReadsTool = async (
   );
   const raw = await res.text();
   const data = raw.split("\n").find((line) => line.startsWith("data:"));
-  const parsed: { result?: { content?: { text?: string }[] } } = JSON.parse(
-    data ? data.slice(DATA_PREFIX_LEN) : raw
+  const parsed = ReadsReply.parse(
+    JSON.parse(
+      data !== undefined && data !== "" ? data.slice(DATA_PREFIX_LEN) : raw
+    )
   );
   return (parsed.result?.content ?? []).map((c) => c.text ?? "").join("");
 };
@@ -89,7 +100,7 @@ describe("read_day connector budget pagination", (): void => {
           return collected;
         }
         const text = await callReadsTool(handler, "read_day", {
-          ...(cursor ? { cursor } : {}),
+          ...(cursor !== undefined && cursor !== "" ? { cursor } : {}),
           date: day,
           sections: ["units"],
         });
@@ -97,7 +108,11 @@ describe("read_day connector budget pagination", (): void => {
         expect(text).not.toContain("characters omitted");
         const found = DAY_CURSOR_PATTERN.exec(text)?.groups?.cursor;
         expect(found).toBeDefined();
-        if (!found || found.split(":").length < OFFSET_PARTS) {
+        if (
+          found === undefined ||
+          found === "" ||
+          found.split(":").length < OFFSET_PARTS
+        ) {
           return [...collected, text];
         }
         return await fetchPage(found, [...collected, text]);

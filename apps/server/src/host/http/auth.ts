@@ -6,6 +6,7 @@ import type { JWTPayload, JWTVerifyGetKey } from "jose";
 import { jwtVerify } from "jose";
 
 import { log } from "../../core/log";
+import { thrownErrorOf } from "../../core/thrown-error";
 import { connector, text } from "../connector/connector-http";
 import { isOverMacLink } from "../connector/mac-link";
 import { hasSingleKind, SCOPE } from "../connector/oauth-store";
@@ -49,7 +50,9 @@ export function ownerTokens({
         currentDate: new Date(now()),
         issuer,
       });
-      const scopes = String(payload.scope ?? "").split(" ");
+      const scopes = (
+        typeof payload.scope === "string" ? payload.scope : ""
+      ).split(" ");
       if (payload.sub !== ownerSub || !scopes.includes(SCOPE)) {
         const why = payload.sub === ownerSub ? `no ${SCOPE}` : "not the owner";
         return refused("forbidden", why);
@@ -69,7 +72,7 @@ export function ownerTokens({
         ...(Object.keys(extra).length > 0 ? { extra } : {}),
       };
     } catch (error) {
-      return refused("invalid", (error as Error).message);
+      return refused("invalid", thrownErrorOf(error).message);
     }
   };
 }
@@ -131,8 +134,7 @@ export function requireOwnerRoute(
     if (macLink && !isOverMacLink(c.env, c.req.raw)) {
       return text(macLinkMessage, 403);
     }
-    await next();
-    return undefined;
+    return await next();
   });
 }
 

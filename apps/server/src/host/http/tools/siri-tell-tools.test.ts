@@ -1,6 +1,8 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 
+import { z } from "zod";
+
 import { writeWhole } from "../../../core/files";
 import { setSettings, settings } from "../../../core/settings";
 import { LEDGER } from "../../../memory/store/memory-paths";
@@ -60,10 +62,11 @@ test("a reminder is added once; the same title again changes nothing and says so
     const again = await call(bearer, "change_todo_item", reminder);
     expectWire("change_todo_item_duplicate", JSON.stringify(again));
     // A client reads `result`, never the line's words (ios-state audit #3).
-    expect([JSON.parse(first).result, JSON.parse(again).result]).toEqual([
-      "ok",
-      "duplicate",
-    ]);
+    const TodoResult = z.object({ result: z.string() });
+    expect([
+      TodoResult.parse(JSON.parse(first)).result,
+      TodoResult.parse(JSON.parse(again)).result,
+    ]).toEqual(["ok", "duplicate"]);
     expect(added).toHaveBeenCalledTimes(1);
     expect(added.mock.calls[0]?.[0]).toMatchObject({
       due: "2026-12-18",

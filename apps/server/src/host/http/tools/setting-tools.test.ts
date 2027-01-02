@@ -31,12 +31,37 @@ afterEach(async (): Promise<void> => {
   await rm(OWNER_CHANGES, { force: true });
 });
 
+const ToolReply = z.object({
+  result: z.object({
+    content: z.tuple([z.object({ text: z.string() })]),
+    isError: z.boolean().default(false),
+  }),
+});
+const SettingsView = z
+  .object({
+    cut: z.unknown().optional(),
+    profile: z.object({ called: z.string().optional() }).loose().optional(),
+    settings: z.array(
+      z
+        .object({
+          hasLiveDefault: z.boolean().optional(),
+          info: z.object({ title: z.string().optional() }).loose().optional(),
+          key: z.string(),
+        })
+        .loose()
+    ),
+  })
+  .loose();
+
 const his = () => token({ agent: undefined, client_id: "phone", phone: true });
 const call = async (bearer: string, name: string, args: object) => {
-  const { json } = await rpc(bearer, "tools/call", { arguments: args, name });
+  const raw: unknown = (
+    await rpc(bearer, "tools/call", { arguments: args, name })
+  ).json;
+  const { result } = ToolReply.parse(raw);
   return {
-    isError: json.result.isError as boolean,
-    text: json.result.content[0].text as string,
+    isError: result.isError,
+    text: result.content[0].text,
   };
 };
 
@@ -148,14 +173,12 @@ test("concurrent reporting submissions and retries never replace the first pair"
 });
 
 test("his tap changes a setting, his yes only from his tap; an empty change and an agent's token are refused", async () => {
-  const read = JSON.parse((await call(await his(), "read_settings", {})).text);
-  expect(
-    read.settings.some((s: { key: string }) => s.key === "budget.monthlyUsd")
-  ).toBe(true);
+  const read = SettingsView.parse(
+    JSON.parse((await call(await his(), "read_settings", {})).text)
+  );
+  expect(read.settings.some((s) => s.key === "budget.monthlyUsd")).toBe(true);
   // A reset of a set one whose default is live asks his yes: the read says which.
-  expect(
-    read.settings.some((s: { hasLiveDefault?: boolean }) => s.hasLiveDefault)
-  ).toBe(true);
+  expect(read.settings.some((s) => s.hasLiveDefault === true)).toBe(true);
 
   const tapped = await call(await his(), "change_setting", {
     changes: [{ key: "budget.monthlyUsd", value: 40 }],
@@ -169,10 +192,8 @@ test("his tap changes a setting, his yes only from his tap; an empty change and 
     confirmed: true,
     said: "start from March 2021",
   });
-  expect([worded.isError, worded.text]).toEqual([
-    true,
-    expect.stringContaining('"Are you sure?"'),
-  ]);
+  expect(worded.isError).toBe(true);
+  expect(worded.text).toContain('"Are you sure?"');
   const yes = await call(await his(), "change_setting", {
     changes: [{ key: "backfillFrom", value: "2021-03-04" }],
     confirmed: true,
@@ -181,10 +202,8 @@ test("his tap changes a setting, his yes only from his tap; an empty change and 
   expect(readSettings().backfillFrom).toBe("2021-03-04");
 
   const empty = await call(await his(), "change_setting", { changes: [] });
-  expect([empty.isError, empty.text]).toEqual([
-    true,
-    expect.stringContaining("name a setting"),
-  ]);
+  expect(empty.isError).toBe(true);
+  expect(empty.text).toContain("name a setting");
   const agent = await call(await token(), "change_setting", {
     changes: [{ key: "budget.monthlyUsd", value: 50 }],
   });
@@ -334,8 +353,8 @@ test("only paired owner apps see direct model attempts on whole and section read
 });
 
 test("settings-reads-budget: read_settings stays under the reads server's 30 KB budget by omitting info unless key is given, while connector keeps info and profile", async () => {
-  const connectorRead = JSON.parse(
-    (await call(await his(), "read_settings", {})).text
+  const connectorRead = SettingsView.parse(
+    JSON.parse((await call(await his(), "read_settings", {})).text)
   );
   expect(connectorRead.profile).toMatchObject({
     about: "The owner, in tests.",
@@ -344,7 +363,7 @@ test("settings-reads-budget: read_settings stays under the reads server's 30 KB 
     languages: [],
     mayKeep: null,
   });
-  expect(connectorRead.settings[0].info).toBeDefined();
+  expect(connectorRead.settings[0]?.info).toBeDefined();
   const stepIds = SetupRead.parse(connectorRead).setupSteps.map((s) => s.id);
   for (const id of ["ai", "google", "notifications", "interview"]) {
     expect(stepIds).toContain(id);
@@ -369,26 +388,30 @@ test("settings-reads-budget: read_settings stays under the reads server's 30 KB 
     );
     const body = await res.text();
     const data = body.split("\n").find((l) => l.startsWith("data:"));
-    const json = JSON.parse(data ? data.slice(5) : body);
-    return insideDataTagOf(json.result.content[0].text as string);
+    const json = ToolReply.parse(
+      JSON.parse(data !== undefined && data !== "" ? data.slice(5) : body)
+    );
+    return insideDataTagOf(json.result.content[0].text);
   };
   const wholeText = await callReads({});
   expect(wholeText.length).toBeLessThanOrEqual(30_000);
-  const whole = JSON.parse(wholeText);
+  const whole = SettingsView.parse(JSON.parse(wholeText));
   expect(whole.cut).toBeUndefined();
   expect(privacyOf(wholeText)).toBeUndefined();
   expect(privacyOf(await callReads({ section: "ai" }))).toBeUndefined();
   expect(whole.profile).toBeUndefined();
   expect(wholeText).not.toContain("setupSteps");
-  expect(
-    whole.settings.every((s: { info?: unknown }) => s.info === undefined)
-  ).toBe(true);
+  expect(whole.settings.every((s) => s.info === undefined)).toBe(true);
 
-  const profileSection = JSON.parse(await callReads({ section: "profile" }));
-  expect(profileSection.profile.called).toBe("Test");
+  const profileSection = SettingsView.parse(
+    JSON.parse(await callReads({ section: "profile" }))
+  );
+  expect(profileSection.profile?.called).toBe("Test");
 
-  const one = JSON.parse(await callReads({ key: "budget.monthlyUsd" }));
-  expect(one.settings[0].info?.title).toBe("Monthly limit");
+  const one = SettingsView.parse(
+    JSON.parse(await callReads({ key: "budget.monthlyUsd" }))
+  );
+  expect(one.settings[0]?.info?.title).toBe("Monthly limit");
 
   const todoList = { account: "work@example.test", backend: "google" };
   writeSettings(SETTINGS, { ...BEFORE, todoList });
