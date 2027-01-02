@@ -94,15 +94,17 @@ const shownOf = <V extends SituationMatter>(
     ...(v.goal ? { goal: v.goal.text } : {}),
     ...(next ? { next_step: next.text } : {}),
     open: v.openSteps.slice(-SHOWN_OPEN).map((s) => ({
-      ...(s.when ? { due: s.when } : {}),
+      ...(typeof s.when === "string" && s.when !== "" ? { due: s.when } : {}),
       kind: s.kind,
       ref: s.ref,
       text: clip(s.text, SHOWN_CHARS),
-      ...(s.with ? { with: withOf(s.with) } : {}),
+      ...(typeof s.with === "string" && s.with !== ""
+        ? { with: withOf(s.with) }
+        : {}),
     })),
     steps: v.steps.slice(-SHOWN_STEPS).map((s) => ({
       day: s.day,
-      ...(s.ending ? { ended: true } : {}),
+      ...(s.ending !== undefined && s.ending !== null ? { ended: true } : {}),
       kind: s.kind,
       ref: s.ref,
       text: clip(s.text, SHOWN_CHARS),

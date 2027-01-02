@@ -188,7 +188,7 @@ function readChanged(ctx: Ctx, from: Record<string, number>) {
             r.id === null
               ? readMessageIdOfEvent(ctx, db, r.chat, r.eventId)
               : archivedMessageId(ctx.source, r.chat, r.id);
-          if (read) {
+          if (read !== null && read !== "") {
             messages.set(read, canonical(r.chat));
           }
         }
@@ -210,19 +210,20 @@ function readVersions(ctx: Ctx, id: string) {
           "select eventId from messages where chat = ? and id = ? limit 1"
         )
         .get(stored, stream)?.eventId;
-      const texts = event
-        ? textVersionsOf(
-            db
-              .query<
-                { at: string; seenAt: string; text: string },
-                [string, string, string | null]
-              >(
-                `select at, seenAt, ${wordsSqlOf("text", "?3")} as text from messages
-                  where chat = ?1 and eventId = ?2 and deleted = 0 order by rowid`
-              )
-              .all(stored, event, readFilesOf(db, stored, event))
+      if (event === undefined || event === "") {
+        return [];
+      }
+      const texts = textVersionsOf(
+        db
+          .query<
+            { at: string; seenAt: string; text: string },
+            [string, string, string | null]
+          >(
+            `select at, seenAt, ${wordsSqlOf("text", "?3")} as text from messages
+              where chat = ?1 and eventId = ?2 and deleted = 0 order by rowid`
           )
-        : [];
+          .all(stored, event, readFilesOf(db, stored, event))
+      );
       if (texts.length < 2) {
         return [];
       }
@@ -230,7 +231,7 @@ function readVersions(ctx: Ctx, id: string) {
         .query<{ editedAt: string }, [string, string]>(
           "select editedAt from message_details where chat = ? and eventId = ? and editedAt is not null order by stream"
         )
-        .all(stored, event as string);
+        .all(stored, event);
       return texts.map((t, i) => ({
         at: i === 0 ? t.at : (edits[i - 1]?.editedAt ?? t.seenAt),
         text: t.text,
@@ -256,7 +257,7 @@ function readFile(ctx: Ctx, id: string, part: FilePart) {
           StickerFile,
           {}
         );
-        return f.url
+        return f.url !== null && f.url !== undefined && f.url !== ""
           ? bridgedChatFileOf(
               ctx,
               {
@@ -285,15 +286,18 @@ function readFile(ctx: Ctx, id: string, part: FilePart) {
           })
         );
       }
-      const preview = event
-        ? db
-            .query<{ preview: string }, [string, string]>(
-              "select preview from message_details where chat = ? and eventId = ? and preview is not null order by stream desc limit 1"
-            )
-            .get(stored, event)?.preview
-        : undefined;
+      const preview =
+        event !== undefined && event !== ""
+          ? db
+              .query<{ preview: string }, [string, string]>(
+                "select preview from message_details where chat = ? and eventId = ? and preview is not null order by stream desc limit 1"
+              )
+              .get(stored, event)?.preview
+          : undefined;
       const url = parseChatJson(preview, StoredChatPreview.partial(), {}).image;
-      return url ? bridgedChatFileOf(ctx, { id: url }) : undefined;
+      return url !== null && url !== undefined && url !== ""
+        ? bridgedChatFileOf(ctx, { id: url })
+        : undefined;
     },
     undefined
   );
@@ -325,7 +329,10 @@ function isPortalRoom(ctx: Ctx, room: string) {
     SYNAPSE_PORTAL_ROOM_SHAPE
   );
   return (
-    Boolean(row?.bot && row.others) &&
+    row !== null &&
+    row !== undefined &&
+    row.bot > 0 &&
+    row.others > 0 &&
     !readReadOnlyRooms(ctx.source, ctx.synapse, [room]).has(room)
   );
 }

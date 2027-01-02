@@ -90,7 +90,11 @@ export const readUnit = async (id: string) =>
 
 /** The units an observation can stand on: in memory/units and not dropped by a code rule. */
 export const liveUnits = (units: Pick<Unit, "drop" | "id">[]) =>
-  new Set(units.flatMap((u) => (u.drop ? [] : [u.id])));
+  new Set(
+    units.flatMap((u) =>
+      typeof u.drop === "string" && u.drop !== "" ? [] : [u.id]
+    )
+  );
 
 /** A unit line as liveness reads it: its id and drop alone (the whole schema on every day's file was most of a read). */
 const UnitLiveness = Unit.pick({ drop: true, id: true }).strip();

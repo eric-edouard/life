@@ -261,7 +261,7 @@ async function submitRequestForOwner(
     alsoRefuses,
     assignment,
     claim = (_subject, _matter, _id, _replacing, write) => write({}),
-    checkAgent = async (): Promise<AgentChecks> => ({}),
+    checkAgent = (): Promise<AgentChecks> => Promise.resolve({}),
     faceIdHeldUntil,
     isStandingSend,
     mainSession,

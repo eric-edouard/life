@@ -35,6 +35,7 @@ struct ComputerScreenPage: View {
     @Environment(ThreadRequests.self) private var cards
     @Environment(Toasts.self) private var toasts
     @Environment(OutsideThreadDoor.self) private var door
+    @Environment(\.hasTrailingSideBar) private var hasTrailingSideBar
     @Environment(\.scenePhase) private var scenePhase
 
     nonisolated private struct LayoutMetrics: Equatable, Sendable {
@@ -115,13 +116,19 @@ struct ComputerScreenPage: View {
             pageHeight = $0.height
         }
         .safeAreaBar(edge: .top) {
-            if outcome == nil {
+            if outcome == nil, !hasTrailingSideBar || presentation != nil {
                 top.transition(.opacity.animation(Motion.leave))
             }
         }
         .safeAreaBar(edge: .bottom) {
             if outcome == nil {
                 bottom.transition(.opacity.animation(Motion.leave))
+            }
+        }
+        .toolbar(hasTrailingSideBar && outcome == nil ? .visible : .hidden, for: .navigationBar)
+        .toolbar {
+            if hasTrailingSideBar, outcome == nil {
+                CloseItem(accessibilityID: AID.computerScreenClose, close: close)
             }
         }
         .task {
@@ -144,6 +151,7 @@ struct ComputerScreenPage: View {
             UIApplication.shared.isIdleTimerDisabled = false
             leave()
         }
+        .ensuringNavigationStack()
     }
 
     private var top: some View {
@@ -152,8 +160,12 @@ struct ComputerScreenPage: View {
                 ComputerScreenCardBar(title: presentation.title, viewCard: viewCard)
             }
             Spacer(minLength: 0)
-            ComputerScreenKey(label: GlanceCopy.close, action: close) { Glyph(.close, size: Metrics.CompactTab.icon) }
+            if !hasTrailingSideBar {
+                ComputerScreenKey(label: GlanceCopy.close, action: close) {
+                    Glyph(.close, size: Metrics.CompactTab.icon)
+                }
                 .accessibilityIdentifier(AID.computerScreenClose)
+            }
         }
         .padding(.horizontal, Metrics.Spacing.l)
     }

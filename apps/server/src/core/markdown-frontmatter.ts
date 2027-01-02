@@ -7,7 +7,7 @@ export const FRONTMATTER = /^---\n([\s\S]*?)\n---\n?/;
 export function parseFrontmatter(text: string) {
   const match = FRONTMATTER.exec(text);
   if (!match) {
-    return;
+    return undefined;
   }
   const head = match[1] ?? "";
   return { body: text.slice(match[0].length), data: parse(head), head };

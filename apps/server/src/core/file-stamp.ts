@@ -43,7 +43,7 @@ export function readChangeStamp(paths: readonly string[]) {
   let bytes = 0;
   const visit = (path: string) => {
     const s = statSync(path, { throwIfNoEntry: false });
-    if (s?.isDirectory()) {
+    if (s?.isDirectory() === true) {
       for (const name of readdirSync(path)) {
         visit(join(path, name));
       }

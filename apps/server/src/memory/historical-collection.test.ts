@@ -159,11 +159,12 @@ test("a failed later month preserves its files and reindexes the already publish
     };
     const result = await collectHistorical(
       { from: "2024-01-01", to: "2024-02-02" },
-      async () => ({
-        deferred: [],
-        gaps: [],
-        runs: [],
-      })
+      () =>
+        Promise.resolve({
+          deferred: [],
+          gaps: [],
+          runs: [],
+        })
     );
     expect(result).toMatchObject({
       failed: 1,
@@ -237,7 +238,7 @@ test("a conflicting zone just before the requested range defers the complete exp
     let expanded: { from: string; to: string } | undefined;
     const result = await collectHistorical(
       { from: date, to: date },
-      async () => ({ deferred: [], gaps: [], runs: [] }),
+      () => Promise.resolve({ deferred: [], gaps: [], runs: [] }),
       (range) => {
         expanded = range;
         return { deferred: ["2020-04-30"], gaps: [], runs: [] };

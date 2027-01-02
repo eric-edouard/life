@@ -81,7 +81,7 @@ export function readToldLife(since: Date, before?: Date): SourceEvent[] {
       source: "told-life",
       text: t.said,
     };
-    return t.asked
+    return typeof t.asked === "string" && t.asked !== ""
       ? [
           {
             ...base,

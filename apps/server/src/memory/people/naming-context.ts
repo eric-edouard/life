@@ -81,11 +81,16 @@ export function overlappingPhoneCallsOf(
         .filter((e) => !e.fromMe)
         .map((e) => people.resolve(e.sender, e.source));
     // A group call he started carries no one else's sender: the group's senders are who may be on it.
-    const refs = person?.startsWith("person:")
-      ? [person]
-      : ([senders(calls), senders(chat)].find((s) => s.some(Boolean)) ?? []);
+    const refs =
+      person?.startsWith("person:") === true
+        ? [person]
+        : ([senders(calls), senders(chat)].find((s) => s.some(Boolean)) ?? []);
     const who = [
-      ...new Set(refs.filter((r): r is string => !!r && r !== OWNER)),
+      ...new Set(
+        refs.filter(
+          (r): r is string => typeof r === "string" && r !== "" && r !== OWNER
+        )
+      ),
     ];
     return calls.map((call) => ({ at: call.at, call, who }));
   });
@@ -133,10 +138,10 @@ export function whyOf(s: {
   planned?: SourceEvent;
   sounds: boolean;
 }) {
-  if (s.calendar) {
+  if (typeof s.calendar === "string" && s.calendar !== "") {
     return s.calendar;
   }
-  if (s.plan) {
+  if (typeof s.plan === "string" && s.plan !== "") {
     return clip(`Planned that day: ${s.plan}`, WHY_CHARS);
   }
   if (s.planned) {
@@ -152,14 +157,14 @@ export function whyOf(s: {
   if (s.named) {
     return "Their name is said";
   }
-  if (s.place) {
+  if (typeof s.place === "string" && s.place !== "") {
     return clip(`At ${s.place}`, WHY_CHARS);
   }
   return s.sounds ? "Sounds like them" : null;
 }
 
 const isOtherPerson = (ref: string | null | undefined): ref is string =>
-  Boolean(ref?.startsWith("person:") && ref !== OWNER);
+  Boolean(ref?.startsWith("person:") === true && ref !== OWNER);
 
 /**
  * Messages of each person from one-to-one chats (`direct`) and from both one-to-one and active group chats (`company`),
@@ -183,7 +188,9 @@ export function companyMessagesOf(
     list.push(e);
     map.set(ref, list);
   };
-  for (const chat of chatGroups(events.filter((e) => !e.bulk)).values()) {
+  for (const chat of chatGroups(
+    events.filter((e) => e.bulk !== true)
+  ).values()) {
     const one = chatPerson(chat, resolve);
     if (isOtherPerson(one)) {
       for (const e of chat) {
@@ -286,7 +293,10 @@ export function messagesAroundOf(
         const sender = e.fromMe
           ? "me"
           : people.nameOf(people.resolve(e.sender, e.source) ?? ref);
-        const who = e.chatName ? `[${e.chatName}] ${sender}` : sender;
+        const who =
+          typeof e.chatName === "string" && e.chatName !== ""
+            ? `[${e.chatName}] ${sender}`
+            : sender;
         return [
           {
             at: e.at,
@@ -338,7 +348,11 @@ export function expectedCompanyOf(
               away,
               chats: [
                 ...new Set(
-                  near.flatMap((e) => (e.chatName ? [e.chatName] : []))
+                  near.flatMap((e) =>
+                    typeof e.chatName === "string" && e.chatName !== ""
+                      ? [e.chatName]
+                      : []
+                  )
                 ),
               ],
               ref,
@@ -417,7 +431,7 @@ const organizationPeopleOf = (
 ) =>
   truth.organizations
     .find((o) => `person:${o.id}` === ref)
-    ?.people.filter((p) => !p.until)
+    ?.people.filter((p) => p.until === undefined || p.until === "")
     .map((p) => `person:${p.id}`) ?? null;
 
 /** A timed event of his calendar as the voice naming reads it (`readCalendarDay`): when, its title and its guests but him. */
@@ -454,14 +468,22 @@ export function calendarGuestsOf(
     const why = clip(`Calendar: ${e.title}, ${time(e.at)}`, WHY_CHARS);
     const guests = e.guests.flatMap((g) => {
       const ref =
-        (g.email && people.resolve(g.email)) ||
-        (g.name && people.resolve(g.name));
+        (g.email !== undefined && g.email !== ""
+          ? people.resolve(g.email)
+          : null) ??
+        (g.name !== undefined && g.name !== "" ? people.resolve(g.name) : null);
+      const label = g.name ?? g.email;
       return (
-        ref || ((g.name ?? g.email) ? [`${UNKNOWN}${g.name ?? g.email}`] : [])
+        ref ??
+        (label !== undefined && label !== "" ? [`${UNKNOWN}${label}`] : [])
       );
     });
     const theirs = organizations.flatMap((o) =>
-      o.people.some((p) => !p.until && guests.includes(`person:${p.id}`))
+      o.people.some(
+        (p) =>
+          (p.until === undefined || p.until === "") &&
+          guests.includes(`person:${p.id}`)
+      )
         ? [`person:${o.id}`]
         : []
     );
@@ -489,7 +511,12 @@ export function scheduledOf(
 ) {
   const scheduled = new Map<string, Map<string, string>>();
   for (const o of observations) {
-    if (o.modality !== "plan" || !o.when || !dates.includes(o.when)) {
+    if (
+      o.modality !== "plan" ||
+      typeof o.when !== "string" ||
+      o.when === "" ||
+      !dates.includes(o.when)
+    ) {
       continue;
     }
     const plans = scheduled.get(o.when) ?? new Map<string, string>();
@@ -577,7 +604,7 @@ const SPOKEN = new Intl.ListFormat("en", { type: "conjunction" });
  */
 export function namingBriefOf(b: Brief) {
   const last = [...b.inPerson, ...b.byCall].toSorted().at(-1);
-  const heard = `heard in person on ${b.inPerson.length} days, by call on ${b.byCall.length} days${last ? `, last on ${last}` : ""}`;
+  const heard = `heard in person on ${b.inPerson.length} days, by call on ${b.byCall.length} days${typeof last === "string" && last !== "" ? `, last on ${last}` : ""}`;
   const place = b.details.flatMap((d) =>
     d.kind === "home" || d.kind === "family" || d.kind === "work"
       ? [`${BRIEF_DETAIL[d.kind]} ${d.text}`]
@@ -636,7 +663,7 @@ export function voiceGroupsOf(
   const tokens = new Map<string, string>();
   const members = new Map<string, Map<string, number[]>>();
   const lineTokens = unnamed.map((voice, n) => {
-    if (!voice) {
+    if (typeof voice !== "string" || voice === "") {
       return null;
     }
     const group = groupOf(voice) ?? voice;
@@ -671,12 +698,12 @@ function firstVoiceTurnsOf(
   const firstByVoice = new Map<string, number>();
   const unnamedIndices: number[] = [];
   for (let i = 0; i < lines.length; i += 1) {
-    if (!unnamed[i]) {
+    if (unnamed[i] !== true) {
       continue;
     }
     unnamedIndices.push(i);
     const tok = lines[i]?.match(EXCERPT_TOKEN)?.[1];
-    if (tok && !firstByVoice.has(tok)) {
+    if (typeof tok === "string" && tok !== "" && !firstByVoice.has(tok)) {
       firstByVoice.set(tok, i);
     }
   }

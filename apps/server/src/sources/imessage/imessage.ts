@@ -2,7 +2,10 @@ import type { Database } from "bun:sqlite";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import { isThere } from "../../core/files";
+import { parseJsonWith } from "../../core/json";
 import { HOME } from "../../core/platform";
 import type { StoreShape } from "../../core/sqlite";
 import { openNativeStore } from "../../core/sqlite";
@@ -294,6 +297,21 @@ const readImessageRows = (
   });
 };
 
+const imessageRawFilesSchema = z.array(
+  z.object({
+    mime: z.string().nullable().optional(),
+    name: z.string().nullable().optional(),
+    path: z.string().nullable().optional(),
+    ref: z.string(),
+  })
+);
+
+const isPlistDict = (v: Plist | undefined): v is Record<string, Plist> =>
+  typeof v === "object" &&
+  v !== null &&
+  !Array.isArray(v) &&
+  !(v instanceof Uint8Array);
+
 /** `names`: his Contacts, which name a 1:1 chat that has no name of its own (Messages keeps only the number). */
 export function readImessage(
   since: Date,
@@ -334,17 +352,24 @@ export function readImessage(
         r.onGuid !== null && r.onGuid.length > 0
           ? tapbackTargetOf(r.onGuid)
           : undefined;
-      const target = onGuid ? parent.get(onGuid) : undefined;
+      const target = onGuid !== undefined ? parent.get(onGuid) : undefined;
       return {
         isReaction: true,
-        reaction: key
-          ? {
-              key,
-              onId: onGuid ? messageIdOf(onGuid) : undefined,
-              onSender: target?.fromMe ? "me" : (target?.sender ?? undefined),
-              onText: target ? imessageTextOf(target) : undefined,
-            }
-          : undefined,
+        reaction:
+          key !== null && key !== undefined && key !== ""
+            ? {
+                key,
+                onId: onGuid !== undefined ? messageIdOf(onGuid) : undefined,
+                onSender:
+                  target !== null && target !== undefined && target.fromMe !== 0
+                    ? "me"
+                    : (target?.sender ?? undefined),
+                onText:
+                  target !== null && target !== undefined
+                    ? imessageTextOf(target)
+                    : undefined,
+              }
+            : undefined,
       };
     };
     const rows = readImessageRows(db, columns, { before, chat, since });
@@ -353,7 +378,9 @@ export function readImessage(
         ...readImessageTapbacks(
           db,
           rows.flatMap((r) =>
-            r.onGuid && isTapbackType(r.type) ? [tapbackTargetOf(r.onGuid)] : []
+            r.onGuid !== null && r.onGuid !== "" && isTapbackType(r.type)
+              ? [tapbackTargetOf(r.onGuid)]
+              : []
           ),
           columns.has("associated_message_emoji")
         ).values(),
@@ -365,22 +392,26 @@ export function readImessage(
       .filter(
         (r) =>
           !isTapbackType(r.type) ||
-          ((r.type ?? 0) < 3000 && (!r.onGuid || active.has(r.guid)))
+          ((r.type ?? 0) < 3000 &&
+            (r.onGuid === null || r.onGuid === "" || active.has(r.guid)))
       )
       .map((r) => {
         // A chat Messages names (an empty name is none), else, for a 1:1 chat (its identifier a handle, a group's is
         // `chat…`), the name his Contacts give that handle: every message of the chat, his own included.
         const named =
-          r.chatName ||
-          (r.chat && !isImessageGroup(r.chat)
-            ? names.get(handleKey(r.chat))
-            : undefined);
+          r.chatName !== null && r.chatName !== ""
+            ? r.chatName
+            : r.chat !== null && r.chat !== "" && !isImessageGroup(r.chat)
+              ? names.get(handleKey(r.chat))
+              : undefined;
         return {
           at: fromAppleNs(BigInt(r.date)).toISOString(),
           chat: r.chat ?? r.sender ?? "unknown",
-          ...(named ? { chatName: named } : {}),
-          files: (
-            JSON.parse(r.files) as Parameters<typeof sourceFile>[0][]
+          ...(named !== undefined && named !== "" ? { chatName: named } : {}),
+          files: parseJsonWith(
+            r.files,
+            imessageRawFilesSchema,
+            "imessage files"
           ).map((a) =>
             sourceFile({ ...a, path: a.path?.replace(TILDE, HOME) })
           ),
@@ -413,8 +444,11 @@ export function readImessageAt(id: string, path = DB): MessageAt | undefined {
         "select date from message where guid = ?"
       )
       .get(id.slice("imessage:".length));
-    const at = row && fromAppleNs(row.date).toISOString();
-    return at ? { first: at, last: at } : undefined;
+    if (row === null) {
+      return undefined;
+    }
+    const at = fromAppleNs(row.date).toISOString();
+    return { first: at, last: at };
   } finally {
     db.close();
   }
@@ -428,11 +462,12 @@ export function incomingImessage(
 ): { end: number; rows: NewRow[] } {
   const db = openNativeStore(path, "imessage", IMESSAGE_INCOMING_SHAPE);
   try {
-    const end = db
-      .query<{ end: number }, []>(
-        "select coalesce(max(ROWID), 0) + 1 as end from message"
-      )
-      .get()?.end as number;
+    const end =
+      db
+        .query<{ end: number }, []>(
+          "select coalesce(max(ROWID), 0) + 1 as end from message"
+        )
+        .get()?.end ?? 1;
     const rows = db
       .query<
         { date: number | bigint; guid: string; row: number },
@@ -496,16 +531,19 @@ export function readSharedPictures(dir = NICKNAMES): Picture[] {
     return [];
   }
   const { deref, root } = readKeyedArchive(value);
-  const { "NS.keys": keys = [], "NS.objects": ids = [] } = root as Record<
-    string,
-    Plist[]
-  >;
+  if (!isPlistDict(root)) {
+    return [];
+  }
+  const keys = Array.isArray(root["NS.keys"]) ? root["NS.keys"] : [];
+  const ids = Array.isArray(root["NS.objects"]) ? root["NS.objects"] : [];
   return keys.flatMap((k, i) => {
     const handle = deref(k);
     const id = deref(ids[i]);
-    const file =
-      typeof id === "string" && join(dir, `${id.replaceAll("/", "_")}-ad`);
-    return typeof handle === "string" && file && existsSync(file)
+    if (typeof handle !== "string" || typeof id !== "string") {
+      return [];
+    }
+    const file = join(dir, `${id.replaceAll("/", "_")}-ad`);
+    return existsSync(file)
       ? [{ bytes: readFileSync(file), handles: [handle] }]
       : [];
   });
@@ -517,9 +555,12 @@ function groupPhotoGuidOf(properties: Uint8Array) {
   try {
     plist = readBplist(properties);
   } catch {
-    return;
+    return undefined;
   }
-  const guid = (plist as { groupPhotoGuid?: Plist }).groupPhotoGuid;
+  if (!isPlistDict(plist)) {
+    return undefined;
+  }
+  const guid = plist.groupPhotoGuid;
   return typeof guid === "string" ? guid : undefined;
 }
 
@@ -547,8 +588,11 @@ export function readImessageChatPictures(path = DB): Picture[] {
       .all()
       .flatMap((c) => {
         const guid = groupPhotoGuidOf(c.properties);
-        const photo = guid && file.get(guid)?.filename?.replace(TILDE, HOME);
-        return photo && existsSync(photo)
+        const photo =
+          guid !== undefined && guid !== ""
+            ? file.get(guid)?.filename?.replace(TILDE, HOME)
+            : undefined;
+        return photo !== undefined && photo !== "" && existsSync(photo)
           ? [{ bytes: readFileSync(photo), chat: c.chat, handles: [] }]
           : [];
       });
@@ -565,7 +609,7 @@ export function tapbackKeyOf(
   emoji: string | null
 ) {
   if (!isTapbackType(type)) {
-    return;
+    return undefined;
   }
   const kind = (type ?? 0) % 1000;
   return kind === 6 ? emoji : TAPBACKS[kind];
@@ -608,7 +652,12 @@ export function readImessageTapbacks(
   const shown = new Map<string, Map<string, ChatReaction & { guid: string }>>();
   for (const r of rows) {
     const key = tapbackKeyOf(r.type, r.emoji);
-    if (!(key && isTapbackType(r.type))) {
+    if (
+      key === null ||
+      key === undefined ||
+      key === "" ||
+      !isTapbackType(r.type)
+    ) {
       continue;
     }
     const on = tapbackTargetOf(r.on);

@@ -86,7 +86,7 @@ export function assertSqliteShape(
     .sort()
     .join("|")}`;
   const seen = validatedShapes.get(db);
-  if (seen?.has(key)) {
+  if (seen?.has(key) === true) {
     return;
   }
   const tables = new Map(
@@ -99,7 +99,7 @@ export function assertSqliteShape(
   );
   for (const [table, cols] of Object.entries(shape)) {
     const actual = tables.get(table.toLowerCase());
-    if (!actual) {
+    if (typeof actual !== "string" || actual === "") {
       throw new StoreShapeError(store, `missing table ${table}`);
     }
     if (cols.length === 0) {
@@ -164,8 +164,11 @@ function withMissingTablesEmpty(db: Database, schema: string) {
   );
   for (const statement of schema.split(";")) {
     const name = CREATE_TABLE.exec(statement)?.[1];
-    if (name && !isTable.get(name)) {
-      db.run(statement.replace("create table", "create temp table"));
+    if (typeof name === "string" && name !== "") {
+      const existing = isTable.get(name);
+      if (existing === null || existing === undefined) {
+        db.run(statement.replace("create table", "create temp table"));
+      }
     }
   }
 }
@@ -191,7 +194,7 @@ export function withReadOnlyDb<T>(
   if (native) {
     assertSqliteShape(db, native.store, native.shape);
   }
-  if (schema) {
+  if (typeof schema === "string" && schema !== "") {
     const made = madeEmpty.get(db) ?? new Set();
     if (!made.has(schema)) {
       withMissingTablesEmpty(db, schema);
@@ -244,7 +247,7 @@ function keptStoreOf(path: string) {
   }
   keptOpen.delete(path);
   if (!s) {
-    return;
+    return undefined;
   }
   const db = openReadOnly(path);
   opens += 1;
@@ -296,7 +299,7 @@ function openToCopy(path: string): Database {
     }
     return new Database(
       `${pathToFileURL(path).href}?immutable=1`,
-      constants.SQLITE_OPEN_READONLY | constants.SQLITE_OPEN_URI
+      constants.SQLITE_OPEN_READONLY + constants.SQLITE_OPEN_URI
     );
   }
 }
@@ -324,7 +327,7 @@ export function backUpDb(path: string, prefix: string) {
   const done = readdirSync(dir).find(
     (f) => f.startsWith(prefix) && f.endsWith(".sqlite")
   );
-  if (done) {
+  if (typeof done === "string" && done !== "") {
     return join(dir, done);
   }
   const partial = join(dir, `${prefix}partial`);

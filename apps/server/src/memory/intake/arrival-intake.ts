@@ -21,7 +21,9 @@ export const ownerNamesOf = (truth: Truth) => {
   return [
     owner.name,
     firstNameOf(owner.name),
-    ...(owner.called ? [owner.called] : []),
+    ...(typeof owner.called === "string" && owner.called !== ""
+      ? [owner.called]
+      : []),
     ...owner.aliases,
   ];
 };
@@ -40,7 +42,7 @@ export function readableVoiceOf(
   return voice.built.filter(
     (b) =>
       b.unit.date >= daysBefore(day, 1) &&
-      !b.unit.drop &&
+      (typeof b.unit.drop !== "string" || b.unit.drop === "") &&
       voice.closed.has(b.unit.key) &&
       his.has(b.unit.key)
   );

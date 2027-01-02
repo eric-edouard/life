@@ -40,7 +40,7 @@ for (const [name, fixtureOf] of [
     });
     setSettings({ sources: [name] });
     const owner = takeOwned(LOCK, "reaction-delete-test");
-    if (!owner) {
+    if (typeof owner !== "string" || owner === "") {
       throw new Error("missing test lock");
     }
     try {
@@ -51,15 +51,14 @@ for (const [name, fixtureOf] of [
       expect(
         readMessageById({ message: fixture.reaction.id, source: name }).found
       ).toBe(true);
+      const opened = await openById(
+        `msg:${name}|${fixture.reaction.id}`,
+        undefined,
+        undefined,
+        () => Promise.resolve("unused")
+      );
       expect(
-        String(
-          await openById(
-            `msg:${name}|${fixture.reaction.id}`,
-            undefined,
-            undefined,
-            async () => "unused"
-          )
-        )
+        typeof opened === "string" ? opened : JSON.stringify(opened)
       ).toContain("Reacted 👍");
       const request = {
         refs: [`msg:${name}|${fixture.reaction.id}`],

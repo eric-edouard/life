@@ -25,5 +25,5 @@ export const hrefOf = (route: string) => `#/${route}`;
 /** Opened from the home screen (or `?standalone`, to try it in a browser). */
 export const STANDALONE =
   matchMedia("(display-mode: standalone)").matches ||
-  (navigator as { standalone?: boolean }).standalone === true ||
+  ("standalone" in navigator && navigator.standalone === true) ||
   new URLSearchParams(location.search).has("standalone");

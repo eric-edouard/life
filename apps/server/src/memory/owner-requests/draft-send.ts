@@ -27,8 +27,8 @@ import {
   never,
   readPathRefusal,
   readRaw,
-  STEP,
   sendBubbles,
+  STEP,
 } from "./draft-send-parts";
 import { readEditOriginal } from "./edit-original";
 import { cloneToSend, newSendFolder, removeSendFolder } from "./send-files";
@@ -91,11 +91,11 @@ export function wroteSince(
     const keys = events && keysOrLog(draft, sources);
     return keys
       ? events
-          ?.filter(
+          .filter(
             (e) =>
               keys.has(e.chat) &&
               e.isReaction !== true &&
-              !ownIds?.has(e.id) &&
+              ownIds?.has(e.id) !== true &&
               isPastCursor(e, since)
           )
           .toSorted((a, b) => a.at.localeCompare(b.at))

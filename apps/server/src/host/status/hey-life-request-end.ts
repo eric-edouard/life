@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { clock } from "../../core/clock";
 import { begin, readsOf } from "../../memory/runs/run";
 
 // Where a "Hey Life" request ends and whether it is a genuine request (`read_hey_life_request_end`): the provider he
@@ -14,9 +15,52 @@ import { begin, readsOf } from "../../memory/runs/run";
 export const REQUEST_END_PROMPT = "hey-life-request-end.v2";
 /** Past this his phone goes by the quiet alone, and final screening fails open to `"request"`. */
 const LIMIT_MS = 3000;
+/** Short-TTL in-memory cache for definite intent results so live preview checks and final dispatch coalesce cleanly. */
+const CACHE_TTL_MS = 15_000;
+const CACHE_MAX = 32;
 /** More than an ask can hold: 2 minutes of speech, a line for each second or so. */
 const MAX_LINES = 200;
 const MAX_CHARS = 6000;
+
+interface CachedResult {
+  at: number;
+  result: HeyLifeRequestEndResult;
+}
+
+const exactCache = new Map<string, CachedResult>();
+const exactInFlight = new Map<string, Promise<HeyLifeRequestEndResult>>();
+const singleLineCache = new Map<
+  string,
+  { at: number; intent: HeyLifeIntent }
+>();
+const singleLineInFlight = new Map<string, Promise<HeyLifeRequestEndResult>>();
+
+const normalizeLine = (line: string) =>
+  line.trim().toLowerCase().replaceAll(/\s+/g, " ");
+
+const normalizeJoined = (text: string) =>
+  text
+    .toLowerCase()
+    .replaceAll(/[^\p{L}\p{N}\s]+/gu, " ")
+    .replaceAll(/\s+/g, " ")
+    .trim();
+
+const putBounded = <K, V>(map: Map<K, V>, key: K, value: V) => {
+  map.delete(key);
+  map.set(key, value);
+  while (map.size > CACHE_MAX) {
+    const oldest = map.keys().next().value;
+    if (oldest === undefined) break;
+    map.delete(oldest);
+  }
+};
+
+export const clearHeyLifeRequestEndCache = () => {
+  exactCache.clear();
+  exactInFlight.clear();
+  singleLineCache.clear();
+  singleLineInFlight.clear();
+};
 
 export type HeyLifeIntent = "request" | "cancelled" | "no_request";
 
@@ -90,27 +134,85 @@ async function askRequestEnd(
  * Classifies `lines` (counted from 1) on the instant tier: `"request"` with `last` (1..N), `"cancelled"`,
  * `"no_request"`, or `{ last: null }` (no answer on failure, limit, >3 s, or junk — callers fail open).
  */
-export async function readHeyLifeRequestEnd(
+export function readHeyLifeRequestEnd(
   lines: readonly string[]
 ): Promise<HeyLifeRequestEndResult> {
   const clean = lines.map((l) => l.trim()).filter((l) => l.length > 0);
   if (clean.length === 0) {
-    return EMPTY_RESULT;
+    return Promise.resolve(EMPTY_RESULT);
   }
   const trimmed =
     clean.join("").length > MAX_CHARS
       ? [clean.join(" ").slice(0, MAX_CHARS)]
       : clean.slice(0, MAX_LINES);
+  const now = clock().getTime();
+  const exactKey = trimmed.map(normalizeLine).join("\n");
+  const exactHit = exactCache.get(exactKey);
+  if (exactHit !== undefined && now - exactHit.at < CACHE_TTL_MS) {
+    return Promise.resolve(exactHit.result);
+  }
+  const joinedKey = normalizeJoined(trimmed.join(" "));
+  if (trimmed.length === 1 && joinedKey !== "") {
+    const singleHit = singleLineCache.get(joinedKey);
+    if (singleHit !== undefined && now - singleHit.at < CACHE_TTL_MS) {
+      return Promise.resolve({
+        intent: singleHit.intent,
+        last: singleHit.intent === "request" ? 1 : null,
+      });
+    }
+  }
+  const pendingExact = exactInFlight.get(exactKey);
+  if (pendingExact !== undefined) {
+    return pendingExact;
+  }
+  if (trimmed.length === 1 && joinedKey !== "") {
+    const pendingSingle = singleLineInFlight.get(joinedKey);
+    if (pendingSingle !== undefined) {
+      return pendingSingle;
+    }
+  }
   // The call has the same limit and sends nothing after it. A step before it (finding hosts, checking a program) may
   // still be waited on: callers are answered on time.
-  const late = Promise.withResolvers<HeyLifeRequestEndResult>();
-  const timer = setTimeout(() => late.resolve(EMPTY_RESULT), LIMIT_MS);
-  try {
-    return await Promise.race([
-      askRequestEnd(trimmed).catch(() => EMPTY_RESULT),
-      late.promise,
-    ]);
-  } finally {
-    clearTimeout(timer);
+  let runPromise: Promise<HeyLifeRequestEndResult> | undefined;
+  runPromise = (async (): Promise<HeyLifeRequestEndResult> => {
+    const late = Promise.withResolvers<HeyLifeRequestEndResult>();
+    const timer = setTimeout(() => late.resolve(EMPTY_RESULT), LIMIT_MS);
+    try {
+      const result = await Promise.race([
+        askRequestEnd(trimmed).catch(() => EMPTY_RESULT),
+        late.promise,
+      ]);
+      if (result.intent !== undefined) {
+        const storedAt = clock().getTime();
+        putBounded(exactCache, exactKey, { at: storedAt, result });
+        if (
+          joinedKey !== "" &&
+          (result.intent !== "request" || result.last === trimmed.length)
+        ) {
+          putBounded(singleLineCache, joinedKey, {
+            at: storedAt,
+            intent: result.intent,
+          });
+        }
+      }
+      return result;
+    } finally {
+      clearTimeout(timer);
+      if (exactInFlight.get(exactKey) === runPromise) {
+        exactInFlight.delete(exactKey);
+      }
+      if (
+        trimmed.length === 1 &&
+        joinedKey !== "" &&
+        singleLineInFlight.get(joinedKey) === runPromise
+      ) {
+        singleLineInFlight.delete(joinedKey);
+      }
+    }
+  })();
+  exactInFlight.set(exactKey, runPromise);
+  if (trimmed.length === 1 && joinedKey !== "") {
+    singleLineInFlight.set(joinedKey, runPromise);
   }
+  return runPromise;
 }

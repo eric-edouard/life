@@ -46,12 +46,15 @@ const EVENTS = `select e.stream_ordering as stream, e.event_id as id, e.room_id 
     e.origin_server_ts as ts, j.json
   from events e join event_json j on j.event_id = e.event_id`;
 
-interface Content {
+interface Content extends DetailsContent {
   body?: string;
   filename?: string;
-  info?: { mimetype?: string };
-  "m.new_content"?: { body?: string };
-  "m.relates_to"?: { event_id?: string; rel_type?: string };
+  info?: DetailsContent["info"] & { mimetype?: string };
+  "m.new_content"?: DetailsContent["m.new_content"] & { body?: string };
+  "m.relates_to"?: DetailsContent["m.relates_to"] & {
+    event_id?: string;
+    rel_type?: string;
+  };
   msgtype?: string;
   name?: string;
   redacts?: string;
@@ -119,13 +122,20 @@ function roomNamer(
           "select user_id as user, display_name as name from room_memberships where room_id = ? and membership = 'join'"
         )
         .all(room)
-        .filter((m) => m.user !== bot && !mine.has(m.user) && m.name);
-      names.set(
-        room,
-        (named && (matrixEventJsonOf(named.json).content as Content).name) ||
-          members.map((m) => m.name).join(", ") ||
-          null
-      );
+        .filter(
+          (m) =>
+            m.user !== bot &&
+            !mine.has(m.user) &&
+            m.name !== null &&
+            m.name !== ""
+        );
+      const rawRoomName = named
+        ? matrixEventJsonOf(named.json).content?.name
+        : undefined;
+      const roomName = typeof rawRoomName === "string" ? rawRoomName : "";
+      const fallback = members.map((m) => m.name).join(", ");
+      const resolved = roomName !== "" ? roomName : fallback;
+      names.set(room, resolved !== "" ? resolved : null);
     }
     return names.get(room) ?? null;
   };
@@ -153,7 +163,7 @@ function archivedVersion(
     version.original.sender === ctx.bot ||
     !ctx.isChat(version.original.room)
   ) {
-    return;
+    return undefined;
   }
   const { original: o, content: c, deleted } = version;
   const sender = storedSenderOf(o.sender, ctx.self);
@@ -177,11 +187,9 @@ function archivedVersion(
     mimeType: c.info?.mimetype,
   };
   return {
-    details: deleted
-      ? undefined
-      : versionDetailsOf(e, o, c as DetailsContent, ctx.seenAt),
+    details: deleted ? undefined : versionDetailsOf(e, o, c, ctx.seenAt),
     files:
-      !deleted && c.url
+      !deleted && c.url !== undefined && c.url !== ""
         ? [{ chat: o.room, eventId: o.id, files: JSON.stringify([file]) }]
         : [],
     row,
@@ -358,7 +366,7 @@ function copyPass(
         } catch (error) {
           // Skipped for good: the cursor moves past it, so one event that never parses can't stop the copy.
           log("run.error", {
-            error: `${e.id}: ${(error as Error).message}`,
+            error: `${e.id}: ${error instanceof Error ? error.message : String(error)}`,
             step: `archive.${bridge}.event`,
           });
         }

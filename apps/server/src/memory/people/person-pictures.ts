@@ -81,7 +81,7 @@ export function personPicturesOf(
     source: string,
     bytes: Uint8Array
   ) => {
-    if (!person) {
+    if (typeof person !== "string" || person === "") {
       return;
     }
     const id = pictureIdOf(bytes);
@@ -109,7 +109,7 @@ export function personPicturesOf(
   }
   for (const s of sources) {
     for (const p of s.pictures) {
-      if (p.chat) {
+      if (typeof p.chat === "string" && p.chat !== "") {
         const id = pictureIdOf(p.bytes);
         chats[chatRefOf(s.source, p.chat)] = id;
         files.set(id, p.bytes);

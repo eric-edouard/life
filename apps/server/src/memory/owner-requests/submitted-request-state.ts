@@ -26,7 +26,6 @@ import type {
   Delivered,
   DoneSeen,
   DraftEdited,
-  Ended,
   FoldedOption,
   SubmittedRequestDetails,
   SubmittedRequestForOwner,
@@ -77,9 +76,9 @@ export const isRevisingOf = (
 const isLookAnswerOf = (
   d: Pick<SubmittedRequestForOwner, "answer" | "options">
 ) =>
-  !d.answer?.note &&
+  (d.answer?.note ?? "") === "" &&
   d.answer?.options.length === 1 &&
-  d.options.some((o) => o.id === d.answer?.options[0] && o.looks);
+  d.options.some((o) => o.id === d.answer?.options[0] && o.looks === true);
 
 /** Whether `d` is a payment card he paid: Life saw the payment, or (payments off) he answered with its `looks` option alone. */
 export const isPaidRequestOf = (d: Omit<SubmittedRequestForOwner, "state">) =>
@@ -167,8 +166,8 @@ function withLine(
   d: Omit<SubmittedRequestForOwner, "state">,
   l: Exclude<z.infer<typeof SubmittedRequestEvent>, SubmittedRequestDetails>
 ): Omit<SubmittedRequestForOwner, "state"> {
-  const field = FIELD_OF[l.kind as keyof typeof FIELD_OF];
-  if (field) {
+  if (l.kind in FIELD_OF) {
+    const field = FIELD_OF[l.kind as keyof typeof FIELD_OF];
     // The gate's verdict and his mark: the latest stands; any other: the first.
     return LATEST.has(l.kind) || !d[field]
       ? {
@@ -218,10 +217,20 @@ function withLine(
       const { revision: _stopped, ...rest } = d;
       return rest;
     }
-    default:
-      // Only `ended` is left: the lines kept by their field went above.
-      return d.end ? d : { ...d, end: l as Ended };
+    case "ended":
+      return d.end ? d : { ...d, end: l };
+    case "added":
+    case "delivered":
+    case "kept":
+    case "parts-deleted":
+    case "ran":
+    case "rated":
+    case "revision-asked":
+    case "send-started":
+    case "withdrawn":
+      break;
   }
+  return d;
 }
 
 /**
@@ -238,9 +247,10 @@ function withHandEdit(
     ...rest,
     agentDraft: d.agentDraft ?? d.draft,
     bubblesByOwner: l.bubblesByOwner,
-    changed: d.changed?.includes("edit:hand")
-      ? d.changed
-      : [...(d.changed ?? []), "edit:hand"],
+    changed:
+      d.changed?.includes("edit:hand") === true
+        ? d.changed
+        : [...(d.changed ?? []), "edit:hand"],
     draft: l.draft,
     handEditedAt: l.at,
   };
@@ -380,7 +390,8 @@ export const cardActsOf = (
         ...(d.send?.kind === "sent"
           ? [{ act: "sent" as const, at: d.send.at }]
           : []),
-        ...(d.added && !d.added.error
+        ...(d.added &&
+        (typeof d.added.error !== "string" || d.added.error === "")
           ? [{ act: "added" as const, at: d.added.at }]
           : []),
       ]

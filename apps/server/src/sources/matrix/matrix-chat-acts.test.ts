@@ -3,6 +3,9 @@ import { afterEach, expect, setSystemTime, spyOn, test } from "bun:test";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 
+import { z } from "zod";
+
+import { parseJsonWith } from "../../core/json";
 import { synapseWith } from "../../test-data/matrix-homeserver-fixture";
 import { BRIDGES } from "./matrix-homeserver";
 import { matrixSend } from "./matrix-send";
@@ -51,27 +54,32 @@ function bridge() {
 /** A made-up homeserver that takes every call, keeps each, and acts as the bridge would on an edit and a redaction. */
 function homeserver(bridgeFile: string, status: number, countsEdits: boolean) {
   const seen: { body: string; method: string; path: string }[] = [];
-  const fetched = spyOn(globalThis, "fetch").mockImplementation((async (
-    input: string | URL | Request,
-    init?: RequestInit
-  ) => {
-    const req = new Request(input, init);
-    const path = decodeURIComponent(new URL(req.url).pathname);
-    seen.push({ body: await req.text(), method: req.method, path });
-    if (status !== 200) {
-      return Response.json({ errcode: "M_FORBIDDEN" }, { status });
-    }
-    const db = new Database(bridgeFile);
-    if (countsEdits && path.includes("/send/m.room.message/edit-")) {
-      db.run("update message set edit_count = edit_count + 1");
-    }
-    const redacted = REDACTED.exec(path)?.[1];
-    if (redacted) {
-      db.run("delete from reaction where mxid = ?", [redacted]);
-    }
-    db.close();
-    return Response.json({ event_id: "$new" });
-  }) as typeof fetch);
+  const fetched = spyOn(globalThis, "fetch").mockImplementation(
+    Object.assign(
+      async (
+        input: Parameters<typeof fetch>[0],
+        init?: Parameters<typeof fetch>[1]
+      ) => {
+        const req = new Request(input, init);
+        const path = decodeURIComponent(new URL(req.url).pathname);
+        seen.push({ body: await req.text(), method: req.method, path });
+        if (status !== 200) {
+          return Response.json({ errcode: "M_FORBIDDEN" }, { status });
+        }
+        const db = new Database(bridgeFile);
+        if (countsEdits && path.includes("/send/m.room.message/edit-")) {
+          db.run("update message set edit_count = edit_count + 1");
+        }
+        const redacted = REDACTED.exec(path)?.[1];
+        if (redacted !== undefined && redacted !== "") {
+          db.run("delete from reaction where mxid = ?", [redacted]);
+        }
+        db.close();
+        return Response.json({ event_id: "$new" });
+      },
+      { preconnect: globalThis.fetch.preconnect }
+    )
+  );
   // Its calls answered in this process (no socket): `stop` hands fetch back.
   const server = {
     stop: () => fetched.mockRestore(),
@@ -234,9 +242,16 @@ test("two edits of one message at the same edit count each reach the homeserver 
   } finally {
     server.stop();
   }
-  expect(seen.map((r) => JSON.parse(r.body)["m.new_content"].body)).toEqual([
-    "See you at 9",
-    "See you at 10",
-  ]);
+  const editBodySchema = z.object({
+    "m.new_content": z.object({ body: z.string() }),
+  });
+  expect(
+    seen.map(
+      (r) =>
+        parseJsonWith(r.body, editBodySchema, "matrix edit body")[
+          "m.new_content"
+        ].body
+    )
+  ).toEqual(["See you at 9", "See you at 10"]);
   expect(new Set(seen.map((r) => r.path)).size).toBe(2);
 });

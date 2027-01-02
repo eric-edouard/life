@@ -33,7 +33,11 @@ const Reply = z.object({
 // nothing-is-zero: a verdict the model said is nothing weighs 0, whatever weight it gave (a made-up type keeps its weight).
 const Judged = z.preprocess(
   (v) =>
-    v && typeof v === "object" && "type" in v && v.type === "nothing"
+    v !== null &&
+    v !== undefined &&
+    typeof v === "object" &&
+    "type" in v &&
+    v.type === "nothing"
       ? { ...v, importance: 0 }
       : v,
   z.object({
@@ -196,9 +200,9 @@ export function parseDay(
     const m = r.data;
     const people = m.people.flatMap(({ ref, role }) => {
       const p = personOf(ref, ctx);
-      return p ? [{ ref: p, role }] : [];
+      return typeof p === "string" && p !== "" ? [{ ref: p, role }] : [];
     });
-    const key = [ctx.day, m.start || "", ...units.toSorted()];
+    const key = [ctx.day, m.start ?? "", ...units.toSorted()];
     const isReused = ctx.earlier.has(m.id);
     // Taken: by an episode of this reply, or, unless the model reused it, by one he hid (read again, it stands on the same units).
     const isTaken = (x: string) =>
@@ -221,7 +225,7 @@ export function parseDay(
       importance: m.importance,
       madeBy: ctx.madeBy,
       people,
-      place: m.place || null,
+      place: m.place !== null && m.place !== "" ? m.place : null,
       schemaVersion: 1,
       start: at(m.start),
       title: m.title,
@@ -231,8 +235,13 @@ export function parseDay(
     });
   }
   const within = (w: string | null) => {
-    const id = (w && minted.get(w)) ?? w;
-    return id && (found.has(id) || ctx.earlier.has(id)) ? id : null;
+    const id =
+      (typeof w === "string" && w !== "" ? minted.get(w) : undefined) ?? w;
+    return typeof id === "string" &&
+      id !== "" &&
+      (found.has(id) || ctx.earlier.has(id))
+      ? id
+      : null;
   };
   return {
     episodes: [...found.values()].map((m) => {

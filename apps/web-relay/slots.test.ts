@@ -34,13 +34,21 @@ test("relay-slots-per-key: a key past its count is refused, and a released slot 
 test("relay-slots-evict-idlest: at the total, the slot idle longest is closed for the new one", () => {
   const { later, slots } = clocked(5, 2);
   const closed: string[] = [];
-  const a = slots.take("a", () => closed.push("a"));
+  const a = slots.take("a", () => {
+    closed.push("a");
+  });
   later();
-  slots.take("b", () => closed.push("b"));
+  slots.take("b", () => {
+    closed.push("b");
+  });
   later();
   a?.touch();
   later();
-  expect(slots.take("c", () => closed.push("c"))).not.toBeNull();
+  expect(
+    slots.take("c", () => {
+      closed.push("c");
+    })
+  ).not.toBeNull();
   expect(closed).toEqual(["b"]);
   expect(slots.size).toBe(2);
 });
@@ -48,9 +56,15 @@ test("relay-slots-evict-idlest: at the total, the slot idle longest is closed fo
 test("relay-slots-never-evict-busy: a slot with something in flight is never closed to make room", () => {
   const { later, slots } = clocked(5, 2);
   const closed: string[] = [];
-  slots.take("a", () => closed.push("a"))?.busy(1);
+  slots
+    .take("a", () => {
+      closed.push("a");
+    })
+    ?.busy(1);
   later();
-  const b = slots.take("b", () => closed.push("b"));
+  const b = slots.take("b", () => {
+    closed.push("b");
+  });
   b?.busy(1);
   later();
   expect(slots.take("c")).toBeNull();

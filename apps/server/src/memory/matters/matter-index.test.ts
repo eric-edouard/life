@@ -58,7 +58,7 @@ function setup() {
         goal: `Goal of ${id}`,
         kind: "opened",
         matterId: id,
-        ...(matterKey && { matterKey }),
+        ...(typeof matterKey === "string" && matterKey !== "" && { matterKey }),
         origin: "ask",
         people: [],
         primary: { at, ref: primaryRef },
@@ -618,8 +618,8 @@ it("matter-index-corrupt-recovery-lock: a competing process protects corrupt db 
     ).toEqual([]);
     expect(readFileSync(s.index, "utf-8")).toBe(corrupt);
   } finally {
-    holder.stdin.write("x");
-    holder.stdin.end();
+    void holder.stdin.write("x");
+    void holder.stdin.end();
     ready.releaseLock();
   }
   expect(await holder.exited).toBe(0);

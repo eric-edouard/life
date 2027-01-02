@@ -106,7 +106,9 @@ export function observationStatusOf(
     return { state: "deleted" as const };
   }
   const hid = hiding(s.corrections, o.id);
-  const everywhere = hid.find((c) => !c.page);
+  const everywhere = hid.find(
+    (c) => typeof c.page !== "string" || c.page === ""
+  );
   if (everywhere) {
     return {
       at: everywhere.at,
@@ -126,7 +128,9 @@ export function observationStatusOf(
       state: "replaced" as const,
     };
   }
-  const hiddenOn = hid.flatMap((c) => (c.page ? [c.page] : []));
+  const hiddenOn = hid.flatMap((c) =>
+    typeof c.page === "string" && c.page !== "" ? [c.page] : []
+  );
   const r = s.retired.get(o.id);
   if (r) {
     return {
@@ -147,7 +151,7 @@ type ObservationStatus = ReturnType<typeof observationStatusOf>;
 /** Whether an observation in that state shows: in the index (no page), or on `page`. */
 export const shows = (s: ObservationStatus, page?: string) =>
   (s.state === "active" || s.state === "retired") &&
-  !(page && s.hiddenOn.includes(page));
+  !(typeof page === "string" && page !== "" && s.hiddenOn.includes(page));
 
 /** Whether only a section whose add-on is off cites `o` (`frozenOnlyOf`): each reader hides it through this, the steps that compute never ask. */
 export const isCitedOnlyByFrozen = (

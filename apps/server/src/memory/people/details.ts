@@ -57,7 +57,7 @@ export function detailsOf({
   // A phone or an email once however written (its contact key, kept apart from exact ids), any other handle as written.
   const phoneOrEmailKeyOf = (h: string) => {
     const key = contactKeyOf(h);
-    return key ? `\0${key}` : h;
+    return typeof key === "string" && key !== "" ? `\0${key}` : h;
   };
   const mapped = person ? handlesOf(person) : [];
   const phonesAndEmails = new Set(person ? phonesAndEmailsOf(person) : []);
@@ -69,14 +69,25 @@ export function detailsOf({
     from: DetailLine["from"],
     kind: Detail,
     texts: (string | null | undefined)[]
-  ) => texts.flatMap((text) => (text ? [{ from, kind, text }] : []));
+  ) =>
+    texts.flatMap((text) =>
+      typeof text === "string" && text !== "" ? [{ from, kind, text }] : []
+    );
   const named = (
     kind: "family" | "work",
     text: string,
     name: string | null
   ): DetailLine[] => {
-    const ref = name ? refOf(kind, name) : null;
-    return [{ from: "contacts", kind, text, ...(ref ? { ref } : {}) }];
+    const ref =
+      typeof name === "string" && name !== "" ? refOf(kind, name) : null;
+    return [
+      {
+        from: "contacts",
+        kind,
+        text,
+        ...(typeof ref === "string" && ref !== "" ? { ref } : {}),
+      },
+    ];
   };
   const lines: DetailLine[] = [
     ...line("truth", "birthday", [person?.birthday]),
@@ -93,11 +104,19 @@ export function detailsOf({
         .filter((a) => !a.endsWith(WORK_ADDRESS))
     ),
     ...contacts.flatMap((c) =>
-      c.work ? named("work", c.work, c.company) : []
+      typeof c.work === "string" && c.work !== ""
+        ? named("work", c.work, c.company)
+        : []
     ),
     ...contacts.flatMap((c) =>
       c.related.flatMap((r) =>
-        named("family", r.label ? `${r.label}: ${r.name}` : r.name, r.name)
+        named(
+          "family",
+          typeof r.label === "string" && r.label !== ""
+            ? `${r.label}: ${r.name}`
+            : r.name,
+          r.name
+        )
       )
     ),
     ...line("truth", "handles", mapped),
@@ -122,7 +141,11 @@ export function detailsOf({
     .map(({ ref: _, ...l }) => {
       // A line two cards repeat names whom the cards that name anyone agree on; none when they differ.
       const refs = new Set(
-        lines.flatMap((m) => (isSame(l, m) && m.ref ? [m.ref] : []))
+        lines.flatMap((m) =>
+          isSame(l, m) && typeof m.ref === "string" && m.ref !== ""
+            ? [m.ref]
+            : []
+        )
       );
       return refs.size === 1 ? { ...l, ref: [...refs][0] as string } : l;
     });
@@ -145,7 +168,9 @@ export function detailRefOf(
       return organizations.get(nameKey(name)) ?? null;
     }
     const r = people.resolve(name);
-    return r && !people.isOrganization(r) ? r : null;
+    return typeof r === "string" && r !== "" && !people.isOrganization(r)
+      ? r
+      : null;
   };
 }
 
@@ -179,7 +204,7 @@ export function nextBirthday(birthday: string, today: string) {
 
 /** A `nextBirthday` as "12 Nov (in 3 days, turns 33)". */
 export const birthdayText = (b: ReturnType<typeof nextBirthday>) =>
-  `${when(b.day).date} (${b.left === 0 ? "today" : `in ${b.left} day${b.left === 1 ? "" : "s"}`}${b.age ? `, turns ${b.age}` : ""})`;
+  `${when(b.day).date} (${b.left === 0 ? "today" : `in ${b.left} day${b.left === 1 ? "" : "s"}`}${typeof b.age === "number" && b.age !== 0 ? `, turns ${b.age}` : ""})`;
 
 /** How far ahead birthdays are listed (`read_day`, the nightly): a week, so one is seen a week ahead and on the day. */
 export const BIRTHDAY_DAYS = 7;
@@ -191,7 +216,9 @@ export const birthdaysNear = (
 ) =>
   people
     .flatMap((p) =>
-      p.birthday ? [{ b: nextBirthday(p.birthday, date), p }] : []
+      typeof p.birthday === "string" && p.birthday !== ""
+        ? [{ b: nextBirthday(p.birthday, date), p }]
+        : []
     )
     .filter(({ b }) => b.left <= BIRTHDAY_DAYS)
     .toSorted((x, y) => x.b.left - y.b.left)
@@ -205,7 +232,7 @@ export function readCards(
   const contacts = new Map<string, Contact[]>();
   for (const c of records) {
     const ref = people.ownerOfCard(c);
-    if (ref) {
+    if (typeof ref === "string" && ref !== "") {
       contacts.set(ref, [...(contacts.get(ref) ?? []), c]);
     }
   }

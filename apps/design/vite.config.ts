@@ -58,7 +58,7 @@ const servedFiles = () =>
     { cwd: REPO, encoding: "utf8" }
   )
     .split("\n")
-    .filter((f) => f && existsSync(join(REPO, f)));
+    .filter((f) => f !== "" && existsSync(join(REPO, f)));
 
 const git = (...args: string[]) =>
   execFileSync("git", args, {
@@ -95,7 +95,7 @@ const readChangeStamps = () =>
       ROOT
     )
       .split("\0")
-      .filter((f) => f && existsSync(join(REPO, f)))
+      .filter((f) => f !== "" && existsSync(join(REPO, f)))
       .map((f): [string, number] => [
         f.slice(ROOT.length),
         Math.floor(statSync(join(REPO, f)).mtimeMs / 1000),
@@ -149,13 +149,25 @@ function servedFolders(): Plugin {
             body += chunk;
           });
           req.on("end", () => {
-            const { kind, value } = JSON.parse(body || "{}");
+            const parsed: unknown = JSON.parse(body === "" ? "{}" : body);
+            const record =
+              typeof parsed === "object" && parsed !== null
+                ? parsed
+                : undefined;
+            const kind =
+              record !== undefined && "kind" in record
+                ? record.kind
+                : undefined;
+            const value =
+              record !== undefined && "value" in record
+                ? record.value
+                : undefined;
             res.setHeader("Content-Type", "application/json");
             res.end(JSON.stringify(checkShownKind(String(kind), value)));
           });
           return;
         }
-        if (req.url === STAMPS_URL) {
+        if ((req.url ?? "").split("?")[0] === STAMPS_URL) {
           // Read at each ask (each page opened), so a fast-forward of the checkout shows with no restart.
           res.setHeader("Content-Type", "application/json");
           res.end(JSON.stringify(readChangeStamps()));

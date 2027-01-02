@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Entry } from "../catalog";
 import { dateLabelOf, dateOf, pathOf, SHOWN, urlOf } from "../catalog";
 import { ENTRIES, hrefOf, servedFilesIn } from "../site";
+import { LocalDesignFrame } from "./parts";
 
 const SOURCE = "https://github.com/eric-edouard/life/blob/main/";
 const MEDIA = /\.(png|jpe?g|gif|svg|mp4|webm)$/;
@@ -56,7 +57,7 @@ function Frame({
   useEffect(() => {
     const el = frame.current;
     if (!(app && el)) {
-      return;
+      return undefined;
     }
     // A full-screen page's side panel is hidden: its scene buttons are run from the list instead.
     const on = () => {
@@ -81,7 +82,7 @@ function Frame({
   useEffect(() => {
     const el = box.current;
     if (!el) {
-      return;
+      return undefined;
     }
     const watch = new ResizeObserver(([entry]) => {
       if (entry) {
@@ -101,9 +102,9 @@ function Frame({
       className={`relative min-h-0 flex-1 overflow-hidden ${app ? "" : "rounded-panel bg-card"}`}
       ref={box}
     >
-      <iframe
+      <LocalDesignFrame
         className="absolute top-0 left-0 origin-top-left"
-        ref={frame}
+        frameRef={frame}
         src={urlOf(path)}
         style={{
           height: size.height / scale,
@@ -122,12 +123,17 @@ function Note({ markdown, path }: { markdown?: string; path: string }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (markdown !== undefined) {
-      return;
+      return undefined;
     }
     let current = true;
-    fetch(urlOf(path))
+    void fetch(urlOf(path))
       .then((r) => (r.ok ? r.text() : `Could not read ${path} (${r.status}).`))
-      .then((t) => current && setText(t));
+      .then((t) => {
+        if (current) {
+          setText(t);
+        }
+      })
+      .catch(() => undefined);
     return () => {
       current = false;
     };
@@ -152,7 +158,9 @@ function Note({ markdown, path }: { markdown?: string; path: string }) {
       }
       const inside = pathOf(decodeURIComponent(target.pathname.slice(1)));
       a.href =
-        inside && (inside.endsWith("/") || SHOWN.test(inside))
+        inside !== undefined &&
+        inside !== "" &&
+        (inside.endsWith("/") || SHOWN.test(inside))
           ? hrefOf(inside) + target.hash
           : `${SOURCE}${target.pathname.slice(1)}${target.hash}`;
     }
@@ -250,7 +258,7 @@ function Title({
       <h1 className="text-header m-0 min-w-0 font-bold">
         {entry?.title ?? path.split("/").findLast(Boolean)}
       </h1>
-      {date ? (
+      {date !== undefined && date !== "" ? (
         <span className="text-faint text-meta">{dateLabelOf(date)}</span>
       ) : null}
       {path.endsWith("/") ? null : (

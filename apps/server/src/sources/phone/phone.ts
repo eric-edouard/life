@@ -99,9 +99,11 @@ function readCalls(
         const chat =
           handles.length > 1
             ? `group:${JSON.stringify(handles)}`
-            : handles[0] || `unknown:${c.id}`;
+            : handles[0] !== undefined && handles[0] !== ""
+              ? handles[0]
+              : `unknown:${c.id}`;
         const exactUntil =
-          r.duration && r.duration > 0
+          r.duration !== null && r.duration > 0
             ? iso(Date.parse(r.at) + Math.round(r.duration * SECOND))
             : undefined;
         return {
@@ -114,7 +116,9 @@ function readCalls(
           id: `phone:${chat}/${c.id}`,
           phoneCall: {
             ...(r.seconds === null ? {} : { seconds: r.seconds }),
-            ...(exactUntil && exactUntil > r.at ? { until: exactUntil } : {}),
+            ...(exactUntil !== undefined && exactUntil > r.at
+              ? { until: exactUntil }
+              : {}),
             video: c.type === 8,
           },
           sender: c.fromMe === 1 ? "me" : (handles[0] ?? "unknown"),

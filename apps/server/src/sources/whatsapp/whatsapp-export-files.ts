@@ -15,7 +15,7 @@ const COPY = /^([0-9a-f]{12})(?: (.+))?\.txt$/;
 /** A copy's file name as `copyWhatsappExport` writes it: its hex and the chat's name, or none for another file. */
 export const whatsappCopyOf = (file: string) => {
   const [, id, name] = COPY.exec(file) ?? [];
-  return id ? { id, name } : undefined;
+  return id !== undefined && id !== "" ? { id, name } : undefined;
 };
 /** A chat's text as the phone zips it, or as it exports a chat (its name is not a word of any line). */
 const CHAT_FILE = /^(?:_chat|WhatsApp Chat with .+)\.txt$/i;
@@ -46,7 +46,7 @@ export function chatFileOf(path: string) {
     .filter((f) => CHAT_FILE.test(f))
     .sort();
   const name = names.includes("_chat.txt") ? "_chat.txt" : names[0];
-  if (!name) {
+  if (name === undefined || name === "") {
     throw new Error(`${path} holds no WhatsApp chat text`);
   }
   return join(path, name);

@@ -62,7 +62,7 @@ export const DEFAULT_BUSY_MS = 10_000;
 const QUIET_CANDIDATE_DAYS = 6;
 type MatterRowStatus = "open" | "closing" | "closed" | "merged";
 const statusOf = (m: MatterNow): MatterRowStatus => {
-  if (m.mergedInto) {
+  if (typeof m.mergedInto === "string" && m.mergedInto !== "") {
     return "merged";
   }
   if (isOpenMatter(m)) {
@@ -94,7 +94,8 @@ function deletionsStampFor(db: Database, d: Deletions): string {
 
 /** The newest record extraction can confirm, or null for a merged/dropped matter. */
 export const latestRefAtOf = (m: MatterNow): number | null =>
-  m.mergedInto || m.closed?.ending === "dropped"
+  (typeof m.mergedInto === "string" && m.mergedInto !== "") ||
+  m.closed?.ending === "dropped"
     ? null
     : Math.max(
         ...sourcesOfMatter(m).map((r) => Date.parse(r.at)),
@@ -139,7 +140,10 @@ function upsertFoldMatters(
       (() => {
         const askDue = Math.min(
           ...m.steps.flatMap((step) =>
-            step.due && !step.ending && isOwedByHim(step.kind ?? "to_do")
+            typeof step.due === "string" &&
+            step.due !== "" &&
+            !step.ending &&
+            isOwedByHim(step.kind ?? "to_do")
               ? [Date.parse(step.due)]
               : []
           )
@@ -258,7 +262,7 @@ const isSliceGrownInTx = (
     events.some(
       (e) =>
         isEventDeleted(e, d) &&
-        !db.query("select 1 from matters where id = ?").get(e.matterId)
+        db.query("select 1 from matters where id = ?").get(e.matterId) === null
     )
   ) {
     return false;
@@ -338,7 +342,7 @@ const syncIndex = (db: Database, d: Deletions, file: string): void => {
     syncFile(db, file, MatterEvent, (events, reset) => {
       if (reset) {
         rebuildInTx(db, events, d);
-        return;
+        return undefined;
       }
       return isGrownInTx(db, events, d) ? undefined : "rebuild";
     });
@@ -351,7 +355,7 @@ const syncIndex = (db: Database, d: Deletions, file: string): void => {
 
 /** `read` of the index, null when it holds no matter: the caller's transaction. */
 const rowsInTx = <T>(db: Database, read: (db: Database) => T): T | null =>
-  db.query("select 1 from matters limit 1").get() ? read(db) : null;
+  db.query("select 1 from matters limit 1").get() !== null ? read(db) : null;
 
 /** `read` on one snapshot of the index; null when it holds no matter. */
 const readRows = <T>(db: Database, read: (db: Database) => T): T | null =>
@@ -552,7 +556,9 @@ function hiddenClosuresOf(
     .map((m) => ({
       channels: [
         ...new Set(
-          sourcesOfMatter(m).flatMap((s) => (s.channel ? [s.channel] : []))
+          sourcesOfMatter(m).flatMap((s) =>
+            typeof s.channel === "string" && s.channel !== "" ? [s.channel] : []
+          )
         ),
       ],
       closedAt: Date.parse(m.closed?.at ?? m.lastEventAt),

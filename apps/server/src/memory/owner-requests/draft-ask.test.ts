@@ -28,7 +28,7 @@ import {
   NOW,
   SINCE,
   source,
-  useSendnetBridge,
+  useSendnetBridge as setupSendnetBridge,
 } from "../../test-data/draft-sources";
 import { fakeMessaging, TAKES_ALL } from "../../test-data/messaging-fake";
 import { StoredDraft } from "../asks/draft";
@@ -42,7 +42,7 @@ import {
 import { sendDraft } from "./draft-send";
 import { cloneToSend } from "./send-files";
 
-useSendnetBridge();
+setupSendnetBridge();
 
 test("a draft names one chat its bridge holds: a chat key, or a person with one such 1:1 chat; its name and a group's people are what his card shows", async () => {
   const sendnet = source("sendnet", [
@@ -450,7 +450,7 @@ test("a file is stamped by its real path, its real name, size, type and digest; 
   const net = source("sendnet", [ana()], false, (d) => {
     seen.push(d);
     return Promise.resolve(
-      d.files?.some((f) => f.mime === "image/png")
+      d.files?.some((f) => f.mime === "image/png") === true
         ? "this chat takes no image/png files"
         : undefined
     );
@@ -523,14 +523,14 @@ test("a mail draft has no chat: its addresses as given, and a reply quotes the m
     ]),
     kind: "mail",
     send: {
-      block: async () => undefined,
+      block: () => Promise.resolve(undefined),
       holds: () => [],
       limitMs: () => 1000,
       refusal: (d) => {
         sent.push(d);
         return Promise.resolve(undefined);
       },
-      send: async () => ["g1"],
+      send: () => Promise.resolve(["g1"]),
       takes: () => TAKES_ALL,
     },
   };

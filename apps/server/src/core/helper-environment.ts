@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { homedir, platform as osPlatform, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, sep, win32 } from "node:path";
 import { isMainThread } from "node:worker_threads";
 
@@ -9,7 +9,7 @@ if (!existsSync(tmpdir())) {
   delete process.env.TMPDIR;
 }
 
-const PLATFORM = process.platform;
+const PLATFORM = osPlatform();
 const MAC_FIRST_USER_UID = 501;
 const USER_PORT_STRIDE = 100;
 const MAX_USER_PORT_SLOTS = 50;
@@ -169,7 +169,7 @@ export const windowsBundledPathOf = (
 if (IS_COMPILED_HELPER && PLATFORM === "win32" && isMainThread) {
   const exe = dirname(process.execPath);
   const tools = join(exe, "tools", "bin");
-  const app = appMachineDir(process.platform, process.env, homedir());
+  const app = appMachineDir(PLATFORM, process.env, homedir());
   process.env.LIFE_CODE_DIR ??= join(exe, "resources");
   process.env.LIFE_OWNER_DATA_DIR ??= join(app, "data");
   process.env.LIFE_STATE_DIR ??= join(app, "state");

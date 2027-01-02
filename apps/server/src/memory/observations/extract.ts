@@ -153,7 +153,7 @@ export function toExtract(
   const demoted: Built[] = [];
   for (const b of built) {
     // A unit a code rule drops today stays dropped, whatever an older verdict said.
-    if (b.unit.drop) {
+    if (typeof b.unit.drop === "string" && b.unit.drop !== "") {
       continue;
     }
     const v = verdictOf(verdicts, b.unit);
@@ -223,7 +223,7 @@ export function priorFor(
       ({ by, o }) =>
         o.date <= day &&
         (o.madeBy.run === run || !reread.has(o.unit)) &&
-        (!by || reread.has(by)) &&
+        (typeof by !== "string" || by === "" || reread.has(by)) &&
         slots.some(([fits]) => fits(o))
     )
     .map(({ o }) => o)
@@ -483,7 +483,7 @@ export async function extract(
             id: unit.id,
             lines: ls.map(
               (l, n) =>
-                `[${n}] ${localTime(l.at)} ${who(l, people.nameOf)}${unit.marked?.includes(l.ref) ? " (marked)" : ""}: ${l.text}`
+                `[${n}] ${localTime(l.at)} ${who(l, people.nameOf)}${unit.marked?.includes(l.ref) === true ? " (marked)" : ""}: ${l.text}`
             ),
             people: unit.people,
             source: unit.source,

@@ -37,7 +37,7 @@ export function areaFor(
 export async function area(name: string) {
   const truth = await loadTruth();
   const { id, project } = areaFor(name, truth);
-  if (!id) {
+  if (typeof id !== "string" || id === "") {
     return `No area or project "${name}". Areas: ${truth.areas.map((a) => a.id).join(", ")}. Projects: ${truth.projects.map((p) => p.id).join(", ")}.`;
   }
   const file = Bun.file(pagePath(`area:${id}`));
@@ -88,13 +88,13 @@ export const topicsOf = (tag: string | undefined, who?: string) =>
         : "";
     const excludedArgs = excluded.length > 0 ? [JSON.stringify(excluded)] : [];
     const visible = visibleSourceSqlOf("u.source");
-    const involving = `${who ? " and u.id in (select unit from unit_people where person = ?)" : ""} and ${visible.sql}${notExcluded}`;
+    const involving = `${typeof who === "string" && who !== "" ? " and u.id in (select unit from unit_people where person = ?)" : ""} and ${visible.sql}${notExcluded}`;
     const args = [
-      ...(who ? [`person:${who}`] : []),
+      ...(typeof who === "string" && who !== "" ? [`person:${who}`] : []),
       ...visible.args,
       ...excludedArgs,
     ];
-    if (!tag) {
+    if (typeof tag !== "string" || tag === "") {
       const rows = db
         .query<{ n: number; topic: string }, string[]>(
           `select t.topic, count(*) as n from unit_topics t join units u on u.id = t.unit
@@ -113,7 +113,7 @@ export const topicsOf = (tag: string | undefined, who?: string) =>
       )
       .all(wanted, ...args);
     return [
-      `${rows.length} units tagged "${wanted}"${who ? ` involving ${who}` : ""}:`,
+      `${rows.length} units tagged "${wanted}"${typeof who === "string" && who !== "" ? ` involving ${who}` : ""}:`,
       ...rows.map(
         (r) => `${unitLine(r)} (${r.type}, importance ${r.importance})`
       ),

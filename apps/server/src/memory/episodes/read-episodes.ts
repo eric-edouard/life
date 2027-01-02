@@ -40,10 +40,8 @@ export const readBy = (episodes: Episode[]) =>
 // ponytail: every episode line is held (≈25 MB at 10 years, parsed once per changed day, `readEpisodes`) and every day
 // file is stat'ed per read: `day` needs them all (`readBy`); a person's read goes through the index (`readEpisodesWith`).
 export const episodesWhere = async (keep: (m: Episode) => boolean) => {
-  const [lines, corrections] = await Promise.all([
-    readEpisodes(),
-    readCorrections(),
-  ]);
+  const lines = await readEpisodes();
+  const corrections = readCorrections();
   return episodesNow(lines, corrections)
     .filter(keep)
     .toSorted((a, b) => daysOf(a)[0].localeCompare(daysOf(b)[0]));

@@ -299,7 +299,7 @@ test("capture-phone-calls-with-same-rows-windowed: callsWith reads only its wind
   add(1);
   copyPhone(source, dir);
   const key = writtenContactKeyOf("+15550000001");
-  if (!key) {
+  if (typeof key !== "string" || key === "") {
     throw new Error("missing contact key");
   }
   const read = () =>
@@ -331,7 +331,7 @@ test("phone-calls-without-contacts-permission: a refused Contacts stamp leaves c
   });
   try {
     const key = writtenContactKeyOf("+15550000001");
-    if (!key) {
+    if (typeof key !== "string" || key === "") {
       throw new Error("missing contact key");
     }
     expect(

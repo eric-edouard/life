@@ -105,7 +105,9 @@ export function styleLines(reply: unknown, sample: StyleSample) {
       quotes,
       text,
       writer,
-      ...(source && sources.has(source) && { source }),
+      ...(typeof source === "string" &&
+        source !== "" &&
+        sources.has(source) && { source }),
     });
     return l.success ? [l.data] : [];
   });
@@ -301,7 +303,7 @@ export async function makeCommunicationStyle(
       }),
     { page: want.ref }
   );
-  await step.end({ written: writer.written });
+  step.end({ written: writer.written });
   return writer.written > 0 ? "made" : "failed";
 }
 

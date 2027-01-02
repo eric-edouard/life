@@ -122,7 +122,7 @@ function searchRowidOf(db: Database, at: string, old?: number) {
   if (!Number.isSafeInteger(n)) {
     throw new TypeError("Search index instant exceeds its rowid range");
   }
-  if (db.query("select 1 from messages where n = ?").get(n)) {
+  if (db.query("select 1 from messages where n = ?").get(n) !== null) {
     for (const row of db
       .query<{ n: number }, [number]>(
         "select n from messages where n >= ? order by n desc"
@@ -188,7 +188,7 @@ function readerOf(sources: readonly IndexedSource[]) {
   return (row: IndexedRow) => {
     const m = byName.get(row.source);
     if (!m) {
-      return;
+      return undefined;
     }
     const keyOf = keyRules.get(row.source) ?? m.readChatKeyOf();
     keyRules.set(row.source, keyOf);
@@ -474,7 +474,7 @@ export function searchChatIndex(
   }
   const table = THAI.test(q) ? CHAT_FTS.trigram : CHAT_FTS.primary;
   const isSubstring =
-    table === CHAT_FTS.trigram && tokens.some((t) => [...t].length < 3);
+    table === CHAT_FTS.trigram && tokens.some((t) => Array.from(t).length < 3);
   const where = [
     isSubstring
       ? tokens.map(() => "instr(t.text, ?) > 0").join(" and ")
@@ -555,7 +555,7 @@ export function chatsNamedOf<C extends { name: string | null }>(
   const want = q.trim().toLocaleLowerCase();
   return want
     ? chats
-        .filter((c) => c.name?.toLocaleLowerCase().includes(want))
+        .filter((c) => c.name?.toLocaleLowerCase().includes(want) === true)
         .slice(0, NAMED_MAX)
     : [];
 }

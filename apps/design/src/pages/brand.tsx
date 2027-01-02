@@ -41,11 +41,11 @@ function Drawn({ className, src }: { className: string; src: string }) {
   const mask = `url(${src}) center / contain no-repeat`;
   return (
     <span
-      aria-label="Life"
       className={`bg-fg block ${className}`}
-      role="img"
       style={{ mask, WebkitMask: mask }}
-    />
+    >
+      <span className="sr-only">Life</span>
+    </span>
   );
 }
 
@@ -76,9 +76,10 @@ function Value({ value }: { value: string }) {
 /** A colour as a chip: its dark value over its light one when it has both, else as it draws here. */
 function Swatch({ name, value }: { name: string; value: string }) {
   const [, light, dark] = DARK_LIGHT.exec(value) ?? [];
-  const background = light
-    ? `linear-gradient(${dark} 50%, ${light} 50%)`
-    : `var(--${name})`;
+  const background =
+    light !== undefined && light !== ""
+      ? `linear-gradient(${dark} 50%, ${light} 50%)`
+      : `var(--${name})`;
   return (
     <div className="flex items-center gap-3">
       <span

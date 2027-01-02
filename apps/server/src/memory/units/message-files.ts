@@ -125,7 +125,7 @@ const isVoiceDue = (ref: string) =>
  * never heard (his yes is for voice messages). Its callers know the source's kind.
  */
 export const asChatOrNot = (e: SourceEvent, isChat: boolean): SourceEvent =>
-  isChat || !e.files?.some(isVoiceNote)
+  isChat || e.files?.some(isVoiceNote) !== true
     ? e
     : { ...e, files: e.files.filter((f) => !isVoiceNote(f)) };
 
@@ -140,7 +140,9 @@ const isReadable = (
   !isFileDeleted(f.ref, d) &&
   isOnHand(f) &&
   (f.mime.startsWith("image/") ||
-    (isVoiceNote(f) && !voiceServerMissing() && isVoiceDue(f.ref)) ||
+    (isVoiceNote(f) &&
+      (voiceServerMissing() ?? "") === "" &&
+      isVoiceDue(f.ref)) ||
     f.mime === "application/pdf" ||
     DOCUMENT.test(f.mime));
 
@@ -156,12 +158,18 @@ export const readFileBytes = (file: SourceFile): Promise<Buffer | undefined> =>
         return got;
       }
     }
-    return file.path
+    return typeof file.path === "string" && file.path !== ""
       ? Buffer.from(await Bun.file(file.path).bytes())
       : undefined;
   })()
-    .then((b) => (b?.length ? b : undefined))
-    .catch(() => undefined);
+    .then((b) => ((b?.length ?? 0) > 0 ? b : undefined))
+    .catch((error: unknown) => {
+      log("file.read", {
+        error: error instanceof Error ? error.message : String(error),
+        mime: file.mime,
+      });
+      return undefined;
+    });
 
 /** Why `readFileBytes` gave nothing, and what an agent can do about it. */
 export const whyNoBytesOf = (f: SourceFile) =>
@@ -181,7 +189,7 @@ async function run(
   const r = await exec(cmd, options);
   if (r.code !== 0) {
     log("file.read", { cmd: cmd[0], error: r.stderr.trim().slice(-200) });
-    return;
+    return undefined;
   }
   return r.stdout;
 }
@@ -329,7 +337,7 @@ async function prepare(
 ): Promise<Read | undefined> {
   const bytes = await readFileBytes(f);
   if (!bytes || isFileDeleted(f.ref)) {
-    return;
+    return undefined;
   }
   const src = `${base}${extname(f.name ?? "") || extname(f.path ?? "")}`;
   await Bun.write(src, bytes);
@@ -339,17 +347,17 @@ async function prepare(
       return { text: "" };
     }
     const heard =
-      ogg &&
-      !isFileDeleted(f.ref) &&
-      (await readVoiceNoteTranscript(ogg, {
-        at,
-        key: digest("sha256", bytes, 64),
-      }));
+      ogg !== undefined && !isFileDeleted(f.ref)
+        ? await readVoiceNoteTranscript(ogg, {
+            at,
+            key: digest("sha256", bytes, 64),
+          })
+        : undefined;
     if (!heard) {
       for (const ref of refs) {
         voiceAskedAt.set(ref, clock().getTime());
       }
-      return;
+      return undefined;
     }
     return {
       durationMs: heard.durationMs,
@@ -394,10 +402,11 @@ export async function triage(
   for (const { at, ...f } of new Map(files.map((x) => [x.ref, x])).values()) {
     const bytes = isCurrent(known.get(f.ref)) ? undefined : await open(f);
     const hash = bytes && digest("sha256", bytes, 16);
-    const seen = hash && byHash.get(hash);
+    const seen =
+      typeof hash === "string" && hash !== "" ? byHash.get(hash) : undefined;
     if (seen && !isFileDeleted(seen.ref)) {
       copies.push({ ref: f.ref, source: seen });
-    } else if (hash) {
+    } else if (typeof hash === "string" && hash !== "") {
       const same = fresh.get(hash);
       fresh.set(hash, {
         at: same?.at ?? at,
@@ -644,7 +653,7 @@ export async function describeFilesOnArrival(events: SourceEvent[]) {
         return files.length > 0 ? [{ ...e, files }] : [];
       });
   if (read.length === 0) {
-    return;
+    return undefined;
   }
   const described = await describeFiles(read, {
     atMost: online ? atMost : 0,

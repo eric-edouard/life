@@ -102,19 +102,21 @@ async function sendEvent(
   onHanded?: (event: string, isLast: boolean) => void,
   onBody?: (body: string) => void
 ) {
-  if (!at.token) {
+  if (at.token === undefined || at.token === "") {
     throw notSent("the homeserver holds no account of his");
   }
+  const authedAt: SendAt & { token: string } = { ...at, token: at.token };
   const id = encodeURIComponent(room);
-  await joinRoom(room, { homeserver: at.homeserver, token: at.token }).catch(
-    (e: unknown) => {
-      throw notSent(`${bridge} room not joined: ${thrownErrorOf(e).message}`);
-    }
-  );
+  await joinRoom(room, {
+    homeserver: authedAt.homeserver,
+    token: authedAt.token,
+  }).catch((e: unknown) => {
+    throw notSent(`${bridge} room not joined: ${thrownErrorOf(e).message}`);
+  });
   // Uploads alone send nothing: whatever fails there, nothing went.
   const mxcs: string[] = [];
   for (const file of d.files ?? []) {
-    mxcs.push(await upload(file, at));
+    mxcs.push(await upload(file, authedAt));
   }
   const parts = partsOf(d);
   const events: string[] = [];
@@ -136,7 +138,7 @@ async function sendEvent(
       onBody?.(content.body);
     }
     const event = await putEvent(bridge, id, part, content, {
-      at,
+      at: authedAt,
       onHanded: (e) => onHanded?.(e, i === parts.length - 1),
       txn: i === 0 ? txn : `${txn}.f${i}`,
     }).catch((e: unknown) => {
@@ -218,11 +220,16 @@ async function putEvent(
     at,
     onHanded,
     txn,
-  }: { at: SendAt; onHanded?: (event: string) => void; txn: string }
+  }: {
+    at: SendAt & { token: string };
+    onHanded?: (event: string) => void;
+    txn: string;
+  }
 ) {
+  const isReaction = part.reaction !== undefined && part.reaction !== "";
   const sent = await matrixCall(
-    `${at.homeserver}/_matrix/client/v3/rooms/${room}/send/${part.reaction ? "m.reaction" : "m.room.message"}/${encodeURIComponent(txn)}`,
-    at.token as string,
+    `${at.homeserver}/_matrix/client/v3/rooms/${room}/send/${isReaction ? "m.reaction" : "m.room.message"}/${encodeURIComponent(txn)}`,
+    at.token,
     { body: JSON.stringify(content), method: "PUT" }
   ).catch(throwSendFailure);
   const event = String(sent.event_id);
@@ -232,11 +239,11 @@ async function putEvent(
       bridge,
       (db) =>
         db
-          .query(
-            `select 1 from ${part.reaction ? "reaction" : "message"} where mxid = ?`
+          .query<unknown, [string]>(
+            `select 1 from ${isReaction ? "reaction" : "message"} where mxid = ?`
           )
           .get(event),
-      part.reaction ? BRIDGE_REACTION_SHAPE : BRIDGE_MESSAGE_SHAPE,
+      isReaction ? BRIDGE_REACTION_SHAPE : BRIDGE_MESSAGE_SHAPE,
       at.bridges
     );
   const waitMs = confirmWaitOf(at, part);
@@ -297,17 +304,18 @@ async function upload(
   ).catch((e: unknown) => {
     throw notSent(`the file didn't upload: ${thrownErrorOf(e).message}`);
   });
-  const body = (await res.json().catch(() => ({}))) as { content_uri?: string };
-  if (!(res.ok && body.content_uri)) {
+  const raw: unknown = await res.json().catch(() => ({}));
+  const contentUri =
+    typeof raw === "object" &&
+    raw !== null &&
+    "content_uri" in raw &&
+    typeof raw.content_uri === "string"
+      ? raw.content_uri
+      : "";
+  if (!res.ok || contentUri === "") {
     throw notSent(`the homeserver refused the file: ${res.status}`);
   }
-  return body.content_uri;
-}
-
-/** What the bridge's provisioning says of an identifier (`resolve_identifier`, `create_dm`): the chat's name and room. */
-interface Resolved {
-  dm_room_mxid?: string;
-  name?: string;
+  return contentUri;
 }
 
 /** A network's mappings between Life's ids and the bridge's (the defaults are a bridged network's own, `bridged.ts`), and `at`, which only a test sets. */
@@ -351,7 +359,7 @@ function ownEventOf(
   const prefix = `${bridge}:${chat}/`;
   const stream = id.startsWith(prefix) ? id.slice(prefix.length) : "";
   if (!NUMBER.test(stream)) {
-    return;
+    return undefined;
   }
   const event = withHomeserver(
     synapse,
@@ -363,15 +371,16 @@ function ownEventOf(
         .get(chat, Number(stream))?.id,
     SYNAPSE_EVENT_ORDER_SHAPE
   );
-  return event &&
-    withBridgeDb(
-      bridge,
-      (db) => db.query(MESSAGE_OF).get(event),
-      BRIDGE_MESSAGE_SHAPE,
-      bridges
-    )
-    ? event
-    : undefined;
+  if (event === undefined || event === "") {
+    return undefined;
+  }
+  const hasMessage = withBridgeDb(
+    bridge,
+    (db) => db.query<unknown, [string]>(MESSAGE_OF).get(event) !== null,
+    BRIDGE_MESSAGE_SHAPE,
+    bridges
+  );
+  return hasMessage === true ? event : undefined;
 }
 
 /** Life's id for the message the bridge sent as Matrix event `event` (the reverse of `ownEventOf`); the event when the homeserver doesn't hold it. */
@@ -457,36 +466,49 @@ export function matrixSend(
   });
   /** What the draft names on the bridge: its target event and its mentioned users, or why it can't. */
   const namedBy = (d: Outgoing, { bridges, synapse }: SendAt) => {
-    const target =
-      d.onMessage && eventOf(d.chat, d.onMessage, bridges, synapse);
-    const users = (d.mentions ?? []).map((m) => userOf(m.sender));
-    if (d.onMessage && !target) {
+    const hasOnMessage = d.onMessage !== undefined && d.onMessage !== "";
+    const target = hasOnMessage
+      ? eventOf(d.chat, d.onMessage ?? "", bridges, synapse)
+      : undefined;
+    if (hasOnMessage && (target === undefined || target === "")) {
       return "that message isn't one this chat's bridge holds";
     }
-    return users.every(Boolean)
-      ? { target: target || undefined, users: users as string[] }
-      : "a sender it can't mention is named";
+    const users: string[] = [];
+    for (const m of d.mentions ?? []) {
+      const u = userOf(m.sender);
+      if (u === undefined || u === "") {
+        return "a sender it can't mention is named";
+      }
+      users.push(u);
+    }
+    return {
+      target: target !== undefined && target !== "" ? target : undefined,
+      users,
+    };
   };
   const featuresOf = (chat: string) => {
     const room = roomOf(chat);
-    return room ? roomFeaturesOf(room, where().synapse) : undefined;
+    return room !== undefined && room !== ""
+      ? roomFeaturesOf(room, where().synapse)
+      : undefined;
   };
   /** A chat act's room, his token and the event of his message `id` (when given), or `not done:` (`not sent:` for an edit) why not. */
   const actAt = (chat: string, id?: string, refuse = notDoneLower) => {
     const w = where();
     const room = roomOf(chat);
-    if (!room) {
+    if (room === undefined || room === "") {
       throw refuse(`${bridge} has no bridged room for this chat`);
     }
-    if (!w.token) {
+    if (w.token === undefined || w.token === "") {
       throw refuse("the homeserver holds no account of his");
     }
-    const event = id && eventOf(chat, id, w.bridges, w.synapse);
-    if (id && !event) {
+    const hasId = id !== undefined && id !== "";
+    const event = hasId ? eventOf(chat, id, w.bridges, w.synapse) : undefined;
+    if (hasId && (event === undefined || event === "")) {
       throw refuse("that message isn't one this chat's bridge holds");
     }
     return {
-      event: event || "",
+      event: event ?? "",
       path: `${w.homeserver}/_matrix/client/v3/rooms/${encodeURIComponent(room)}`,
       room,
       token: w.token,
@@ -514,7 +536,7 @@ export function matrixSend(
               clock(),
               edits
             );
-      if (problem) {
+      if (problem !== undefined && problem !== "") {
         throw notSent(problem);
       }
       const built = editContentOf(text, event, {
@@ -542,7 +564,11 @@ export function matrixSend(
         );
       }
     },
-    holds: (chats) => chats.filter((c) => roomOf(c)),
+    holds: (chats) =>
+      chats.filter((c) => {
+        const room = roomOf(c);
+        return room !== undefined && room !== "";
+      }),
     // Join, each upload, then each part's put and the bridge's confirmation.
     limitMs: (d) =>
       CALL_MS +
@@ -565,19 +591,20 @@ export function matrixSend(
     },
     opens: handleOf
       ? async (chat) => {
-          if (!handleOf(chat)) {
-            return;
+          const h = handleOf(chat);
+          if (h === undefined || h === "") {
+            return undefined;
           }
           try {
-            const who = (await provision(
+            const who = await provision(
               bridge,
               `resolve_identifier/${handle(chat)}`
-            )) as Resolved;
-            return who.name ?? handleOf(chat);
+            );
+            return typeof who.name === "string" ? who.name : h;
           } catch (e) {
             // The bridge's answer for a handle the network has no account for.
             if (thrownErrorOf(e).message.startsWith("404 ")) {
-              return;
+              return undefined;
             }
             throw e;
           }
@@ -585,7 +612,7 @@ export function matrixSend(
       : undefined,
     people: (chat) => {
       const room = roomOf(chat);
-      return room
+      return room !== undefined && room !== ""
         ? roomPeopleOf(room, ghostOf(bridge, ""), where().synapse)
         : undefined;
     },
@@ -603,25 +630,34 @@ export function matrixSend(
         throw notSent(named);
       }
       let room = roomOf(d.chat);
-      if (!room && handleOf?.(d.chat)) {
-        room = (
-          (await provision(bridge, `create_dm/${handle(d.chat)}`, {
-            body: "{}",
-            method: "POST",
-          }).catch((e: unknown) => {
-            throw notSent(
-              `${bridge} chat not opened: ${thrownErrorOf(e).message}`
-            );
-          })) as Resolved
-        ).dm_room_mxid;
+      const openHandle = handleOf?.(d.chat);
+      if (
+        (room === undefined || room === "") &&
+        openHandle !== undefined &&
+        openHandle !== ""
+      ) {
+        const created = await provision(bridge, `create_dm/${handle(d.chat)}`, {
+          body: "{}",
+          method: "POST",
+        }).catch((e: unknown) => {
+          throw notSent(
+            `${bridge} chat not opened: ${thrownErrorOf(e).message}`
+          );
+        });
+        room =
+          typeof created.dm_room_mxid === "string"
+            ? created.dm_room_mxid
+            : undefined;
       }
-      if (!room) {
+      if (room === undefined || room === "") {
         throw notSent(`${bridge} holds no room for this chat`);
       }
       const liveFeatures = roomFeaturesOf(room, w.synapse);
       // Life's own ids, as `unsend` takes them back, a half-sent draft's too (a reaction's stay the network's).
       const ids = (es: string[]) =>
-        d.reaction ? es : es.map((e) => idOf(d.chat, e, w.bridges, w.synapse));
+        d.reaction !== undefined && d.reaction !== ""
+          ? es
+          : es.map((e) => idOf(d.chat, e, w.bridges, w.synapse));
       // Each event names its card on his chat page as soon as the homeserver took it: the room shows it from then on,
       // while the bridge's confirmation can take seconds more.
       const sent = sendEvent(
@@ -641,7 +677,9 @@ export function matrixSend(
     },
     takes: (chat) => {
       const room = roomOf(chat);
-      return room ? roomTakesOf(room, at.synapse ?? SYNAPSE) : chatTakesOf();
+      return room !== undefined && room !== ""
+        ? roomTakesOf(room, at.synapse ?? SYNAPSE)
+        : chatTakesOf();
     },
     typing: async (chat, on) => {
       const { path, token } = actAt(chat);
@@ -668,14 +706,18 @@ export function matrixSend(
       if (!mine) {
         throw notDoneLower(`you have no ${key} on that message`);
       }
-      const isGone = () =>
-        !withBridgeDb(
+      const isGone = () => {
+        const row = withBridgeDb(
           bridge,
           (db) =>
-            db.query("select 1 from reaction where mxid = ?").get(mine.id),
+            db
+              .query<unknown, [string]>("select 1 from reaction where mxid = ?")
+              .get(mine.id),
           BRIDGE_REACTION_SHAPE,
           w.bridges
         );
+        return row === null || row === undefined;
+      };
       await redactMatrixEvent(room, mine.id, w, isGone).catch((e: unknown) => {
         if (!(e instanceof Refused)) {
           throw e;
@@ -697,7 +739,10 @@ export function matrixSend(
     unsend: (chat: string, id: string) => {
       const w = where();
       const event = () => eventOf(chat, id, w.bridges, w.synapse);
-      return redactMatrixEvent(roomOf(chat), event(), w, () => !event());
+      return redactMatrixEvent(roomOf(chat), event(), w, () => {
+        const current = event();
+        return current === undefined || current === "";
+      });
     },
     unsendLine: (chat: string, sentAt: string, now: Date) =>
       deleteLineOf(featuresOf(chat), sentAt, now),

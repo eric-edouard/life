@@ -41,7 +41,7 @@ export const readZones = () => keptZones(ZONES);
 /** The owner's time zone at `iso`: the latest record from before it (the first one before them all). */
 export function zoneAt(iso: string) {
   const zone = zoneOf(Date.parse(iso), readZones());
-  if (!zone) {
+  if (typeof zone !== "string" || zone === "") {
     throw new Error("No time zone for this instant");
   }
   return zone;
@@ -49,12 +49,12 @@ export function zoneAt(iso: string) {
 
 /** The recorded zone for a display instant. A bare day or an uninitialized history carries no zone. */
 export function readEventZone(iso?: string | null) {
-  if (!iso?.includes("T")) {
-    return;
+  if (iso?.includes("T") !== true) {
+    return undefined;
   }
   const at = Date.parse(iso);
   if (!Number.isFinite(at)) {
-    return;
+    return undefined;
   }
   return zoneOf(at, readZones());
 }
@@ -99,13 +99,13 @@ export function offsetAt(iso: string, tz = zoneAt(iso)) {
 
 /** Civil-time conversion. Without a zone, choose the first matching historical instant. */
 export function dayStart(date: string, tz?: string, hm = "00:00") {
-  if (!tz) {
+  if (typeof tz !== "string" || tz === "") {
     const first =
       hm === "00:00"
         ? dayRanges(date, undefined, new Date(Date.parse(date) + 3 * DAY))[0]
             ?.from
         : wallInstants(`${date} ${hm}`)[0];
-    if (first) {
+    if (typeof first === "string" && first !== "") {
       return new Date(first);
     }
   }
@@ -237,14 +237,24 @@ function localRanges(
 
 /** UTC intervals whose instants have the requested local dates. Boundaries are half-open and can be disjoint. */
 export function dayRanges(from?: string, to?: string, limit = clock()) {
-  const fromDay = from && isDay(from) ? Date.parse(from) : undefined;
-  const toDay = to && isDay(to) ? Date.parse(daysBefore(to, -1)) : undefined;
+  const fromDay =
+    typeof from === "string" && from !== "" && isDay(from)
+      ? Date.parse(from)
+      : undefined;
+  const toDay =
+    typeof to === "string" && to !== "" && isDay(to)
+      ? Date.parse(daysBefore(to, -1))
+      : undefined;
   return localRanges(
     fromDay,
     toDay,
-    from && fromDay === undefined ? Date.parse(from) : Number.NEGATIVE_INFINITY,
+    typeof from === "string" && from !== "" && fromDay === undefined
+      ? Date.parse(from)
+      : Number.NEGATIVE_INFINITY,
     Math.min(
-      to && toDay === undefined ? Date.parse(to) : Number.POSITIVE_INFINITY,
+      typeof to === "string" && to !== "" && toDay === undefined
+        ? Date.parse(to)
+        : Number.POSITIVE_INFINITY,
       limit.getTime()
     ),
     readZones()
@@ -260,7 +270,9 @@ export function wallInstants(local: string) {
     edge - DAY,
     edge + DAY,
     readZones()
-  ).flatMap(({ from }) => (from ? [from] : []));
+  ).flatMap(({ from }) =>
+    typeof from === "string" && from !== "" ? [from] : []
+  );
 }
 
 /** The concrete occurrences of a historical local minute, even if the zone changed during it. */
@@ -276,7 +288,9 @@ export function wallMinuteRanges(
     end + DAY,
     readZones(),
     true
-  ).flatMap(({ from, to }) => (from ? [{ from, to }] : []));
+  ).flatMap(({ from, to }) =>
+    typeof from === "string" && from !== "" ? [{ from, to }] : []
+  );
 }
 
 /** The outer bounds for consumers that need a coarse interval before checking individual dates. */

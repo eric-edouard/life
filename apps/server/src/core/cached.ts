@@ -48,7 +48,7 @@ export class BoundedCache<K, V> {
   get(key: K): V | undefined {
     const entry = this.entries.get(key);
     if (!entry) {
-      return;
+      return undefined;
     }
     this.entries.delete(key);
     this.entries.set(key, entry);
@@ -59,7 +59,7 @@ export class BoundedCache<K, V> {
     const keyWeight = retainedBytesOf(key);
     const bytes = weight ?? retainedBytesOf(value);
     const entry: CacheEntry<V> = { value, weight: keyWeight + bytes };
-    const same = old && old.value === value;
+    const same = old !== undefined && old.value === value;
     if (same) {
       this.retained -= old.weight;
       this.entries.delete(key);
@@ -180,8 +180,10 @@ const settledTyped = <T>(
 ): T => (settled ? (settled.value as T) : fallback);
 
 const deferRefresh = (fn: () => Promise<void>): void => {
-  const timer = setTimeout(fn, 0);
-  timer.unref?.();
+  const timer = setTimeout(() => {
+    void fn();
+  }, 0);
+  timer.unref();
 };
 
 /**

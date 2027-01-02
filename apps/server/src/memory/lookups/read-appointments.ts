@@ -87,7 +87,7 @@ async function readWrittenAppointment(
   const id =
     q.appointment ??
     [...byAppointment.keys()].find((k) => pushIdOf(k) === q.pushId);
-  if (!id) {
+  if (typeof id !== "string" || id === "") {
     return null;
   }
   const last = byAppointment.get(id);
@@ -100,7 +100,9 @@ async function readWrittenAppointment(
   const arrivals = readArrivalAppointments(
     now,
     undefined,
-    firstAt && iso(Date.parse(firstAt) - ARRIVAL_APPOINTMENT_DAYS * DAY),
+    typeof firstAt === "string" && firstAt !== ""
+      ? iso(Date.parse(firstAt) - ARRIVAL_APPOINTMENT_DAYS * DAY)
+      : undefined,
     undefined,
     restored
   );

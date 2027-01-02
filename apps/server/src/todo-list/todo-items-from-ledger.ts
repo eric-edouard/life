@@ -85,7 +85,10 @@ function apply(it: LedgerTodoItem, a: LedgerEntry) {
   }
   if (!tried) {
     it.deepLinkId = (a.after.deepLinkId as string | undefined) ?? it.deepLinkId;
-    it.removedAt = after.deleted ? a.at : it.removedAt;
+    it.removedAt =
+      after.deleted !== undefined && after.deleted !== null
+        ? a.at
+        : it.removedAt;
     const closed = !isOpenTodoItem(it);
     it.closedAt = closed ? (it.closedAt ?? a.at) : undefined;
     it.lastClosedAt = isTickedOrRemoved(it) ? it.closedAt : it.lastClosedAt;
@@ -101,10 +104,17 @@ export function todoItemsOf(
   for (const a of actions) {
     const n = a.target;
     // A move can give a new id: the line's `before` has the old one (in the same backend).
+    const beforeId = a.before?.id;
     const from =
-      a.before?.id === undefined
+      beforeId === undefined
         ? n
-        : `${n.slice(0, n.indexOf(":"))}:${a.before.id}`;
+        : `${n.slice(0, n.indexOf(":"))}:${
+            typeof beforeId === "string" ||
+            typeof beforeId === "number" ||
+            typeof beforeId === "boolean"
+              ? `${beforeId}`
+              : JSON.stringify(beforeId)
+          }`;
     const opens =
       (a.kind === "add" || a.kind === "import") && a.result === "ok";
     const previous = items.get(from);
@@ -156,7 +166,7 @@ export const isTickedOrRemoved = ({
 
 /** Whether an item is still open: not ticked, not removed, not lost. */
 export const isOpenTodoItem = ({ fields: f }: Pick<LedgerTodoItem, "fields">) =>
-  !(f.completed || f.deleted || f.lost);
+  !(Boolean(f.completed) || Boolean(f.deleted) || Boolean(f.lost));
 
 /** His items still open, as the ledger holds them: of one backend (`prefix`) or all. */
 export const openTodoItemsOf = (

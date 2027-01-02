@@ -218,7 +218,7 @@ function inPersonOf(
       h.speakers.map((v) => heardPerson(people.resolve, v.id, v.name))
     );
     for (const ref of refs) {
-      if (ref) {
+      if (ref !== null && ref !== "") {
         out.set(ref, [...(out.get(ref) ?? []), h]);
       }
     }
@@ -410,13 +410,14 @@ export async function planHistoryWork(
 ) {
   const history = addOnOf("histories");
   const from = o.from ?? history?.from;
-  if (!(history || (o.estimate && from))) {
-    if (o.refuseWhenOff) {
+  const hasFrom = from !== undefined && from !== "";
+  if (!(history || (o.estimate === true && hasFrom))) {
+    if (o.refuseWhenOff === true) {
       throw new Error("the `histories` add-on is off");
     }
     return null;
   }
-  if (!from) {
+  if (!hasFrom) {
     return null;
   }
   const readAt = clock();
@@ -460,7 +461,7 @@ export async function planHistoryWork(
       today: o.today,
     };
     const found =
-      isUnchanged && was
+      was !== undefined && isUnchanged
         ? {
             dropped: new Map(Object.entries(was.dropped ?? {})),
             stories: new Set(was.stories),

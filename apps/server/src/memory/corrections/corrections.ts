@@ -68,7 +68,7 @@ export const correctionOfAnswer = (
     ? {
         at,
         kind,
-        note: `rated ${answer}${note ? `: ${note}` : ""}`,
+        note: `rated ${answer}${typeof note === "string" && note !== "" ? `: ${note}` : ""}`,
         observations: [ref],
         schemaVersion: 1,
       }
@@ -198,7 +198,11 @@ export const isRereadSince = (
   at: string
 ) => {
   const since = rereads.get(unit);
-  return !!since && Date.parse(since) > Date.parse(at);
+  return (
+    typeof since === "string" &&
+    since !== "" &&
+    Date.parse(since) > Date.parse(at)
+  );
 };
 
 /** The fact checks as he was shown them: every one, in the order written (the old ones drawn at night, an ending check with his answer). */

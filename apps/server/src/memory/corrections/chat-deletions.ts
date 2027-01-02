@@ -60,7 +60,10 @@ export const chatMessagesShownOf = (
             // A sticker's words are its alt (its text is ""): a cut on it blanks there.
             sticker: m.sticker && {
               ...m.sticker,
-              alt: m.sticker.alt && blankCuts(m.sticker.alt, cuts),
+              alt:
+                typeof m.sticker.alt === "string" && m.sticker.alt !== ""
+                  ? blankCuts(m.sticker.alt, cuts)
+                  : m.sticker.alt,
             },
             text: blankCuts(m.text, cuts),
           },

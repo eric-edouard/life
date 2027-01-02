@@ -87,15 +87,14 @@ test("fetch-chat-is-agents-view: a chat ref opens its name, source and read_chat
     why: "no chat chat:line|!nobody:life.local on a source that is on",
   });
   // Through `fetch`'s one entry, with no such source on: said, never thrown.
+  const opened = await openById(
+    "chat:whatsapp|33600000009@s.whatsapp.net",
+    undefined,
+    undefined,
+    () => Promise.resolve("")
+  );
   expect(
-    String(
-      await openById(
-        "chat:whatsapp|33600000009@s.whatsapp.net",
-        undefined,
-        undefined,
-        () => Promise.resolve("")
-      )
-    )
+    typeof opened === "string" ? opened : JSON.stringify(opened)
   ).toContain(
     "(no chat chat:whatsapp|33600000009@s.whatsapp.net on a source that is on)"
   );

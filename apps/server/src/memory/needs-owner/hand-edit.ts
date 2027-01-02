@@ -56,7 +56,7 @@ function editedDraftOf(draft: StoredDraft, edits: readonly BubbleEdit[]) {
   const old = bubblesOf(draft);
   const n = Math.max(old.length, 1);
   if (
-    draft.reaction ||
+    (typeof draft.reaction === "string" && draft.reaction !== "") ||
     draft.forwards ||
     edits.length === 0 ||
     new Set(edits.map((e) => e.i)).size !== edits.length ||
@@ -74,7 +74,10 @@ function editedDraftOf(draft: StoredDraft, edits: readonly BubbleEdit[]) {
     (_, i) => changed.get(i)?.text ?? old[i] ?? ""
   );
   const was =
-    draft.translations ?? (draft.translation ? [draft.translation] : []);
+    draft.translations ??
+    (typeof draft.translation === "string" && draft.translation !== ""
+      ? [draft.translation]
+      : []);
   const translations = texts.map((_, i) =>
     changed.has(i) ? changed.get(i)?.translation : was[i]
   );

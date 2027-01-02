@@ -232,7 +232,7 @@ function readChatList(
 
 /** A mute's end as the network keeps it (Apple seconds): an instant, "always" when it is years away, none once past. */
 const mutedUntilOf = (seconds: number | null, now: number) => {
-  if (!seconds) {
+  if (seconds === null || seconds === 0) {
     return null;
   }
   const until = fromAppleS(seconds).getTime();
@@ -283,9 +283,12 @@ function readThroughOf(ctx: Ctx, chats: string[], now: number) {
   const rows = withWhatsappStore(
     ctx,
     (db) => {
-      const hasPush = db
-        .query("select 1 from sqlite_master where name = 'ZWACHATPUSHCONFIG'")
-        .get();
+      const hasPush =
+        db
+          .query<unknown, []>(
+            "select 1 from sqlite_master where name = 'ZWACHATPUSHCONFIG'"
+          )
+          .get() !== null;
       return db
         .query<
           {
@@ -306,7 +309,7 @@ function readThroughOf(ctx: Ctx, chats: string[], now: number) {
   );
   for (const [chat, sessions] of Map.groupBy(
     rows,
-    (r) => keys.get(r.jid) as string
+    (r) => keys.get(r.jid) ?? r.jid
   )) {
     const muted = Math.max(...sessions.map((s) => s.muted ?? 0));
     through.set(chat, {
@@ -427,13 +430,16 @@ function readChanged(ctx: Ctx, from: Record<string, number>) {
           from,
           to
         );
-        for (const r of rows.filter((x) => x.chat !== null)) {
-          const chat = canonical(r.chat as string);
+        for (const r of rows) {
+          if (r.chat === null) {
+            continue;
+          }
+          const chat = canonical(r.chat);
           chats.add(chat);
           messages.set(
             archivedMessageId(
               "whatsapp",
-              r.chat as string,
+              r.chat,
               r.id.replace(/^bridge-delete:/, "")
             ),
             chat
@@ -478,7 +484,7 @@ function readVersions(ctx: Ctx, id: string) {
 function readFile(ctx: Ctx, id: string, part: FilePart) {
   const parts = idPartsOf("whatsapp", id);
   if (!parts) {
-    return;
+    return undefined;
   }
   return withWhatsappReadArchive(
     ctx,
@@ -547,7 +553,7 @@ export function whatsappMessaging({
         WHATSAPP_PORTAL_ROOM_SHAPE,
         bridges
       );
-      return id
+      return id !== undefined && id !== ""
         ? whatsappChatKeyOf(
             id,
             readWhatsappLidPhones(ctx.bridges, ctx.whatsapp)

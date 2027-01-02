@@ -150,7 +150,10 @@ export function readLine(key: Key, line: string): PageLine {
 
 export function parsePage(text: string): Parsed | null {
   const front = FRONT.exec(text);
-  const meta = PageMeta.safeParse(front?.[1] ? parse(front[1]) : null);
+  const front1 = front?.[1];
+  const meta = PageMeta.safeParse(
+    typeof front1 === "string" && front1 !== "" ? parse(front1) : null
+  );
   if (!(front && meta.success)) {
     return null;
   }
@@ -268,17 +271,21 @@ export function homePageOf(
   truth: Pick<Truth, "projects">,
   paged: ReadonlySet<string>
 ) {
-  if (o.about && (o.about === OWNER || paged.has(o.about))) {
+  if (
+    typeof o.about === "string" &&
+    o.about !== "" &&
+    (o.about === OWNER || paged.has(o.about))
+  ) {
     return o.about;
   }
   const people = othersIn(o.subjects);
   const person = people.length === 1 ? people[0] : undefined;
-  if (person && paged.has(person)) {
+  if (typeof person === "string" && person !== "" && paged.has(person)) {
     return person;
   }
   for (const e of o.subjects) {
     const area = truth.projects.find((p) => `project:${p.id}` === e)?.area;
-    if (area) {
+    if (typeof area === "string" && area !== "") {
       return `area:${area}`;
     }
   }
@@ -286,11 +293,11 @@ export function homePageOf(
     people.length === 0 &&
     o.subjects.includes(OWNER) &&
     !o.unmapped &&
-    (PROFILE.has(o.type) || !o.area)
+    (PROFILE.has(o.type) || typeof o.area !== "string" || o.area === "")
   ) {
     return OWNER;
   }
-  return o.area ? `area:${o.area}` : null;
+  return typeof o.area === "string" && o.area !== "" ? `area:${o.area}` : null;
 }
 
 /**
@@ -308,7 +315,7 @@ export function placed<T extends Observation & { unmapped: boolean }>(
   const homes = Map.groupBy(
     lines.flatMap((o) => {
       const home = homePageOf(o, truth, paged);
-      return home ? [{ home, o }] : [];
+      return typeof home === "string" && home !== "" ? [{ home, o }] : [];
     }),
     (h) => h.home
   );
@@ -504,7 +511,7 @@ export function checkReply(reply: unknown, c: ReplyLimits) {
       }
       const l = { ...r.data, cites: [...new Set(r.data.cites)] };
       const reason = whyNot(l, c, used, said, l.section ?? "earlier");
-      if (reason) {
+      if (typeof reason === "string") {
         rejects.push({ reason, text: l.text });
         return [];
       }
@@ -528,15 +535,17 @@ export function checkReply(reply: unknown, c: ReplyLimits) {
     const cites = r.success ? [...new Set(r.data.cites)] : [];
     const added = cites.filter((id) => c.fresh.has(id) && !used.has(id));
     const grows =
-      added.length > 0 && !!was?.line.cites.every((id) => cites.includes(id));
+      added.length > 0 &&
+      was?.line.cites.every((id) => cites.includes(id)) === true;
     if (!(r.success && was && (c.changed.has(r.data.line) || grows))) {
       rejects.push({ reason: "unchanged-line", text: JSON.stringify(raw) });
       continue;
     }
     const reason =
-      ((cites.length === 0 || !cites.every(known)) && "bad-cite") ||
-      whyNotWords(r.data.text, was.line.text, said);
-    if (reason) {
+      cites.length === 0 || !cites.every(known)
+        ? "bad-cite"
+        : whyNotWords(r.data.text, was.line.text, said);
+    if (typeof reason === "string") {
       rejects.push({ reason, text: r.data.text });
     } else {
       rewrite.set(r.data.line, { cites, text: r.data.text });
@@ -718,7 +727,10 @@ export const headingOf = (line: string) => HEADING.exec(line)?.[1];
 /** A page as readers show it: `bodyOf` without the sections its layout freezes (`layoutOf`); the file keeps them. */
 export function shownBody(text: string) {
   const page = parsePage(text)?.meta.page;
-  const frozen = page ? frozenTitles(page) : new Set<string>();
+  const frozen =
+    typeof page === "string" && page !== ""
+      ? frozenTitles(page)
+      : new Set<string>();
   let skip = false;
   return bodyOf(text)
     .split("\n")

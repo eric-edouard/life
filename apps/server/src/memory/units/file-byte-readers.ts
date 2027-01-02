@@ -19,7 +19,7 @@ export const fileByteReadersNow = (): readonly FileBytesReader[] =>
 
 /** Whether a source's on-demand reader gets a file's bytes (a Gmail file): the network, not this Mac. */
 export const isReadOnDemand = (f: SourceFile): boolean =>
-  fileByteReaders.some((r) => r.canRead?.(f));
+  fileByteReaders.some((r) => r.canRead?.(f) === true);
 
 /** Whether Life can get a file's bytes: on this Mac, or via a source's on-demand `readFileBytes`. */
 export const isOnHand = (f: SourceFile): boolean =>

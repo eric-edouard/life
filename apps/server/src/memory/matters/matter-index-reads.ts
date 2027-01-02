@@ -343,7 +343,7 @@ export const readDismissedMatterIds = (
 ) =>
   new Set(
     readOpenMatters(d, file, index).flatMap((m) =>
-      m.dismissedAt ? [m.id] : []
+      typeof m.dismissedAt === "string" && m.dismissedAt !== "" ? [m.id] : []
     )
   );
 

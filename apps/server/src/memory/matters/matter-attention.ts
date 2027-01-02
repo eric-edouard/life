@@ -54,8 +54,10 @@ export function attentionGateOf(
   level: InterruptionLevel = PREFERENCE_DEFAULTS.minInterruptImpact
 ): "hidden" | "quiet" | undefined {
   if (
-    (m.deferredAt && !changed) ||
-    (m.snoozedUntil && Date.parse(m.snoozedUntil) > now.getTime())
+    (typeof m.deferredAt === "string" && m.deferredAt !== "" && !changed) ||
+    (typeof m.snoozedUntil === "string" &&
+      m.snoozedUntil !== "" &&
+      Date.parse(m.snoozedUntil) > now.getTime())
   ) {
     return "hidden";
   }
@@ -80,10 +82,13 @@ export function changedSinceShownOf(
   if (change !== "deadline_advanced") {
     return true;
   }
+  const notifiedDeadline = notified?.deadline;
   return (
-    !!deadline &&
-    !!notified?.deadline &&
-    Date.parse(deadline) < Date.parse(notified.deadline)
+    typeof deadline === "string" &&
+    deadline !== "" &&
+    typeof notifiedDeadline === "string" &&
+    notifiedDeadline !== "" &&
+    Date.parse(deadline) < Date.parse(notifiedDeadline)
   );
 }
 

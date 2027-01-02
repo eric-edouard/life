@@ -89,7 +89,9 @@ export const oneLineOf = (s: string, max: number) =>
 
 /** A reaction target quote, absent after every word was cut. */
 export const reactionQuoteOf = (onText?: string) =>
-  onText ? oneLineOf(redact(onText), 120) : "";
+  typeof onText === "string" && onText !== ""
+    ? oneLineOf(redact(onText), 120)
+    : "";
 
 /** What a unit holding his marks adds to its text (`voiceText`, words.ts): kept, not weighed. */
 export const MARKED = "[He asked Life to keep what he says here.]";
@@ -157,9 +159,10 @@ export function textOf(
 ) {
   if (e.reaction) {
     const sender = e.reaction.onSender;
-    const speaker = sender
-      ? speakerOf(e.source, { fromMe: sender === "me", sender }, resolve)
-      : "unknown sender";
+    const speaker =
+      typeof sender === "string" && sender !== ""
+        ? speakerOf(e.source, { fromMe: sender === "me", sender }, resolve)
+        : "unknown sender";
     const who = speaker.startsWith(UNKNOWN)
       ? sender
       : speaker.replace(PERSON, "");
@@ -207,7 +210,11 @@ export function oneToOnePersonOf(
     return null;
   }
   const named =
-    o.chatName && kindOf(o.source) !== "mail" ? resolve(o.chatName) : null;
+    typeof o.chatName === "string" &&
+    o.chatName !== "" &&
+    kindOf(o.source) !== "mail"
+      ? resolve(o.chatName)
+      : null;
   const person = [...o.others].find((x) => x.startsWith("person:"));
   // A chat only he wrote in is with whoever its key names (its source's `handleOf`: a WhatsApp id holds a phone).
   const keyed = sourceOf(o.source).handleOf?.(o.chat) ?? o.chat;
