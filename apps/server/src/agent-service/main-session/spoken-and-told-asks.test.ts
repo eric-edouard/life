@@ -63,6 +63,7 @@ import {
   readSpokenAndForwardedOwnerAsksCursor,
   saveSpokenAndForwardedOwnerAsksCursor,
 } from "../store/agent-service-writes";
+import { openTakerOf } from "../store/forwarded-ask-reads";
 import { readUnsentThreadPushes } from "../store/thread-push-queue";
 import { blankThreadEntries, liveActivityRowsOf } from "../store/thread-writes";
 import {
@@ -789,6 +790,23 @@ test("his words told to one agent go there; its agent ended, to a worker the age
     apart.includes(id) ? [place] : []
   );
   expect(new Set([on, ...takers]).size).toBe(3);
+  // A taker moved to a matter since, either way a move is kept, takes no more of them: they start another worker.
+  const { db } = d.s.agentService;
+  seeding(db).run("update assignment set matter_id = ? where id = ?", [
+    "matter_00000000a001",
+    takers[0] ?? "",
+  ]);
+  seeding(db).run("insert into cursor (name, value) values (?, ?)", [
+    `subject:${takers[1]}`,
+    "{}",
+  ]);
+  expect(others.map((ended) => openTakerOf(db, ended))).toEqual([
+    undefined,
+    undefined,
+  ]);
+  // In requests-only mode, one opened before the period takes none either.
+  expect(openTakerOf(db, to)).toBe(on);
+  expect(openTakerOf(db, to, "2999-01-01T00:00:00.000Z")).toBeUndefined();
   expect(
     readSpokenAndForwardedOwnerAsksCursor(d.s.agentService.db).waiting
   ).toEqual([]);

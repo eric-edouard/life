@@ -627,7 +627,9 @@ export async function receiveSpokenAndForwardedOwnerAsks(
             if (forwardedAskReceiptOf(db, a.id)) {
               return [];
             }
-            const taker = openTakerOf(db, to);
+            const taker = places.has(to)
+              ? undefined
+              : openTakerOf(db, to, since);
             const target =
               places.get(to) ??
               (taker === undefined ? undefined : { assignment: taker }) ??

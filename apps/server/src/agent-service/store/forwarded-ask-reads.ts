@@ -3,7 +3,10 @@ import type { Database } from "bun:sqlite";
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
 import { askFilePathOf, askFilesOf } from "../../agent-service-reads/ask-files";
 import { isQuestionAskKey } from "../../agent-service-reads/open-questions";
-import { currentSubjectOf } from "../../agent-service-reads/requested-work";
+import {
+  currentSubjectOf,
+  subjectCursorOf,
+} from "../../agent-service-reads/requested-work";
 import { shownEntryOf } from "../../agent-service-reads/thread-reads";
 import { notDone, Refused } from "../../core/refused";
 import { ownerWorkSince } from "../../core/settings";
@@ -25,15 +28,21 @@ export const forwardedAskReceiptOf = (db: Database, ask: string) =>
     )
     .get(ASK_TOLD, ask);
 
-/** The open assignment of an active agent that last took his words told to assignment `to` after it ended, or undefined. */
-export const openTakerOf = (db: Database, to: string) =>
+/**
+ * The open assignment of an active agent that last took his words told to assignment `to` after it ended, or undefined.
+ * Never one moved to a matter since, nor, in requests-only mode, one opened before `since`. The cross joins start from
+ * the active agents: by event name, SQLite reads every ask ever told.
+ */
+export const openTakerOf = (db: Database, to: string, since = "1970-01-01") =>
   db
-    .query<{ id: string }, [string, string]>(
-      `select s.id from event e join assignment s on s.id = e.assignment_id join agent a on a.id = s.agent_id
-       where e.name = ? and json_extract(e.payload, '$.by.to') = ? and s.closed_at is null and a.status = 'active'
+    .query<{ id: string }, [string, string, string]>(
+      `select s.id from agent a cross join assignment s on s.agent_id = a.id cross join event e on e.assignment_id = s.id
+       where a.status = 'active' and s.closed_at is null and s.matter_id is null and julianday(s.opened_at) >= julianday(?)
+         and not exists (select 1 from cursor c where c.name = '${subjectCursorOf("")}' || s.id)
+         and e.name = ? and json_extract(e.payload, '$.by.to') = ?
        order by e.rowid desc limit 1`
     )
-    .get(ASK_TOLD, to)?.id;
+    .get(since, ASK_TOLD, to)?.id;
 
 /** Told ask ids received by assignment `assignmentId`, newest first. */
 export const askIdsReceivedBy = (db: Database, assignmentId: string) =>
