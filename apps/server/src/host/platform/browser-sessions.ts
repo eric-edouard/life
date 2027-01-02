@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 
-import type { BrowserContext, Page } from "@browserbasehq/stagehand";
+import type { Page } from "@browserbasehq/stagehand";
 import { z } from "zod";
 
 import { clock, MIN, SECOND } from "../../core/clock";
@@ -43,6 +43,7 @@ import { typeCard, typeTapped } from "./card-field";
 //   computer is locked on Mac and Windows; no agent reads or acts in it ever again, and closing the card destroys it.
 
 const IDLE_MS = 5 * MIN;
+const MAX_OPEN_BROWSERS = 3;
 /** How long the owner has a browser handed to him (`mode: "page"`). */
 const HIS_MS = 30 * MIN;
 /** How long a page's CAPTCHA waits on him, before the browser is the agent's again. */
@@ -56,6 +57,22 @@ const TREE_CHARS = 20_000;
 const ERROR_PAGE = "chrome-error:";
 const TIMED_OUT = /timed out/iu;
 
+/** What a session needs of the page it drives. */
+type KeptPage = Pick<
+  Page,
+  | "goBack"
+  | "goto"
+  | "keyPress"
+  | "locator"
+  | "pageId"
+  | "screenshot"
+  | "snapshot"
+  | "title"
+  | "url"
+> & {
+  evaluate: (expression: string | (() => unknown)) => Promise<unknown>;
+};
+
 /** What a session needs of the browser it keeps. */
 type KeptBrowser = Pick<
   IsolatedBrowserSession,
@@ -66,7 +83,12 @@ type KeptBrowser = Pick<
   | "takeDialogs"
   | "takeOverDialogs"
 > & {
-  browser: { context: Pick<BrowserContext, "activePage" | "pages"> };
+  browser: {
+    context: {
+      activePage: () => Promise<KeptPage | undefined>;
+      pages: () => Promise<KeptPage[]>;
+    };
+  };
 };
 
 type Launch = () => Promise<KeptBrowser>;
@@ -102,11 +124,19 @@ interface OpenBrowser {
   isBusy: boolean;
   /** Handed to the owner one-way: never an agent's again. */
   isHis: boolean;
+  lastUsedAt: number;
   ownerHold?: BrowserOwnerHold | undefined;
   /** What the agent last saw. */
   shown?: PageTree;
 }
 const open = new Map<string, OpenBrowser>();
+let starting = 0;
+
+const oldestIdleSessionId = (): string | undefined =>
+  [...open]
+    .filter(([, s]) => !s.isBusy && !s.isHis && s.ownerHold === undefined)
+    .sort(([, a], [, b]) => a.lastUsedAt - b.lastUsedAt)[0]?.[0];
+
 /** Recent reason why a `mode: "page"` browser ended so the phone distinguishes timeout from unexpected close. */
 const endedReasons = new Map<string, "closed" | "timedOut">();
 const MAX_ENDED_REASONS = 64;
@@ -162,7 +192,7 @@ const idleTimerOf = (
 };
 
 /** The page in front: a popup the last act opened, else the one it was on. */
-const frontPageOf = async (browser: KeptBrowser): Promise<Page> => {
+const frontPageOf = async (browser: KeptBrowser): Promise<KeptPage> => {
   const { context } = browser.browser;
   const page = (await context.activePage()) ?? (await context.pages())[0];
   if (page === undefined) {
@@ -171,8 +201,10 @@ const frontPageOf = async (browser: KeptBrowser): Promise<Page> => {
   return page;
 };
 
+const PageDoc = z.object({ document: z.number(), isLoaded: z.boolean() });
+
 const readTree = async (
-  page: Page
+  page: KeptPage
 ): Promise<
   PageTree & {
     isLoaded: boolean;
@@ -180,17 +212,19 @@ const readTree = async (
     xpathMap: Record<string, string>;
   }
 > => {
-  const { document, isLoaded } = await page.evaluate(() => ({
-    document: performance.timeOrigin,
-    isLoaded: globalThis.document.readyState === "complete",
-  }));
+  const { document, isLoaded } = PageDoc.parse(
+    await page.evaluate(() => ({
+      document: performance.timeOrigin,
+      isLoaded: globalThis.document.readyState === "complete",
+    }))
+  );
   const { formattedTree, urlMap, xpathMap } = await page.snapshot();
   return { document, isLoaded, tree: formattedTree, urlMap, xpathMap };
 };
 
 /** The tree once the page loaded and reads the same twice, or as it is after `SETTLE_MS`; a read torn by a navigation is tried again. */
 const settledTreeOf = async (
-  page: Page
+  page: KeptPage
 ): Promise<PageTree & { isLoaded: boolean }> => {
   const until = clock().getTime() + SETTLE_MS;
   let last: PageTree | undefined;
@@ -450,6 +484,7 @@ export const releaseOwnerBrowser = async (id: string): Promise<void> => {
     return;
   }
   session.ownerHold = undefined;
+  session.lastUsedAt = clock().getTime();
   clearTimeout(session.idle);
   session.idle = idleTimerOf(id);
   await unshapeForCaptcha(hold);
@@ -609,19 +644,13 @@ const runUse = async (
   session: OpenBrowser,
   use: Exclude<BrowserUse, { kind: "close" | "start" }>
 ): Promise<Exclude<BrowserUseAnswer, { error: string }>> => {
-  if (use.kind === "hand") {
-    return await handToOwner(id, session);
-  }
-  if (use.kind === "captcha") {
-    return await holdForCaptcha(id, session);
-  }
+  if (use.kind === "hand") return await handToOwner(id, session);
+  if (use.kind === "captcha") return await holdForCaptcha(id, session);
   if (use.kind === "screenshot") {
     const image = await (await frontPageOf(session.browser)).screenshot();
     return { image: Buffer.from(image).toString("base64") };
   }
-  if (use.kind === "look") {
-    return await viewOf(id, session, use.from);
-  }
+  if (use.kind === "look") return await viewOf(id, session, use.from);
   await act(session, use);
   return await viewOf(id, session);
 };
@@ -632,8 +661,23 @@ const startSession = async (
   launch: Launch,
   limitMs?: number
 ): Promise<Exclude<BrowserUseAnswer, { error: string }>> => {
+  while (open.size + starting >= MAX_OPEN_BROWSERS) {
+    const evictId = oldestIdleSessionId();
+    if (evictId === undefined)
+      throw notDone(
+        `at most ${MAX_OPEN_BROWSERS} browsers can stay open at once: close one first or wait for a busy one to finish.`
+      );
+    await closeSession(evictId);
+  }
   const id = `web_${randomBytes(8).toString("hex")}`;
   let isLate = false;
+  let reserved = true;
+  starting += 1;
+  const unreserve = () => {
+    if (!reserved) return;
+    reserved = false;
+    starting -= 1;
+  };
   const start = async () => {
     const browser = await launch();
     if (isLate) {
@@ -645,7 +689,9 @@ const startSession = async (
       idle: idleTimerOf(id),
       isBusy: false,
       isHis: false,
+      lastUsedAt: clock().getTime(),
     });
+    unreserve();
     try {
       return await runBrowserUse({ id, kind: "goto", url });
     } catch (error) {
@@ -653,14 +699,18 @@ const startSession = async (
       throw error;
     }
   };
-  return await withinLimit(
-    start(),
-    async () => {
-      isLate = true;
-      await closeSession(id);
-    },
-    limitMs
-  );
+  try {
+    return await withinLimit(
+      start(),
+      async () => {
+        isLate = true;
+        await closeSession(id);
+      },
+      limitMs
+    );
+  } finally {
+    unreserve();
+  }
 };
 
 /** One use of an agent's open browser (`life browser start`, `click`, …), one at a time per session. */
@@ -696,6 +746,7 @@ export const runBrowserUse = async (
     throw notDone("the browser is still on your last command.");
   }
   session.isBusy = true;
+  session.lastUsedAt = clock().getTime();
   clearTimeout(session.idle);
   try {
     return await withinLimit(runUse(use.id, session, use), () =>
@@ -710,6 +761,7 @@ export const runBrowserUse = async (
     throw error;
   } finally {
     session.isBusy = false;
+    session.lastUsedAt = clock().getTime();
     if (open.has(use.id)) {
       clearTimeout(session.idle);
       const hold = ownerHoldOf(use.id);

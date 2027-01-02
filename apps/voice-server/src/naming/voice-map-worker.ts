@@ -2,12 +2,15 @@
 // Each instance runs one job (`items` for GET /naming-queue, `projection` for GET /speakers/map, `likeness` for
 // GET /turns/latest)
 // so a heavy 3D PCA map build never blocks the phone's naming queue.
+import { tendHeap } from "@life/server/src/core/log";
 import { connect } from "@voice/db";
 
 import { closeArchive } from "../store/archive";
 import { readNamingSnapshot } from "../store/naming-rows";
 import { namingQueue } from "./naming-queue";
 import { readRecentLikeness } from "./sounds-like";
+
+tendHeap("voice-map-worker");
 
 interface WorkerInit {
   file: string;

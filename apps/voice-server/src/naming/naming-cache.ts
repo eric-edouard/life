@@ -16,6 +16,7 @@ import type { readVoiceMap } from "./naming-queue";
 import type { readRecentLikeness } from "./sounds-like";
 
 export const MAP_RETRY_DELAY = MIN / 2;
+const IDLE_WORKER_MS = 2 * MIN;
 
 type VoiceMap = ReturnType<typeof readVoiceMap> & { building?: boolean };
 
@@ -34,7 +35,8 @@ function workerSlot<T>(
   db: Db,
   kind: "items" | "likeness" | "projection",
   label: string,
-  workerUrl: string
+  workerUrl: string,
+  idle?: { clearValue: boolean; ms: number }
 ) {
   let worker: Worker | null = null;
   let value: T | null = null;
@@ -43,12 +45,36 @@ function workerSlot<T>(
     | (ReturnType<typeof Promise.withResolvers<void>> & { revision: number })
     | null = null;
   let failure: { revision: number; retryAt: number } | null = null;
+  let idleTimer: ReturnType<typeof setTimeout> | undefined;
 
+  const clearIdle = () => {
+    clearTimeout(idleTimer);
+    idleTimer = undefined;
+  };
   const close = () => {
-    worker?.terminate();
+    clearIdle();
+    const w = worker;
     worker = null;
+    w?.terminate();
     pending?.resolve();
     pending = null;
+  };
+  const scheduleIdle = () => {
+    if (!idle || !worker || pending) {
+      return;
+    }
+    clearIdle();
+    idleTimer = setTimeout(() => {
+      if (pending) {
+        return;
+      }
+      close();
+      if (idle.clearValue) {
+        value = null;
+        seen = null;
+      }
+    }, idle.ms);
+    idleTimer.unref();
   };
   const failed = (error: unknown) => {
     if (pending) {
@@ -67,6 +93,7 @@ function workerSlot<T>(
       seen !== revision &&
       !(failure?.revision === revision && clock().getTime() < failure.retryAt)
     ) {
+      clearIdle();
       if (worker) {
         worker.postMessage(null);
       } else {
@@ -84,6 +111,7 @@ function workerSlot<T>(
           failure = null;
           pending?.resolve();
           pending = null;
+          scheduleIdle();
         };
         w.onerror = (event) => {
           if (worker === w) {
@@ -99,6 +127,8 @@ function workerSlot<T>(
         worker.postMessage({ file, kind });
       }
       pending = { ...Promise.withResolvers<void>(), revision };
+    } else {
+      scheduleIdle();
     }
     return { building: pending !== null, seen, value };
   };
@@ -132,13 +162,15 @@ export function queueCache(db: Db, workerUrl: string) {
     db,
     "projection",
     "voice map",
-    workerUrl
+    workerUrl,
+    { clearValue: false, ms: IDLE_WORKER_MS }
   );
   const likeness = workerSlot<ReturnType<typeof readRecentLikeness>>(
     db,
     "likeness",
     "voice likeness",
-    workerUrl
+    workerUrl,
+    { clearValue: false, ms: IDLE_WORKER_MS }
   );
   let minFreshSeq = -1;
   return {

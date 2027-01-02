@@ -417,9 +417,33 @@ function registerLoadedPlugin(
 
 const defaultDir = join(LIFE_STATE_DIR, "plugins");
 
+interface LoadPluginsOptions {
+  capabilities?: readonly PluginCapability[];
+  dir?: string;
+}
+
+function resolveLoadOptions(
+  dirOrOptions?: string | LoadPluginsOptions,
+  extra?: Pick<LoadPluginsOptions, "capabilities">
+): { capabilities: ReadonlySet<PluginCapability> | null; dir: string } {
+  const dir =
+    typeof dirOrOptions === "string"
+      ? dirOrOptions
+      : (dirOrOptions?.dir ?? defaultDir);
+  const rawCaps =
+    typeof dirOrOptions === "string"
+      ? extra?.capabilities
+      : dirOrOptions?.capabilities;
+  return {
+    capabilities: rawCaps ? new Set(rawCaps) : null,
+    dir,
+  };
+}
+
 async function reconcile(
   dir: string,
-  epoch: number
+  epoch: number,
+  capabilities: ReadonlySet<PluginCapability> | null
 ): Promise<PluginLoadResult> {
   const result: PluginLoadResult = { loaded: [], skipped: [] };
   const skip = (id: string, reason: string, inputs: string) => {
@@ -491,6 +515,13 @@ async function reconcile(
         throw new Error(
           `manifest id "${manifest.id}" does not match folder "${id}"`
         );
+      if (
+        capabilities !== null &&
+        !manifest.capabilities.some((cap) => capabilities.has(cap))
+      ) {
+        drop(id);
+        continue;
+      }
       if (!manifest.command) {
         drop(id);
         result.loaded.push(id);
@@ -554,10 +585,14 @@ async function reconcile(
   return result;
 }
 
-export function reconcilePlugins(dir = defaultDir): Promise<PluginLoadResult> {
+export function reconcilePlugins(
+  dirOrOptions?: string | LoadPluginsOptions,
+  extra?: Pick<LoadPluginsOptions, "capabilities">
+): Promise<PluginLoadResult> {
   if (!running) {
     const epoch = generation;
-    running = reconcile(dir, epoch).finally(() => {
+    const { capabilities, dir } = resolveLoadOptions(dirOrOptions, extra);
+    running = reconcile(dir, epoch, capabilities).finally(() => {
       if (epoch === generation) running = undefined;
     });
   }
@@ -565,13 +600,21 @@ export function reconcilePlugins(dir = defaultDir): Promise<PluginLoadResult> {
 }
 
 /** Start the same refresh loop in the host and each search worker. */
-export function loadPlugins(dir = defaultDir): Promise<PluginLoadResult> {
+export function loadPlugins(
+  dirOrOptions?: string | LoadPluginsOptions,
+  extra?: Pick<LoadPluginsOptions, "capabilities">
+): Promise<PluginLoadResult> {
   if (!exitHookRegistered) {
     exitHookRegistered = true;
     process.once("exit", closePlugins);
   }
+  const { capabilities, dir } = resolveLoadOptions(dirOrOptions, extra);
+  const options: LoadPluginsOptions = {
+    ...(capabilities ? { capabilities: [...capabilities] } : {}),
+    dir,
+  };
   timer ??= setInterval(() => {
-    void reconcilePlugins(dir);
+    void reconcilePlugins(options);
   }, 3000).unref();
-  return reconcilePlugins(dir);
+  return reconcilePlugins(options);
 }
