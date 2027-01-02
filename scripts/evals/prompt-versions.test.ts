@@ -769,7 +769,7 @@ test("receipt writer neutralizes machine paths and validator rejects receipts ca
 });
 
 describe("registered worker composition", () => {
-  test("only own-Life cases include recovery guidance", async (): Promise<void> => {
+  test("only full own-Life cases include recovery guidance", async (): Promise<void> => {
     const stage = "agent-service-brief";
     const fixture = STAGES[stage];
     if (!fixture) {
@@ -783,9 +783,11 @@ describe("registered worker composition", () => {
           "agent-service-brief.v24.md",
           item
         );
-        const isOwnLife = item.ownLife ?? false;
-        expect(system.includes("email code or recovery")).toBe(isOwnLife);
-        return isOwnLife;
+        // A read-only turn can sign in nowhere, so it is told nothing of recovery.
+        const canRecover =
+          (item.ownLife ?? false) && !item.id.includes("read-only");
+        expect(system.includes("email code or recovery")).toBe(canRecover);
+        return canRecover;
       })
     );
     expect(new Set(variants).size).toBe(2);
