@@ -111,6 +111,7 @@ class LiveVoiceSessionTest {
         val posted = CopyOnWriteArrayList<PostedInput>()
         val postedScreens = CopyOnWriteArrayList<PostedScreen>()
         val endedConversations = CopyOnWriteArrayList<String>()
+        val endedByDevice = CopyOnWriteArrayList<String>()
         var failNextInputOnce = false
         var return409OnInput = false
         var screenResponse: (AskedFrom) -> LiveVoiceScreenResult = { LiveVoiceScreenResult.Accepted }
@@ -158,8 +159,9 @@ class LiveVoiceSessionTest {
             return screenResponse(screen)
         }
 
-        override suspend fun endConversation(conversation: String) {
+        override suspend fun endConversation(conversation: String, byDevice: Boolean) {
             endedConversations += conversation
+            if (byDevice) endedByDevice += conversation
         }
 
         suspend fun awaitOpen() = streamOpen.await()
@@ -367,6 +369,7 @@ class LiveVoiceSessionTest {
             yield()
             assertFalse(session.state.value.isLive)
             assertEquals(listOf("lv_sys"), transport.endedConversations)
+            assertEquals(listOf("lv_sys"), transport.endedByDevice)
             assertNull(session.state.value.notice)
             transport.closeStream()
         } finally {
@@ -565,7 +568,7 @@ class LiveVoiceSessionTest {
                     throw LifeError.NotPaired
                 }
                 override suspend fun sendInput(conversation: String, n: Int, pcm: ByteArray?, text: String?) = false
-                override suspend fun endConversation(conversation: String) = Unit
+                override suspend fun endConversation(conversation: String, byDevice: Boolean) = Unit
             }
             val signOutSession = LiveVoiceSession(
                 scope = scope,
@@ -593,7 +596,7 @@ class LiveVoiceSessionTest {
                 override suspend fun sendInput(conversation: String, n: Int, pcm: ByteArray?, text: String?): Boolean {
                     throw LifeError.Failed("Life answered 500.", 500)
                 }
-                override suspend fun endConversation(conversation: String) = Unit
+                override suspend fun endConversation(conversation: String, byDevice: Boolean) = Unit
                 suspend fun ready() {
                     open.await()
                     sink?.invoke(LiveVoiceEvent.Ready("lv_post", 1.0))
@@ -879,6 +882,7 @@ class LiveVoiceSessionTest {
                 assertEquals("Maybe sent", state.returnedDraft)
                 retry()
                 until("told the computer") { transport.endedConversations.toList() == listOf("lv_a") }
+                assertTrue(transport.endedByDevice.isEmpty())
                 assertEquals(1, transport.resumes.size)
             }
         } finally {

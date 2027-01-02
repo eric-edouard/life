@@ -121,7 +121,7 @@ export const liveVoiceRoutes = (
         if (!parsed.success) {
           return text("invalid end request", BAD_REQUEST);
         }
-        manager.end(c.get("auth").clientId, parsed.data.conversation);
+        manager.end(c.get("auth").clientId, parsed.data);
         return new Response(null, { headers: HEADERS, status: NO_CONTENT });
       }
     )

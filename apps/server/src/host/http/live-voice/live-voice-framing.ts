@@ -13,6 +13,7 @@ import type {
   LiveVoiceEvent,
   LiveVoiceExchange,
   LiveVoiceInfo,
+  LiveVoiceEndRequest,
   LiveVoiceInputRequest,
   LiveVoiceScreenRequest,
 } from "../../../wire/live-voice";
@@ -70,6 +71,7 @@ export interface OpenedLiveVoice {
 
 /** What the end reason alone does not tell, for the log. */
 export type EndCause =
+  | "device-sound"
   | "end-button"
   | "never-ready"
   | "unpaired"
@@ -89,7 +91,7 @@ export type VoiceSetup =
 export type VoiceEnd = Extract<LiveVoiceEvent, { kind: "ended" }>;
 
 export interface LiveVoiceManager {
-  end: (clientId: string, conversation: string) => void;
+  end: (clientId: string, req: LiveVoiceEndRequest) => void;
   info: () => LiveVoiceInfo | null;
   input: (
     auth: LiveVoiceAuth,

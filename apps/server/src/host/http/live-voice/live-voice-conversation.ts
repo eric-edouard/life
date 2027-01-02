@@ -10,6 +10,7 @@ import { releasePath, takeOwned } from "../../../core/lock";
 import { log } from "../../../core/log";
 import type {
   LiveVoiceEndReason,
+  LiveVoiceEndRequest,
   LiveVoiceInfo,
   LiveVoiceInputRequest,
   LiveVoiceScreenRequest,
@@ -543,13 +544,20 @@ export function createLiveVoiceManager(
     return true;
   }
 
-  function end(clientId: string, conversation: string): void {
+  function end(
+    clientId: string,
+    { by, conversation }: LiveVoiceEndRequest
+  ): void {
     if (
       active !== null &&
       active.id === conversation &&
       active.clientId === clientId
     ) {
-      active.close("owner", undefined, "end-button");
+      active.close(
+        "owner",
+        undefined,
+        by === "device" ? "device-sound" : "end-button"
+      );
     }
   }
 
