@@ -676,6 +676,8 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
         public let wrote: BlockedBy?
         /// Google refused this account, the draft's own sender: the one to sign in to again.
         public let googleAddress: String?
+        /// macOS won't let Life use this app, the one the draft goes through: the one to allow.
+        public let automationTarget: AnswerResult.AutomationTarget?
 
         /// "Not sent: WhatsApp isn't connected right now", as the card says it the moment it fails.
         public var line: String {
