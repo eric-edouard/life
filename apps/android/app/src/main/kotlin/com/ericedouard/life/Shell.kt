@@ -1,4 +1,4 @@
-package com.ericedouard.life.shell
+package com.ericedouard.life
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -60,10 +60,8 @@ import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.scene.SinglePaneSceneStrategy
 import androidx.navigation3.ui.NavDisplay
-import com.ericedouard.life.App
-import com.ericedouard.life.InlineCodesForSearch
-import com.ericedouard.life.R
 import com.ericedouard.life.answers.isDiscarded
+import com.ericedouard.life.connection.HostMovePausedBar
 import com.ericedouard.life.dictation.DictationBar
 import com.ericedouard.life.dictation.FootRoom
 import com.ericedouard.life.dictation.LocalFootRoom
@@ -82,7 +80,19 @@ import com.ericedouard.life.thread.Jump
 import com.ericedouard.life.thread.PhoneNotes
 import com.ericedouard.life.thread.SetupLineNotice
 import com.ericedouard.life.thread.ThreadRoute
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.stateDescription
+import com.ericedouard.life.pendant.PendantPage
+import com.ericedouard.life.pendant.ReportedPendant
+import com.ericedouard.life.pendant.pendantInShort
+import com.ericedouard.life.pendant.pendantPlace
 import com.ericedouard.life.settings.privacy.BackupPage
+import com.ericedouard.life.shell.PageFrame
+import com.ericedouard.life.shell.Tab
+import com.ericedouard.life.shell.TabReselectAction
+import com.ericedouard.life.shell.listBeside
+import com.ericedouard.life.spokenask.HeyLifeAskRow
 import com.ericedouard.life.toasts.ToastHost
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.LifeTheme
@@ -274,7 +284,30 @@ private fun Pages(app: App) {
 
 @Composable
 private fun Root(app: App, tab: Tab) = when (tab) {
-    Tab.Life -> ThreadRoute(app)
+    Tab.Life -> ThreadRoute(
+        app,
+        hostMoveBar = { pendingRecordings ->
+            HostMovePausedBar(
+                pendingRecordings = pendingRecordings,
+                onConnect = { app.openHostMoveScanner(autoScan = true) },
+                onManualCode = { app.openHostMoveScanner(autoScan = false) },
+            )
+        },
+        heyLifeBanner = { modifier ->
+            val heyLifeState by app.store.heyLife.state.collectAsStateWithLifecycle()
+            val isHeyLifeStopping by app.store.heyLife.isStopping.collectAsStateWithLifecycle()
+            heyLifeState?.takeIf { it.showsBanner }?.let { active ->
+                HeyLifeAskRow(
+                    state = active,
+                    isStopping = isHeyLifeStopping,
+                    onCancel = { app.store.heyLife.cancelAsk() },
+                    onSend = { app.store.heyLife.sendPreview() },
+                    onStop = { askId -> app.store.heyLife.stopAsk(askId) },
+                    modifier = modifier,
+                )
+            }
+        },
+    )
     Tab.Messaging -> MessagingRoute(app)
     Tab.Search -> SearchRoute(app)
 }
@@ -287,7 +320,15 @@ private fun SearchRoute(app: App) {
             { query ->
                 app.InlineCodesForSearch(query)
             },
-            search, app.thread, app.people, app.hiddenInLife, app.store.settingsModel.view, app.chats.pictures, app.toasts, padding,
+            search, app.thread,
+            directory = app.people.directory,
+            loadDirectory = app.people::loadDirectory,
+            hidden = app.hiddenInLife,
+            settings = app.store.settingsModel.view,
+            pictureOf = app.chats.pictures::get,
+            wantPictures = app.chats.pictures::want,
+            toasts = app.toasts,
+            padding = padding,
             pendantPlace = com.ericedouard.life.pendant.pendantPlace(app),
             open = app::openFind,
             ask = { words ->
@@ -389,3 +430,38 @@ private const val FOLLOWED_MILLIS = 10_000L
 
 /** 1, 2, 4, 8, 16 seconds after the failures in a row, then every 30, as after a read that worked. */
 internal fun nextReadMillis(failures: Int): Long = if (failures in 1..5) 1_000L shl (failures - 1) else 30_000L
+
+/** The pendant once one is paired here or held by another paired phone, and Settings, one tap from every tab. */
+@Composable
+internal fun PhoneActions(app: App) {
+    val brand = Brand.current
+    val place = pendantPlace(app)
+    if (place !is ReportedPendant.Place.None) {
+        val tone: Color
+        val words: String
+        when (place) {
+            is ReportedPendant.Place.Elsewhere -> {
+                val reportedState by app.store.reportedPendant.state.collectAsStateWithLifecycle()
+                val now = System.currentTimeMillis()
+                val facts = place.reported.facts(
+                    now,
+                    isHostAway = reportedState.isHostAway || app.thread.outOfReachReason != null,
+                )
+                tone = if (facts.isRecording == true) brand.ok else brand.muted
+                words = ReportedPendant.stateLine(facts, now)
+            }
+            ReportedPendant.Place.Here -> {
+                val pendant = pendantInShort(app)
+                tone = if (pendant.needsHim) brand.flag else if (pendant.isOn) brand.ok else brand.muted
+                words = pendant.words
+            }
+            ReportedPendant.Place.None -> return
+        }
+        IconButton({ app.pages.open(PendantPage) }, Modifier.semantics { stateDescription = words }) {
+            Icon(painterResource(R.drawable.ic_pendant), contentDescription = "Pendant", tint = tone)
+        }
+    }
+    IconButton({ app.openSettingsHome() }) {
+        Icon(painterResource(R.drawable.ic_settings), contentDescription = "Settings", tint = brand.ink)
+    }
+}

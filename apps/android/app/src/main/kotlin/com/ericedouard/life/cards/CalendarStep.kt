@@ -4,8 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.isMissingCalendar
-import com.ericedouard.life.matters.Matters
-import com.ericedouard.life.settings.hub.SettingDetailPage
+import com.ericedouard.life.settings.SettingDetailPage
 import com.ericedouard.life.settings.SettingsModel
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPath
@@ -23,7 +22,7 @@ fun RechecksCalendar(
     pages: TabbedPages,
     settings: SettingsModel,
     hasCardInThread: (String) -> Boolean,
-    matters: Matters,
+    readMatter: suspend (String) -> Unit,
     refreshThread: () -> Job,
 ) {
     val isChoosing = pages.top.page is SettingDetailPage
@@ -32,6 +31,6 @@ fun RechecksCalendar(
     LaunchedEffect(card.ref, isChoosing, calendar) {
         if (isChoosing || !card.isMissingCalendar) return@LaunchedEffect
         refreshThread().join()
-        if (!hasCardInThread(card.ref)) card.matter?.let { matters.read(it.id) }
+        if (!hasCardInThread(card.ref)) card.matter?.let { readMatter(it.id) }
     }
 }

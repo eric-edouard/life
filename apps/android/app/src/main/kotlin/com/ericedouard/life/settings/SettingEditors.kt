@@ -63,7 +63,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.ui.res.painterResource
 import com.ericedouard.life.R
 import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.settings.privacy.GoogleSignIn
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.time.Instant
@@ -73,6 +72,11 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
+
+/** Provided by `MainActivity` so `settings/`, `cards/`, and `thread/` open Google sign-in without importing `settings.privacy`. */
+val LocalGoogleSignIn = androidx.compose.runtime.staticCompositionLocalOf<@Composable (App, String, Boolean, Boolean, () -> Unit) -> Unit> {
+    error("MainActivity provides LocalGoogleSignIn")
+}
 
 /** One setting whole: its control, why a change was not kept, its default with the way back, and what it does. `isNamed`
  * when its page doesn't already carry its name; `hasAbout`: what it is and does under it. */
@@ -146,7 +150,7 @@ private fun DestinationAccessRow(app: App, setting: Setting, shown: JsonElement)
         },
     )
     when (val now = fixing) {
-        is DestinationAccessLine.Fix.SignIn -> GoogleSignIn(app, now.address, asksAgain = true) { fixing = null }
+        is DestinationAccessLine.Fix.SignIn -> LocalGoogleSignIn.current(app, now.address, false, true) { fixing = null }
         is DestinationAccessLine.Fix.AtComputer -> ComputerStepSheet(app, now.step, opensAtOnce = true) { fixing = null }
         null -> {}
     }

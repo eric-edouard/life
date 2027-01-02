@@ -1,4 +1,22 @@
-package com.ericedouard.life.settings
+package com.ericedouard.life.settings.hub
+
+import com.ericedouard.life.settings.ChoiceSelector
+import com.ericedouard.life.settings.HeroCard
+import com.ericedouard.life.settings.LiveVoiceProvider
+import com.ericedouard.life.settings.PlainRow
+import com.ericedouard.life.settings.RowsCard
+import com.ericedouard.life.settings.Said
+import com.ericedouard.life.settings.Setting
+import com.ericedouard.life.settings.SettingsMap
+import com.ericedouard.life.settings.SettingsModel
+import com.ericedouard.life.settings.SettingsPath
+import com.ericedouard.life.settings.SettingsRow
+import com.ericedouard.life.settings.SettingsView
+import com.ericedouard.life.settings.SwitchRow
+import com.ericedouard.life.settings.WhileInFront
+import com.ericedouard.life.settings.inset
+import com.ericedouard.life.settings.isOn
+import com.ericedouard.life.settings.text
 
 import android.os.LocaleList
 import androidx.compose.animation.animateColorAsState
@@ -197,16 +215,6 @@ private fun LiveVoiceSound(
         )
         ticks.caption?.let { Said(it) }
         refusal(ticks)
-    }
-}
-
-/** The page's row on Pendant's: he can talk with or without a pendant. */
-@Composable
-internal fun LiveVoiceRow(view: SettingsView, open: (SettingsPath) -> Unit) {
-    val providers = view.liveVoice
-    if (providers.isEmpty()) return
-    SettingsRow("Live voice", providers.firstOrNull { it.isOn }?.name ?: if (providers.any { it.hasKey }) "Off" else "Not set up") {
-        open(SettingsPath.LiveVoice)
     }
 }
 

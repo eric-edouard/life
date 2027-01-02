@@ -58,10 +58,10 @@ import com.ericedouard.life.settings.WhileInFront
 import com.ericedouard.life.settings.fieldColors
 import com.ericedouard.life.settings.inset
 import com.ericedouard.life.settings.isOn
-import com.ericedouard.life.settings.phone.ComputerState
-import com.ericedouard.life.settings.phone.LaptopPicture
-import com.ericedouard.life.settings.phone.computerState
-import com.ericedouard.life.settings.phone.isLifeReached
+import com.ericedouard.life.settings.ComputerState
+import com.ericedouard.life.settings.LaptopPicture
+import com.ericedouard.life.computerState
+import com.ericedouard.life.isLifeReached
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.signin.OutOfPasswordManager
 import com.ericedouard.life.signin.OutOfRecents

@@ -1,5 +1,7 @@
 package com.ericedouard.life.messaging
 
+import com.ericedouard.life.voice.TimedWords
+
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.MCPClient

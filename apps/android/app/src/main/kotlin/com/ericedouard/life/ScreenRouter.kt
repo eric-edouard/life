@@ -50,7 +50,10 @@ import com.ericedouard.life.shell.Tab
 import com.ericedouard.life.shell.TabbedPages
 import com.ericedouard.life.thread.EntryToShow
 import com.ericedouard.life.thread.Jump
-import com.ericedouard.life.thread.PluginChatPage
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.ericedouard.life.pluginchat.PluginChatRoute
 import com.ericedouard.life.thread.SetupFix
 import com.ericedouard.life.thread.ThreadEntry
 import com.ericedouard.life.voice.RecordVoicePage
@@ -267,5 +270,28 @@ fun pageOf(ref: String): Page {
         Matters.hasPage(ref) -> MatterPage(ref)
         ArtifactRef.parse(ref) != null -> ArtifactPreviewPage(ArtifactRef.parse(ref)!!)
         else -> EvidencePage(ref)
+    }
+}
+
+/** The side chat page, opened from the main session pill. */
+data object PluginChatPage : Page {
+    override val tab: Tab = Tab.Life
+    override val hidesTabs: Boolean = true
+
+    @Composable
+    override fun Content(app: App) {
+        val pairing by app.store.pairing.status.collectAsStateWithLifecycle()
+        val network by app.store.network.network.collectAsStateWithLifecycle()
+        PluginChatRoute(
+            model = app.pluginChat,
+            dictationHost = app.dictationHost,
+            isPaired = pairing.life != null,
+            network = network,
+            onAttach = { _, uris, from, copied -> app.attachPluginChat(uris, from, copied) },
+            onToast = app.toasts::say,
+            onOpenFile = { app.pages.open(com.ericedouard.life.files.FilePage(it, isPluginChat = true)) },
+            onGone = { if (app.pages.top.page == PluginChatPage) app.pages.back() },
+            onLeave = app.pages::back,
+        )
     }
 }

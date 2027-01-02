@@ -1,5 +1,7 @@
 package com.ericedouard.life.pendant
 
+import com.ericedouard.life.connector.PendantThresholds
+
 import android.content.SharedPreferences
 import androidx.core.content.edit
 

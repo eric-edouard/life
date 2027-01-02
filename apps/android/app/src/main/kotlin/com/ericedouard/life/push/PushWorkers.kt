@@ -14,7 +14,7 @@ import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.ericedouard.life.Store
-import com.ericedouard.life.pendant.attempt
+import com.ericedouard.life.connector.attempt
 import com.ericedouard.life.connector.PhoneReport
 import java.util.concurrent.TimeUnit
 

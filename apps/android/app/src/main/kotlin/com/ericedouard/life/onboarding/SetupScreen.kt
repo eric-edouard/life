@@ -51,15 +51,12 @@ import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.health.HealthAvailability
 import com.ericedouard.life.health.HealthConnectReader
-import com.ericedouard.life.pendant.DayPendantPage
-import com.ericedouard.life.pendant.PendantStep
 import com.ericedouard.life.pendant.ReportedPendant
 import com.ericedouard.life.pendant.hasBluetoothLe
 import com.ericedouard.life.settings.Integration
 import com.ericedouard.life.settings.SettingsView
 import com.ericedouard.life.settings.phone.hasCustomRecordingPrivacy
 import com.ericedouard.life.shell.ScrollingColumn
-import com.ericedouard.life.thread.NotificationsStep
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.isReducedMotion

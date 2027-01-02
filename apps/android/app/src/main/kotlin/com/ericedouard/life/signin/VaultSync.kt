@@ -1,6 +1,6 @@
 package com.ericedouard.life.signin
 
-import com.ericedouard.life.messaging.CodeSaves
+import com.ericedouard.life.connector.CodeSaves
 import java.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers

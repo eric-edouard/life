@@ -41,7 +41,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ericedouard.life.App
 import com.ericedouard.life.R
-import com.ericedouard.life.matters.MatterPage
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.isLargeText
@@ -118,7 +117,7 @@ internal fun AgentWorkList(
     isOutOfReach: Boolean,
     now: Instant,
     mainModel: String? = null,
-    openMatter: (MatterPage) -> Unit,
+    openMatter: (String, String) -> Unit,
 ) {
     val brand = Brand.current
     val agents = app.store.agents
@@ -160,13 +159,13 @@ internal fun AgentWorkList(
 
 /** One agent's turn. With no matter there is nothing more to open: no button. */
 @Composable
-private fun WorkRow(work: AgentWork.Turn, now: Instant, mainModel: String?, openMatter: (MatterPage) -> Unit) {
+private fun WorkRow(work: AgentWork.Turn, now: Instant, mainModel: String?, openMatter: (String, String) -> Unit) {
     val brand = Brand.current
     val matterId = work.matter
     val rowModifier = Modifier
         .fillMaxWidth()
         .heightIn(min = 48.dp)
-        .then(if (matterId != null) Modifier.clickable(role = Role.Button) { openMatter(MatterPage(matterId, work.title)) } else Modifier)
+        .then(if (matterId != null) Modifier.clickable(role = Role.Button) { openMatter(matterId, work.title) } else Modifier)
         .padding(vertical = 8.dp)
     Row(rowModifier, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
         WorkRing(work, diameter = AGENT_DISC, now = now)

@@ -4,7 +4,7 @@ import androidx.compose.ui.graphics.Color
 import com.ericedouard.life.ui.NewWords
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.settings.LiveVoiceCache
+import com.ericedouard.life.settings.hub.LiveVoiceCache
 import com.ericedouard.life.settings.SettingControl
 import com.ericedouard.life.settings.SettingsView
 import com.ericedouard.life.settings.voiceDisplayName

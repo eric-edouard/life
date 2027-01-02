@@ -1,4 +1,11 @@
-package com.ericedouard.life.settings
+package com.ericedouard.life.settings.hub
+
+import com.ericedouard.life.settings.SettingsMap
+import com.ericedouard.life.settings.SettingsRow
+import com.ericedouard.life.settings.SettingsView
+import com.ericedouard.life.settings.WhileInFront
+import com.ericedouard.life.settings.parts
+import com.ericedouard.life.settings.text
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -14,7 +21,7 @@ import com.ericedouard.life.answers.PushLevel
 import com.ericedouard.life.messaging.SystemChatNotices
 import com.ericedouard.life.push.NotificationSounds
 import com.ericedouard.life.thread.PhoneRing
-import com.ericedouard.life.thread.ReminderChannelPolicy
+import com.ericedouard.life.push.ReminderChannelPolicy
 import com.ericedouard.life.thread.ReminderRingerStore
 
 internal val MESSAGE_CHANNELS = setOf(SystemChatNotices.CHANNEL_MESSAGES, SystemChatNotices.CHANNEL_MESSAGES_QUIET)

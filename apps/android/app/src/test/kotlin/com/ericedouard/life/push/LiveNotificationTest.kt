@@ -1,7 +1,7 @@
 package com.ericedouard.life.push
 
 import com.ericedouard.life.FakePreferences
-import com.ericedouard.life.press.PressWording
+import com.ericedouard.life.connector.PressWording
 import com.ericedouard.life.spokenask.HeyLifeEnd
 import com.ericedouard.life.spokenask.SpokenAskState
 import com.ericedouard.life.spokenask.HeyLifeWait

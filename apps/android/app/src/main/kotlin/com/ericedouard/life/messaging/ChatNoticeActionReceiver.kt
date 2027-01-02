@@ -1,12 +1,11 @@
-package com.ericedouard.life
+package com.ericedouard.life.messaging
 
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import androidx.core.app.RemoteInput
+import com.ericedouard.life.Store
 import com.ericedouard.life.cards.runAwake
-import com.ericedouard.life.messaging.ChatNoticeTap
-import com.ericedouard.life.messaging.SystemChatNotices
 
 /** Non-exported receiver for Reply, Mark as read, Mute 1h, and Unmute actions on incoming message notifications. */
 class ChatNoticeActionReceiver : BroadcastReceiver() {

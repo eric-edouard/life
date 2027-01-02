@@ -1,5 +1,6 @@
 package com.ericedouard.life.settings.phone
 
+import com.ericedouard.life.isLifeReached
 import com.ericedouard.life.pendant.HeyLifeReadiness
 import com.ericedouard.life.pendant.JustHeardSection
 import com.ericedouard.life.pendant.LatestTurns

@@ -1,4 +1,4 @@
-package com.ericedouard.life.onboarding
+package com.ericedouard.life.maclink
 
 import android.content.SharedPreferences
 import androidx.core.content.edit

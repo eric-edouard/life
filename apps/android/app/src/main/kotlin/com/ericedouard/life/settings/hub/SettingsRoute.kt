@@ -69,10 +69,9 @@ import com.ericedouard.life.settings.privacy.ProfilePage
 import com.ericedouard.life.settings.privacy.SharedWithPage
 import com.ericedouard.life.settings.networks.ChatFilterPage
 import com.ericedouard.life.settings.networks.MessagingNetworkPage
-import com.ericedouard.life.settings.phone.ComputerAlertsPage
 import com.ericedouard.life.settings.phone.NotificationWordingPage
-import com.ericedouard.life.settings.phone.computerState
-import com.ericedouard.life.settings.phone.isLifeReached
+import com.ericedouard.life.computerState
+import com.ericedouard.life.isLifeReached
 import com.ericedouard.life.settings.ai.shares
 
 /** A card displayed on Settings home. */

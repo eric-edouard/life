@@ -1,5 +1,7 @@
 package com.ericedouard.life.cards
 
+import com.ericedouard.life.push.CardNotices
+
 import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.Answers
 import com.ericedouard.life.answers.CardNotification
@@ -9,7 +11,7 @@ import com.ericedouard.life.answers.HisClock
 import com.ericedouard.life.answers.SaidOutcome
 import com.ericedouard.life.answers.notificationOutcome
 import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.pendant.attempt
+import com.ericedouard.life.connector.attempt
 import kotlinx.coroutines.delay
 
 /** A button tapped on a card's notification: under which pairing it was made, and the version of the card it showed. */

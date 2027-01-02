@@ -1,4 +1,4 @@
-package com.ericedouard.life.shell
+package com.ericedouard.life.pendant
 
 import android.app.Activity
 import android.content.Context
@@ -8,16 +8,10 @@ import android.content.pm.ShortcutManager
 import android.graphics.drawable.Icon
 import android.os.Bundle
 import android.widget.Toast
-import androidx.core.net.toUri
-import com.ericedouard.life.MainActivity
+import com.ericedouard.life.connector.MainScreenIntent
 import com.ericedouard.life.R
 import com.ericedouard.life.Store
-import com.ericedouard.life.pendant.CopyFailure
-import com.ericedouard.life.pendant.PendantKind
-import com.ericedouard.life.pendant.PendantLink
-import com.ericedouard.life.pendant.PendantStatus
-import com.ericedouard.life.pendant.RecordingState
-import com.ericedouard.life.pendant.SyncService
+import com.ericedouard.life.shell.ScreenLink
 
 /** One dynamic shortcut planned for the app icon held. */
 data class ShortcutPlan(val id: String, val label: String, val kind: Kind) {
@@ -78,7 +72,7 @@ object Shortcuts {
         )
     }
 
-    fun ask(context: Context): Intent = Intent(ASK, null, context, MainActivity::class.java)
+    fun ask(context: Context): Intent = MainScreenIntent.action(context, ASK)
 
     private fun buildShortcut(context: Context, item: ShortcutPlan, rank: Int): ShortcutInfo {
         val (icon, intent) = when (item.kind) {
@@ -103,7 +97,7 @@ object Shortcuts {
             .build()
     }
 
-    private fun page(context: Context, link: String) = Intent(Intent.ACTION_VIEW, link.toUri(), context, MainActivity::class.java)
+    private fun page(context: Context, link: String) = MainScreenIntent.view(context, link)
 
     private const val MAX_SHORTCUTS = 4
 }
@@ -115,7 +109,7 @@ class SyncNowActivity : Activity() {
         val pendant = Store.of(this).pendant
         val words = syncNowWords(pendant.status.value, canSync = pendant.recorder != null && SyncService.maySyncPendant(this))
         if (words == null) {
-            startActivity(Intent(Intent.ACTION_VIEW, ScreenLink.PENDANT_LINK.toUri(), this, MainActivity::class.java))
+            startActivity(MainScreenIntent.view(this, ScreenLink.PENDANT_LINK))
         } else {
             SyncService.syncNow(this)
             Toast.makeText(this, words, Toast.LENGTH_SHORT).show()
@@ -148,7 +142,7 @@ class RecordingShortcutActivity : Activity() {
             if (toRecord != null) {
                 Toast.makeText(this, recordingShortcutWords(toRecord, canAsk = false), Toast.LENGTH_SHORT).show()
             }
-            startActivity(Intent(Intent.ACTION_VIEW, ScreenLink.PENDANT_LINK.toUri(), this, MainActivity::class.java))
+            startActivity(MainScreenIntent.view(this, ScreenLink.PENDANT_LINK))
         }
         finish()
     }

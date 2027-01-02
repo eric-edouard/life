@@ -7,12 +7,14 @@ import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import declared from "./android-folder-references.json" with { type: "json" };
 
 // The Android app is one Gradle module, so Kotlin lets any package under `com.ericedouard.life` import any other.
-// Four locks:
+// Five locks:
 // 1. `connector/` imports no feature packages (only `connector`, `maclink`, root symbols, or std/third-party libs).
 // 2. `ui/` imports no feature, shell, or connector packages (only `ui`, root symbols, or std/third-party libs).
 // 3. Cross-package edges are declared in `android-folder-references.json` so new coupling is visible in the diff and
 //    removed edges are deleted.
 // 4. Non-root subpackages may not grow back-imports of root `App` or `Store` beyond `ROOT_IMPORT_CAPS`.
+// 5. Full Kotlin package DAG (`com.ericedouard.life.<pkg>`) stays within `PACKAGE_DAG_CAPS` (zero non-root 2-cycles,
+//    bounded non-root SCC size and root-importing package count) so cycle balls can never return.
 const APP = "apps/android/app/src/main/kotlin/com/ericedouard/life/";
 const CONNECTOR = "connector";
 const CONNECTOR_ALLOWED = new Set([CONNECTOR, "maclink"]);
@@ -26,9 +28,20 @@ const UI_FORBIDDEN_EXCEPTIONS: Record<string, string[]> = {};
 
 // Shrinking cap (registered in `scripts/gates/baselines.ts`) on non-root `.kt` files referencing root `App` or `Store`.
 const ROOT_IMPORT_CAPS = {
-  appFiles: 83,
-  storeFiles: 21,
+  appFiles: 82,
+  storeFiles: 20,
 };
+
+// Shrinking cap (registered in `scripts/gates/baselines.ts`) on full Kotlin package-graph cycles and root back-edges.
+const PACKAGE_DAG_CAPS = {
+  maxNonRootSccSize: 14,
+  nonRootTwoCycles: 0,
+  rootImportingPackages: 28,
+};
+
+const EXTERNAL_MODULES = new Set(["api", "watch"]);
+const PACKAGE_DECL = /^\s*package\s+([a-zA-Z0-9_.]+)/mu;
+const IMPORT_LIFE = /^\s*import\s+com\.ericedouard\.life\.([^\s;]+)/gmu;
 
 const PACKAGE_LINE = /^\s*package\s+[^\n]*$/gmu;
 const LIFE_SUBPACKAGE = /\bcom\.ericedouard\.life\.([a-z][a-z0-9_]*)\./gu;
@@ -244,6 +257,128 @@ function rootImportCountsOf(sources: Record<string, string>): {
   return { appFiles, storeFiles };
 }
 
+interface PackageDagMetrics {
+  maxNonRootSccSize: number;
+  nonRootTwoCycles: number;
+  rootImportingPackages: number;
+}
+
+/**
+ * Full Kotlin package-level dependency metrics (including nested packages like `settings.phone`):
+ * counts non-root 2-cycles, largest non-root strongly connected component (Tarjan), and packages importing `(root)`.
+ * Excludes generated `R`, `BuildConfig`, and separate Gradle modules (`api`, `watch`). Pure.
+ */
+function packageDagMetricsOf(
+  sources: Record<string, string>
+): PackageDagMetrics {
+  const pkgOf = (text: string) => {
+    const match = PACKAGE_DECL.exec(text);
+    const full = match?.[1] ?? "com.ericedouard.life";
+    return full === "com.ericedouard.life"
+      ? "(root)"
+      : full.replace(/^com\.ericedouard\.life\./u, "");
+  };
+  const allPkgs = new Set<string>();
+  const filePkg = new Map<string, string>();
+  const cleanedByFile = new Map<string, string>();
+  for (const [file, text] of Object.entries(sources)) {
+    const cleaned = kotlinCodeOf(text);
+    const pkg = pkgOf(cleaned);
+    allPkgs.add(pkg);
+    filePkg.set(file, pkg);
+    cleanedByFile.set(file, cleaned);
+  }
+  const edges = new Map<string, Set<string>>();
+  for (const pkg of allPkgs) {
+    edges.set(pkg, new Set());
+  }
+  for (const [file, cleaned] of cleanedByFile) {
+    const from = filePkg.get(file) ?? "(root)";
+    for (const [, rest = ""] of cleaned.matchAll(IMPORT_LIFE)) {
+      if (rest === "R" || rest.startsWith("R.") || rest === "BuildConfig") {
+        continue;
+      }
+      const parts = rest.split(".");
+      if (EXTERNAL_MODULES.has(parts[0] ?? "")) {
+        continue;
+      }
+      let matched: string | undefined;
+      for (let i = parts.length - 1; i >= 1; i -= 1) {
+        const candidate = parts.slice(0, i).join(".");
+        if (allPkgs.has(candidate)) {
+          matched = candidate;
+          break;
+        }
+      }
+      const to = matched ?? "(root)";
+      if (to !== from) {
+        edges.get(from)?.add(to);
+      }
+    }
+  }
+  const nonRootPkgs = [...allPkgs].filter((pkg) => pkg !== "(root)").toSorted();
+  let nonRootTwoCycles = 0;
+  for (let i = 0; i < nonRootPkgs.length; i += 1) {
+    for (let j = i + 1; j < nonRootPkgs.length; j += 1) {
+      const a = nonRootPkgs[i] ?? "";
+      const b = nonRootPkgs[j] ?? "";
+      if (edges.get(a)?.has(b) && edges.get(b)?.has(a)) {
+        nonRootTwoCycles += 1;
+      }
+    }
+  }
+  let rootImportingPackages = 0;
+  for (const pkg of nonRootPkgs) {
+    if (edges.get(pkg)?.has("(root)")) {
+      rootImportingPackages += 1;
+    }
+  }
+  let nextIdx = 0;
+  const index = new Map<string, number>();
+  const low = new Map<string, number>();
+  const stack: string[] = [];
+  const onStack = new Set<string>();
+  let maxNonRootSccSize = nonRootPkgs.length > 0 ? 1 : 0;
+  const strongConnect = (v: string) => {
+    index.set(v, nextIdx);
+    low.set(v, nextIdx);
+    nextIdx += 1;
+    stack.push(v);
+    onStack.add(v);
+    for (const w of edges.get(v) ?? []) {
+      if (w === "(root)") {
+        continue;
+      }
+      if (!index.has(w)) {
+        strongConnect(w);
+        low.set(v, Math.min(low.get(v) ?? 0, low.get(w) ?? 0));
+      } else if (onStack.has(w)) {
+        low.set(v, Math.min(low.get(v) ?? 0, index.get(w) ?? 0));
+      }
+    }
+    if (low.get(v) === index.get(v)) {
+      let size = 0;
+      while (stack.length > 0) {
+        const w = stack.pop() ?? "";
+        onStack.delete(w);
+        size += 1;
+        if (w === v) {
+          break;
+        }
+      }
+      if (size > maxNonRootSccSize) {
+        maxNonRootSccSize = size;
+      }
+    }
+  };
+  for (const pkg of nonRootPkgs) {
+    if (!index.has(pkg)) {
+      strongConnect(pkg);
+    }
+  }
+  return { maxNonRootSccSize, nonRootTwoCycles, rootImportingPackages };
+}
+
 const sources = Object.fromEntries(
   repoFiles(LIFE_CODE_DIR, [APP], [".kt"]).map((file) => [
     file,
@@ -282,6 +417,14 @@ test("android-root-imports: subpackage back-imports of root App and Store stay w
     actual,
     "Subpackage back-imports of root `App`/`Store` changed. Pass narrow stores/callbacks instead of `App`/`Store`, or tighten ROOT_IMPORT_CAPS in scripts/gates/android-layers.test.ts if you reduced them."
   ).toEqual(ROOT_IMPORT_CAPS);
+});
+
+test("android-package-dag: full Kotlin package graph stays within PACKAGE_DAG_CAPS (zero non-root 2-cycles)", () => {
+  const actual = packageDagMetricsOf(sources);
+  expect(
+    actual,
+    "Android Kotlin package DAG regressed (or improved without tightening PACKAGE_DAG_CAPS). Break the cycle or root back-import, or tighten PACKAGE_DAG_CAPS in scripts/gates/android-layers.test.ts."
+  ).toEqual(PACKAGE_DAG_CAPS);
 });
 
 test("a made-up wrong Android package reference is caught, and comments/strings/char literals/root symbols are handled", () => {
@@ -370,4 +513,31 @@ test("root App and Store back-imports are detected in subpackages while comments
     ].join("\n"),
   });
   expect(counts).toEqual({ appFiles: 2, storeFiles: 2 });
+});
+
+test("package DAG gate catches synthetic 2-cycles, 3-cycles, and root back-imports while ignoring R and BuildConfig", () => {
+  const metrics = packageDagMetricsOf({
+    "App.kt": "package com.ericedouard.life\nclass App",
+    "a/A.kt": [
+      "package com.ericedouard.life.a",
+      "import com.ericedouard.life.R",
+      "import com.ericedouard.life.BuildConfig",
+      "import com.ericedouard.life.b.B",
+    ].join("\n"),
+    "b/B.kt": [
+      "package com.ericedouard.life.b",
+      "import com.ericedouard.life.a.A",
+      "import com.ericedouard.life.c.C",
+    ].join("\n"),
+    "c/C.kt": [
+      "package com.ericedouard.life.c",
+      "import com.ericedouard.life.a.A",
+      "import com.ericedouard.life.App",
+    ].join("\n"),
+  });
+  expect(metrics).toEqual({
+    maxNonRootSccSize: 3,
+    nonRootTwoCycles: 1,
+    rootImportingPackages: 1,
+  });
 });

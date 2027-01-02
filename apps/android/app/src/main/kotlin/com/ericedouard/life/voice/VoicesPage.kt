@@ -48,11 +48,11 @@ import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.answer
 import com.ericedouard.life.answers.namingOption
 import com.ericedouard.life.answers.suggestedParty
-import com.ericedouard.life.cards.hisClock
+import com.ericedouard.life.settings.hisClock
+import com.ericedouard.life.shell.LocalAskField
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn
-import com.ericedouard.life.thread.AskField
 import com.ericedouard.life.connector.AskedFrom
 import com.ericedouard.life.ui.RequestVerb
 import com.ericedouard.life.ui.ThreadRequestVerbPill
@@ -317,12 +317,13 @@ data class VoicesPage(val initialRef: String? = null) : Page {
                 {
                     val active = currentCard
                     if (active != null) {
-                        AskField(
-                            app = app,
-                            from = AskedFrom(open = active.ref),
-                            prompt = "Say who it is",
-                            isSendBlocked = isCurrentBusy,
-                            onOverrideSend = { rawWords ->
+                        LocalAskField.current(
+                            app,
+                            AskedFrom(open = active.ref),
+                            "Say who it is",
+                            isCurrentBusy,
+                            null,
+                            { rawWords ->
                                 if (submitTypedVoiceName(active, rawWords)) {
                                     app.store.playback.stop()
                                     true
@@ -330,6 +331,7 @@ data class VoicesPage(val initialRef: String? = null) : Page {
                                     false
                                 }
                             },
+                            {},
                         )
                     }
                 }

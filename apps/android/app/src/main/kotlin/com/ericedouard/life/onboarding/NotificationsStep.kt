@@ -1,4 +1,4 @@
-package com.ericedouard.life.thread
+package com.ericedouard.life.onboarding
 
 import android.Manifest
 import android.app.Application
@@ -7,8 +7,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.app.NotificationManagerCompat
 import com.ericedouard.life.App
-import com.ericedouard.life.onboarding.AskPermission
-import com.ericedouard.life.onboarding.SetupStep
 import com.ericedouard.life.push.NO_PLAY_SERVICES
 import com.ericedouard.life.push.hasPlayServices
 import com.ericedouard.life.ui.Brand

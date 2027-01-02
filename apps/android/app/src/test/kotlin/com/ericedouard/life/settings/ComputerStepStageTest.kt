@@ -5,7 +5,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import com.ericedouard.life.answers.AnswerResult.AutomationTarget
-import com.ericedouard.life.settings.phone.AUTOMATION_STEP
+import com.ericedouard.life.settings.AUTOMATION_STEP
 import com.ericedouard.life.settings.phone.ComputerStepStage
 import com.ericedouard.life.settings.phone.ComputerSystem
 import com.ericedouard.life.settings.phone.DraftSignIn

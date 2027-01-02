@@ -43,15 +43,13 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.R
-import com.ericedouard.life.cards.cardToAnswerWithMatter
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.settings.MacStep
 import com.ericedouard.life.settings.OnComputer
-import com.ericedouard.life.settings.hub.PairPage
 import com.ericedouard.life.settings.SettingSave
 import com.ericedouard.life.settings.SettingsMap
+import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPath
-import com.ericedouard.life.settings.hub.SettingsPathPage
 import com.ericedouard.life.settings.ComputerStepSheet
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.signin.OutOfRecents
@@ -165,7 +163,7 @@ data class ComputerScreenPage(val launch: ComputerScreenLaunch? = null) : Page {
         }
 
         // Back from it, this page opens the screen once more; what he tapped is his to tap again.
-        fun openUpdates() = app.pages.open(SettingsPathPage(SettingsPath.Updates))
+        fun openUpdates() = app.openSettings(SettingsOpening(listOf(SettingsPath.Updates)))
 
         fun postClipboardToast(title: String, isDone: Boolean) {
             app.toasts.post(
@@ -344,7 +342,7 @@ data class ComputerScreenPage(val launch: ComputerScreenLaunch? = null) : Page {
                             onUnlockHost = app::unlockHost,
                             onOpen = view::open,
                             // Back from it, this page opens the screen once more.
-                            onPair = { app.pages.open(PairPage) },
+                            onPair = { app.openHostMoveScanner(autoScan = false) },
                             onOpenUpdates = ::openUpdates,
                             computerStepButton = { stepId ->
                                 OnComputer(app, stepId, "Set up on your computer", isPrimary = true)
@@ -465,7 +463,9 @@ private fun cardHostOf(app: App) = ComputerScreenCardHost(
     pages = app.pages,
     toasts = app.toasts,
     threadCard = { ref -> app.thread.page?.card(ref) ?: app.matters.askOnAMatter(ref) },
-    cardToAnswer = { ref -> app.cardToAnswerWithMatter(ref) },
+    cardToAnswer = { ref -> app.cardToAnswerFor(ref) },
     checkCard = app::check,
     refresh = app::refresh,
+    openCard = app::openCardExact,
+    cardPageRef = app::cardPageRef,
 )

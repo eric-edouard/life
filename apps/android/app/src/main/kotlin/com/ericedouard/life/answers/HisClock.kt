@@ -50,6 +50,18 @@ data class HisClock(val zone: ZoneId, val is24Hour: Boolean) {
     /** "tomorrow 09:00". */
     fun nearMoment(at: Instant, now: Instant): String = "${nearDay(at, now)} ${time(at)}"
 
+    /** "08:12" today, "Tue" within the week, "3 Dec" this year, "3 Dec 2025" before. */
+    fun rowTime(at: Instant, now: Instant): String {
+        val (day, today) = at.atZone(zone).toLocalDate() to now.atZone(zone).toLocalDate()
+        val pattern = when {
+            day >= today -> return time(at)
+            ChronoUnit.DAYS.between(day, today) <= 6 -> "EEE"
+            day.year == today.year -> "d MMM"
+            else -> "d MMM yyyy"
+        }
+        return DateTimeFormatter.ofPattern(pattern, Locale.ENGLISH).format(day)
+    }
+
     /** When a Later brings a card back: the one wording of every "Back …" line, before the tap and after. */
     fun back(until: Instant, now: Instant): String {
         val (day, today) = until.atZone(zone).toLocalDate() to now.atZone(zone).toLocalDate()

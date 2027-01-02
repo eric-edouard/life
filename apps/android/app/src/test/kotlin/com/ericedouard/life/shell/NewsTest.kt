@@ -2,6 +2,10 @@ package com.ericedouard.life.shell
 
 import com.ericedouard.life.answers.AnswerQueue.Catchup
 import com.ericedouard.life.connector.OutOfReachReason
+import com.ericedouard.life.CONNECTION
+import com.ericedouard.life.UPDATE_FAILURE
+import com.ericedouard.life.syncConnectionNews
+import com.ericedouard.life.tellConnection
 import com.ericedouard.life.toasts.Toasts
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull

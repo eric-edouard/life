@@ -1,5 +1,7 @@
 package com.ericedouard.life.pendant
 
+import com.ericedouard.life.connector.attempt
+
 import com.ericedouard.life.press.ButtonReport
 import com.ericedouard.life.press.PressMode
 
@@ -15,14 +17,13 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.PowerManager
-import com.ericedouard.life.MainActivity
+import com.ericedouard.life.connector.MainScreenIntent
 import com.ericedouard.life.R
 import com.ericedouard.life.Store
 import com.ericedouard.life.connection.ComputerReach
 import com.ericedouard.life.location.LocationRecorder
 import com.ericedouard.life.location.mayLocate
 import com.ericedouard.life.connector.HeartbeatConstants
-import com.ericedouard.life.shell.Shortcuts
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -48,7 +49,19 @@ class SyncService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var pendantJob: Job? = null
     private var locationJob: Job? = null
-    private val locator by lazy { LocationRecorder(this, Store.of(this), wakeLock(), isAllowed = ::isLocating) }
+    private val locator by lazy {
+        val store = Store.of(this)
+        LocationRecorder(
+            context = this,
+            fixes = store.fixes,
+            isLocationEnabled = { store.locationSwitch.isEnabled.value },
+            isPendantPaused = { store.pendant.recorder != null && store.pendantAlerts.saysPaused },
+            activeVoicePairing = { store.pairing.pairing },
+            voiceHttp = store::voiceHttp,
+            awake = wakeLock(),
+            isAllowed = ::isLocating,
+        )
+    }
 
     override fun onBind(intent: Intent?) = null
 
@@ -281,7 +294,7 @@ class SyncService : Service() {
         val tap = if (forPendant) pendantPage(this) else PendingIntent.getActivity(
             this,
             0,
-            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            MainScreenIntent.open(this).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         return Notification.Builder(this, "sync")
@@ -368,10 +381,3 @@ fun forgetPendant(context: Context, store: Store) {
 
 /** Whether the phone couldn't store what came, whatever the pendant did. */
 internal fun LinkState.isPhones() = this is LinkState.Failed && (cause is IOException || cause is PhoneFull)
-
-/**
- * A failed step, for the screen. A timeout inside it (itself a `CancellationException`) is a failure; the caller being
- * stopped is not: it stops.
- */
-internal suspend inline fun <T> attempt(block: () -> T): Result<T> =
-    runCatching(block).onFailure { if (it is CancellationException) currentCoroutineContext().ensureActive() }

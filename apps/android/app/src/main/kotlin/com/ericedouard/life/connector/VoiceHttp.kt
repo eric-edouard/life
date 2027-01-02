@@ -1,10 +1,6 @@
-package com.ericedouard.life
+package com.ericedouard.life.connector
 
 import com.ericedouard.life.maclink.Pairing
-
-import com.ericedouard.life.connector.LifeCredentials
-import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.connector.MCPClient
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -17,8 +13,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
-import okhttp3.OkHttpClient
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
 
 /** Run before the Mac link interceptor, which terminates the chain. Bodies are immutable bytes or reopenable files. */
 internal fun MCPClient.voiceHttp(target: Pairing, held: LifeCredentials?, transport: OkHttpClient): OkHttpClient {

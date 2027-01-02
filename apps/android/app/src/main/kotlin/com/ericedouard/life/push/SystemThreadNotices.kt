@@ -1,4 +1,6 @@
-package com.ericedouard.life.thread
+package com.ericedouard.life.push
+
+import com.ericedouard.life.thread.*
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -10,15 +12,11 @@ import android.content.Intent
 import android.media.AudioAttributes
 import android.net.Uri
 import android.os.Build
-import androidx.core.net.toUri
-import com.ericedouard.life.MainActivity
+import com.ericedouard.life.connector.MainScreenIntent
+import com.ericedouard.life.connector.mayFillScreen
 import com.ericedouard.life.R
 import com.ericedouard.life.blocks.AnswerPart
 import com.ericedouard.life.connector.LifeCredentials
-import com.ericedouard.life.push.NotificationSounds
-import com.ericedouard.life.push.NotificationWordingStore
-import com.ericedouard.life.push.PushKind
-import com.ericedouard.life.push.StandIns
 import com.ericedouard.life.shell.ScreenLink
 import java.time.Instant
 
@@ -38,9 +36,6 @@ internal object ReminderChannelPolicy {
             Route(ORDINARY_CHANNEL, CATEGORY_REMINDER, useFullScreenIntent = false)
         }
 }
-
-/** Whether an alarm may fill the locked screen: always before Android 14, then his own switch in Android's settings. */
-internal fun NotificationManager.mayFillScreen(): Boolean = Build.VERSION.SDK_INT < 34 || canUseFullScreenIntent()
 
 /** The thread's notifications in Android's shade. A tap opens the thread. Reply opens it with his words sent; a reminder
  * takes Done and Later where it stands; a running ask offers Stop. Real alarms use `ALARM_CHANNEL` (`USAGE_ALARM`) and
@@ -82,7 +77,7 @@ class SystemThreadNotices(
         if (reminder != null && policy != null) {
             notification.setCategory(policy.category)
             if (policy.useFullScreenIntent && !news.isHiddenRedacted) {
-                val open = Intent(Intent.ACTION_VIEW, ScreenLink.THREAD_LINK.toUri(), context, MainActivity::class.java)
+                val open = MainScreenIntent.view(context, ScreenLink.THREAD_LINK)
                     .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 notification.setFullScreenIntent(PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_IMMUTABLE), true)
             }
@@ -154,7 +149,7 @@ class SystemThreadNotices(
         // An alarm keeps the alarm's own sound.
         val channel = if (isAlarm) ordinary else sounds?.channel(ordinary, sound) ?: ordinary
         // The thread's own link: it closes what he left open over it. Whatever stands over the app goes too (the scanner).
-        val thread = Intent(Intent.ACTION_VIEW, openLink.toUri(), context, MainActivity::class.java)
+        val thread = MainScreenIntent.view(context, openLink)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         return Notification.Builder(context, channel).setSmallIcon(R.drawable.ic_mark).setAutoCancel(true).setLocalOnly(true)
             .setVisibility(Notification.VISIBILITY_PRIVATE)

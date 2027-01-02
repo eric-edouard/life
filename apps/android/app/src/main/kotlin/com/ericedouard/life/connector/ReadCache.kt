@@ -1,4 +1,4 @@
-package com.ericedouard.life
+package com.ericedouard.life.connector
 
 import java.io.File
 

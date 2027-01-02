@@ -2,6 +2,9 @@ package com.ericedouard.life.settings
 
 import com.ericedouard.life.connector.OutOfReachReason
 
+/** The computer's step that opens macOS's Automation settings. No setup read lists it, so nothing here ever says done. */
+internal const val AUTOMATION_STEP = "permission:automation"
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement

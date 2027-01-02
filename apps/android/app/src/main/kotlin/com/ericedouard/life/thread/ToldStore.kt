@@ -3,8 +3,8 @@ package com.ericedouard.life.thread
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import com.ericedouard.life.cards.isUnlockedSoon
-import com.ericedouard.life.pairing.PairingStore
-import com.ericedouard.life.pendant.attempt
+import com.ericedouard.life.connector.TokenStore
+import com.ericedouard.life.connector.attempt
 import java.time.Instant
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
@@ -30,7 +30,7 @@ interface ThreadNotices {
 
 /** `Told` on disk, among what belongs to the pairing (`PairingStore.OF_PAIRING`). Everything runs under the pairing's
  * lock, so a page read under an earlier pairing never counts, or shows, under a newer one. */
-class ToldStore(private val prefs: SharedPreferences, private val pairing: PairingStore, private val notices: ThreadNotices) {
+class ToldStore(private val prefs: SharedPreferences, private val pairing: TokenStore, private val notices: ThreadNotices) {
     /** Reminders whose tap is under way: a second one does nothing. */
     private val answering = mutableSetOf<String>()
 

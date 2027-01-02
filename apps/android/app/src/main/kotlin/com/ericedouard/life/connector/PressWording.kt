@@ -1,4 +1,4 @@
-package com.ericedouard.life.press
+package com.ericedouard.life.connector
 
 /** Single source of truth for Android pendant-press copy across receipt, live notification, and thread. */
 object PressWording {
@@ -12,9 +12,18 @@ object PressWording {
     const val RECORDING_AGAIN = "Recording again"
     const val HEARD_NOTHING = "Life heard nothing from your pendant."
 
+    const val SPOKEN_CANCELLED_LINE = "Hey Life was heard, but you cancelled it."
+    const val SPOKEN_NO_REQUEST_LINE = "Hey Life was heard, with no request for Life."
+
     /** True when `text` is the host's fixed paused sentence (tolerant of straight or curly apostrophe). */
     fun isFixedPausedAnswer(text: String?): Boolean {
         val normalized = text?.trim()?.replace('\'', '’') ?: return false
         return normalized == PAUSED_LINE
+    }
+
+    /** True when `line` is one of the calm spoken-wake dismissal lines that should not count as a failure. */
+    fun isCalmWakeDismissal(line: String): Boolean {
+        val trimmed = line.trim()
+        return trimmed == SPOKEN_CANCELLED_LINE || trimmed == SPOKEN_NO_REQUEST_LINE
     }
 }

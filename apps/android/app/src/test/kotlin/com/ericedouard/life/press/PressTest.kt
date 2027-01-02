@@ -1,5 +1,7 @@
 package com.ericedouard.life.press
 
+import com.ericedouard.life.connector.PressWording
+
 import com.ericedouard.life.FakePreferences
 import com.ericedouard.life.maclink.Pairing
 import com.ericedouard.life.connector.LifeOAuth

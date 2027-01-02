@@ -1,5 +1,8 @@
 package com.ericedouard.life
 
+import com.ericedouard.life.connector.rekeyVoiceQueues
+import com.ericedouard.life.connector.voiceHttp
+
 import com.ericedouard.life.maclink.Pairing
 
 import com.ericedouard.life.connector.FakeLife

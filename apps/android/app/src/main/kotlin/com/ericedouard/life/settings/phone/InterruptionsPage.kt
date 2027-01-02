@@ -31,7 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import com.ericedouard.life.App
 import com.ericedouard.life.R
-import com.ericedouard.life.cards.hisClock
+import com.ericedouard.life.settings.hisClock
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.settings.readYesterday
 import com.ericedouard.life.push.NO_PLAY_SERVICES
@@ -41,9 +41,7 @@ import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.isLargeText
 import com.ericedouard.life.ui.small
-import com.ericedouard.life.settings.BlockedChannelRows
 import com.ericedouard.life.settings.ChoiceSelector
-import com.ericedouard.life.settings.INTERRUPTING_CHANNELS
 import com.ericedouard.life.settings.OwnWordsList
 import com.ericedouard.life.settings.PhonePage
 import com.ericedouard.life.settings.Said
@@ -63,7 +61,11 @@ import com.ericedouard.life.settings.text
 
 /** When Life may interrupt him: the one choice, what it makes of yesterday, then his exceptions in his words. */
 @Composable
-internal fun InterruptionsArea(app: App, areaRows: @Composable (SettingsView) -> Unit) {
+internal fun InterruptionsArea(
+    app: App,
+    blockedChannels: @Composable (SettingsView) -> Unit,
+    areaRows: @Composable (SettingsView) -> Unit,
+) {
     val instructions = app.store.instructions
     val context = LocalContext.current
     fun areOn() = NotificationManagerCompat.from(context).areNotificationsEnabled()
@@ -85,7 +87,7 @@ internal fun InterruptionsArea(app: App, areaRows: @Composable (SettingsView) ->
         if (!isAllowed) {
             SettingsRow(app, SettingsPath.Phone(PhonePage.Permissions), "Notifications", "Off on this phone, so Life can’t notify you", isFlagged = true)
         } else {
-            BlockedChannelRows(INTERRUPTING_CHANNELS, view, app.store.sounds, app.store.reminderRingerStore)
+            blockedChannels(view)
         }
         val setting = view.setting(SettingsMap.INTERRUPTION_LEVEL)
         val shown = setting?.let(app.store.settingsModel::shown)

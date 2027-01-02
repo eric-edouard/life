@@ -1,5 +1,15 @@
-package com.ericedouard.life.settings.phone
+package com.ericedouard.life.settings.hub
 
+import com.ericedouard.life.onboarding.PhoneSignInSheet
+import com.ericedouard.life.settings.SettingsArea
+import com.ericedouard.life.settings.SettingsAsk
+import com.ericedouard.life.settings.SettingsFrame
+import com.ericedouard.life.settings.SettingsMap
+import com.ericedouard.life.settings.SettingsPlace
+import com.ericedouard.life.settings.Said
+import com.ericedouard.life.settings.Setting
+import com.ericedouard.life.settings.WhileInFront
+import com.ericedouard.life.settings.inset
 import com.ericedouard.life.settings.ComputerStepSheet
 import com.ericedouard.life.settings.NightlyReport
 
@@ -48,16 +58,7 @@ import androidx.compose.ui.unit.dp
 import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.onboarding.ComputerMomentWords
-import com.ericedouard.life.onboarding.PhoneSignInStep
-import com.ericedouard.life.settings.Said
-import com.ericedouard.life.settings.Setting
-import com.ericedouard.life.settings.SettingsArea
-import com.ericedouard.life.settings.SettingsAsk
-import com.ericedouard.life.settings.SettingsFrame
-import com.ericedouard.life.settings.SettingsMap
-import com.ericedouard.life.settings.SettingsPlace
 import com.ericedouard.life.settings.TryAgain
-import com.ericedouard.life.settings.inset
 import com.ericedouard.life.settings.text
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.heading
@@ -147,36 +148,6 @@ private fun ComputerAlerts(app: App, setting: Setting, report: NightlyReport) {
         ) { closeSignIn() }
     }
     if (isAtComputer) ComputerStepSheet(app, "google", opensAtOnce = true) { closeSignIn() }
-}
-
-/** A sign-in to Google or an AI account (`stepId`) over the page. `address`: the account it is for, empty for one more, null for the one the computer knows. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun PhoneSignInSheet(
-    app: App, words: ComputerMomentWords, address: String? = null, stepId: String = "google", atComputer: () -> Unit, close: () -> Unit,
-) = ModalBottomSheet(
-    onDismissRequest = close,
-    sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-    containerColor = Brand.current.page,
-) {
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 28.dp)) {
-        PhoneSignInStep(
-            app, words, stepId = stepId, googleAddress = address, doneLabel = "Done", onAtComputer = atComputer, onDone = close,
-        )
-    }
-}
-
-/** His AI account's sign-in over the page, here or at the computer where it can't be done here. */
-@Composable
-internal fun AiSignInSheet(app: App, close: () -> Unit) {
-    var isAtComputer by remember { mutableStateOf(false) }
-    val words = remember {
-        val view = app.store.settingsModel.view
-        val stage = ComputerStepStage.of("agents", view, isOutOfReach = false)
-        ComputerMomentWords(title = stage.title, lead = stage.lead, doneTitle = stage.title, doneLead = "")
-    }
-    if (isAtComputer) ComputerStepSheet(app, "agents", opensAtOnce = true, close = close)
-    else PhoneSignInSheet(app, words, stepId = "agents", atComputer = { isAtComputer = true }, close = close)
 }
 
 /** His phone with an alert on it and the report as a letter, each over where it reaches him. */

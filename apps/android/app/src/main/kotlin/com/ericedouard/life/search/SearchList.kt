@@ -25,10 +25,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.R
 import com.ericedouard.life.answers.Party
-import com.ericedouard.life.cards.hisClock
-import com.ericedouard.life.messaging.ChatPictures
-import com.ericedouard.life.messaging.rowTime
-import com.ericedouard.life.people.People
+import com.ericedouard.life.settings.hisClock
+import androidx.compose.ui.graphics.ImageBitmap
 import com.ericedouard.life.search.PhoneSearchReply.Tier
 import com.ericedouard.life.settings.HiddenInLife
 import com.ericedouard.life.settings.SettingsFind
@@ -42,7 +40,12 @@ import java.time.Instant
 @Composable
 internal fun SearchList(
     lockedCodes: @Composable (String) -> Unit,
-    store: SearchStore, thread: ThreadModel, contacts: People, hidden: HiddenInLife?, settings: SettingsView?, pictures: ChatPictures,
+    store: SearchStore, thread: ThreadModel,
+    directory: List<Party>?,
+    loadDirectory: suspend () -> Unit,
+    hidden: HiddenInLife?, settings: SettingsView?,
+    pictureOf: (String) -> ImageBitmap?,
+    wantPictures: suspend (Collection<String>) -> Unit,
     toasts: Toasts,
     padding: PaddingValues,
     pendantPlace: com.ericedouard.life.pendant.ReportedPendant.Place,
@@ -52,7 +55,6 @@ internal fun SearchList(
 ) {
     val typed = store.field.text.toString().trim().take(500)
     val away = thread.outOfReachSince != null
-    val directory = contacts.directory
     val people = remember(directory, hidden) {
         val excluded = hidden?.personRefs.orEmpty()
         directory.orEmpty().filterNot { it.ref in excluded }.associateBy { it.ref }
@@ -72,13 +74,13 @@ internal fun SearchList(
     LaunchedEffect(Unit) {
         store.loadHistory()
         // Someone new since the last time is found too.
-        if (contacts.directory != null) contacts.loadDirectory()
+        if (directory != null) loadDirectory()
     }
     LaunchedEffect(directory == null, away, directoryReads) {
         hasNoDirectory = false
         if (directory != null || away) return@LaunchedEffect
-        contacts.loadDirectory()
-        hasNoDirectory = contacts.directory == null
+        loadDirectory()
+        hasNoDirectory = directory == null
     }
     var wasAway by rememberSaveable { mutableStateOf(away) }
     LaunchedEffect(typed, people, settings == null, away, directoryIs) {
@@ -101,7 +103,7 @@ internal fun SearchList(
     }
     val wanted = (if (words.isEmpty()) recent.opened.map { it.ref } else board.finds.mapNotNull { it.personRef })
         .mapNotNull { people[it]?.picture?.id }.distinct()
-    LaunchedEffect(wanted) { if (wanted.isNotEmpty()) pictures.want(wanted) }
+    LaunchedEffect(wanted) { if (wanted.isNotEmpty()) wantPictures(wanted) }
     val brand = Brand.current
     val focus = LocalFocusManager.current
     val clock = hisClock()
@@ -169,7 +171,7 @@ internal fun SearchList(
                         items(if (one == null) section.finds.take(section.shown) else section.finds, key = { "${it.kind}:${it.id}" }) { find ->
                             Box(Modifier.animateItem(placementSpec = null, fadeOutSpec = null)) {
                                 SearchRow(find.title, board.ink, { pick(find) }, find.at?.let { clock.rowTime(it, now) }, find.detail) {
-                                    Mark(pictures, find, people[find.personRef])
+                                    Mark(pictureOf, find, people[find.personRef])
                                 }
                             }
                         }
@@ -224,10 +226,10 @@ private fun SearchBoard.missed(): String {
 }
 
 @Composable
-private fun Mark(pictures: ChatPictures, find: Find, person: Party?) {
+private fun Mark(pictureOf: (String) -> ImageBitmap?, find: Find, person: Party?) {
     if (find.kind == Kind.People || (find.kind == Kind.Mail && find.who != null)) {
         SearchChatFace(person?.name ?: find.who?.removePrefix("To ") ?: find.title,
-            person?.kind == Party.Kind.ORGANIZATION, person?.picture?.id?.let(pictures::get),
+            person?.kind == Party.Kind.ORGANIZATION, person?.picture?.id?.let(pictureOf),
             if (find.kind == Kind.Mail) listOf("mail") else emptyList())
     } else SearchMark(when (find.kind) {
         Kind.Matters -> R.drawable.ic_chat

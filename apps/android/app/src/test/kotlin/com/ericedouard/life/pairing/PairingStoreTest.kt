@@ -1,6 +1,6 @@
 package com.ericedouard.life.pairing
 
-import com.ericedouard.life.voiceHttp
+import com.ericedouard.life.connector.voiceHttp
 import com.ericedouard.life.dictation.DictationAPI
 import com.ericedouard.life.dictation.DictationRecoveryStore
 import com.ericedouard.life.location.LocationRecorder
@@ -246,7 +246,7 @@ class PairingStoreTest {
             queues.last().writeText(Json.encodeToString(listOf(cancel)))
             var interrupted = true
             fun start() = PairingStore(prefs, seal, paired = { error("paired") }, moved = { error("moved") }, rekey = { from, to ->
-                com.ericedouard.life.rekeyVoiceQueues(if (interrupted) queues.take(1) else queues,
+                com.ericedouard.life.connector.rekeyVoiceQueues(if (interrupted) queues.take(1) else queues,
                     com.ericedouard.life.voicePairingKey(from), com.ericedouard.life.voicePairingKey(to))
                 if (interrupted) throw java.io.IOException()
             }, left = { error("left") })
@@ -519,5 +519,31 @@ class PairingStoreTest {
         val unread = restarted(FlipSeal(isBusy = true))
         assertTrue("where an unread one leads is not known", unread.isElsewhere(PairLink(null, home)))
         assertFalse("the half not paired replaces nothing", unread.isElsewhere(PairLink(LifePairing("https://home.example", "ABC234"), null)))
+    }
+
+    @Test fun ofPairingMatchesFeatureStorePrefixes() {
+        val expected = listOf(
+            AnswerStore.PREFIX,
+            ToldStore.NAME,
+            com.ericedouard.life.cards.CardsTold.NAME,
+            com.ericedouard.life.connection.ReachStore.NAME,
+            com.ericedouard.life.connection.HostMoveState.NAME,
+            SettingsStore.REMINDERS,
+            com.ericedouard.life.update.HostUpdates.NAME,
+            com.ericedouard.life.push.NotificationWordingStore.KEY,
+            com.ericedouard.life.push.NotificationSounds.KEY,
+            com.ericedouard.life.thread.ReplyStore.KEY,
+            com.ericedouard.life.onboarding.SetupWalkCursor.KEY,
+            com.ericedouard.life.thread.ReminderRingerStore.PLAN_KEY,
+            com.ericedouard.life.thread.ReminderRingerStore.PAST_KEY,
+            com.ericedouard.life.thread.ReminderRingerStore.ALARMS_KEY,
+            com.ericedouard.life.thread.ReminderRingerStore.WARNED_INEXACT_KEY,
+            com.ericedouard.life.unlock.UnlockStore.PREFIX,
+            com.ericedouard.life.health.HealthCursorStore.PREFIX,
+            com.ericedouard.life.connection.WebAddressProver.PREFIX,
+            com.ericedouard.life.livevoice.LiveVoicePresenceStore.PREFIX,
+            com.ericedouard.life.signin.VaultKeyRetention.PREFIX,
+        )
+        assertEquals(expected, PairingStore.OF_PAIRING)
     }
 }

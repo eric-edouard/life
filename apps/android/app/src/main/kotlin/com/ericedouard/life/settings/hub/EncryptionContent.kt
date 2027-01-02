@@ -1,4 +1,9 @@
-package com.ericedouard.life.settings
+package com.ericedouard.life.settings.hub
+
+import com.ericedouard.life.settings.PlainRow
+import com.ericedouard.life.settings.Said
+import com.ericedouard.life.settings.SettingsView
+import com.ericedouard.life.settings.StorageEncryption
 
 import android.text.format.Formatter
 import androidx.compose.foundation.Canvas
@@ -39,36 +44,6 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-
-@Serializable
-data class StorageEncryption(
-    val state: String,
-    val mac: Boolean = false,
-    val reason: String? = null,
-    val failed: Boolean = false,
-    val missingBytes: Long? = null,
-    val originalBytes: Long? = null,
-    val swappedAt: Long? = null,
-    val canEncrypt: Boolean = false,
-    /** Encrypted, but the Mac shows a password window after each restart until the phone approves once. */
-    val asksAtRestart: Boolean = false,
-    /** Why this computer can never encrypt, in the words to show. */
-    val cannotEncrypt: String? = null,
-) {
-    val color: Color? @Composable get() = when (state) {
-        "on" -> Brand.current.ok
-        "off" -> Brand.current.flag
-        else -> null
-    }
-    val words get() = when (state) {
-        "on" -> "On"
-        "off" -> "Off"
-        "partial" -> "Partly encrypted"
-        "waiting" -> "Waiting for approval"
-        "encrypting" -> "Encrypting"
-        else -> "Unknown"
-    }
-}
 
 @Serializable private data class ResultOfTap(val outcome: String, val freedBytes: Long? = null)
 

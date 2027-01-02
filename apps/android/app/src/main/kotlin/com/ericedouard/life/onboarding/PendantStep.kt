@@ -1,4 +1,6 @@
-package com.ericedouard.life.pendant
+package com.ericedouard.life.onboarding
+
+import com.ericedouard.life.pendant.*
 
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -23,15 +25,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
-import com.ericedouard.life.onboarding.DayLeave
-import com.ericedouard.life.onboarding.DayPage
-import com.ericedouard.life.onboarding.DaySwap
-import com.ericedouard.life.onboarding.DayWait
-import com.ericedouard.life.onboarding.OptionCards
-import com.ericedouard.life.onboarding.PendantPicks
-import com.ericedouard.life.onboarding.SetupRecord
-import com.ericedouard.life.onboarding.SetupStep
-import com.ericedouard.life.onboarding.WornPendantPicture
 import com.ericedouard.life.pendant.PendantPairing.Reason
 import com.ericedouard.life.connector.PhoneReport
 import com.ericedouard.life.ui.Brand

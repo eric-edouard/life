@@ -50,7 +50,6 @@ import com.ericedouard.life.InlineCodesForMarkdown
 import com.ericedouard.life.R
 import com.ericedouard.life.files.FilePage
 import com.ericedouard.life.files.SentFiles
-import com.ericedouard.life.people.PicturesBlock
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.ChoiceCheckbox
 import com.ericedouard.life.ui.ConfirmPill
@@ -94,7 +93,7 @@ fun AnswerParts(
                 is LifeBlock.Question -> QuestionsBlock(block, questions)
                 is LifeBlock.Visual -> SealedVisualBlock(app, block)
                 is LifeBlock.Items -> ItemsBlock(app, block.refs)
-                is LifeBlock.Pictures -> PicturesBlock(app, block.refs)
+                is LifeBlock.Pictures -> LocalPicturesBlock.current(app, block.refs)
                 is LifeBlock.Settings -> SettingsAnswerBlock(app, block)
             }
         }

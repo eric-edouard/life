@@ -1,20 +1,14 @@
-package com.ericedouard.life.messaging
+package com.ericedouard.life.connector
 
-import com.ericedouard.life.connector.LifeAPI
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.RequestBody.Companion.toRequestBody
-import com.ericedouard.life.connector.LifeError
-import java.util.Base64
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 
 @Serializable
 internal class CodeSaves(val vault: String, val records: List<Record>, val deleted: List<String>) {
     @Serializable
-    data class Record(val id: String, val sealed: String) {
-        constructor(record: VaultRecovery.Record) : this(record.id, Base64.getEncoder().encodeToString(record.sealed))
-        fun decoded() = VaultRecovery.Record(id, Base64.getDecoder().decode(sealed))
-    }
+    data class Record(val id: String, val sealed: String)
 
     @Serializable
     class Change(

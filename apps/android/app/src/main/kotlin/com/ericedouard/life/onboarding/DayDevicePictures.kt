@@ -57,10 +57,10 @@ import com.ericedouard.life.R
 import com.ericedouard.life.ui.NetworkMark
 import com.ericedouard.life.pendant.PendantKind
 import com.ericedouard.life.settings.Integration
-import com.ericedouard.life.settings.phone.ComputerState
+import com.ericedouard.life.settings.ComputerState
 import com.ericedouard.life.settings.phone.KeptAudio
 import com.ericedouard.life.settings.phone.KeptVoices
-import com.ericedouard.life.settings.phone.LaptopPicture
+import com.ericedouard.life.settings.LaptopPicture
 import com.ericedouard.life.settings.phone.RecordingPrivacyExample
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.heading

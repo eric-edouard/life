@@ -19,7 +19,7 @@ import com.ericedouard.life.livevoice.LiveVoiceSession
 import com.ericedouard.life.push.FirebaseToken
 import com.ericedouard.life.push.PushToken
 import com.ericedouard.life.push.hasPlayServices
-import com.ericedouard.life.settings.LiveVoiceCache
+import com.ericedouard.life.settings.hub.LiveVoiceCache
 import com.ericedouard.life.settings.SettingsMap
 import com.ericedouard.life.settings.SettingsModel
 import com.ericedouard.life.settings.items
@@ -60,7 +60,7 @@ internal fun Store.createLiveVoice(): LiveVoiceSession {
         scope = scope,
         transport = LifeLiveVoiceTransport(::api),
         audio = liveVoiceAudioProxy,
-        onRefreshThread = { onLiveVoiceRefreshThread?.invoke() },
+        onRefreshThread = { foreground.current?.onLiveVoiceRefreshThread() },
         onPresenceChanged = liveVoicePresence::save,
         onActiveChanged = { active ->
             if (active) {
@@ -71,9 +71,9 @@ internal fun Store.createLiveVoice(): LiveVoiceSession {
         },
         onBeforeStart = {
             LiveVoiceCache.stopActiveSample()
-            onBeforeLiveVoiceStart?.invoke()
+            foreground.current?.onBeforeLiveVoiceStart()
         },
-        readScreenInFront = { readScreenInFront?.invoke() },
+        readScreenInFront = { foreground.current?.readScreenInFront() },
         initialInfo = liveVoicePresence.load(),
     )
 }
@@ -183,7 +183,7 @@ internal fun Store.createAdminRuns(): AdminRuns = AdminRuns(
 
 internal fun Store.createReach(): ReachStore = ReachStore(
     prefs, pairing, computerNotice, pendant::isSyncOn,
-    isUpdatingComputer = { isUpdatingComputerCheck() },
+    isUpdatingComputer = { foreground.current?.isUpdatingComputer() == true },
     onReachChange = { change, downDurationMs ->
         val state = if (change == ComputerReach.Change.Down) "host_unreachable" else "online"
         val durationSeconds = downDurationMs?.let { it / 1000.0 }
@@ -196,22 +196,6 @@ internal fun Store.createReach(): ReachStore = ReachStore(
         )
     },
 )
-
-internal fun Store.createPlayback(): PlaybackStore = PlaybackStore(
-    backend = MediaPlayerBackend(context),
-    routes = AndroidAudioRouteMonitor(context),
-    quietWriter = { id, span, expectedPairing, source ->
-        val active = pairing.pairing?.takeIf { voicePairingId(it) == expectedPairing } ?: return@PlaybackStore false
-        QuietRangesAPI(active, voiceHttp(active)).put(id, span, source)
-    },
-    pairingId = { pairing.pairing?.let(::voicePairingId) },
-    scope = scope,
-    elapsedMs = SystemClock::elapsedRealtime,
-    quietOutbox = quietOutbox,
-).also {
-    playbackOrNull = it
-    registerReset { it.forget() }
-}
 
 internal fun Store.createPushToken(): PushToken {
     val manager = context.getSystemService(NotificationManager::class.java)

@@ -1,6 +1,6 @@
 package com.ericedouard.life.health
 
-import com.ericedouard.life.onboarding.PermissionRefusals
+import com.ericedouard.life.maclink.PermissionRefusals
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow

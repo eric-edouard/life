@@ -12,7 +12,7 @@ import com.ericedouard.life.pendant.PendantKind
 import com.ericedouard.life.pendant.PendantLink
 import com.ericedouard.life.pendant.PendantStatus
 import com.ericedouard.life.pendant.RecordingState
-import com.ericedouard.life.pendant.attempt
+import com.ericedouard.life.connector.attempt
 import com.ericedouard.life.thread.ThreadPage
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers

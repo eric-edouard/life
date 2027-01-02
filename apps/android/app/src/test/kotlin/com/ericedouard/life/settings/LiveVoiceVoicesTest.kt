@@ -1,4 +1,6 @@
-package com.ericedouard.life.settings
+package com.ericedouard.life.settings.hub
+
+import com.ericedouard.life.settings.*
 
 import com.ericedouard.life.livevoice.LiveVoiceVoice
 import com.ericedouard.life.livevoice.VoiceGender

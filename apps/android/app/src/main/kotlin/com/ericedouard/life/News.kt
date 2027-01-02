@@ -1,12 +1,8 @@
-package com.ericedouard.life.shell
+package com.ericedouard.life
 
 import android.text.format.DateUtils
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -16,7 +12,10 @@ import com.ericedouard.life.connector.OutOfReachReason
 import com.ericedouard.life.thread.ThreadEntry
 import com.ericedouard.life.thread.ThreadModel
 import com.ericedouard.life.toasts.Toast
+import com.ericedouard.life.shell.Tab
+import com.ericedouard.life.shell.TabbedPages
 import com.ericedouard.life.toasts.Toasts
+import com.ericedouard.life.ui.OnMore
 import com.ericedouard.life.update.HostUpdate
 import com.ericedouard.life.update.HostUpdates
 import kotlin.math.roundToInt
@@ -286,16 +285,6 @@ private fun AskNews(thread: ThreadModel, pages: TabbedPages, toasts: Toasts) {
     }
 }
 
-/** Runs `then` each time `count` grows: not for the count a screen made again finds, nor for one that starts over. */
-@Composable
-internal fun OnMore(count: Int, then: () -> Unit) {
-    var last by remember { mutableIntStateOf(count) }
-    LaunchedEffect(count) {
-        val isMore = count > last
-        last = count
-        if (isMore) then()
-    }
-}
 
 internal const val CONNECTION = "connection"
 internal const val UPDATE_FAILURE = "update_failure"

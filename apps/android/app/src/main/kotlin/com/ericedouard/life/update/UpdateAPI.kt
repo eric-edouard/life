@@ -6,7 +6,6 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.messaging.target
 
 /** Android's own newest version comes with the answer, never the iPhone's. */
 private const val PATH = "/host-update?phone=android"

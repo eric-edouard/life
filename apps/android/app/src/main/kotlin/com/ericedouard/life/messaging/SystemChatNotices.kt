@@ -21,9 +21,7 @@ import androidx.core.app.RemoteInput
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
-import androidx.core.net.toUri
-import com.ericedouard.life.ChatNoticeActionReceiver
-import com.ericedouard.life.MainActivity
+import com.ericedouard.life.connector.MainScreenIntent
 import com.ericedouard.life.R
 import com.ericedouard.life.answers.ActionState
 import com.ericedouard.life.answers.ChatAnswerEnd
@@ -487,7 +485,7 @@ class SystemChatNotices(
 
     override fun postStandIn(pushId: String, level: PushLevel) {
         val channelId = messageChannel(isQuiet = level == PushLevel.PASSIVE, own = null)
-        val open = Intent(Intent.ACTION_VIEW, "life://open?screen=messaging".toUri(), context, MainActivity::class.java)
+        val open = MainScreenIntent.view(context, "life://open?screen=messaging")
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val pending = PendingIntent.getActivity(
             context,
@@ -572,7 +570,7 @@ class SystemChatNotices(
     }
 
     override fun postRefused(pushId: String, title: String, body: String) =
-        showResult(pushId, title, body, isActive = true, open = Intent(context, MainActivity::class.java))
+        showResult(pushId, title, body, isActive = true, open = MainScreenIntent.open(context))
 
     private fun showResult(
         pushId: String,
@@ -674,7 +672,7 @@ class SystemChatNotices(
 
     private fun chatIntent(chatRef: String, credentials: LifeCredentials): Intent {
         val link = "life://open?ref=${Uri.encode(chatRef)}&life=${Uri.encode(credentials.endpoint.origin)}&client=${Uri.encode(credentials.endpoint.clientId)}"
-        return Intent(Intent.ACTION_VIEW, link.toUri(), context, MainActivity::class.java)
+        return MainScreenIntent.view(context, link)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
     }
 

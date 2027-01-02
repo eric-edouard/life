@@ -4,9 +4,6 @@ import com.ericedouard.life.answers.AnswerResult
 import com.ericedouard.life.connector.OutOfReachReason
 import com.ericedouard.life.settings.SettingsView
 
-/** The computer's step that opens macOS's Automation settings. No setup read lists it, so nothing here ever says done. */
-internal const val AUTOMATION_STEP = "permission:automation"
-
 /**
  * From a draft macOS refused to send through this app (pure; the iPhone's `ComputerStepStage.allowing`). Only his next Send can
  * tell whether Life may use it. `hasOpened`: this page opened the settings there.

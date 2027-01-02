@@ -7,13 +7,13 @@ import com.ericedouard.life.FakePreferences
 import com.ericedouard.life.maclink.LifePairing
 import com.ericedouard.life.maclink.PairLink
 import com.ericedouard.life.maclink.Pairing
-import com.ericedouard.life.voiceHttp
+import com.ericedouard.life.connector.voiceHttp
 import com.ericedouard.life.connection.ConnectionCheck
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.maclink.MacLink
-import com.ericedouard.life.onboarding.PermissionRefusals
+import com.ericedouard.life.maclink.PermissionRefusals
 import com.ericedouard.life.pairing.AppPairDoor
 import com.ericedouard.life.pairing.FlipSeal
 import com.ericedouard.life.pairing.PairOffer

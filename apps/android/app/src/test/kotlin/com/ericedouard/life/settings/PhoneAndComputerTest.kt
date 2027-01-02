@@ -25,7 +25,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.ericedouard.life.settings.phone.ComputerState
+import com.ericedouard.life.settings.ComputerState
 import com.ericedouard.life.settings.phone.LookChanges
 import com.ericedouard.life.settings.phone.SleptComputer
 import com.ericedouard.life.settings.phone.TextPart

@@ -46,8 +46,8 @@ import com.ericedouard.life.settings.isOn
 import com.ericedouard.life.settings.items
 import com.ericedouard.life.settings.networks.estimateHistory
 import com.ericedouard.life.settings.ComputerStepSheet
-import com.ericedouard.life.settings.phone.PhoneSignInSheet
-import com.ericedouard.life.settings.phone.isLifeReached
+import com.ericedouard.life.onboarding.PhoneSignInSheet
+import com.ericedouard.life.isLifeReached
 import com.ericedouard.life.settings.text
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.ui.Pill

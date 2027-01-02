@@ -1,10 +1,5 @@
-package com.ericedouard.life.shell
+package com.ericedouard.life.pendant
 
-import com.ericedouard.life.pendant.CopyFailure
-import com.ericedouard.life.pendant.PendantKind
-import com.ericedouard.life.pendant.PendantLink
-import com.ericedouard.life.pendant.PendantStatus
-import com.ericedouard.life.pendant.RecordingState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
