@@ -130,7 +130,12 @@ const readAgentStageSystem = async (
     const { readMainBrief, rulesOf } =
       await import("@life/server/src/agent-service/assignments/agent-packet");
     return stage === "agent-service-brief"
-      ? rulesOf(context.worker, item.ownLife ?? false)
+      ? rulesOf(
+          context.worker,
+          item.ownLife ?? false,
+          false,
+          item.id.includes("read-only") ? "reads" : "full"
+        )
       : readMainBrief();
   }
   if (stage === "worker-brief") {

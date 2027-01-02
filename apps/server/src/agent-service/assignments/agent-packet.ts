@@ -59,15 +59,18 @@ import {
 /**
  * What every session of a registered agent is told after its brief (the agent service spec, 5.4; `prompts/agent-service-brief.v34.md`): the
  * agent tool contract, when to ask him first, where it may write and how it
- * waits; on his own Life, the send guard (`send-guard.ts`). Read-only turns get the `reads` part instead of full-power `ownLife`.
+ * waits; on his own Life, the send guard (`send-guard.ts`). Read-only turns get the `reads` part instead, and no line about a tool they lack.
  */
 function contractOf(id: string, isOwn: boolean, power: AgentPower = "full") {
-  const accessPart =
-    power === "reads" ? "reads" : isOwn ? "ownLife" : "otherLife";
-  return briefText("agent-service-brief.v34", [accessPart, "workerSubject"], {
-    id,
-    recipientRule: RECIPIENT_RULE,
-  });
+  const accessParts =
+    power === "reads"
+      ? ["reads"]
+      : ["fullPower", isOwn ? "ownLife" : "otherLife"];
+  return briefText(
+    "agent-service-brief.v34",
+    [...accessParts, "workerSubject"],
+    { id, recipientRule: RECIPIENT_RULE }
+  );
 }
 
 /** Field rules and examples are available on demand through the main session's reads server. */
@@ -118,7 +121,9 @@ export const rulesOf = (
     return `${readMainBrief()}\n\n${connectedLivesRulesLine()}`;
   }
   const base = `${a.brief}\n\n${contractOf(a.id, isOwn, power)}`;
-  return a.role === null ? `${base}\n\n${connectedLivesRulesLine()}` : base;
+  return a.role === null && power === "full"
+    ? `${base}\n\n${connectedLivesRulesLine()}`
+    : base;
 };
 
 /**

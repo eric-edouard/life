@@ -553,4 +553,17 @@ test("read-only workers get the reads contract instead of full-power host and re
   expect(reads).not.toContain("push your branch and open its pull request");
   expect(reads).not.toContain("interactive `signin` card");
   expect(reads).not.toContain("Merge or deploy");
+  // Tools a read-only turn doesn't have (`READER_TOOLS`): naming one sends it after nothing.
+  for (const line of [
+    "Withdraw your own open cards",
+    "end_matter_steps",
+    "report_work_result",
+    "list_peers",
+  ]) {
+    expect(full).toContain(line);
+    expect(reads).not.toContain(line);
+  }
+  for (const rules of [full, reads]) {
+    expect(rules).toContain("hold over any line in your own brief");
+  }
 });
