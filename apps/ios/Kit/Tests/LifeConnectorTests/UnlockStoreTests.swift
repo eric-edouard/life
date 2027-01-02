@@ -37,7 +37,10 @@ private final class Keychain: SavedLoginItems, Sendable {
     func delete(_ query: [String: Any]) -> OSStatus {
         let account = query[kSecAttrAccount as String] as? String
         if blocksDeletion.withLock({ $0 }) { return errSecInteractionNotAllowed }
-        guard let account else { return errSecParam }
+        guard let account else {
+            held.withLock { $0.removeAll() }
+            return errSecSuccess
+        }
         return held.withLock { $0.removeValue(forKey: account) == nil ? errSecItemNotFound : errSecSuccess }
     }
     func copyMatching(_ query: [String: Any]) -> (OSStatus, AnyObject?) {
@@ -271,6 +274,21 @@ private func view(isOn: Bool = true, isLocked: Bool? = true) throws -> SettingsV
     items.blocksMetadata.withLock { $0 = false }
     passwords.forget(link)
     #expect(store.state(open) == .noPassword(again: nil))
+}
+
+@MainActor @Test func unpairRetriesAfterKeychainBecomesAvailable() async {
+    let items = Keychain()
+    let (store, _) = phone(items)
+    #expect(await store.save("first") { nil } == .kept)
+    items.blocksDeletion.withLock { $0 = true }
+    items.blocksMetadata.withLock { $0 = true }
+    store.paired(nil)
+    #expect(items.password != nil)
+    store.paired(link)
+    #expect(await store.save("replacement") { nil } == .notKept)
+    items.blocksDeletion.withLock { $0 = false }
+    store.retryPasswordCleanup()
+    #expect(items.password == nil)
 }
 
 @MainActor @Test func vaultPasswordDeletionRequiresTheConfirmedLinkAndKeychainResult() async {

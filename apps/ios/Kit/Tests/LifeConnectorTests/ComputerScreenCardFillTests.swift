@@ -57,6 +57,19 @@ private func card(code: String? = "123", holder: String = "Sam Made-Up") throws 
         #expect(await fill.put(.code, with: { _, _ in .filled([.code]) }) == nil)
     }
 
+    @Test func changingCardsDropsThePreviousManualFields() async throws {
+        let first = try card()
+        for cancel in [true, false] {
+            _ = await fill.fill({ first }, with: { _, _ in .filled([.number]) })
+            _ = await fill.fill({ cancel ? nil : first }, with: { _, _ in .failed("Offline") })
+            #expect(fill.step == .ready && fill.byHand.isEmpty)
+            _ = await fill.put(.code) { _, _ in
+                Issue.record("Used a previous card")
+                return .filled([])
+            }
+        }
+    }
+
     @Test func aCancelledFaceIDSendsNothing() async {
         let words = await fill.fill(
             { nil },

@@ -21,6 +21,10 @@ import {
 
 export const WINDOWS = process.platform === "win32";
 export const isMac = process.platform === "darwin";
+/** A refused send can open this pane on the current Mac. A moved card cannot open it on another platform. */
+export const automationPermissionStep = isMac
+  ? "permission:automation"
+  : undefined;
 
 export { USER_PORT_OFFSET, userPortOffset } from "./helper-environment";
 const SYSTEM_DIRECTORY = /^[A-Za-z]:\\.+/u;

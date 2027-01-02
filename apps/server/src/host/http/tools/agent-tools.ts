@@ -10,6 +10,7 @@ import { errorOf } from "../../../core/log-line";
 import { off } from "../../../core/outputs";
 import { LIFE_STATE_DIR } from "../../../core/paths";
 import { notDone } from "../../../core/refused";
+import { settings } from "../../../core/settings";
 import { readPluginPillBlocks } from "../../../plugins/loader";
 import { BLOCKS } from "../../../wire/answer-blocks";
 import type { LiveVoiceExchange } from "../../../wire/live-voice";
@@ -57,6 +58,20 @@ import { sharedWrite } from "./shared-write";
 /** Where the agent service takes his words: the agent tool server's one other path, on loopback. */
 const MAIN_SESSION_URL = `http://127.0.0.1:${AGENT_TOOL_PORT}${MAIN_SESSION_PATH}`;
 
+/** No AI chosen yet: his next step is setup, never a switch he turned off. */
+const setupNeeded = (): MainSessionAnswer => ({
+  action: "set_up_ai",
+  kind: "error",
+  what: "Set up AI to ask Life questions.",
+});
+
+/** He paused automatic work himself. */
+const pausedAsk = (): MainSessionAnswer => ({
+  code: "agent_service_off",
+  kind: "error",
+  what: "Automatic work is off, so Life can’t answer.",
+});
+
 const error = (
   what: string,
   code?: "agent_service_off" | "agent_service_unreachable"
@@ -93,6 +108,11 @@ export async function askLifeMainSession(
 ) {
   const why = off("agentService");
   if (why !== undefined) {
+    if (isAskOf(ask)) {
+      return settings().agentService === undefined
+        ? setupNeeded()
+        : pausedAsk();
+    }
     return error(why, "agent_service_off");
   }
   if (ask.files && !hasAskFiles(ask.files)) {

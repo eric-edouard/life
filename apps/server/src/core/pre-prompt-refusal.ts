@@ -2,6 +2,7 @@
 export const PRE_PROMPT_REFUSAL_REASONS = [
   "signed_out",
   "memory_only",
+  "no_agent_choice",
   "account_mismatch",
   "model_unavailable",
   "account_unavailable",

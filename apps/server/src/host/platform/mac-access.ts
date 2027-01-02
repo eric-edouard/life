@@ -110,11 +110,18 @@ export const readFullDiskAccessBootstrap = (
   }
 };
 
+const readHelperStatuses = async (timeout?: number) =>
+  HelperStatuses.parse(
+    JSON.parse(await execOk([helper(), "access", "status"], { timeout }))
+  );
+
+/** EventKit's current grant for edits. Never prompt, update the access cache or use an old answer. */
+export const readRemindersPermission = async () =>
+  (await readHelperStatuses(2000)).reminders;
+
 /** The Mac's statuses now, from the helper, the protected file and the disk, written whole to `ACCESS_STATUSES` when they changed (the open requests' key moves with it). */
 export async function readAccessNow(): Promise<AccessStatuses> {
-  const read = HelperStatuses.parse(
-    JSON.parse(await execOk([helper(), "access", "status"]))
-  );
+  const read = await readHelperStatuses();
   const disk = statfsSync(HOME);
   const now: AccessStatuses = {
     freeGb: Math.floor((disk.bavail * disk.bsize) / GB),
@@ -160,6 +167,11 @@ export async function showAccessStepOnMac(
     );
     return;
   }
+  await openAccessPaneOnMac(check);
+}
+
+/** Navigation alone, even for a permission that could otherwise prompt or start a check. */
+export async function openAccessPaneOnMac(check: AccessCheck) {
   await execOk(["open", PANES[check]]);
 }
 

@@ -216,9 +216,12 @@ public protocol LifeAPI: Sendable {
     /// Sign in with one matched 1Password login (`POST /sign-in/1password`).
     func signInWithOnePassword(_ request: SiteSignIn.OnePasswordSignIn, for target: PairingTarget) async throws
         -> SiteSignIn.Answer
-    /// Settings → Privacy → Saved logins 1Password status (`GET /vault/1password`).
+    /// Encrypted login and card copies for this pairing only.
+    func readVaultItems(for target: PairingTarget) async throws -> CodeSaves?
+    func changeVaultItems(_ change: CodeSaves.Change, for target: PairingTarget) async throws
     func readCodeSaves(for target: PairingTarget) async throws -> CodeSaves?
     func changeCodeSaves(_ change: CodeSaves.Change, for target: PairingTarget) async throws
+    /// Settings → Privacy → Saved logins 1Password status (`GET /vault/1password`).
     func readOnePasswordStatus() async throws -> VaultOnePassword.Status
     /// Connect a 1Password service account token (`POST /vault/1password/connect`).
     func connectOnePassword(_ connect: VaultOnePassword.Connect) async throws -> VaultOnePassword.Status
@@ -835,6 +838,14 @@ public struct MCPLifeAPI: LifeAPI {
         -> SiteSignIn.Answer
     {
         try await client.signIn(request, path: "sign-in/1password", for: target)
+    }
+
+    public func readVaultItems(for target: PairingTarget) async throws -> CodeSaves? {
+        try await client.readVaultItems(for: target)
+    }
+
+    public func changeVaultItems(_ change: CodeSaves.Change, for target: PairingTarget) async throws {
+        try await client.changeVaultItems(change, for: target)
     }
 
     public func readCodeSaves(for target: PairingTarget) async throws -> CodeSaves? {

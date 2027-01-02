@@ -160,7 +160,11 @@ const site = Bun.serve({
       );
     }
     if (pathname === "/code") {
-      return page(form.get("otp") === CODE ? "Invoices" : "Wrong code");
+      return page(
+        form.get("otp") === CODE
+          ? `<p>Invoices ${ACCOUNT}</p><a href="/logout">Sign out</a>`
+          : "Wrong code"
+      );
     }
     if (
       form.get("pw")?.startsWith(PASSWORD) !== true ||
@@ -173,7 +177,7 @@ const site = Bun.serve({
     return page(
       form.get("coded") === "1"
         ? `<form method="post" action="/code"><input name="otp" autocomplete="one-time-code"></form>`
-        : "Invoices"
+        : `<p>Invoices ${ACCOUNT}</p><a href="/logout">Sign out</a>`
     );
   },
   hostname: "127.0.0.1",
