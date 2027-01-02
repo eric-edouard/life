@@ -71,6 +71,7 @@ import {
   runStartupAdmission,
 } from "../updates/startup-admission";
 import { diagnosticsRecordOf } from "./diagnostics";
+import { encryptNewInstall } from "./encrypt-new-install";
 import { removeRunKey, writeRunKey } from "./launch-at-login";
 import { recordingsJobOf } from "./recordings";
 import { readSetupCursor } from "./setup-cursor";
@@ -748,6 +749,8 @@ export async function superviseCommand(): Promise<number> {
   // Never before the check above: a second start would overwrite the files the running tray reads.
   writeTrayFiles();
   mkdirSync(LOGS, { recursive: true });
+  // Before setup can write anything of his.
+  encryptNewInstall();
   reporter = createSetupReporter();
   reached("started");
   let reconcileOnMutate = () => undefined;

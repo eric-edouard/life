@@ -75,6 +75,8 @@ export interface WindowsStorageEncryptionResult {
 export interface WindowsStorageEncryptionOptions {
   budgetMs?: number;
   eligibility: StorageEncryptionEligibilityInput;
+  /** A new install with nothing of the owner's in it yet needs no backup first (`encryptNewInstall`). */
+  isNewInstall?: boolean;
   machineDir?: string;
   /** Optional cap on files encrypted in a single pass (tests use this to simulate a mid-pass crash). */
   maxFiles?: number;
@@ -582,7 +584,7 @@ export function runWindowsStorageEncryption(
 
   const gate = storageEncryptionEligibilityOf(options.eligibility);
   const alreadyEncrypted = isRootAlreadyEncrypted(machineDir, ops);
-  if (!gate.eligible && !alreadyEncrypted) {
+  if (!gate.eligible && !alreadyEncrypted && options.isNewInstall !== true) {
     return finish({ reason: gate.reason, state: "off" }, {}, false);
   }
 

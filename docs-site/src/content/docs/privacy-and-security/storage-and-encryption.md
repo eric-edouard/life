@@ -23,9 +23,10 @@ code:
   - apps/server/src/memory/store/commit-memory.ts
   - apps/ios/Kit/Sources/MacLink/Keychain.swift
   - apps/ios/Kit/Sources/MacLink/SavedLogins.swift
+  - apps/server/src/host/windows/encrypt-new-install.ts
 ---
 
-Life stores your memory, recordings and keys on your computer. Life can encrypt that folder once a backup is verified and your recovery key is saved: after your approval on a Mac with macOS 26 or later, and automatically on Windows editions and NTFS volumes that support Encrypting File System (EFS). Otherwise Life does not encrypt those files. Backups are encrypted, and phones encrypt keys and passwords.
+Life stores your memory, recordings and keys on your computer. On Windows editions and NTFS volumes that support Encrypting File System (EFS), a new install encrypts that folder before setup opens. An existing install encrypts it once a backup is verified and your recovery key is saved: automatically on Windows, and after your approval on a Mac with macOS 26 or later. Otherwise Life does not encrypt those files. Backups are encrypted, and phones encrypt keys and passwords.
 
 ## On your computer
 
@@ -54,7 +55,11 @@ Programs running as your user can read the files while the volume is open. With 
 
 ### Encryption on Windows
 
-EFS encryption runs at startup before helpers open stores once backups are on, verified on this computer (including voice backups when recordings exist), and your recovery key is saved. File and folder names remain readable, programs running as your Windows user can still read decrypted files, and resetting your Windows password as an administrator or reinstalling Windows loses the EFS key (restore from backup with your recovery key). EFS is not available on Windows Home or non-NTFS volumes.
+A new install encrypts its empty folder before setup opens, with no backup needed first. If Windows refuses, setup goes on without encryption. On an existing install, encryption runs at startup once backups are on, verified on this computer (including voice backups when recordings exist), and your recovery key is saved.
+
+Windows may show its own notice to back up your file encryption key. Life already keeps a copy, locked with your recovery key, in `%LOCALAPPDATA%\Life Storage`.
+
+File and folder names remain readable, programs running as your Windows user can still read decrypted files, and resetting your Windows password as an administrator loses the EFS key. To open the files again, double-click the `.pfx` file in `Life Storage` and enter your recovery key as its password, or restore a backup. Without the recovery key or a backup, nothing can open them. EFS is not available on Windows Home or non-NTFS volumes.
 
 The memory's version history is a local Git repository. Life refuses to save new versions if someone adds a remote.
 

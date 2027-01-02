@@ -137,8 +137,10 @@ Rules to replace in the same PR: `docs/SECURITY.md` ("No automatic phone handoff
 inherit it. The existing pass at start sweeps the rest. The backup gate stays for installs that already have an owner.
 
 An administrator resetting a local password loses the EFS key. The EFS certificate is exported, protected by the recovery key,
-outside the encrypted folder. Life writes and reads that file by itself. The trial below shows it opens the files again.
-If the export fails, the mark is undone and setup says the files aren't encrypted, as for a refused EFS.
+outside the encrypted folder (`%LOCALAPPDATA%\Life Storage`, named by the key's id). The trial below shows it opens the files again.
+The folder is marked last: Windows makes its certificate on an empty throwaway file, Life exports it and reads the copy back, then marks.
+So nothing needs undoing. If the export fails the folder stays plain, and setup says the files aren't encrypted, as for a refused EFS.
+A restore brings another key, and the next start makes a copy for it.
 
 This ships only with or after the phone's handoff: until then a password reset would lose files that only that key can open.
 
