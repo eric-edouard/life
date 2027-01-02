@@ -30,6 +30,7 @@ import { readBackup } from "../health/backup-status";
 import { OWNER_CHANGES } from "../health/owner-changes";
 import {
   isBackupKeyUnsaved,
+  isRecoveryKeyUnconfirmed,
   readBackupTarget,
 } from "../platform/backup-target";
 import {
@@ -41,6 +42,7 @@ import {
   cloudFoldersOf,
   isBackupReady,
   isLocalRepository,
+  makeKeyForEncryptedMac,
   passwordOf,
   readUnsavedKey,
   saidKeySaved,
@@ -241,6 +243,31 @@ test("backup start: one repository and key, no overwrite of existing backup", ()
     saidKeySaved();
     setSettings({ backup: before ?? null });
     rmSync(folder, { force: true, recursive: true });
+  }
+});
+
+test("a Mac encrypted from its first launch gets one unconfirmed key, never another or a second mark", (): void => {
+  const kept = () =>
+    existsSync(SECRETS.backupKey)
+      ? readFileSync(SECRETS.backupKey, "utf-8").trim()
+      : undefined;
+  rmSync(SECRETS.backupKey, { force: true });
+  saidKeySaved();
+  try {
+    makeKeyForEncryptedMac(false);
+    expect(kept()).toBeUndefined();
+    makeKeyForEncryptedMac(true);
+    const key = kept();
+    expect(key).toMatch(PRINTED_KEY);
+    expect(isRecoveryKeyUnconfirmed()).toBe(true);
+    // Once a phone keeps it, a later start says nothing of it again.
+    saidKeySaved();
+    makeKeyForEncryptedMac(true);
+    expect(kept()).toBe(key);
+    expect(isRecoveryKeyUnconfirmed()).toBe(false);
+  } finally {
+    rmSync(SECRETS.backupKey, { force: true });
+    saidKeySaved();
   }
 });
 

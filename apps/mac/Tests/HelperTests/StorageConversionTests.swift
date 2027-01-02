@@ -467,6 +467,124 @@ internal struct StorageConversionTests {
         #expect(try FolderCopy.read(mac.folder) == before)
     }
 
+    /// A first launch: nothing but the lock it took.
+    private func newLife() throws -> Mac {
+        let mac = Mac(uuid)
+        try FileManager.default.createDirectory(at: mac.folder, withIntermediateDirectories: true)
+        try Data("1".utf8).write(to: mac.folder.appending(path: "app.lock"))
+        return mac
+    }
+
+    private func expectPlain(_ mac: Mac) throws {
+        #expect(!LifeStorage(folder: mac.folder).isEncrypted)
+        #expect(!mac.exists && mac.key == nil && mac.place == nil)
+        #expect(!mac.conversion.isUnfinished && mac.conversion.mayStart)
+        // Life can write there.
+        try Data().write(to: mac.folder.appending(path: "written"))
+    }
+
+    @Test("new-life-encrypted: a first launch is on the volume before anything is written, with nothing to delete")
+    func newLifeIsEncrypted() throws {
+        let mac = try newLife()
+        #expect(mac.conversion.isNewLife)
+        #expect(mac.conversion.encryptNewLife() == nil)
+        let storage = LifeStorage(folder: mac.folder)
+        #expect(mac.place?.path == mac.folder.path && storage.volume?.uuid == uuid)
+        #expect(!mac.conversion.isUnfinished && mac.conversion.mayStart && !mac.conversion.isNewLife)
+        #expect(access(mac.original.path, F_OK) != 0)
+        #expect(!FileManager.default.fileExists(atPath: mac.control.appending(path: "original.json").path))
+        #expect(!FileManager.default.fileExists(atPath: mac.folder.appending(path: "app.lock").path))
+        #expect(mac.asked.allSatisfy { !$0.contains(mac.key ?? "") })
+        // The next launch has nothing left to do, and opens it.
+        #expect(mac.conversion.finish() && mac.place?.path == mac.folder.path)
+    }
+
+    @Test("new-life-only: a folder with anything of someone's, a link or one that can't be read is never new")
+    func neverNew() throws {
+        for change in [
+            { try Data().write(to: $0.folder.appending(path: "unknown")) },
+            { try FileManager.default.createDirectory(at: $0.original, withIntermediateDirectories: true) },
+            { #expect(chmod($0.folder.path, 0) == 0) },
+            {
+                try FileManager.default.moveItem(at: $0.folder, to: $0.home.appending(path: "elsewhere"))
+                #expect(symlink($0.home.appending(path: "elsewhere").path, $0.folder.path) == 0)
+            },
+            { try FileManager.default.removeItem(at: $0.folder) },
+            {
+                try FileManager.default.createDirectory(at: $0.control, withIntermediateDirectories: true)
+                try Data("{".utf8).write(to: $0.control.appending(path: "volume.json"))
+            },
+        ] as [(Mac) throws -> Void] {
+            let mac = try newLife()
+            try change(mac)
+            #expect(!mac.conversion.isNewLife)
+            #expect(mac.conversion.encryptNewLife() == .changed)
+            #expect(mac.asked.isEmpty)
+            chmod(mac.folder.path, 0o700)
+        }
+    }
+
+    @Test("new-life-cut: a launch that ends at any point leaves a folder the next one encrypts", arguments: 0..<6)
+    func newLifeCut(_ reached: Int) throws {
+        let mac = try newLife()
+        let storage = LifeStorage(folder: mac.folder)
+        try Files.prepare(mac.control)
+        var journal = StorageConversionJournal(
+            name: "Life-00000000", uuid: "", step: .making, jobs: [], isNewLife: true)
+        let file = mac.control.appending(path: "conversion.json")
+        try Files.saveDurably(journal, file)
+        if reached > 0 { _ = mac.disks(["apfs", "addVolume", "disk3"], "a key") }
+        if reached > 1 {
+            journal.uuid = uuid
+            try Files.saveDurably(journal, file)
+        }
+        if reached > 2 { try storage.save(.init(uuid: uuid)) }
+        if reached > 3 {
+            #expect(unlink(mac.folder.appending(path: "app.lock").path) == 0)
+            #expect(chflags(mac.folder.path, UInt32(UF_IMMUTABLE)) == 0)
+        }
+        if reached > 4 { #expect(mac.mount(mac.folder)) }
+        mac.restart()
+        #expect(mac.conversion.finish())
+        #expect(!storage.isEncrypted && !mac.exists)
+        #expect(mac.conversion.isNewLife)
+        #expect(mac.conversion.encryptNewLife() == nil)
+        #expect(mac.place?.path == mac.folder.path && storage.isEncrypted)
+    }
+
+    @Test("new-life-refused: what can't be encrypted starts on a plain folder, and says why")
+    func newLifeRefused() throws {
+        let mac = try newLife()
+        mac.mountsAtLife = false
+        #expect(mac.conversion.encryptNewLife() == .mount)
+        #expect(mac.conversion.failure?.why == .mount)
+        try expectPlain(mac)
+    }
+
+    @Test("new-life-leftover: with a volume that can't be removed, Life starts only beside it, never on it")
+    func newLifeLeftover() throws {
+        let mac = try newLife()
+        mac.mountsAtLife = false
+        mac.keepsVolumeFor = 5
+        #expect(mac.conversion.encryptNewLife() == .mount)
+        #expect(mac.conversion.isUnfinished && mac.conversion.mayStart)
+        // Life ran meanwhile: the next launch removes the volume and nothing of Life.
+        let written = mac.folder.appending(path: "archive")
+        try Data("kept".utf8).write(to: written)
+        #expect(mac.conversion.finish())
+        #expect(try Data(contentsOf: written) == Data("kept".utf8))
+        try expectPlain(mac)
+        let stuck = try newLife()
+        try Files.prepare(stuck.control)
+        try Files.saveDurably(
+            StorageConversionJournal(name: "Life-0", uuid: uuid, step: .making, jobs: [], isNewLife: true),
+            stuck.control.appending(path: "conversion.json"))
+        _ = stuck.disks(["apfs", "addVolume", "disk3"], "a key")
+        unlink(stuck.folder.appending(path: "app.lock").path)
+        #expect(stuck.mount(stuck.folder))
+        #expect(!stuck.conversion.mayStart)
+    }
+
     @Test("Only the recorded directory after a new boot and new local backups can go")
     internal func deleting() async throws {
         let (mac, _) = try prepared()

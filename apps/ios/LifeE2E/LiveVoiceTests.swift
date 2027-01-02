@@ -61,6 +61,30 @@ import XCTest
         XCTAssertLessThan(words.frame.height, 30)
     }
 
+    /// A conversation that lacks a key opens the key's page; leaving it without one comes back to the same line, nothing
+    /// moved and nothing started.
+    func testAMissingKeyOpensItsPageAndDecliningStays() {
+        app.launchEnvironment["E2E_LIVE_VOICE"] = "openai"
+        app.launchEnvironment["E2E_LIVE_VOICE_NEEDS"] = "missing_key"
+        launch("PLUG1")
+        let talk = app.buttons["Talk with Life"].firstMatch
+        appears(talk, "voice button")
+        tapAtRest(talk)
+        let add = app.buttons["Add key"].firstMatch
+        appears(add, "the step that settles it")
+        let before = add.frame
+        tapAtRest(add)
+        let keyField = app.descendants(matching: .any)[AID.liveVoiceKeyField].firstMatch
+        appears(keyField, "the OpenAI key's page")
+        app.buttons["Close"].firstMatch.tap()
+        vanishes(keyField, "the key's page")
+        appears(add, "the same line")
+        XCTAssertEqual(add.frame, before)
+        XCTAssertFalse(app.descendants(matching: .any)[AID.liveVoiceBar].firstMatch.exists)
+        tapAtRest(app.buttons["Dismiss"].firstMatch)
+        vanishes(add, "the line once dismissed")
+    }
+
     func testGearOpensTheLiveVoicePage() {
         app.launchEnvironment["E2E_LIVE_VOICE"] = "gemini"
         launch("PLUG1")

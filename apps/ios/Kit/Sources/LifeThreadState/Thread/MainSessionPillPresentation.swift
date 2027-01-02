@@ -52,10 +52,10 @@ public struct MainSessionPillPresentation: Equatable, Sendable {
         isOutOfReach: Bool,
         now: Date
     ) {
-        if Self.needsAISetup(settings) {
+        if let offTitle = Self.offTitle(settings) {
             driver = nil
             providerName = nil
-            modelTitle = isOutOfReach ? "Offline" : "AI not set up"
+            modelTitle = isOutOfReach ? "Offline" : offTitle
             effort = nil
             effortFraction = nil
             self.isCompacting = false
@@ -122,7 +122,14 @@ public struct MainSessionPillPresentation: Equatable, Sendable {
 
     public static func needsAISetup(_ settings: SettingsView?) -> Bool {
         guard let overview = settings?.aiOverview else { return false }
+        if let setup = overview.askLife.setup { return setup == .needed }
         return overview.askLife.effective == "Off" && overview.memory.configuredProvider == nil
+    }
+
+    /// What stands in place of a model while Ask Life is known to be off; nil otherwise.
+    public static func offTitle(_ settings: SettingsView?) -> String? {
+        if needsAISetup(settings) { return "AI not set up" }
+        return AskLifeReadiness(settings) == .paused ? "Automatic work is off" : nil
     }
 
     private static func modelName(_ status: MainSessionStatus?, _ settings: SettingsView?) -> String? {
@@ -145,6 +152,7 @@ public struct MainSessionPillPresentation: Equatable, Sendable {
             if step.state != .done && step.state != .working { return false }
         }
         if let overview = settings.aiOverview {
+            if overview.askLife.setup != nil { return false }
             if overview.askLife.hasNoAccount == true || overview.memory.configuredProvider == nil { return false }
         }
         return true

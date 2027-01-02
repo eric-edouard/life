@@ -95,6 +95,7 @@ internal fun MessageNotificationsBody(
     isNotificationsAllowed: Boolean,
     openPermissions: () -> Unit,
     openNetworks: () -> Unit,
+    blockedChannels: @Composable () -> Unit,
 ) {
     if (!isNotificationsAllowed) {
         SettingsRow(
@@ -103,6 +104,8 @@ internal fun MessageNotificationsBody(
             isFlagged = true,
             open = openPermissions,
         )
+    } else {
+        blockedChannels()
     }
     val reaches = networksModel.reaches
     if (reaches == null) {

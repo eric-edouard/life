@@ -101,6 +101,9 @@ import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.messaging.FadedDraft
 import com.ericedouard.life.messaging.AsideLine
 import com.ericedouard.life.messaging.DraftAside
+import com.ericedouard.life.messaging.HeldSend
+import com.ericedouard.life.messaging.HeldSendLine
+import com.ericedouard.life.messaging.SendRecovery
 import com.ericedouard.life.messaging.aheadOrNull
 import com.ericedouard.life.browserturn.BrowserTurnSnapshot
 import com.ericedouard.life.browserturn.PageBrowserTurn
@@ -173,6 +176,9 @@ fun RequestCard(
     /** His own message is on its way, or went, in the draft's place: what its row says, and his words. */
     replacing: DraftAside? = null,
     own: OwnInPlace? = null,
+    /** What holds its Send that he can lift: this phone's pairing, or its network's sign-in. */
+    held: HeldSend? = null,
+    onRecover: (SendRecovery) -> Unit = {},
 ) {
     val brand = Brand.current
     val card = ask.card
@@ -561,7 +567,7 @@ fun RequestCard(
         }
         val sendAt = aheadOrNull(card.sendAt)
         sendAt?.let { state?.result?.scheduledFor?.let { at -> clock.goes(at, now) } ?: clock.sendDayBefore(it, now) }?.let { Line(CardLine(it)) }
-        val isSendWaiting = isHoldingSend || block?.canSend == false
+        val isSendWaiting = isHoldingSend || block?.canSend == false || held != null
         val oneTap = card.oneTapOptions(failedReviewFileIDs, activeLoadedReviewIDs)
         val signIn = card.signInHere
         val admin = card.adminHere.takeIf { adminRuns != null }
@@ -580,6 +586,7 @@ fun RequestCard(
             Line(CardLine("More answers on your computer"))
         }
         if (isOutOfReach) (oneTap + listOfNotNull(signIn?.first, admin?.first, showComputer)).firstNotNullOfOrNull { SendTap.outOfReachReason(it, card) }?.let { Line(CardLine(it)) }
+        if (held != null && state?.isRunning != true && doneTick == null && offered.any { it.outgoing }) HeldSendLine(held, onRecover = onRecover)
         fun openComposer(id: String?, label: String, naming: Boolean = false) {
             tappedId = null
             draftEdits?.openAnswer(CardAnswer(card.ref, card.cardVersion, id, label, ask.title ?: card.title, card.matter?.id, naming))

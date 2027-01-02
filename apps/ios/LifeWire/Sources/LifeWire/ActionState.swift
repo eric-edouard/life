@@ -50,6 +50,12 @@ public struct ActionFailure: Sendable, Equatable {
     /// the result screen and the create sheet alike.
     public var canTryAgain: Bool { retry == .allowed && !mayHaveHappened }
 
+    /// No try of this tap reached Life: no connection was made, or the computer turned this phone away. One cut off
+    /// among them ends as dropped (`LifeActions`), never as this.
+    public var hasNeverLeft: Bool {
+        isSameTap && [MCPError.unreachable.kind, MCPError.unknownPhone.kind].contains(kind)
+    }
+
     public init(
         step: String? = nil, reason: String, retry: Retry, mayHaveHappened: Bool = false, isSameTap: Bool = false
     ) {

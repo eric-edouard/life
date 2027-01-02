@@ -8,11 +8,13 @@ extension LifeStore {
     /// Network or server errors change nothing.
     func refreshLiveVoice() async {
         guard let target = pairedTarget, let connector = api as? MCPLifeAPI else { return }
+        let problem = liveVoiceSession.problem
         do {
             let info = try await connector.liveVoice(for: target)
             guard pairedTarget == target else { return }
             liveVoiceInfo = info
             LiveVoicePresenceCache().write(info, for: target)
+            liveVoiceSession.settle(problem, by: info)
         } catch {
             // Errors leave the remembered presence unchanged.
         }
@@ -23,6 +25,7 @@ extension LifeStore {
         if let why = whyOutOfReach { throw MCPError.failed(why) }
         guard let target = pairedTarget, let connector = api as? MCPLifeAPI else { throw URLError(.cancelled) }
         try await connector.changeLiveVoiceKey(key, of: provider, for: target)
+        if key != nil, pairedTarget == target { liveVoiceSession.keyTaken(by: provider) }
         await refreshSettings()
         await refreshLiveVoice()
     }

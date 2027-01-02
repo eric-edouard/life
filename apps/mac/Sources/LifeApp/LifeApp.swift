@@ -123,12 +123,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self, ask.showsLife else { return }
             if isRunning { showLife() } else { NSApp.activate() }
         }
-        guard !LifeStorage.live.isReady || StorageConverting.isDue else {
+        guard !LifeStorage.live.isReady || StorageConverting.isDue || StorageConverting.isNewLife else {
             run(origin, reopens: reopens)
             return
         }
         Task {
-            guard await StorageConverting.finish(), RunningLife.keepsLock(), await StorageOpening.open() else {
+            guard await StorageConverting.finish(), RunningLife.keepsLock(), await StorageConverting.encryptNewLife(),
+                RunningLife.keepsLock(), await StorageOpening.open()
+            else {
                 NSApp.terminate(nil)
                 return
             }

@@ -96,7 +96,7 @@ more case of `pageOf` (`App.kt`).
   way through them, `SetupRecord` what he answered, kept by the phone and not the pairing.
   A phone paired before setup existed finds it in Settings only.
 - A feature adds its step as a `SetupStep` in its own package, listed in `App.setup`. It says only what the app does
-  today, and uses `AskPermission` for a permission: Android asks twice, then only its Settings can allow it; a question closed unanswered counts for nothing (`PermissionRefusals`).
+  today, and uses `AskPermission` for a permission: Android asks twice, then only its Settings can allow it; a question closed unanswered counts for nothing (`PermissionRefusals`). Health Connect never says it stopped asking, so one refusal there leads to its settings, and a failed read is neither (`HealthAccess`).
 - "Not now" leaves a step in Settings' "Set up your phone"; "Not now" from there is for good, except on
   the pendant's: only "I don't have one" ends it. A permission is asked by its step alone, never beside another.
 - On a thread Life says is empty it asks its first question (`Setup.isInterviewing`), until his first words there or "Later"; words sent under it go from the screen `INTERVIEW_TAB`.

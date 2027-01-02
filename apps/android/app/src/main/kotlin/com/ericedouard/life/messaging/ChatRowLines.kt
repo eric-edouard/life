@@ -3,7 +3,10 @@ package com.ericedouard.life.messaging
 import com.ericedouard.life.answers.BridgedNetworks
 import com.ericedouard.life.answers.HisClock
 import com.ericedouard.life.answers.wireInstant
+import com.ericedouard.life.settings.FULL_DISK_ACCESS
 import com.ericedouard.life.settings.Integration
+import com.ericedouard.life.settings.MacStep
+import com.ericedouard.life.settings.SettingsView
 import java.time.Instant
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
@@ -80,20 +83,28 @@ val ListedNetwork.notice: Pair<String, String>?
 sealed interface NetworkAction {
     data class Reconnect(val source: String, val label: String) : NetworkAction
     data class ShowPin(val ref: String, val label: String) : NetworkAction
-    data class NeedsAccess(val label: String) : NetworkAction
+    /** What only the computer can do: its missing permission, else the network's own setup. */
+    data class ComputerStep(val step: MacStep, val isAccess: Boolean) : NetworkAction
 }
 
+/** A messaging network's own integration: a bridged one is `network:<name>`, iMessage `source:imessage`. */
+private fun List<Integration>.ofNetwork(source: String): Integration? =
+    firstOrNull { it.id == "network:$source" } ?: firstOrNull { it.id == "source:$source" }
+
 /**
- * Decides whether a signed-out network offers Reconnect, Show sign-in PIN, or `<Network> needs access`.
- * Returns null unless the network is `signed_out` and eligible.
+ * Decides whether a signed-out network offers Reconnect, Show sign-in PIN, or the computer's own step.
+ * Returns null unless the network is `signed_out` and eligible, and for a step this computer doesn't offer (Windows has no Full Disk Access).
  */
-fun ListedNetwork.reconnectAction(integrations: List<Integration>?, pinCardRef: String?): NetworkAction? {
+fun ListedNetwork.reconnectAction(integrations: List<Integration>?, pinCardRef: String?, view: SettingsView?): NetworkAction? {
     if (state != "signed_out") return null
-    val integration = integrations?.firstOrNull { it.id == "network:$source" }
+    val integration = integrations?.ofNetwork(source)
+    fun step(id: String, isAccess: Boolean) = view?.macStep(id)?.takeIf { it.needsHim || it.status == MacStep.Status.Waiting }
+        ?.let { NetworkAction.ComputerStep(it, isAccess) }
     return when {
-        integration?.needsFullDiskAccess == true -> NetworkAction.NeedsAccess(label)
+        integration?.isStoppedByAccess == true -> step(FULL_DISK_ACCESS, isAccess = true)
         pinCardRef != null -> NetworkAction.ShowPin(pinCardRef, label)
         integration?.canReconnectFromPhone == true -> NetworkAction.Reconnect(source, label)
+        integration != null -> step("network:$source", isAccess = false)
         else -> null
     }
 }
@@ -143,8 +154,8 @@ fun chatInfoNetworks(
 
 /** Notice title/detail adjusted when the matching integration is missing macOS Full Disk Access. */
 fun ListedNetwork.noticeFor(integrations: List<Integration>?): Pair<String, String>? {
-    val integration = integrations?.firstOrNull { it.id == "network:$source" }
-    if (state == "signed_out" && integration?.needsFullDiskAccess == true) {
+    val integration = integrations?.ofNetwork(source)
+    if (state == "signed_out" && integration?.isStoppedByAccess == true) {
         return "$label needs access" to (why?.takeIf { it.isNotBlank() } ?: "Grant access in System Settings on your computer.")
     }
     return notice

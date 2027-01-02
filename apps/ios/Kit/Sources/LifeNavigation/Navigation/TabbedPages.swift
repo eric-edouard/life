@@ -148,6 +148,20 @@ public final class TabbedPages<Page: TabbedPage> {
         return top.what.modalNavigation == .settings && settingsPath.last?.page == path
     }
 
+    /// Which page is in front: two reads are equal only while it is the very same one, a link's fresh copy of it included.
+    public struct Front: Hashable {
+        let page: UUID?
+        let tab: AppTab?
+        let settings: SettingsStep?
+    }
+    public var front: Front {
+        if let top = modals.last {
+            return Front(
+                page: top.id, tab: nil, settings: top.what.modalNavigation == .settings ? settingsPath.last : nil)
+        }
+        return Front(page: pages(in: selectedTab).last?.id, tab: selectedTab, settings: nil)
+    }
+
     /// Which tabs show: where the system's bar would sit at the bottom (no tab side bar, no side rail) Life's own, hidden
     /// while he types (the keyboard up, or the field focused with no software keyboard: the field takes the room) or
     /// while the selected tab's top page hides them; elsewhere the system's, which a page hides itself.

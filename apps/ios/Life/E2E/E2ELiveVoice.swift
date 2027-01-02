@@ -90,13 +90,26 @@
             return list
         }()
 
+        /// `E2E_LIVE_VOICE_NEEDS`: every conversation ends at once for want of it (`ended.setup`).
+        private static var events: [LiveVoiceEvent] {
+            guard
+                let need = ProcessInfo.processInfo.environment["E2E_LIVE_VOICE_NEEDS"]
+                    .flatMap(LiveVoiceSetup.Need.init(rawValue:))
+            else { return ScriptedLiveVoiceNetwork.defaultScript }
+            return [
+                .ended(
+                    reason: .failed, message: "Live voice can’t start yet.",
+                    setup: LiveVoiceSetup(need, provider: "openai"))
+            ]
+        }
+
         /// `E2E_LIVE_VOICE`: the voice he talks with, `openai` or `gemini`.
         static func configureIfRequested(_ life: LifeStore) {
             guard let provider = ProcessInfo.processInfo.environment["E2E_LIVE_VOICE"] else { return }
             life.liveVoiceInfo = LiveVoiceInfo(
                 id: provider, name: "Live voice",
                 appearance: IntegrationAppearance(accent: .solid("#8AB4F8"), symbol: "wave"))
-            life.liveVoiceDemoDriver = (ScriptedLiveVoiceNetwork(), ScriptedLiveVoiceAudio())
+            life.liveVoiceDemoDriver = (ScriptedLiveVoiceNetwork(events: events), ScriptedLiveVoiceAudio())
             life.liveVoiceVoices.demo = demoVoicesLarge
         }
     }

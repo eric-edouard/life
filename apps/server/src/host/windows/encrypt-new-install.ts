@@ -12,6 +12,7 @@ import { readRecoveryKey, recoveryKeyForNewInstall } from "../backups/backup";
 import { readStorageEncryptionEligibility } from "../health/storage-encryption-gate";
 import {
   isRootAlreadyEncrypted,
+  recordInability,
   runWindowsStorageEncryption,
 } from "../platform/storage-encryption-windows";
 import type { WinEfsOps } from "../platform/storage-encryption-windows";
@@ -118,7 +119,12 @@ export function encryptNewInstall(
     const inUse = (options.certificateInUse ?? certificateInUse)();
     const copy = statSync(`${prefix}${inUse}.pfx`, { throwIfNoEntry: false });
     if (copy === undefined || copy.size === 0) {
-      (options.exportCertificate ?? exportEncryptionCertificate)(prefix, key);
+      try {
+        (options.exportCertificate ?? exportEncryptionCertificate)(prefix, key);
+      } catch (error) {
+        if (!isEncrypted) recordInability(machineDir, ops);
+        throw error;
+      }
     }
     if (isEncrypted) return;
     runWindowsStorageEncryption({

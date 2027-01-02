@@ -26,7 +26,7 @@ public enum FailedAskAccountStep: Sendable, Equatable {
     public init(_ ask: ThreadEntry, status: MacStep.Status?, wasMissing: Bool, isLatest: Bool) {
         let canGoAgain =
             ask.phase == .failed && ask.follows == nil && !ask.isInterrupted && !ask.isBlocked
-            && !ask.words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && ask.hasWhatToAsk
         self =
             switch status {
             case _ where ask.failureAction != .signInOnComputer: .atComputer

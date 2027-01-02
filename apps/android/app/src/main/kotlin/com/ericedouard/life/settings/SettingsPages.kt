@@ -317,6 +317,7 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
                     provider, isOutOfReach,
                     change = { key ->
                         val (sent, _) = app.store.settingsModel.changeTogether { it.changeLiveVoiceKey(provider.id, key) } ?: return@LiveVoiceKeyRows null
+                        if (key != null && sent.isSuccess) app.store.liveVoice.keyTaken(provider.id)
                         app.store.liveVoice.refreshAvailability()
                         (sent.exceptionOrNull() as LifeError?)?.reason
                     },
@@ -585,6 +586,7 @@ private fun MessageNotificationsScreen(app: App) {
             isNotificationsAllowed = isAllowed,
             openPermissions = { app.openSettings(SettingsOpening(listOf(SettingsPath.Phone(PhonePage.Permissions)))) },
             openNetworks = { app.openSettings(SettingsOpening(listOf(SettingsPath.MessagingNetworks))) },
+            blockedChannels = { BlockedChannelRows(MESSAGE_CHANNELS, view, app.store.sounds, app.store.reminderRingerStore) },
         )
     }
 }

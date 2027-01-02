@@ -121,7 +121,7 @@ struct CapturePendantScreen: View {
     @Environment(\.systemRailEdge) private var rail
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     /// The recovery button tapped last, and what came of it (`RowState.tap`).
-    @State private var recovering: Recovery?
+    @State private var recovering: CaptureCondition.Recovery?
     @State private var recovered = RowState.known
     @State private var zoomScope: UUID = .init()
     @State private var barPlaces = BarButtonPlaces()
