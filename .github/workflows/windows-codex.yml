@@ -608,6 +608,10 @@ jobs:
           key: windows-bridges-${{ hashFiles('apps/server/src/sources/shared/networks.ts', 'scripts/packaging/bundled-tools.ts', 'scripts/packaging/windows-bridges.ts') }}
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
+          path: dist/windows-cache/picture-pdf-tools
+          key: windows-picture-pdf-tools-${{ hashFiles('apps/server/src/core/pinned.ts', 'scripts/packaging/picture-pdf-tools.ts', 'scripts/packaging/poppler.patch', 'scripts/packaging/picture-pdf-build-tools.txt', 'scripts/packaging/imagemagick-policy.xml') }}
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
           path: apps/windows-screen/target
           key: windows-screen-target-${{ runner.os }}-${{ hashFiles('apps/windows-screen/Cargo.lock', 'apps/windows-screen/Cargo.toml', 'apps/windows-screen/src/**') }}
           restore-keys: |
