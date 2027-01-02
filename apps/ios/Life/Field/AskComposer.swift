@@ -384,6 +384,8 @@ struct AskComposer<Plus: View>: View {
                 ProblemLine(problem: .refused, fix: { openAppSettings() }, discard: dismissLiveVoiceProblem)
             case .ended(let message):
                 LiveVoiceEndedLine(message: message, dismiss: dismissLiveVoiceProblem)
+            case .needs(let step, let message):
+                LiveVoiceEndedLine(message: message, step: step, dismiss: dismissLiveVoiceProblem)
             }
         }
         .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .bottom)))
