@@ -119,8 +119,7 @@ Keystore"), `.claude/rules/acts-and-sends.md` (backup from the phone), `docs/glo
 inherit it. The existing pass at start sweeps the rest. The backup gate stays for installs that already have an owner.
 
 An administrator resetting a local password loses the EFS key. The EFS certificate is exported, protected by the recovery key,
-outside the encrypted folder. It is a file Life writes and reads by itself, built only if the trial proves it opens the files for
-an account that never had the key.
+outside the encrypted folder. Life writes and reads that file by itself. The trial below shows it opens the files again.
 
 Windows shows its own "back up your key" notice at the first EFS use (seen on a hosted Windows, 2 Jan 2027). Installs encrypted
 since #6876 get it too. Setup must not let it come as a surprise.
@@ -136,8 +135,8 @@ macOS), not an administrator, Windows Home, a disk that isn't NTFS. Setup goes o
 - [ ] Whether an APFS volume role hides the volume from the sign-in dialog without an administrator. If so, drop the password step.
   A first run on disk images proved nothing: the plain control showed no dialog either. Only a real restart can tell.
 - [x] Windows: the first EFS use shows Windows' own "back up your key" notice.
-- [ ] Windows: the exported certificate opens the files for an account that never had the key. A first run after a password reset
-  proved nothing: the files opened before the import too.
+- [x] Windows: the exported certificate opens the files for an account that never had the key. Refused before the import, refused with a
+  wrong password, readable after (hosted Windows, 2 Jan 2027).
 - [ ] Life.app signed with a Developer ID profile and the shared group: it opens on a clean Mac, and writes and reads a synced item.
 - [ ] That item reaches an iPhone on the same test Apple account, and the other way round.
 - [ ] Android: the key is back after an uninstall, and on a second phone. Google tests cloud restore only for an app on Google Play, where
