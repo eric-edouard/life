@@ -199,7 +199,8 @@ let package = Package(
         .target(
             name: "LifeMessaging",
             dependencies: [
-                "BackgroundWork", "LifeActions", "LifeNavigation", "LifeReadState", "LifeCache", "LifeTransport",
+                "BackgroundWork", "LifeActions", "LifeNavigation", "LifeSettingsMeta", "LifeReadState", "LifeCache",
+                "LifeTransport",
                 .product(name: "LifeSettingsCore", package: "LifeSettingsUI"),
                 .product(name: "LifeWire", package: "LifeWire"),
             ], swiftSettings: kSettings),
