@@ -156,7 +156,9 @@ export async function changeEncryption(supplied?: string, swap?: number) {
     // Encrypted already, as a new install is: only the line that stops macOS asking is missing.
     const open = () => controlRecord<{ uuid: string }>("volume")?.uuid;
     const encrypted =
-      "asksAtRestart" in status && status.asksAtRestart ? open() : undefined;
+      "asksAtRestart" in status && status.asksAtRestart === true
+        ? open()
+        : undefined;
     if (
       encrypted === undefined &&
       (!("canEncrypt" in status) || status.canEncrypt !== true)
