@@ -266,6 +266,40 @@ test("voice-restic-round-trip: a snapshot a day, the repository made once, Sunda
     verifiedSnapshot: "9a8b7c6d5e",
   });
 
+  // Silent tag failure (`changed_snapshots: 0` with no rewritten complete snapshot) on Sunday must fail,
+  // skip `forget --prune`, not mark the day taken, and keep the prior `verifiedSnapshot` in `voice-backup.json`.
+  await writeFile(join(dir, "tag-no-change"), "");
+  try {
+    const silentTagSunday = new Date(2026, 10, 15, 12);
+    expect(await restic.daily(silentTagSunday)).toBe(false);
+    const silentTagLog = await Bun.file(join(dir, "calls")).text();
+    expect(silentTagLog).toContain(
+      "snapshots --host voice --tag daily,voice,complete --json"
+    );
+    expect(await calls()).toEqual([
+      "cat",
+      "backup",
+      "check",
+      "tag",
+      "snapshots",
+    ]);
+    expect(resticKeptOn(env.db, "2026-11-15")).toBeUndefined();
+    expect(restic.status().lastError).toBe(
+      "restic tag: could not find complete snapshot rewritten from 5f2d0e1c9a"
+    );
+    expect(
+      JSON.parse(await Bun.file(join(dir, "voice-backup.json")).text())
+    ).toEqual({
+      error:
+        "restic tag: could not find complete snapshot rewritten from 5f2d0e1c9a",
+      verifiedAt: recovered.toISOString(),
+      verifiedHostId: "voice-test-host-1234",
+      verifiedSnapshot: "9a8b7c6d5e",
+    });
+  } finally {
+    await rm(join(dir, "tag-no-change"), { force: true });
+  }
+
   // Parked marker or active-host lease owned by another host must refuse before running restic.
   const prevMachineDir = process.env.LIFE_MACHINE_DIR;
   const machineDir = join(dir, "machine");

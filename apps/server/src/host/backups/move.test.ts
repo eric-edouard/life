@@ -745,6 +745,16 @@ describe("recordings that wait in the holding store", () => {
         });
         expect(isMoveParked(machineDir)).toBe(false);
         expect(readActiveHostLease(repository)?.state).toBe("active");
+        expect(existsSync(join(support, "holding.sqlite"))).toBe(true);
+        expect(existsSync(join(support, "holding.sqlite-wal"))).toBe(true);
+        expect(existsSync(join(support, "holding", "a.ogg"))).toBe(true);
+        expect(existsSync(join(support, "holding.deleting"))).toBe(false);
+        expect(existsSync(join(support, "holding.sqlite.deleting"))).toBe(
+          false
+        );
+        expect(existsSync(join(support, "holding.sqlite-wal.deleting"))).toBe(
+          false
+        );
       } finally {
         for (const name of ["holding", "holding.deleting"]) {
           const path = join(support, name);

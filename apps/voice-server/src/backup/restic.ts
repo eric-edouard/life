@@ -29,6 +29,7 @@ import {
   parseResticSummary,
   parseResticTaggedSnapshotId,
   RESTIC_CHECK_ARGS,
+  RESTIC_COMPLETE_TAG,
   resticBackupArgs,
   resticColdPackBackupArgs,
   resticCompleteTagArgs,
@@ -260,6 +261,39 @@ export function resticFor(
     }
   };
 
+  // Looks up the rewritten complete snapshot when `restic tag` did not report `new_snapshot_id` (older restic or silent no-op).
+  const findTaggedSnapshotId = async (originalId: string): Promise<string> => {
+    const listed = await run([
+      "snapshots",
+      "--host",
+      "voice",
+      "--tag",
+      `daily,voice,${RESTIC_COMPLETE_TAG}`,
+    ]);
+    try {
+      const snapshots: unknown = JSON.parse(listed.stdout);
+      const entries: unknown[] = Array.isArray(snapshots) ? snapshots : [];
+      const match = entries.find(
+        (entry): entry is { id: string; original: string } =>
+          typeof entry === "object" &&
+          entry !== null &&
+          "original" in entry &&
+          entry.original === originalId &&
+          "id" in entry &&
+          typeof entry.id === "string" &&
+          entry.id.length > 0
+      );
+      if (match) {
+        return match.id;
+      }
+    } catch {
+      // Invalid JSON falls through to throw below.
+    }
+    throw new Error(
+      `restic tag: could not find complete snapshot rewritten from ${originalId}`
+    );
+  };
+
   async function snapshot(now: Date) {
     if (await isVoiceHostTakenOver(RESTIC_REPOSITORY)) {
       throw new Error(TAKEN_OVER_ERROR);
@@ -325,10 +359,14 @@ export function resticFor(
       throw new Error(TAKEN_OVER_ERROR);
     }
     const tagged = await run(resticCompleteTagArgs(summary.snapshot_id));
-    const snapshotId = parseResticTaggedSnapshotId(
+    const parsedSnapshotId = parseResticTaggedSnapshotId(
       tagged.stdout,
       summary.snapshot_id
     );
+    const snapshotId =
+      parsedSnapshotId !== summary.snapshot_id
+        ? parsedSnapshotId
+        : await findTaggedSnapshotId(summary.snapshot_id);
     const missed: string[] = [];
     recordResticSnapshot(
       db,

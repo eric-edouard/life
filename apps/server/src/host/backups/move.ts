@@ -154,48 +154,60 @@ async function snapshotVoiceIntoRepo(
 
 // What the voice server's holding store keeps (voice-server/src/store/holding.ts) is in no backup, and nothing would delete
 // it on a parked computer. The archive still waits for it, so wherever Life starts next takes it as lost, and the phones send
-// again what they still have. Rename `holding/` aside first so a locked `holding.sqlite` rolls back without losing held audio.
+// again what they still have. Rename `holding/` and `holding.sqlite*` aside before deleting anything so any failure rolls back cleanly.
 async function eraseHeldRecordings(support: string): Promise<void> {
-  const store = join(support, "holding.sqlite");
   const holding = join(support, "holding");
-  const deleting = join(support, "holding.deleting");
-  if (!existsSync(store) && !existsSync(deleting)) {
+  const store = join(support, "holding.sqlite");
+  const entries = [holding, store, `${store}-wal`, `${store}-shm`].map(
+    (from) => ({ from, to: `${from}.deleting` })
+  );
+  const hasStore = existsSync(store);
+  if (!hasStore && !entries.some(({ to }) => existsSync(to))) {
     return;
   }
+  const holdingDeleting = `${holding}.deleting`;
+  const renamed: { from: string; to: string }[] = [];
   try {
-    let renamed = false;
-    if (existsSync(store)) {
-      if (existsSync(holding)) {
-        if (existsSync(deleting)) {
-          await onceReleased(() =>
-            rmSync(deleting, { force: true, recursive: true })
-          );
-        }
-        await onceReleased(() => renameSync(holding, deleting));
-        renamed = true;
-      }
-      try {
-        for (const path of [store, `${store}-wal`, `${store}-shm`]) {
-          await onceReleased(() => rmSync(path, { force: true }));
-        }
-      } catch (error) {
-        if (renamed) {
-          try {
-            await onceReleased(() => renameSync(deleting, holding));
-          } catch (rollbackError) {
-            log("run.error", {
-              ...errorOf(rollbackError),
-              step: "move.holding-rollback",
-            });
+    try {
+      if (hasStore) {
+        for (const entry of entries) {
+          if (!existsSync(entry.from)) {
+            continue;
           }
+          if (existsSync(entry.to)) {
+            await onceReleased(() =>
+              rmSync(entry.to, { force: true, recursive: true })
+            );
+          }
+          await onceReleased(() => renameSync(entry.from, entry.to));
+          renamed.push(entry);
         }
-        throw error;
       }
+      if (existsSync(holdingDeleting)) {
+        await onceReleased(() =>
+          rmSync(holdingDeleting, { force: true, recursive: true })
+        );
+      }
+    } catch (error) {
+      for (const entry of renamed.toReversed()) {
+        if (!existsSync(entry.to)) {
+          continue;
+        }
+        try {
+          await onceReleased(() => renameSync(entry.to, entry.from));
+        } catch (rollbackError) {
+          log("run.error", {
+            ...errorOf(rollbackError),
+            step: "move.holding-rollback",
+          });
+        }
+      }
+      throw error;
     }
-    if (existsSync(deleting)) {
-      await onceReleased(() =>
-        rmSync(deleting, { force: true, recursive: true })
-      );
+    for (const { to } of entries.slice(1)) {
+      if (existsSync(to)) {
+        await onceReleased(() => rmSync(to, { force: true }));
+      }
     }
   } catch (error) {
     throw new MoveError(
