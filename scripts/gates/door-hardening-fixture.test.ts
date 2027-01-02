@@ -146,8 +146,7 @@ Bun.spawnSync = (cmd, options) => {
   const args = cmd.slice(1);
   const c = JSON.parse(readFileSync(directory + "/config.json", "utf8"));
   let output = "", stderr = "", exitCode = 0;
-  if (args[0] === "pr" && args[1] === "view") output = JSON.stringify(c.pr);
-  else if (args[0] === "api" && args[1] === "-X" && args[2] === "PUT") {
+  if (args[0] === "api" && args[1] === "-X" && args[2] === "PUT") {
     exitCode = c.mergeExit;
     stderr = c.mergeStderr ?? "";
     const shouldLand = c.mergeExit === 0 || c.mergeLanded === true;
@@ -173,7 +172,6 @@ Bun.spawnSync = (cmd, options) => {
       else output = c.mergeStdout ?? "";
     } else output = c.mergeStdout ?? "";
   }
-  else if (args[0] === "repo") output = "example/repo";
   else if (args[0] === "issue" && args[1] === "view") output = JSON.stringify(c.issue);
   else if (args[0] === "issue" && args[1] === "close") output = "done";
   else if (args[0] === "api" && args.some(a => a.includes("/git/ref/heads/"))) output = c.baseOid;
@@ -187,7 +185,16 @@ Bun.spawnSync = (cmd, options) => {
       const stateFile = directory + "/pr-state.json";
       const rawState = existsSync(stateFile) ? readFileSync(stateFile, "utf8").trim() : "";
       const state = rawState ? JSON.parse(rawState) : (c.prState ?? { merge_commit_sha: null, merged: false, state: "open" });
-      output = args.includes(".merged") ? String(Boolean(state.merged)) : JSON.stringify(state);
+      output = args.includes(".merged") ? String(Boolean(state.merged)) : JSON.stringify({
+        ...state,
+        base: { ref: c.pr.baseRefName, repo: { full_name: "example/repo" } },
+        body: c.pr.body,
+        head: { ref: "topic", repo: { full_name: "example/repo" }, sha: c.pr.headRefOid },
+        html_url: c.pr.url,
+        number: c.pr.number,
+        title: c.pr.title,
+        user: c.pr.author,
+      });
     }
   }
   // An unknown call exits 97, never 1, so it can never pass for a door's expected refusal.
@@ -288,7 +295,7 @@ Bun.spawnSync = (cmd, options) => {
           branch: "production",
           phase: "preparing",
           head: config.pr.headRefOid,
-          base: config.baseOid,
+          base: f.git("rev-parse", "production"),
           tree: f.git("rev-parse", `${config.pr.headRefOid}^{tree}`),
           candidateTree: f.git(
             "merge-tree",
@@ -310,6 +317,7 @@ Bun.spawnSync = (cmd, options) => {
           cwd: join(import.meta.dir, "../.."),
           env: {
             ...fixtureEnv,
+            GH_REPO: "example/repo",
             LIFE_CODE_DIR: f.dir,
             LIFE_DOOR_TEST_DIR: f.dir,
             [PUBLICATION_RECORD]: join(f.dir, "attempt.json"),

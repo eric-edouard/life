@@ -1,6 +1,7 @@
 import { clock, SECOND } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
+import { digitsOf } from "../../core/phone-digits";
 import { notDone } from "../../core/refused";
 import { browserNeedOf } from "../../memory/asks/needs";
 import {
@@ -438,7 +439,7 @@ const scrubCardSecret = (
     if (value.length > 0) {
       out = out.replaceAll(value, "[redacted]");
     }
-    const digits = value.replaceAll(/\D/gu, "");
+    const digits = digitsOf(value);
     if (digits.length >= 3) {
       out = out.replaceAll(digits, "[redacted]");
     }
