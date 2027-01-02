@@ -159,6 +159,9 @@ export const closedCardOf = (
     /** What his answer's `adds` option made, as the answer's proof says them (`ownerRequestResult`); only of the answer that stands: one a `not sent:` or his Undo voided made nothing shown. */
     added: d.answer ? (shownOutcomeOf(d.added, "eventId") ?? null) : null,
     /** His "Run once": how the admin command ended (`unknown`: no result yet); null while it runs, or for any other card. */
+    ...(d.answer?.purchase
+      ? { purchaseResult: d.purchaseResult ?? { outcome: "unknown" } }
+      : {}),
     ran: d.answer ? ranItemOf(d.ran) : null,
     answer: d.answer
       ? {

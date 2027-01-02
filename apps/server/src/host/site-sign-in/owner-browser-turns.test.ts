@@ -7,7 +7,10 @@ import { Hono } from "hono";
 import { z } from "zod";
 
 import { MIN } from "../../core/clock";
-import { recordDoneSeenIfOpen } from "../../memory/needs-owner/answer-owner-request";
+import {
+  answerRequestForOwner,
+  recordDoneSeenIfOpen,
+} from "../../memory/needs-owner/answer-owner-request";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-requests";
@@ -788,6 +791,192 @@ test("GET /browser-turn/stream enforces phoneOrMac auth, strict query validation
 
   ac.abort();
   await reader?.cancel();
+});
+
+test("handed-over purchase cards serve POST /browser-turn and POST /browser-turn/card for their exact version, including worker hand-over and non-default ports", async () => {
+  const startPort = async (url: string, assignment?: string) => {
+    const portLaunch = z
+      .custom<NonNullable<Parameters<typeof runPublicBrowserUse>[1]>>()
+      .parse(() =>
+        Promise.resolve({
+          answerDialog: nothing,
+          browser: {
+            context: {
+              activePage: () =>
+                Promise.resolve({
+                  evaluate: () =>
+                    Promise.resolve({ document: 1, isLoaded: true }),
+                  goto: nothing,
+                  pageId: "page-1",
+                  snapshot: () =>
+                    Promise.resolve({
+                      formattedTree: "[0-1] button: Pay",
+                      urlMap: { "0-1": url },
+                      xpathMap: { "0-1": "/html/body/button" },
+                    }),
+                  title: () => Promise.resolve("Checkout"),
+                  url: () => url,
+                }),
+              pages: () => Promise.resolve([]),
+            },
+          },
+          close: nothing,
+          pendingDialog: () => undefined,
+          send: () => Promise.resolve({}),
+          takeDialogs: () => [],
+          takeOverDialogs: () => undefined,
+        })
+      );
+    const start = await runPublicBrowserUse(
+      { kind: "start", url },
+      portLaunch,
+      undefined,
+      assignment
+    );
+    const id = /session: (\S+)/u.exec("text" in start ? start.text : "")?.[1];
+    if (id === undefined) throw new Error("missing session id");
+    return id;
+  };
+  // 1. Worker manual `life browser hand` durably records `purchase-handed` and blocks repeat purchases at that seller.
+  const workerId = await startPort(
+    "https://manual.example/checkout",
+    "asg_made_up"
+  );
+  await runPublicBrowserUse(
+    { id: workerId, kind: "hand" },
+    undefined,
+    undefined,
+    "asg_made_up"
+  );
+  await expect(
+    submitOwnerRequest(
+      "agent_service",
+      {
+        ask: "Pay €12.30 to manual.example for Pencil?",
+        context: "Checkout ready",
+        deadline: new Date(Date.now() + 9 * MIN).toISOString(),
+        needs: [
+          {
+            amount: 1230,
+            browser: workerId,
+            button: "0-2",
+            checkout: {
+              address: "https://manual.example/checkout",
+              amounts: ["€12.30"],
+              button: "Pay €12.30",
+              document: 1,
+              orderLine: "Pencil €12.30",
+              path: "/html/body/button",
+              picture: "aGk=",
+              rowPath: "/html/body/li",
+              seller: "manual.example",
+            },
+            currency: "EUR",
+            item: "Pencil",
+            kind: "purchase",
+            quantity: "1",
+            row: "0-1",
+            total: "€12.30",
+          },
+        ],
+        onSilence: null,
+        options: [
+          { id: "pay", label: "Pay", pays: true },
+          { icon: "drop", id: "no", label: "Cancel" },
+        ],
+        question: "Pay €12.30 to manual.example for Pencil?",
+        title: "Buy Pencil",
+      },
+      undefined,
+      undefined,
+      {
+        assignment: "asg_made_up",
+        claim: (_s, _m, _id, _r, write) => write({ assignment: "asg_made_up" }),
+        purchaseWorker: true,
+      }
+    )
+  ).rejects.toThrow(workerId);
+
+  // 2. A purchase card handed over from `POST /purchase` on a non-default port works on `/browser-turn` and `/browser-turn/card`.
+  const id = await startPort("https://example.com:8443/checkout");
+  await wordsOf({ id, kind: "hand" });
+  const { id: ref } = await submitOwnerRequest(
+    "agent_service",
+    {
+      ask: "Pay €12.30 to example.com for Pencil?",
+      context: "Checkout ready",
+      deadline: new Date(Date.now() + 9 * MIN).toISOString(),
+      needs: [
+        {
+          amount: 1230,
+          browser: id,
+          button: "0-2",
+          checkout: {
+            address: "https://example.com/checkout",
+            amounts: ["€12.30"],
+            button: "Pay €12.30",
+            document: 1,
+            orderLine: "Pencil €12.30",
+            path: "/html/body/button",
+            picture: "aGk=",
+            rowPath: "/html/body/li",
+            seller: "example.com",
+          },
+          currency: "EUR",
+          item: "Pencil",
+          kind: "purchase",
+          quantity: "1",
+          row: "0-1",
+          total: "€12.30",
+        },
+      ],
+      onSilence: null,
+      options: [
+        { id: "pay", label: "Pay", pays: true },
+        { icon: "drop", id: "no", label: "Cancel" },
+      ],
+      question: "Pay €12.30 to example.com for Pencil?",
+      title: "Buy Pencil",
+    },
+    undefined,
+    undefined,
+    {
+      assignment: "asg_made_up",
+      claim: (_s, _m, _id, _r, write) => write({ assignment: "asg_made_up" }),
+      purchaseWorker: true,
+    }
+  );
+  const openCard = await readOpenRequestForOwner(ref);
+  await answerRequestForOwner(
+    openCard,
+    { cardVersion: openCard.cardVersion, options: ["pay"] },
+    "connector",
+    {
+      purchase: {
+        assignment: "asg_made_up",
+        browser: id,
+        kind: "hand",
+        seller: "example.com",
+      },
+    }
+  );
+  await expect(
+    handleBrowserTurn({ cardVersion: "wrong-version", ref })
+  ).rejects.toThrow("changed");
+  const view = await handleBrowserTurn({
+    canFillCard: true,
+    cardVersion: openCard.cardVersion,
+    ref,
+  });
+  expect(view.outcome).toBe("waiting");
+  const filled = await fillBrowserTurnCard({
+    cardVersion: openCard.cardVersion,
+    isTapped: false,
+    mayGoOn: () => true,
+    parts: [{ part: "number", value: "4242424242424242" }],
+    ref,
+  });
+  expect(filled).toEqual(["number"]);
 });
 
 test("registered sign-in CAPTCHA queues a tap behind an in-flight poll instead of dropping it", async () => {

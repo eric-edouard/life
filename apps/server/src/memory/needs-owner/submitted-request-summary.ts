@@ -181,6 +181,7 @@ export const agentQuestionVersionOf = (
     {
       ...(askAgainAt === null ? {} : { askAgainAt }),
       blockedBy: sendBlockOf(d),
+      purchase: d.needs?.find((n) => n.kind === "purchase"),
       eventTarget,
       ...(effectiveClosures === undefined
         ? {}

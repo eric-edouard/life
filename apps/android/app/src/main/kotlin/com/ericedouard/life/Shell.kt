@@ -409,7 +409,8 @@ private fun KeepUpToDate(app: App, life: String?, cameForward: suspend () -> Uni
         app.store.isThreadVisible = app.thread.isInFront && app.pages.isThreadInFront && !app.setup.isShowing
     }
     val network by app.store.network.network.collectAsStateWithLifecycle()
-    LaunchedEffect(owner, life, app.pages.isThreadOnTop, network) {
+    val waitingForBank = app.thread.page?.cards?.any { it.closed?.purchaseResult?.outcome == "bankCheck" } == true
+    LaunchedEffect(owner, life, app.pages.isThreadOnTop, network, waitingForBank) {
         owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
             if (network == null) app.thread.lostNetwork()
             var failures = 0
@@ -419,7 +420,7 @@ private fun KeepUpToDate(app: App, life: String?, cameForward: suspend () -> Uni
                     launch { app.pluginChat.refreshAvailability() }
                     launch { app.store.liveVoice.refreshAvailability() }
                 }
-                delay(if (failures == 0 && app.thread.isFollowing) FOLLOWED_MILLIS else nextReadMillis(failures))
+                delay(nextReadMillis(failures, waitingForBank, app.thread.isFollowing))
             }
         }
     }
@@ -428,8 +429,13 @@ private fun KeepUpToDate(app: App, life: String?, cameForward: suspend () -> Uni
 private const val LOOKED_AWAY_MILLIS = 600L
 private const val FOLLOWED_MILLIS = 10_000L
 
-/** 1, 2, 4, 8, 16 seconds after the failures in a row, then every 30, as after a read that worked. */
-internal fun nextReadMillis(failures: Int): Long = if (failures in 1..5) 1_000L shl (failures - 1) else 30_000L
+/** A bank check changes only the foreground read cadence. Failures keep the usual backoff. */
+internal fun nextReadMillis(failures: Int, waitingForBank: Boolean = false, following: Boolean = false): Long = when {
+    failures in 1..5 -> 1_000L shl (failures - 1)
+    failures == 0 && waitingForBank -> 5_000L
+    failures == 0 && following -> FOLLOWED_MILLIS
+    else -> 30_000L
+}
 
 /** The pendant once one is paired here or held by another paired phone, and Settings, one tap from every tab. */
 @Composable

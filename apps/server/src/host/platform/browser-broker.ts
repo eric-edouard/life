@@ -18,6 +18,7 @@ import { pipeOf } from "./browser-pipe";
 import { isolatedBrowserEnvOf, lockProfileDir } from "./browser-platform";
 import type { PipeBroker } from "./pipe-broker";
 import { createPipeBroker } from "./pipe-broker";
+import { guardShoppingPages, type ShoppingPages } from "./shopping-pages";
 import {
   deleteThrowawayProfile,
   makeThrowawayProfile,
@@ -54,6 +55,8 @@ const EXTENSION_POLL_MS = 100;
 export interface LaunchIsolatedBrowserOptions {
   /** Override executable path (still passes publisher verification). */
   executablePath?: string;
+  /** Test hook: allow loopback HTTP shops in checkout proofs. */
+  localShop?: boolean;
   /** Test hook for temp profile directory creation. */
   makeTempDir?: () => Promise<string>;
   /** Test hook for browser process spawning. */
@@ -70,13 +73,18 @@ export interface LaunchIsolatedBrowserOptions {
 export interface IsolatedBrowserSession {
   readonly browser: Awaited<ReturnType<typeof localBrowser.connect>>;
   readonly listen: Listen;
+  readonly localShop?: boolean;
   readonly send: Send;
   readonly stagehand: Stagehand;
   /** Answers the currently open owner-mode JS dialog, if any. */
   answerDialog: (accept: boolean, promptText?: string) => Promise<void>;
   close: () => Promise<void>;
+  /** Installs the checkout navigation/frame guard locked to `origin`. */
+  guardCheckout: (origin: string) => Promise<ShoppingPages>;
   /** Currently open JS dialog waiting for the owner's answer (owner mode only). */
   pendingDialog: () => OwnerBrowserDialog | undefined;
+  /** Restores agent dialog auto-handling if an untouched checkout returns to its worker. */
+  resumeDialogs: () => void;
   /** Switches dialogs to owner mode: Life stops auto-answering and stops recording words for agents. */
   takeOverDialogs: () => void;
   /** The words of the dialogs the page showed since the last call (agent mode only). */
@@ -263,7 +271,10 @@ export async function launchIsolatedBrowser(
       },
       browser,
       close,
+      guardCheckout: (origin: string) =>
+        guardShoppingPages(send, listen, options.localShop === true, origin),
       listen,
+      ...(options.localShop === true ? { localShop: true } : {}),
       pendingDialog: () =>
         openDialog === undefined
           ? undefined
@@ -274,6 +285,11 @@ export async function launchIsolatedBrowser(
               message: openDialog.message,
               type: openDialog.type,
             },
+      resumeDialogs: () => {
+        dialogMode = "agent";
+        dialogs.length = 0;
+        openDialog = undefined;
+      },
       send: broker.send,
       stagehand,
       takeDialogs: () => dialogs.splice(0),
