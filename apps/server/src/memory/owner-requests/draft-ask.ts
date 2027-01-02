@@ -26,7 +26,7 @@ import type { People } from "../people/read-people";
 import { readPeople } from "../people/read-people";
 import { fileKindOf, messageWordsOf } from "../units/read-files";
 import { enabledSources } from "../units/sources";
-import { oneLineOf, speakerOf } from "../units/units";
+import { mailLineOf, speakerOf } from "../units/units";
 import {
   archiveOnlyOf,
   checkForwardDigest,
@@ -112,7 +112,7 @@ function recentOf(
         const words = messageWordsOf(e.text);
         // The body line is chosen, then redacted whole, then cut.
         const text = mail
-          ? oneLineOf(redact(bodyOf(words, e.chatName)), 200)
+          ? mailLineOf(words, e.chatName, redact)
           : redact(words);
         const file = mail ? undefined : e.files?.[0];
         return {
@@ -125,17 +125,6 @@ function recentOf(
       })
   );
 }
-
-/** A mail's first body line: its text opens with its subject line when it has one. */
-const bodyOf = (text: string, subject?: string) => {
-  const [first = "", ...rest] = text.split("\n");
-  return (
-    (typeof subject === "string" && subject !== "" && first.includes(subject)
-      ? rest
-      : [first, ...rest]
-    ).find((l) => l.trim()) ?? ""
-  );
-};
 
 /**
  * Where a draft goes and the message it answers: a chat's (`resolveDraftChat`), or a mail's, which has no chat (`to` is

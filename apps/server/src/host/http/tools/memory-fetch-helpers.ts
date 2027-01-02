@@ -60,7 +60,10 @@ import {
   scheduledCardProjectionOf,
   SHOWN_NAMING_WAIT_MS,
 } from "../../open-requests/open-requests";
-import { withRequestChatFiles } from "../../open-requests/owner-request-chat-files";
+import {
+  withOwnChatWords,
+  withRequestChatFiles,
+} from "../../open-requests/owner-request-chat-files";
 import { readPublishedMeeting } from "../../outputs/appointments-calendar";
 import { messageFilesForAgent } from "../../owner-requests/message-files-for-agent";
 import type { LifeServer } from "../mcp-tool";
@@ -247,6 +250,7 @@ async function readOwnerRequestFetch(
   if (withheld !== undefined || d === undefined) {
     return withheld;
   }
+  const withOwnWords = withOwnChatWords(caller);
   const isSending =
     d.answer !== undefined &&
     d.sendStarted !== undefined &&
@@ -267,7 +271,7 @@ async function readOwnerRequestFetch(
       return asData([`(no request ${bare})`]);
     }
     const shown = cardForApp(caller)(
-      withRequestChatFiles(requestWithEventZones(open))
+      withOwnWords(withRequestChatFiles(requestWithEventZones(open)))
     );
     const laterUntil = readLaterUntil()(d.id, d.deadline);
     return {
@@ -279,11 +283,13 @@ async function readOwnerRequestFetch(
     };
   }
   if (d.state === "scheduled") {
-    const shown = withRequestChatFiles(
-      await scheduledCardProjectionOf(
-        d,
-        await readPeople(),
-        readAccessStatuses()
+    const shown = withOwnWords(
+      withRequestChatFiles(
+        await scheduledCardProjectionOf(
+          d,
+          await readPeople(),
+          readAccessStatuses()
+        )
       )
     );
     return {
@@ -300,13 +306,15 @@ async function readOwnerRequestFetch(
     sent: _sent,
     undo: _undo,
     ...closed
-  } = withRequestChatFiles(
-    closedCardOf(d, {
-      access: readAccessStatuses(),
-      offers: new Map(),
-      ownMessages: new Map(),
-      people: await readPeople(),
-    })
+  } = withOwnWords(
+    withRequestChatFiles(
+      closedCardOf(d, {
+        access: readAccessStatuses(),
+        offers: new Map(),
+        ownMessages: new Map(),
+        people: await readPeople(),
+      })
+    )
   );
   return {
     ...closed,

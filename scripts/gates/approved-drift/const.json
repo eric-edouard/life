@@ -3116,5 +3116,13 @@
     "before": ["[\"state\",\"archive\",\"data\"]"],
     "key": "const:PARTS",
     "ruling": "PR #7155 (f7d45a7918, host lint burndown): removed unused PARTS Set in backup/export after typing Part directly; remaining PARTS constant is broken-setup.ts."
+  },
+  {
+    "after": null,
+    "before": [
+      "\"/^.*\\\\b(?:password|passwd|mot de passe|mdp|pin|cvv|cvc|code secret|otp|passcode|api[ _-]?key|token|seed phrase|recovery (?:key|phrase))\\\\b.*$/gim\""
+    ],
+    "key": "const:SECRET_LINE",
+    "ruling": "The owner, 2 Jan 2027: \"We need to RELAX the redactor rules it's not the first time this is being a pain\". A word like password or PIN no longer removes its line; redact hides the value alone."
   }
 ]

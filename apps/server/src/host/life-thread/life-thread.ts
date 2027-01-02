@@ -48,7 +48,10 @@ import {
   SHOWN_NAMING_WAIT_MS,
   unchangedOf,
 } from "../open-requests/open-requests";
-import { withRequestChatFiles } from "../open-requests/owner-request-chat-files";
+import {
+  withOwnChatWords,
+  withRequestChatFiles,
+} from "../open-requests/owner-request-chat-files";
 import { cardPushLevelsNow } from "../owner-requests/owner-request-push";
 import type { ClosedCardReads } from "./life-thread-items";
 import {
@@ -560,7 +563,15 @@ export async function readLifeConversation(
     visibleEntries,
     // Showing what he hid for a while never links a person he hid.
     withPeople: peopleLinkerOf(people, hiddenNow),
-  });
+  }).map((item) =>
+    // Before the version, so an app that holds the page with words missing reads it again.
+    item.kind === "ask"
+      ? {
+          ...item,
+          requestForOwner: withOwnChatWords(o)(item.requestForOwner),
+        }
+      : item
+  );
   // An undated request is placed at `to`, the instant of the read: in the version, no two reads would ever match.
   const version = answerVersionOf(
     JSON.stringify(

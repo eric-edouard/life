@@ -91,7 +91,7 @@ The limits are stated in public. The chosen AI provider reads the text it receiv
 
    The owner chooses the provider: a Claude or ChatGPT subscription, or a service used with the owner's own key. The provider receives the text of each call and applies its own terms. This is the largest path out, so its recipient is always the owner's choice.
 
-   Before a memory call, Life removes lines that look like passwords and codes, key blocks, bank account numbers and card numbers. The filter works by pattern and can miss a secret. The model gets no tools, and code checks the quotes in its reply against the source.
+   Before a memory call, Life hides passwords and codes, key blocks, bank account numbers and card numbers, and keeps the words around them. The filter works by pattern and can miss a secret. The model gets no tools, and code checks the quotes in its reply against the source.
 
    With OpenRouter, Life uses hosts listed as having no routine storage when the model has one. A model that may keep a copy is marked, and receives nothing until the owner chooses it in the app. See [AI accounts and models](ai-models.md).
 

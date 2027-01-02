@@ -19,7 +19,7 @@ message (a photo, a PDF's pages) is described by the provider's fast model: that
 when its message arrives or at night (his word of 19 Nov 2026).
 
 Every read of message, mail, note, screen and file text that a model or a reader sees goes through `redact` (`core/redact.ts`, screen rows via `shownRowOf`):
-card numbers, IBANs, key blocks, lines that look like a password or code; long ids pass (his word of 4 Dec 2026). One exception (his yes of 28 Nov
+card numbers, IBANs, key blocks, and the value of a password or code; long ids pass (his word of 4 Dec 2026). Only the value is hidden, never its sentence: a word like password or PIN alone hides nothing (his word of 2 Jan 2027). It works by pattern: a password that is an ordinary word with no label assigning it ("use tulip as the password") can pass. His own phone and Mac app show the chat lines on a card as his chat has them (`withOwnChatWords`); the stored card, agents, and a connected ChatGPT or Claude get them through `redact`, and a payment card stays redacted everywhere. One exception (his yes of 28 Nov
 2026): on Life's own payment card (a your move card whose step names an amount), the payee's IBAN, exactly as the
 payee wrote it in that step's message or its file, sits in the card's `account` need, and only when his own app reads
 it (`read_pending_owner_requests` and `read_matter` on his token: `withPayeeAccountsOf`). The checks every other reader shares (agents,

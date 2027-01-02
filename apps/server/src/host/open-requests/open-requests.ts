@@ -55,7 +55,10 @@ import { readBroken } from "../health/broken-setup";
 import { readSignIns } from "../health/networks-to-sign-in";
 import { monthBudgetOf } from "../health/spending";
 import { cardForApp } from "./card-for-app";
-import { withRequestChatFiles } from "./owner-request-chat-files";
+import {
+  withOwnChatWords,
+  withRequestChatFiles,
+} from "./owner-request-chat-files";
 
 // The open requests for the owner as every reader sees them (the connector, the app's answers, pushes, the nightly report, the status, the CLI):
 // `readRequestsForOwner` over what registered agents hold, read from the agent service's store, which memory cannot read: a cheap stamp for
@@ -280,7 +283,9 @@ export async function readPendingOwnerRequests(
       .filter(isListedRequest)
       .map(requestWithEventZones),
     o.his
-  ).map(cardForApp(o));
+  )
+    .map(cardForApp(o))
+    .map(withOwnChatWords(o));
   let hiddenStamp = "";
   if (o.his === true && o.includeHidden !== true) {
     const visibility = await readHiddenSubjectsNow(now);

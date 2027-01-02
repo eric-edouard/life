@@ -5,7 +5,10 @@ import {
   parseChatFileToken,
 } from "../../core/chat-file-token";
 import type { RequestForOwner } from "../../memory/owner-requests/requests-for-owner";
-import { withRequestChatFiles } from "./owner-request-chat-files";
+import {
+  withOwnChatWords,
+  withRequestChatFiles,
+} from "./owner-request-chat-files";
 
 test("other-message-files-open: card reads mint sealed tokens for recent and quoted files without changing the stamped draft", () => {
   const key = "ab".repeat(32);
@@ -111,4 +114,64 @@ test("recent-file-uuid-name: withRequestChatFiles replaces already-stamped UUID 
   expect(card.draft.recent[0]?.file.name).toBe(
     "11111111-2222-4333-8444-555555555555.jpg"
   );
+});
+
+test("his phone and Mac app show his chat's own words beside a draft; any other reader, a deleted message and a payment card keep them hidden", () => {
+  const original = "Le code de la porte est 4821, à demain";
+  const stored = "Le code de la porte est [secret removed], à demain";
+  const older = "[line removed: looked like a secret]";
+  const at = "2026-12-09T12:00:00.000Z";
+  const sender = { kind: "person", name: "Ana", ref: "person:ana" } as const;
+  const card = {
+    draft: {
+      channel: "imessage",
+      chat: "+15550001111",
+      onMessage: "imessage:1",
+      quoted: { sender: "Ana", text: stored },
+      recent: [
+        { at, id: "imessage:1", sender, text: stored },
+        { at, id: "imessage:2", sender, text: older },
+        { at, id: "imessage:gone", sender, text: older },
+        { at, id: "imessage:3", sender, text: "See you" },
+      ],
+      text: "Merci",
+      to: "Ana",
+    },
+    needs: [],
+  } satisfies Partial<RequestForOwner>;
+  const opened: string[] = [];
+  const read: Parameters<typeof withOwnChatWords>[1] = ({ message }) => {
+    opened.push(message);
+    return message === "imessage:gone"
+      ? { found: false, why: "deleted" }
+      : {
+          event: {
+            at,
+            chat: "+15550001111",
+            fromMe: false,
+            id: message,
+            sender: "+15550001111",
+            source: "imessage",
+            text: original,
+          },
+          found: true,
+          kind: "message",
+        };
+  };
+  for (const app of [{ isHisPhone: true }, { isMacApp: true }]) {
+    const shown = withOwnChatWords(app, read)(card).draft;
+    expect(shown.recent.map((m) => m.text)).toEqual([
+      original,
+      original,
+      older,
+      "See you",
+    ]);
+    expect(shown.quoted.text).toBe(original);
+  }
+  expect(opened).not.toContain("imessage:3");
+  opened.length = 0;
+  expect(withOwnChatWords({}, read)(card)).toBe(card);
+  const payment = { ...card, doneSeenBy: "payment" as const };
+  expect(withOwnChatWords({ isHisPhone: true }, read)(payment)).toBe(payment);
+  expect(opened).toEqual([]);
 });
