@@ -630,6 +630,10 @@ class Models:
             _trim_process_memory()
         return unloaded
 
+    def last_used(self) -> float:
+        """When a loaded model last worked, on the monotonic clock; 0 when none is loaded."""
+        return max(list(self._last_used.values()), default=0.0)
+
     def stay_ready(self):
         """Keeps a loaded Parakeet's GPU memory resident while composer dictation is in use and memory isn't short. A
         busy one needs nothing."""
@@ -1448,7 +1452,9 @@ def idle_reaper(
     interval: float | None = None,
 ):
     """Periodically unloads idle models so quiet stretches don't keep GBs pinned in RAM (IDLE_UNLOAD_SECONDS 0
-    keeps them), and drops an abandoned dictation's words."""
+    keeps them), hands back what work freed once it has been quiet for a period (the models kept warm stay), and drops
+    an abandoned dictation's words."""
+    trimmed = 0.0
     wait = min(30.0, max(1.0, IDLE_UNLOAD_SECONDS / 4.0) if IDLE_UNLOAD_SECONDS > 0 else 30.0) if interval is None else interval
     while True:
         if stop_event is not None:
@@ -1457,6 +1463,9 @@ def idle_reaper(
         else:
             time.sleep(wait)
         models.unload_idle()
+        if trimmed < models.last_used() <= time.monotonic() - wait:
+            _trim_process_memory()
+            trimmed = time.monotonic()
         drop_settled(SETTLED_KEPT_SECONDS)
         drop_embedded(EMBEDDED_KEPT_SECONDS)
 
@@ -1649,13 +1658,19 @@ class Server(ThreadingHTTPServer):
 
 
 def _trim_process_memory() -> None:
-    """Ask the OS to reclaim freed heap pages after models unload."""
+    """Hands freed heap pages back to the OS, after models unload or work ends."""
     if sys.platform == "darwin":
         try:
             libsystem = ctypes.CDLL(None)
             libsystem.malloc_zone_pressure_relief.argtypes = [ctypes.c_void_p, ctypes.c_size_t]
             libsystem.malloc_zone_pressure_relief.restype = ctypes.c_size_t
             libsystem.malloc_zone_pressure_relief(None, 0)
+            # macOS 27 answers that with nothing and keeps the last big buffers it freed, up to 1 GB here. That cache
+            # holds a bounded number: untouched blocks (no memory of their own) push the used ones out.
+            libsystem.malloc.argtypes, libsystem.malloc.restype = [ctypes.c_size_t], ctypes.c_void_p
+            libsystem.free.argtypes, libsystem.free.restype = [ctypes.c_void_p], None
+            for block in [libsystem.malloc(4 << 20) for _ in range(64)]:
+                libsystem.free(block)
         except Exception:
             pass
         return
