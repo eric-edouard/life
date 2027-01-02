@@ -35,6 +35,7 @@ import {
   readStandingAskOf,
   readIsHeld,
 } from "../../agent-service-reads/requested-work";
+import { isIsolatedThread } from "../../agent-service-reads/t3-thread-class";
 import { clock, MIN } from "../../core/clock";
 import { log } from "../../core/log";
 import { isOwnLife } from "../../core/platform";
@@ -324,9 +325,6 @@ async function wake(
 const isIsolatedAccess = (): boolean =>
   readSettings().agentAccess === "isolated";
 
-const isIsolatedSessionRef = (ref: string): boolean =>
-  ref.startsWith("life-isolated-");
-
 /**
  * The open session of assignment `s` that turn `turn` may resume, or null when it starts a fresh one: judged reminders
  * always start fresh (`readReminderPacket`), isolated turns and prior `life-isolated-` sessions never natively resume
@@ -357,7 +355,7 @@ const resumedSessionOf = (
     isReads
   );
   return candidate &&
-    !isIsolatedSessionRef(candidate.ref) &&
+    !isIsolatedThread(candidate.ref) &&
     canResumeWork(db, s, candidate.ref, turn) &&
     isReadsSession(db, s.agent_id, candidate.ref) === isReads &&
     isSessionClearOfDeletions(db, s.agent_id, candidate.ref)

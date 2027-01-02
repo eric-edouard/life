@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 
 import { providerFamilyOf } from "../../../agent-service-reads/agent-choices";
+import { isIsolatedThread } from "../../../agent-service-reads/t3-thread-class";
 import { errorOf } from "../../../core/log-line";
 import type { ModelSelection } from "../../../core/model-selection";
 import type { Agent, Runtime } from "../../contracts/contract";
@@ -145,7 +146,7 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
     if (prior === null && agent.isolated) throw uncertain();
     if (
       typeof prior === "string" &&
-      prior.startsWith("life-isolated-") !== !!agent.isolated
+      isIsolatedThread(prior) !== !!agent.isolated
     ) {
       try {
         if (!canChangeWorkerAccess(await r.client.projection(prior)))

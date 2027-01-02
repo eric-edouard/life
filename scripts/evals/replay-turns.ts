@@ -17,6 +17,7 @@ import {
   assignmentOf,
 } from "@life/server/src/agent-service-reads/agent-service-read";
 import { readAssignmentPower } from "@life/server/src/agent-service-reads/assignment-power";
+import { MAIN_THREAD } from "@life/server/src/agent-service-reads/t3-thread-class";
 import { rulesOf } from "@life/server/src/agent-service/assignments/agent-packet";
 import {
   pendingCardsOf,
@@ -28,7 +29,6 @@ import {
   toolDoorsOf,
 } from "@life/server/src/agent-service/runtimes/t3/t3-runtime";
 import { T3_SETTINGS_LIFE_HOLDS } from "@life/server/src/agent-service/runtimes/t3/t3-settings";
-import { MAIN_THREAD } from "@life/server/src/agent-service/runtimes/tool-guard";
 import type { AgentPower } from "@life/server/src/core/agent-role";
 import { iso, realTime } from "@life/server/src/core/clock";
 import { OWNER_DATA_DIR } from "@life/server/src/core/paths";

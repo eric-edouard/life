@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { agentInRole } from "../../agent-service-reads/agent-service-read";
+import { READS_THREAD_PREFIXES } from "../../agent-service-reads/t3-thread-class";
 import { threadEntriesAskedIn } from "../../agent-service-reads/thread-reads";
 import * as reporting from "../../core/developer-reporting";
 import * as lifeLog from "../../core/log";
@@ -47,7 +48,7 @@ beforeEach(() => {
 afterAll(() => setSettings({ agentService: null }));
 
 const LIFE_SETTINGS = {
-  hostedWebSearchOffThreads: ["life-reads-"],
+  hostedWebSearchOffThreads: [...READS_THREAD_PREFIXES],
   personalConfig: false,
   toolHooks: [{ argv: ["guard"], event: "preToolUse" }],
 };
