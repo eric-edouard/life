@@ -466,7 +466,10 @@ describe("one-owner staffing: every input class and lifecycle rule", () => {
       agentService: {
         defaultSelection: { instanceId: "other" },
         scopes: {
-          "project:bakery": { allowed: ["fake"], selection: { instanceId: "fake" } },
+          "project:bakery": {
+            allowed: ["fake"],
+            selection: { instanceId: "fake" },
+          },
           "project:orchard": { allowed: ["fake"] },
         },
       },
