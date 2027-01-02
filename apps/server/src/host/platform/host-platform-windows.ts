@@ -86,6 +86,7 @@ export const WINDOWS_HOST: HostPlatform = {
     }),
     stdin: "pipe",
   },
+  hasPosixFilesystem: false,
   hearsDictation: true,
   keepsVoice: "supervisor",
   localSpeechNeedsLanguages: true,
