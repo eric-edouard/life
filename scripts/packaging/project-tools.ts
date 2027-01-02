@@ -78,6 +78,38 @@ export async function writeFallbackLaunchers(dir: string, windows: boolean) {
       );
     }
   }
+  if (!windows) {
+    await writeDeveloperToolsStandIn(dir);
+  }
+}
+
+/**
+ * What agents get on a Mac without Apple's developer tools, where `/usr/bin/python3` and `/usr/bin/git` only open their
+ * install window. Those stubs run `$DEVELOPER_DIR/usr/bin/xcrun <tool> <arguments>`, and a login shell puts them before
+ * any folder of Life's, so `t3LaunchOf` names this folder there. Python comes from Life's `uv`, git is Life's own.
+ */
+async function writeDeveloperToolsStandIn(dir: string) {
+  const bin = join(dir, "developer-tools", "usr", "bin");
+  await mkdir(bin, { recursive: true });
+  await writeFile(
+    join(bin, "xcrun"),
+    `#!/bin/sh
+helpers="\${0%/*}/../../../../../Helpers"
+tool=$1
+shift
+case $tool in
+  python3) exec "$helpers/uv" run -q --managed-python --no-project python "$@" ;;
+  git) exec "$helpers/tools/bin/git" "$@" ;;
+esac
+if [ -x /Library/Developer/CommandLineTools/usr/bin/xcrun ]; then
+  unset DEVELOPER_DIR
+  exec /usr/bin/xcrun "$tool" "$@"
+fi
+echo "$tool needs Apple's developer tools, which this Mac doesn't have. For a Python package: uv run --managed-python --no-project --with <package> python" >&2
+exit 127
+`,
+    { mode: 0o755 }
+  );
 }
 
 /** Stage after the pinned T3 copy. Never mutate the verified cache or install into the builder's workspace. */

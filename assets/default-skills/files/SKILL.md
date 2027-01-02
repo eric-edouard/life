@@ -3,7 +3,7 @@ name: files
 description: Read, make, fill in or convert documents, spreadsheets, pictures, sound and video on this computer.
 ---
 
-Life ships `uv` and `ffmpeg`, so this works on a computer with no developer tools. macOS's own `python3` may only open an installer window: never run it. Use a program the owner already has when it does the job better.
+Life ships `uv` and `ffmpeg`, so this works on a computer with no developer tools. Plain `python3` works on any Mac. On Windows it may only open the Microsoft Store: use the command below. Use a program the owner already has when it does the job better.
 
 Python with any package, nothing installed on the computer itself:
 
