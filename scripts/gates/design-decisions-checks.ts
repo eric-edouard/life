@@ -34,7 +34,7 @@ export function extraDesignDecisionChecksOf({
     "native-push-pages": () => {
       const rootView = app("Root/RootView");
       expect(rootView).toContain(
-        "PageRouter(path: Bindable(door).lifePath.rootStack)"
+        "PageRouter(path: Bindable(state.door).lifePath.rootStack)"
       );
       expect(rootView).toContain(
         ".navigationDestination(for: OutsideThreadDoor.Shown.self)"
@@ -110,7 +110,7 @@ export function extraDesignDecisionChecksOf({
         ".safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar() }"
       );
       expect(rootView).toMatch(
-        /let hasComposer = !isTypingSecret && \(page\?\.what\.isFieldPage \?\? true\)[\s\S]*?if hasComposer \{[\s\S]*?ChatComposer\(target: chat, review: review, ask: ask\)[\s\S]*?\} else \{\s*askField\(under: page\)\s*\}/
+        /let hasComposer = !state\.isTypingSecret && \(page\?\.what\.isFieldPage \?\? true\)[\s\S]*?if hasComposer \{[\s\S]*?ChatComposer\(target: chat, review: review, ask: ask\)[\s\S]*?\} else \{\s*askField\(under: page, state: state\)\s*\}/
       );
       expect(app("Root/OutsideThread")).toMatch(
         /var isFieldPage: Bool \{\s*switch self \{\s*case \.file, \.artifact, \.pendant, \.settings, \.settingsPage\b[\s\S]*?:\s*false\s*default: true\s*\}\s*\}/
@@ -185,7 +185,7 @@ export function extraDesignDecisionChecksOf({
         "Unsend for everyone"
       );
       expect(askScreen()).toContain(
-        "if ask.undoLine?.isEmpty == false, !isConfirmingUndo"
+        "if ask.undoLine?.isEmpty == false, !state.isConfirmingUndo"
       );
       expect(app("DesignSystem/SentLine")).toContain("if canUndo {");
       expect(app("DesignSystem/SentLine")).toContain(
@@ -217,7 +217,7 @@ export function extraDesignDecisionChecksOf({
       const phoneControls = app("Root/PhoneControls");
       // Two buttons, never merged, and each page grows out of its own in the native bar (the owner, 23 Dec 2026).
       expect(rootView).toMatch(
-        /\.modifier\(\s*PhoneControls\(scope: Self\.lifeScope, isRailOnly: isSessionPillExpanded, centerY: \$settingsCenterY\)\s*\)/
+        /\.modifier\(\s*PhoneControls\(\s*scope: Self\.lifeScope,\s*isRailOnly: state\.isSessionPillExpanded,\s*centerY: \$settingsCenterY\)\s*\)/
       );
       expect(phoneControls).toContain(
         "measured(SettingsButton(scope: scope), SettingsButton.zoomID(scope))"

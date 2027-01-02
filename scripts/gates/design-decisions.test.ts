@@ -11,14 +11,14 @@ const CHAT_HEIGHT =
 const SCENE_LINK = /^\[.+\](?:\(.+\)|\[.+\])$/;
 /** No tab bar during onboarding or while unpaired: the tabs are drawn only past them. */
 const TABS_ONCE_SET_UP =
-  /if showsDedicatedOnboarding \{[\s\S]+\} else \{\s*authenticated \{\s*Group \{\s*if isTabBarAtBottom \{\s*TabStack\([\s\S]+TabView\(/;
+  /if showsDedicatedOnboarding \{[\s\S]+\} else \{\s*authenticated\(state: state\) \{\s*Group \{\s*if isTabBarAtBottom \{\s*TabStack\([\s\S]+TabView\(/;
 /** A bar drawing its own frosted glass instead of the `Glass.bar` token (`soft-glass-composer`). */
 const FROSTED_GLASS = /glassEffect\(\.regular/u;
 /** The system's own search field and glass button, frosted (`clear-nav-glass`). */
 const SYSTEM_GLASS = /buttonStyle\(\.glass/u;
 /** The rail's flag set around the door, whose sheets read it. */
 const DOOR_THEN_RAIL =
-  /\.outsideThreadDoor\(door\)\s+\.environment\(\\\.hasTrailingSideBar/u;
+  /\.outsideThreadDoor\(state\.door\)\s+\.environment\(\\\.hasTrailingSideBar/u;
 /** The bars' glass of 16 Dec (`clear-bar-glass`), superseded by `soft-glass-composer`. */
 const CLEAR_BAR_RECIPE = /\.clear\.tint|floatingGlass/u;
 /** `ItemRow` opens the ask card, or directly opens his computer's screen when that is all it asks. */
@@ -547,7 +547,9 @@ const checks: Record<string, () => void> = {
       expect(app(screen)).not.toContain("fadesBelowToast");
     }
     const rootView = app("Root/RootView");
-    expect(rootView).toContain("ToastHost(setupLine: visibleSetupLine)");
+    expect(rootView).toContain(
+      "ToastHost(setupLine: visibleSetupLine(state: state))"
+    );
     expect(rootView).toContain(".connectionToast()");
     expect(app("Items/Notices")).not.toContain("isOutOfReach");
     for (const screen of ["ChatListScreen", "ChatPage"]) {
@@ -613,7 +615,7 @@ const checks: Record<string, () => void> = {
     expect(attachment).toContain("door?.open(.file(presentation)");
     // Both tabs must receive the draft viewer. Otherwise photo taps edit the caption.
     expect(app("Root/RootView")).toMatch(
-      /\.environment\(\\\.draftFileOpening, links\.draftFiles \{ draftFileOpening \}\)\s*\.environment\(\\\.pageZoom, pageZoom\)/
+      /\.environment\(\\\.draftFileOpening, state\.links\.draftFiles \{ draftFileOpening\(state: state\) \}\)\s*\.environment\(\\\.pageZoom, pageZoom\)/
     );
   },
   "first-design-variants": () => {
@@ -803,7 +805,7 @@ const checks: Record<string, () => void> = {
   },
   "dictation-bar": () => {
     expect(app("Root/RootView")).toContain(
-      "DictationBar(dictations: dictations, isAway: isAwayFromLife)"
+      "DictationBar(dictations: state.dictations, isAway: isAwayFromLife)"
     );
     expect(
       read(
