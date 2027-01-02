@@ -11,8 +11,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -22,7 +22,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.answers.OwnerCheck
+import com.ericedouard.life.pairing.PairingStore
 import com.ericedouard.life.settings.SettingsRow
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.CopyButton
@@ -39,20 +41,31 @@ import kotlinx.coroutines.launch
 /**
  * "Show backup key", for each backup this phone's Keystore holds (`BackupKeyRows.swift`, B238).
  * Asks the device owner first, needs no computer, holds `FLAG_SECURE` while revealed, and hides on background.
+ * `keysKept` changes when this page kept another key: they are listed again. Another pairing starts over: nothing stays revealed.
  */
 @Composable
 internal fun BackupKeyRows(
+    pairing: PairingStore,
     backupKeys: BackupKeys,
     checkOwner: suspend (String) -> OwnerCheck.Outcome,
+    keysKept: Int,
+) {
+    val status by pairing.status.collectAsStateWithLifecycle()
+    key(status.pairingId) { KeptKeys(backupKeys, checkOwner, keysKept) }
+}
+
+@Composable
+private fun KeptKeys(
+    backupKeys: BackupKeys,
+    checkOwner: suspend (String) -> OwnerCheck.Outcome,
+    keysKept: Int,
 ) {
     val activity = LocalActivity.current
     val scope = rememberCoroutineScope()
     val brand = Brand.current
-    var kept by remember { mutableStateOf<List<BackupKeys.Kept>>(emptyList()) }
+    val kept = remember(keysKept) { backupKeys.list() }
     var shown by remember { mutableStateOf<Pair<String, String>?>(null) }
     var refused by remember { mutableStateOf<Pair<String, String>?>(null) }
-
-    LaunchedEffect(Unit) { kept = backupKeys.list() }
 
     // Away from the app or under app switcher: hide revealed key immediately.
     LifecycleResumeEffect(Unit) {

@@ -107,7 +107,7 @@ class PairingStoreTest {
         store.save(credentials())
         assertEquals(home, restarted().pairing)
         assertEquals(credentials(), restarted().load())
-        assertEquals(PairingStatus("home.example", "home.example"), restarted().status.value)
+        assertEquals(PairingStatus("home.example", "home.example", pairingId = "one"), restarted().status.value)
         assertFalse(prefs.all.toString(), "token" in prefs.all.values.toString() || "access-1" in prefs.all.values.toString())
     }
 
@@ -314,6 +314,21 @@ class PairingStoreTest {
         assertTrue(PairingStatus(life = "home.example").isPairedWithLife)
     }
 
+    /** Every encrypted link reads the same: only the id tells a screen that the pairing is another. A token renewed is not. */
+    @Test fun anotherPairingIsAnotherStatusOverTheSameWords() {
+        fun encrypted(id: String, mac: String) = credentials(id).let {
+            it.copy(endpoint = it.endpoint.copy(origin = "http://127.0.0.1:1", macLink = MacLinkAddress(mac.repeat(52), "https://relay.example")))
+        }
+        store.save(encrypted("one", "a"))
+        val first = store.status.value
+        store.swap("one", encrypted("one", "a").copy(tokens = LifeTokens("access-2", "refresh-2", 2)))
+        store.look()
+        assertEquals(first, store.status.value)
+        store.save(encrypted("two", "b"))
+        assertEquals(first.life, store.status.value.life)
+        assertEquals("two", store.status.value.pairingId)
+    }
+
     /** Stored and unreadable is not "Not paired", and he is paired again as soon as it reads. */
     @Test fun aPairingThatCannotBeReadSaysSoUntilItCan() {
         store.pairing = home
@@ -327,7 +342,7 @@ class PairingStoreTest {
         assertEquals(Half.entries.toSet(), started.status.value.unread)
         late.isBusy = false
         started.look()
-        assertEquals(PairingStatus("home.example", "home.example"), started.status.value)
+        assertEquals(PairingStatus("home.example", "home.example", pairingId = "one"), started.status.value)
         late.isBusy = true
         started.look()
         assertEquals("once read it stays read", emptySet<Half>(), started.status.value.unread)

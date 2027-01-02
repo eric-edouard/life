@@ -51,7 +51,7 @@ more case of `pageOf` (`App.kt`).
 ## The shell
 
 - A page is pushed on its tab's stack, the pendant and Settings too: nothing draws over the thread but the toasts, and
-  `ToastHost` alone draws them. Any screen posts one through `app.toasts`. A page leaves room for one that stands (`ToastRoom`).
+  `ToastHost` alone draws them. Any screen posts one through `app.toasts`. Backup says itself that the computer is out of reach, so that toast waits undrawn there (`saidOnPage`): it would cover the key. A page leaves room for one that stands (`ToastRoom`).
 - Only the thread in front tells (`TabbedPages.isThreadInFront`): a page over it, another tab or the app away, and what
   it reads still counts as untold. Uncovered, it reads again at once. A notification opens `ScreenLink.THREAD_LINK`.
 - A link navigates, never acts. One stamped for another pairing opens nothing, nor does a ref holding words or an address

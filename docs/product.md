@@ -761,6 +761,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   the marks are off: rows
   don't swipe and every menu entry, Mute's included, is greyed, while the chats he holds stay at full contrast to read
   and open; a network signed out on his Mac keeps its Life-only marks.
+  Android's Backup page says it itself, under "Show backup key", so nothing covers the key or Copy; that toast waits for the next page.
 - Tell now: when waiting for him to open Life would cost him something he can still act on, Life writes one short
   message in the chat and it buzzes like an answer, up to half an hour late, also when his agents work only when asked.
   Under Only what I ask, his `quiet`, a

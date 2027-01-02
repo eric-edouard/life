@@ -56,6 +56,7 @@ class PairingStore(
         val voice = pairing
         val life = load()
         return PairingStatus(
+            pairingId = life?.pairingId,
             server = voice?.host, life = life?.endpoint?.let { addressWords(it.origin, it.macLink) },
             unread = setOfNotNull(Half.Life.takeIf { life == null && LIFE in kept }, Half.Voice.takeIf { voice == null && VOICE in kept }),
             unknown = setOfNotNull(Half.Life.takeIf { life == null && kept[LIFE] != null }, Half.Voice.takeIf { voice == null && kept[VOICE] != null }),
@@ -191,10 +192,11 @@ class PairingStore(
     }
 }
 
-/** Each pairing's host, or none; `unread`: the halves that are paired, though this phone cannot read them now; `unknown`: those of
+/** Each pairing's host, or none; `pairingId`: which pairing with Life, as two encrypted links read the same; `unread`: the halves that are paired, though this phone cannot read them now; `unknown`: those of
  * them it opens, in a shape this version of the app does not know. */
 data class PairingStatus(
     val server: String? = null, val life: String? = null, val unread: Set<Half> = emptySet(), val unknown: Set<Half> = emptySet(),
+    val pairingId: String? = null,
 ) {
     fun of(half: Half) = if (half == Half.Life) life else server
 
