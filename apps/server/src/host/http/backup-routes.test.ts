@@ -183,7 +183,9 @@ test("recovery-key: each paired phone is told it until that phone confirms, and 
   const keyIdOf = (k: string) =>
     createHash("sha256").update(k).digest("hex").slice(0, 16);
   const ask = async (clientId: string) =>
-    await (await call(PHONE, "/recovery-key", {}, clientId)).json();
+    z
+      .object({ key: z.string().nullable() })
+      .parse(await (await call(PHONE, "/recovery-key", {}, clientId)).json());
   const confirm = async (clientId: string, k = key) =>
     (await call(PHONE, "/backup/key-saved", { keyId: keyIdOf(k) }, clientId))
       .status;

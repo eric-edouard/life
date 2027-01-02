@@ -27,12 +27,15 @@ public enum HostBackupCustody {
         api: any LifeAPI,
         keepKey: (_ key: String, _ place: String) -> Bool
     ) async {
-        guard let generation = currentGeneration(),
-            let key = try? await api.askForRecoveryKey(), !key.isEmpty,
-            currentGeneration() == generation,
-            keepKey(key, place)
-        else { return }
-        try? await api.saidBackupKeyKept(keyId: BackupKeys.id(of: key))
+        guard let generation = currentGeneration() else { return }
+        do {
+            guard let key = try await api.askForRecoveryKey(), !key.isEmpty,
+                currentGeneration() == generation, keepKey(key, place), currentGeneration() == generation
+            else { return }
+            try await api.saidBackupKeyKept(keyId: BackupKeys.id(of: key))
+        } catch {
+            return
+        }
     }
 
     public static func startAndKeep(
