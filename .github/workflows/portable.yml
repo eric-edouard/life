@@ -197,11 +197,16 @@ jobs:
           fetch-depth: 1
       - id: scope
         name: Resolve merge-base for static scoping
-        if: github.ref_name != 'main' && github.ref_name != 'production'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')
+          git -c "http.${GITHUB_SERVER_URL}/.extraheader=AUTHORIZATION: basic ${auth}" \
+            fetch --no-tags --filter=blob:none origin +refs/heads/main:refs/remotes/origin/main >/dev/null 2>&1 || true
+          if [[ "${{ github.ref_name }}" == "main" || "${{ github.ref_name }}" == "production" ]]; then
+            exit 0
+          fi
           info=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" \
             --jq '[.merge_base_commit.sha // "", (.ahead_by // 0)] | @tsv' 2>/dev/null || true)
           IFS=$'\t' read -r base ahead <<< "$info"
@@ -213,7 +218,6 @@ jobs:
             exit 0
           fi
           if [[ "${ahead:-0}" =~ ^[0-9]+$ ]] && (( ahead > 0 && ahead <= 50 )); then
-            auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')
             git -c "http.${GITHUB_SERVER_URL}/.extraheader=AUTHORIZATION: basic ${auth}" \
               fetch --no-tags --depth=$((ahead + 1)) origin "$GITHUB_SHA" >/dev/null 2>&1 || true
             if git merge-base --is-ancestor "$base" HEAD 2>/dev/null; then
