@@ -11,6 +11,7 @@ import {
   isAgentServiceOn,
   isBackupOn,
   isConnectorOn,
+  migrateSettingsFile,
   readPreferences,
   readSettings,
   SETTINGS,
@@ -1344,6 +1345,15 @@ test("one-ai-for-all: another AI for agents takes Ask Life and each scope's star
   });
 });
 
+test("resetting phone.siri stores false instead of removing the key", async (): Promise<void> => {
+  await set("phone.siri", true);
+  expect(readSettings().phone?.siri).toBe(true);
+  await set("phone.siri", null);
+  expect(readSettings().phone?.siri).toBe(false);
+  expect(migrateSettingsFile(SETTINGS).changed).toBe(false);
+  expect(readSettings().phone?.siri).toBe(false);
+});
+
 test("setting_toggled emits closed-enum toggles with 60s bucket progression and ignores unknown or reporting.* keys", async (): Promise<void> => {
   resetSettingToggleWindow();
   const reporting = await import("../../core/developer-reporting");
@@ -1353,11 +1363,11 @@ test("setting_toggled emits closed-enum toggles with 60s bucket progression and 
   try {
     setSettings({ reporting: { analytics: [crypto.randomUUID(), 0] } });
     // Allowlisted boolean through changeSetting: 1st, 2nd, 3rd toggle within 60s.
-    await set("phone.siri", false);
     await set("phone.siri", true);
     await set("phone.siri", false);
-    // No-op write (already false) does not emit.
-    await set("phone.siri", false);
+    await set("phone.siri", true);
+    // No-op write (already true) does not emit.
+    await set("phone.siri", true);
     // Non-allowlisted boolean and reporting.* never emit.
     await set("phone.haptics", false);
     await set("reporting.analytics", false);
@@ -1378,19 +1388,19 @@ test("setting_toggled emits closed-enum toggles with 60s bucket progression and 
       {
         event: "setting_toggled",
         settingKey: "phone_siri",
-        to: "off",
+        to: "on",
         togglesIn60sBucket: "1",
       },
       {
         event: "setting_toggled",
         settingKey: "phone_siri",
-        to: "on",
+        to: "off",
         togglesIn60sBucket: "2",
       },
       {
         event: "setting_toggled",
         settingKey: "phone_siri",
-        to: "off",
+        to: "on",
         togglesIn60sBucket: "3+",
       },
       {
