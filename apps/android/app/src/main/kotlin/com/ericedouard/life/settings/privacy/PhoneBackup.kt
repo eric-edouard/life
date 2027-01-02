@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
+import com.ericedouard.life.Store
 import com.ericedouard.life.settings.ChoiceRow
 import com.ericedouard.life.settings.Said
 import com.ericedouard.life.ui.Pill
@@ -104,6 +105,35 @@ internal fun PhoneBackup(app: App, canStart: Boolean) {
             }
             if (sameComputer()) store.settingsModel.refresh()
         }
+    }
+}
+
+/** Keeps the computer's recovery key on this phone by itself, so nobody has to save one. Silent: whatever fails is asked
+ * again the next time the app comes forward, as the computer tells it until this phone confirms. */
+internal suspend fun Store.keepRecoveryKey() {
+    val api = api() ?: return
+    keepRecoveryKey(
+        sameComputer = { pairing.load()?.pairingId == api.pairingId },
+        ask = { api.askForRecoveryKey() },
+        keep = { secret -> withContext(Dispatchers.IO) { backupKeys.keep(secret, place = "Your computer") } },
+        confirm = { api.saidBackupKeyKept(it) },
+    )
+}
+
+internal suspend fun keepRecoveryKey(
+    sameComputer: () -> Boolean,
+    ask: suspend () -> String?,
+    keep: suspend (String) -> Boolean,
+    confirm: suspend (String) -> Unit,
+) {
+    try {
+        val secret = ask()
+        if (secret.isNullOrBlank() || !sameComputer() || !keep(secret) || !sameComputer()) return
+        confirm(BackupKeys.idOf(secret))
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        // Asked again when the app next comes forward.
     }
 }
 

@@ -581,6 +581,8 @@ import SwiftUI
                 }
                 log(["backup": "key_saved"])
                 return Self.json(["isKeyUnsaved": false])
+            case "/recovery-key":
+                return Self.json([:])
             case "/computer-sign-in":
                 return Self.contents(of: held.fixtures.appending(path: "wire/life/computer-sign-in.json")).map {
                     Reply(chunks: [$0])

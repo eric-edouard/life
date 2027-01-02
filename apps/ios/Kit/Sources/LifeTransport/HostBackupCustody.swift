@@ -19,6 +19,22 @@ public enum HostBackupCustodyResult: Equatable, Sendable {
 @preconcurrency
 @MainActor
 public enum HostBackupCustody {
+    /// Keeps the computer's recovery key by itself, and says so only once it reads back. Anything that fails is asked
+    /// again the next time the app comes forward: the computer tells it until this phone confirms.
+    public static func keepRecoveryKey(
+        place: String,
+        currentGeneration: () -> Int?,
+        api: any LifeAPI,
+        keepKey: (_ key: String, _ place: String) -> Bool
+    ) async {
+        guard let generation = currentGeneration(),
+            let key = try? await api.askForRecoveryKey(), !key.isEmpty,
+            currentGeneration() == generation,
+            keepKey(key, place)
+        else { return }
+        try? await api.saidBackupKeyKept(keyId: BackupKeys.id(of: key))
+    }
+
     public static func startAndKeep(
         in folder: HostBackup.Folder,
         deviceName: String,

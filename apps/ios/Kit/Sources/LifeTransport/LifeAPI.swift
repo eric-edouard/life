@@ -234,6 +234,8 @@ public protocol LifeAPI: Sendable {
     func startHostBackup(_ folder: String) async throws -> String
     /// This phone keeps the key: the computer clears it only if `keyId` matches the pending key (`POST /backup/key-saved`).
     func saidBackupKeyKept(keyId: String) async throws
+    /// The computer's recovery key, until this phone says it has it: nil after, or when there is none (`POST /recovery-key`).
+    func askForRecoveryKey() async throws -> String?
     /// The computer's AI and Google sign-ins this phone may finish (`GET /computer-sign-in`).
     func readComputerSignIn() async throws -> ComputerSignInOffer
     /// Starts one and answers its page (`POST /computer-sign-in/start`).
@@ -896,6 +898,8 @@ public struct MCPLifeAPI: LifeAPI {
     public func startHostBackup(_ folder: String) async throws -> String { try await client.startHostBackup(folder) }
 
     public func saidBackupKeyKept(keyId: String) async throws { try await client.saidBackupKeyKept(keyId: keyId) }
+
+    public func askForRecoveryKey() async throws -> String? { try await client.askForRecoveryKey() }
 
     public func readComputerSignIn() async throws -> ComputerSignInOffer { try await client.readComputerSignIn() }
 

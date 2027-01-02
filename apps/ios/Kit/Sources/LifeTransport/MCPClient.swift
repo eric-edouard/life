@@ -494,6 +494,11 @@ public struct MCPClient: Sendable {
         }
     }
 
+    func askForRecoveryKey() async throws -> String? {
+        struct Told: Decodable { let key: String? }
+        return try await post("recovery-key", [:], as: Told.self).key
+    }
+
     /// The computer's sign-ins finished on this phone (`computer-sign-in-routes.ts`): his phone's app only.
     func readComputerSignIn() async throws -> ComputerSignInOffer {
         try JSONDecoder.json().decode(
