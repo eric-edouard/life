@@ -3,7 +3,6 @@ import BackgroundWork
 import LifeActions
 import LifeNavigation
 import LifeReadState
-import LifeSettingsMeta
 import LifeTransport
 import LifeWire
 import CryptoKit
@@ -30,7 +29,7 @@ extension NetworkReach {
         guard state == .signedOut, let integration = integrations?.integration(ofNetwork: source),
             integration.isStoppedByAccess || integration.canReconnectFromPhone != true,
             let step = settings?.macStep(
-                integration.isStoppedByAccess ? SettingsAlert.fullDiskAccess : "network:\(source)"),
+                integration.isStoppedByAccess ? MacStep.fullDiskAccessID : "network:\(source)"),
             step.status.needsHim || step.status == .waiting
         else { return nil }
         return step

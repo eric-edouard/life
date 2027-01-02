@@ -31,7 +31,7 @@ extension ListedSetupStep {
     static func landing(of id: String, macStep: String?) -> SettingsFix.Landing? {
         if let macStep { return .computerStep(macStep) }
         return switch id {
-        case "full_disk_access": .computerStep(SettingsAlert.fullDiskAccess)
+        case "full_disk_access": .computerStep(MacStep.fullDiskAccessID)
         case "ai", "power", "reach", "backup", "agents", "google", "transcription", "computer_screen":
             .computerStep(id)
         case "how_far_back": .page(.value("backfillFrom"))
@@ -56,7 +56,7 @@ extension SettingsAlert {
         case .memoryAIStopped(.usedUp): SettingsFix("Use another AI", .page(.ai(.memory)))
         case .memoryAIStopped(.signedOut): SettingsFix("Sign in again", .computerStep("ai"))
         case .memoryAIStopped(.other): SettingsFix("Fix Memory AI", .page(.ai(.memory)))
-        case .accessGone: SettingsFix("Allow it again", .computerStep(Self.fullDiskAccess))
+        case .accessGone: SettingsFix("Allow it again", .computerStep(MacStep.fullDiskAccessID))
         case .backupStopped: SettingsFix("Fix backup", .computerStep(FinishStep.backup.rawValue))
         case .signedOut(let source, let name, let fromPhone):
             fromPhone
