@@ -245,10 +245,11 @@ struct LiveVoiceVoicesPage: View {
 
     private func openLanguages() {
         door.open(
-            .voiceLanguages(
-                VoiceLanguages(groups: languageGroups, selectedCode: filter.language, accent: accent) { code in
-                    filter.setLanguage(code)
-                }), zoom: .system)
+            .settings(
+                .voiceLanguages(
+                    VoiceLanguages(groups: languageGroups, selectedCode: filter.language, accent: accent) { code in
+                        filter.setLanguage(code)
+                    })), zoom: .system)
     }
 
     private func syncCatalog() {

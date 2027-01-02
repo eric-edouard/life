@@ -153,7 +153,7 @@ private struct NewSoundRow: View {
 
     var body: some View {
         SettingsRowButton(title: "New sound", detail: "Say what it should sound like", mark: .sparkle) {
-            door.open(.settingsAsk(.sound(for: place)), zoom: .system)
+            door.open(.settings(.ask(.sound(for: place))), zoom: .system)
         }
         .disabled(reachability.isOutOfReach)
     }

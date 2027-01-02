@@ -15,7 +15,7 @@ internal struct AIMemoryControls: View {
     @State private var pasteOpenRouterKey: Bool = false
     @State private var openRouterKeyDraft: String = ""
 
-    private var isBlocked: Bool { setup.isAIBusy || setup.agentSignIn != nil }
+    private var isBlocked: Bool { setup.isAIBusy || setup.agentAccounts.signIn != nil }
 
     private var showsOpenRouterPrivacy: Bool {
         setup.ai == .openrouter || setup.ai == .both || (setup.ai == nil && setup.configuredEngine == "openrouter")
@@ -103,30 +103,31 @@ internal struct AIMemoryControls: View {
 
     @ViewBuilder
     private var codexBody: some View {
-        if let action = setup.codexAction {
+        let codex = setup.codex
+        if let action = codex.action {
             HStack(spacing: Brand.Spacing.row) {
                 Spinner()
                 Text(busyWords(for: action)).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.muted)
                 Spacer(minLength: Brand.Size.none)
-                if setup.canCancelCodexAction { Chip(words: "Cancel", small: true) { setup.cancelCodexAction() } }
+                if codex.canCancelAction { Chip(words: "Cancel", small: true) { codex.cancel() } }
             }
         } else {
-            if !setup.codexModels.isEmpty {
+            if !codex.models.isEmpty {
                 GroupHeading(words: "Available models")
                 WrapLayout(spacing: Brand.Spacing.s) {
-                    ForEach(setup.codexModels) { model in
-                        LanguagePill(language: model.name, on: setup.selectedCodexModel == model.id) {
-                            Task { await setup.selectCodexModel(model.id) }
+                    ForEach(codex.models) { model in
+                        LanguagePill(language: model.name, on: codex.selectedModel == model.id) {
+                            Task { await codex.selectModel(model.id) }
                         }
                     }
                 }
                 .disabled(isBlocked)
             }
             HStack(spacing: Brand.Spacing.s) {
-                Chip(words: "Update Codex", small: true) { Task { await setup.updateCodex() } }
-                Chip(words: "Remove Codex", small: true) { Task { await setup.removeCodex() } }
-                Chip(words: setup.codexModels.isEmpty ? "Show models" : "Refresh models", small: true) {
-                    Task { await setup.loadCodexModels() }
+                Chip(words: "Update Codex", small: true) { Task { await codex.update() } }
+                Chip(words: "Remove Codex", small: true) { Task { await codex.remove() } }
+                Chip(words: codex.models.isEmpty ? "Show models" : "Refresh models", small: true) {
+                    Task { await codex.loadModels() }
                 }
             }
             .disabled(isBlocked)
@@ -135,15 +136,16 @@ internal struct AIMemoryControls: View {
 
     @ViewBuilder
     private var codexFeedback: some View {
-        if let status = setup.codexStatus {
+        let codex = setup.codex
+        if let status = codex.status {
             Text(status).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.ok)
         }
-        if let why = setup.codexWhy {
+        if let why = codex.why {
             HStack(spacing: Brand.Spacing.row) {
                 Text(why).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.flag)
-                if setup.lastFailedCodexAction != nil {
-                    Chip(words: setup.lastFailedCodexAction == .signingIn ? "Sign in" : "Try again", small: true) {
-                        Task { await setup.retryCodexAction() }
+                if codex.lastFailedAction != nil {
+                    Chip(words: codex.lastFailedAction == .signingIn ? "Sign in" : "Try again", small: true) {
+                        Task { await codex.retry() }
                     }
                     .disabled(isBlocked)
                 }
@@ -256,7 +258,7 @@ internal struct AIMemoryControls: View {
                     QuietChip(words: "Check again") {
                         Task {
                             await setup.supervisor.refresh()
-                            await setup.readAgents()
+                            await setup.agentAccounts.read()
                         }
                     }
                 }

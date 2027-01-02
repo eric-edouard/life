@@ -23,12 +23,13 @@ struct BackupView: View {
                 Button("Save a copy") { store.backUp(library: library) }.buttonStyle(.pill(.filled))
                 Button("Put a copy back") {
                     door?.open(
-                        .filesPicker(types: [.folder]) { result in
-                            switch result {
-                            case .success(let folders): if let folder = folders.first { store.restore(folder) }
-                            case .failure(let error): store.fail(error)
-                            }
-                        }, zoom: .system)
+                        .mediaPicker(
+                            .files(types: [.folder]) { result in
+                                switch result {
+                                case .success(let folders): if let folder = folders.first { store.restore(folder) }
+                                case .failure(let error): store.fail(error)
+                                }
+                            }), zoom: .system)
                 }
                 .buttonStyle(.pill(.quiet))
             }

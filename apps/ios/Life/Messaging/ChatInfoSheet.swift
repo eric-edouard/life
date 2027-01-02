@@ -11,6 +11,7 @@ import SwiftUI
 struct ChatInfoSheet: View {
     let target: ChatPageTarget
     @Environment(LifeStore.self) private var life
+    @Environment(HiddenContentController.self) private var hiddenContent
     @Environment(ReadStore<SettingsView>.self) private var settingsRead
     @Environment(ReadStore<PeopleList>.self) private var people
     @Environment(MessagingStore.self) private var messaging
@@ -94,14 +95,14 @@ struct ChatInfoSheet: View {
         let chatToggle: ((Bool) -> Void)? = target.chatRef.map { ref in
             { hide in
                 let item = HiddenInLifeTarget.chat(ref: ref, name: chat.name)
-                Task { _ = hide ? await life.hideInLife(item) : await life.showInLife(item) }
+                Task { _ = hide ? await hiddenContent.hide(item) : await hiddenContent.show(item) }
             }
         }
         let personToggle: ((Bool) -> Void)? = chat.personNotify.flatMap { info in
             guard info.person != "person:me" else { return nil }
             return { hide in
                 let item = HiddenInLifeTarget.person(ref: info.person, name: chat.name)
-                Task { _ = hide ? await life.hideInLife(item) : await life.showInLife(item) }
+                Task { _ = hide ? await hiddenContent.hide(item) : await hiddenContent.show(item) }
             }
         }
         return ChatInfoContent(

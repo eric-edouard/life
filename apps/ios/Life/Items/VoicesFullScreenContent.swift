@@ -418,12 +418,13 @@ struct VoicesFullScreenContent: View {
         // Read now: the card may leave the stage while the sheet is up, and his pick is for what he saw.
         let out = leftOut(of: ownerRequest)
         door?.open(
-            .voiceNamePicker(
-                VoiceNamePickerPresentation(
-                    requestForOwner: ownerRequest,
-                    pick: { party in pickVoiceCandidate(party, on: ownerRequest, leavingOut: out) },
-                    create: { name in createVoiceCandidate(name, on: ownerRequest, leavingOut: out) }
-                )),
+            .pendant(
+                .voiceNamePicker(
+                    VoiceNamePickerPresentation(
+                        requestForOwner: ownerRequest,
+                        pick: { party in pickVoiceCandidate(party, on: ownerRequest, leavingOut: out) },
+                        create: { name in createVoiceCandidate(name, on: ownerRequest, leavingOut: out) }
+                    ))),
             zoom: .system
         )
     }

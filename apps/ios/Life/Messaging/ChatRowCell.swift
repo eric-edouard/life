@@ -15,7 +15,8 @@ struct ChatRowCell: View {
     /// In the search's results: its zoom source is its own, since the chat list under it holds the same row.
     var isFound = false
     @Environment(\.isEveryAppInstalled) private var isEveryAppInstalled
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeReachability.self) private var reachability
+    @Environment(HiddenContentController.self) private var hidden
     @Environment(ReadStore<SettingsView>.self) private var settingsRead
     @Environment(PartyBook.self) private var parties
     @Environment(MessagingStore.self) private var messaging
@@ -34,7 +35,7 @@ struct ChatRowCell: View {
         Button {
             let chat = ChatPagePresentation(target: row.target, name: row.name)
             if !list.isArchived { door.prepareListSelection() }
-            door.open(.chatPage(chat), zoom: .from(zoomID))
+            door.open(.messaging(.chatPage(chat)), zoom: .from(zoomID))
         } label: {
             label
         }
@@ -42,7 +43,7 @@ struct ChatRowCell: View {
         .pointerRow(selected: isSelected)
         .pageZoomSource(zoomID)
         .accessibilityIdentifier(AID.chatRow)
-        .accessibilityHint(acts.isEnabled ? "" : OutOfReachNotice.of(life.reach).messagingWords)
+        .accessibilityHint(acts.isEnabled ? "" : OutOfReachNotice.of(reachability.reach).messagingWords)
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
             // One calm fill, never `ai` (Life's guess or a link, never a mark of his): each act's mark tells them apart.
             ForEach(acts.trailingSwipe, id: \.self) { act($0).tint(Palette.muted) }
@@ -179,9 +180,9 @@ struct ChatRowCell: View {
     private func toggleHidden(_ action: ChatRowHiddenAction) {
         Task {
             if action.isHidden {
-                _ = await life.showInLife(action.target)
+                _ = await hidden.show(action.target)
             } else {
-                _ = await life.hideInLife(action.target)
+                _ = await hidden.hide(action.target)
             }
         }
     }

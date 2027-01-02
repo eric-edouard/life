@@ -318,7 +318,7 @@ internal func macMirrorsTheServersPairingAndPhoneRules() throws {
     let match: Regex<(Substring, Substring)>.Match = try #require(
         oauth.firstMatch(of: /const PAIRING_MS = (\d+) \* MIN;/))
     let minutes: Int = try #require(Int(match.1))
-    #expect(Setup.pairingCodeLifetime == .seconds(minutes * 60))
+    #expect(SetupPairing.codeLifetime == .seconds(minutes * 60))
     let initFile: String = try .init(contentsOf: server.appending(path: "setup/init.ts"), encoding: .utf8)
     #expect(initFile.contains("const E164_PHONE = /\(PhoneNumber.e164)/;"))
     #expect(!PhoneNumber.isInvalid("+33 6 12 34 56 78") && PhoneNumber.isInvalid("0612"))

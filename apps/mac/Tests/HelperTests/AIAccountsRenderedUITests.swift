@@ -89,7 +89,7 @@ internal struct AIAccountsRenderedUITests {
         defer { window.orderOut(nil) }
         window.contentView = hosting
         window.orderBack(nil)
-        await pumpUntil(hosting) { setup.agents != nil }
+        await pumpUntil(hosting) { setup.agentAccounts.accounts != nil }
 
         verifyInitialScreen(hosting: hosting, ranCommands: ranCommands, streamedCommands: streamedCommands)
         try await verifySignOutConfirmations(hosting: hosting)
@@ -246,7 +246,7 @@ internal struct AIAccountsRenderedUITests {
         defer { window.orderOut(nil) }
         window.contentView = hosting
         window.orderBack(nil)
-        await pumpUntil(hosting) { setup.agents != nil }
+        await pumpUntil(hosting) { setup.agentAccounts.accounts != nil }
 
         let initialText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
         #expect(initialText.contains("Signed in as primary@example.test"))
@@ -284,7 +284,9 @@ internal struct AIAccountsRenderedUITests {
 
         let saveButton: AnyObject = try #require(RenderedSetupHarness.findButton(named: "Save backup", in: hosting))
         #expect(saveButton.accessibilityPerformPress?() == true)
-        await pumpUntil(hosting) { setup.agents?.first(where: { $0.instanceId == "claudeAgent" })?.backupModel != nil }
+        await pumpUntil(hosting) {
+            setup.agentAccounts.accounts?.first(where: { $0.instanceId == "claudeAgent" })?.backupModel != nil
+        }
         #expect(providerInputs.contains { $0.contains(#""op":"set-backup""#) && $0.contains(#""confirmed":true"#) })
         let savedText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
         #expect(savedText.contains("Claude · Claude Sonnet 5.5"))
@@ -292,7 +294,9 @@ internal struct AIAccountsRenderedUITests {
         let removeBackup: AnyObject = try #require(
             RenderedSetupHarness.findButton(named: "Remove backup", in: hosting))
         #expect(removeBackup.accessibilityPerformPress?() == true)
-        await pumpUntil(hosting) { setup.agents?.first(where: { $0.instanceId == "claudeAgent" })?.backupModel == nil }
+        await pumpUntil(hosting) {
+            setup.agentAccounts.accounts?.first(where: { $0.instanceId == "claudeAgent" })?.backupModel == nil
+        }
         #expect(providerInputs.contains { $0.contains(#""op":"clear-backup""#) })
     }
 
@@ -344,7 +348,7 @@ internal struct AIAccountsRenderedUITests {
         defer { window.orderOut(nil) }
         window.contentView = hosting
         window.orderBack(nil)
-        await pumpUntil(hosting) { setup.agents != nil }
+        await pumpUntil(hosting) { setup.agentAccounts.accounts != nil }
 
         let text: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
         #expect(text.contains("Memory"))

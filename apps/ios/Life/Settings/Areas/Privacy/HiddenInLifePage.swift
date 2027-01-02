@@ -8,7 +8,9 @@ import SwiftUI
 /// Settings → Privacy → Hidden: manage hidden people, chats, and matters, or temporarily show them in Life.
 /// No hidden names or counts appear on the parent Privacy screen; everything lives inside this page alone.
 struct HiddenInLifePage: View {
-    @Environment(LifeStore.self) private var life
+    @Environment(HiddenContentController.self) private var hiddenContent
+    @Environment(LifeReachability.self) private var reachability
+    @Environment(LifeSettingsActions.self) private var settingsActions
     @Environment(ReadStore<SettingsView>.self) private var settingsRead
     @Environment(ThreadRequests.self) private var cards
     @Environment(OutsideThreadDoor.self) private var door
@@ -19,7 +21,7 @@ struct HiddenInLifePage: View {
             SettingsSwitchLine(
                 title: "Show hidden for now",
                 detail: "Turns off when you leave Life. Alerts stay off.",
-                isOn: life.showsHiddenInLife
+                isOn: hiddenContent.showsHiddenInLife
             ) { show in
                 setShowsHiddenInLife(show)
             }
@@ -37,9 +39,9 @@ struct HiddenInLifePage: View {
                                 detail: waitingDetail(person.waitingCount),
                                 target: .person(ref: person.ref, name: person.name)
                             ) {
-                                let token = life.beginHiddenView()
+                                let token = hiddenContent.beginView()
                                 door.openHiddenPerson(ref: person.ref, name: person.name, zoom: .from($0)) {
-                                    life.endHiddenView(token, door: door)
+                                    hiddenContent.endView(token, door: door)
                                 }
                             }
                         }
@@ -53,9 +55,9 @@ struct HiddenInLifePage: View {
                                 target: ChatRef(chat.ref).map { .chat(ref: $0, name: chat.name) }
                             ) {
                                 if let chatRef = ChatRef(chat.ref) {
-                                    let token = life.beginHiddenView()
+                                    let token = hiddenContent.beginView()
                                     door.openHiddenChat(ref: chatRef, name: chat.name, zoom: .from($0)) {
-                                        life.endHiddenView(token, door: door)
+                                        hiddenContent.endView(token, door: door)
                                     }
                                 }
                             }
@@ -69,11 +71,11 @@ struct HiddenInLifePage: View {
                                 detail: waitingDetail(matter.waitingCount),
                                 target: .matter(id: matter.id, name: matter.name)
                             ) {
-                                let token = life.beginHiddenView()
+                                let token = hiddenContent.beginView()
                                 door.openHiddenMatter(
                                     id: matter.id, name: matter.name, pairing: cards.pairing, zoom: .from($0)
                                 ) {
-                                    life.endHiddenView(token, door: door)
+                                    hiddenContent.endView(token, door: door)
                                 }
                             }
                         }
@@ -87,11 +89,11 @@ struct HiddenInLifePage: View {
                     "Hidden people, chats, and matters stay out of lists, search, widgets, and alerts. Life still keeps your data and answers direct questions."
             )
         }
-        .task { await life.refreshSettings() }
+        .task { await settingsActions.refreshSettings() }
     }
 
     private func setShowsHiddenInLife(_ show: Bool) {
-        Task { await life.setShowsHiddenInLife(show) }
+        Task { await hiddenContent.setShowsHidden(show) }
     }
 
     private func hiddenRow(
@@ -100,8 +102,8 @@ struct HiddenInLifePage: View {
         HStack(spacing: Metrics.Spacing.m) {
             SettingsRowButton(title: title, detail: detail, zooming: open)
             if let target {
-                GlassKey(title: "Show", isDisabled: life.isOutOfReach) {
-                    Task { _ = await life.showInLife(target) }
+                GlassKey(title: "Show", isDisabled: reachability.isOutOfReach) {
+                    Task { _ = await hiddenContent.show(target) }
                 }
                 .accessibilityLabel("Show \(title) in Life")
             }

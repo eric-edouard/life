@@ -86,8 +86,9 @@ struct DraftLandingPage: View {
         switch (to, presentation.subject) {
         case let (.chat(target, name), .draft):
             door.replace(
-                with: .chatPage(
-                    ChatPagePresentation(target: target, name: name, waitingSince: began, revealsDraft: true)))
+                with: .messaging(
+                    .chatPage(
+                        ChatPagePresentation(target: target, name: name, waitingSince: began, revealsDraft: true))))
         case let (.fix(request), _):
             door.closeAll(in: .life, animated: false)
             door.openFix(of: request, zoom: .system)
@@ -98,7 +99,7 @@ struct DraftLandingPage: View {
             )
         case let (.chat(target, name), .message(message)):
             let chat = ChatPagePresentation(target: target, name: name, around: message, waitingSince: began)
-            door.swap(pageID, for: .chatPage(chat))
+            door.swap(pageID, for: .messaging(.chatPage(chat)))
         case let (.card, .message(message)):
             let evidence = AskPresentation.evidence(
                 message.description, origin: presentation.life, client: presentation.client)

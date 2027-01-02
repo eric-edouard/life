@@ -70,8 +70,8 @@ struct SetupFoot: View {
             if setup.step == .computerScreen, setup.canLeaveScreenOff {
                 QuietChip(words: "Not now", act: leaveScreenOff).disabled(setup.isSavingScreen)
             }
-            if setup.step == .unlock, setup.canLeaveUnlockOff {
-                QuietChip(words: "Not now", act: leaveUnlockOff).disabled(setup.isSavingUnlock)
+            if setup.step == .unlock, setup.unlock.canLeaveOff {
+                QuietChip(words: "Not now", act: leaveUnlockOff).disabled(setup.unlock.isSaving)
             }
             if setup.step == .voice, let quiet = setup.voiceQuietAnswer {
                 QuietChip(words: quiet) { setup.leaveVoiceScreen() }.disabled(setup.voice.isSaving)

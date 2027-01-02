@@ -46,16 +46,19 @@ struct AIChoiceLines: View {
                     if useOpenRouterPicker {
                         Button {
                             door.open(
-                                .aiSheet(
-                                    .openRouterModel(
-                                        currentId: menu.model,
-                                        job: .agents,
-                                        models: agentModels,
-                                        pausedModelId: pausedForRetention
-                                    ) { picked, acceptsRetention in
-                                        change(acceptsRetention: acceptsRetention) { $0.chooseModel(picked.savedId) }
-                                    }
-                                ),
+                                .settings(
+                                    .aiSheet(
+                                        .openRouterModel(
+                                            currentId: menu.model,
+                                            job: .agents,
+                                            models: agentModels,
+                                            pausedModelId: pausedForRetention
+                                        ) { picked, acceptsRetention in
+                                            change(acceptsRetention: acceptsRetention) {
+                                                $0.chooseModel(picked.savedId)
+                                            }
+                                        }
+                                    )),
                                 zoom: .system
                             )
                         } label: {

@@ -31,12 +31,12 @@ extension LifeStore {
     }
 
     func refreshAgentWork() async {
-        let includeHidden = showsHiddenInLife
-        let resetEpoch = hiddenResetEpoch
+        let includeHidden = hidden.showsHiddenInLife
+        let resetEpoch = hidden.resetEpoch
         if await read(
             agentWorkStore,
             fetch: { [api, includeHidden] in try await api.readAgentWork(ifNot: $0, includeHidden: includeHidden) }
-        ) == .succeeded, resetEpoch == hiddenResetEpoch, includeHidden == showsHiddenInLife {
+        ) == .succeeded, resetEpoch == hidden.resetEpoch, includeHidden == hidden.showsHiddenInLife {
             publishHomeWork()
         }
     }
@@ -128,7 +128,7 @@ extension LifeStore {
     /// A `life:` link's page (`fetch`), kept in `links[ref]`, bound to `target`.
     func fetch(_ ref: String, for target: PairingTarget? = nil) async {
         guard let bound = target ?? pairedTarget else { return }
-        if hiddenInLife.hides(ref: ref) { hiddenContent.noteHiddenRead() }
+        if hidden.hiddenInLife.hides(ref: ref) { hidden.noteHiddenRead() }
         await read(linksStore, key: ref, target: bound, parse: { LifeLinkRead($0, ref: ref) }) { [api] _ in
             try await api.fetch(ref, for: bound)
         }
@@ -206,11 +206,11 @@ extension LifeStore {
 
     /// The count of cards waiting on him (never counting hidden subjects), once a read says it.
     func updateBadge() {
-        let hidden = hiddenInLife
+        let hiddenState = hidden.hiddenInLife
         let isDiscarded = { [self] (card: RequestForOwner) in
             isDraftDiscarded(card.ref, cardVersion: card.cardVersion, options: card.options)
         }
-        if let count = cards.waitingCount(isDiscarded: isDiscarded, isHidden: { hidden.hides(card: $0) }) {
+        if let count = cards.waitingCount(isDiscarded: isDiscarded, isHidden: { hiddenState.hides(card: $0) }) {
             setBadge(count)
         }
     }

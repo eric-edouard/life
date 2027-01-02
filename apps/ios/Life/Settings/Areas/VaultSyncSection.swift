@@ -17,6 +17,7 @@ struct VaultSyncSheet: View {
 
 struct VaultSyncSection: View {
     @Environment(LifeStore.self) private var life
+    @Environment(VaultStore.self) private var vault
     @Environment(\.scenePhase) private var phase
     @State private var sync = VaultSync()
     @State private var entry = ""
@@ -291,7 +292,8 @@ struct VaultSyncSection: View {
         Task {
             guard phase == .active, paired == life.pairedLife else { return }
             await sync.run(
-                api: life.api, logins: life.savedLogins, cards: PhoneServices.keepsPaymentCards ? life.savedCards : nil,
+                api: life.api, logins: vault.savedLogins,
+                cards: PhoneServices.keepsPaymentCards ? vault.savedCards : nil,
                 current: { life.pairedLife }, entry: entry, action: action, useRemembered: useRemembered)
             if action != nil { refresh() }
         }
@@ -304,7 +306,8 @@ struct VaultSyncSection: View {
         Task {
             guard phase == .active, paired == life.pairedLife else { return }
             await sync.confirmRotation(
-                api: life.api, logins: life.savedLogins, cards: PhoneServices.keepsPaymentCards ? life.savedCards : nil,
+                api: life.api, logins: vault.savedLogins,
+                cards: PhoneServices.keepsPaymentCards ? vault.savedCards : nil,
                 current: { life.pairedLife }, entry: typed)
             refresh()
         }
@@ -317,7 +320,8 @@ struct VaultSyncSection: View {
         Task {
             guard phase == .active, paired == life.pairedLife else { return }
             await sync.confirmReset(
-                api: life.api, logins: life.savedLogins, cards: PhoneServices.keepsPaymentCards ? life.savedCards : nil,
+                api: life.api, logins: vault.savedLogins,
+                cards: PhoneServices.keepsPaymentCards ? vault.savedCards : nil,
                 current: { life.pairedLife }, entry: typed)
             refresh()
         }
@@ -328,7 +332,8 @@ struct VaultSyncSection: View {
         Task {
             guard phase == .active, paired == life.pairedLife else { return }
             await sync.resolvePending(
-                api: life.api, logins: life.savedLogins, cards: PhoneServices.keepsPaymentCards ? life.savedCards : nil,
+                api: life.api, logins: vault.savedLogins,
+                cards: PhoneServices.keepsPaymentCards ? vault.savedCards : nil,
                 current: { life.pairedLife }, retryIfUnchanged: retry)
             refresh()
         }

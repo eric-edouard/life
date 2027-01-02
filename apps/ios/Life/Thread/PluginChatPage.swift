@@ -132,7 +132,7 @@ struct PluginChatPage: View {
                 if phase == .active { await session.follow() }
             }
             .onChange(of: session.gone) { _, gone in
-                if gone, case .pluginChat(let top) = door.lifePath.last?.what, top === session { back() }
+                if gone, case .plugin(.chat(let top)) = door.lifePath.last?.what, top === session { back() }
             }
             .accessibilityAction(.escape) {
                 guard door.isPluginChatPillOpen else { return back() }

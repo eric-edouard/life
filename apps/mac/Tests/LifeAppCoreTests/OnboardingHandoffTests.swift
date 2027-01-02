@@ -445,7 +445,7 @@ import Wire
         defer { later.supervisor.stop(); s1.pause() }
         later.replies["backup unsaved-key"] = (1, "", "made-up failure")
         s1.pairLater()
-        try await eventually { s1.pairCheckNote != nil }
+        try await eventually { s1.pairing.checkNote != nil }
         #expect(s1.step == .pair && s1.closingState == nil)
         later.replies["backup unsaved-key"] = (0, "MADE-UP-KEY\n", "")
         s1.pairLater()
@@ -457,7 +457,7 @@ import Wire
         // His phone pairs: no key page at all.
         let (paired, s2) = try await started()
         defer { paired.supervisor.stop(); s2.pause() }
-        s2.enterPair()
+        s2.pairing.enter()
         paired.info = try Self.handoffInfo(started: true, paired: true)
         await s2.refresh()
         #expect(s2.backupKey == nil && !s2.isRecoveringKey && !paired.ran.contains(["backup", "unsaved-key"]))
@@ -465,7 +465,7 @@ import Wire
         // His phone pairs while the key is being read: that phone keeps it, and no page opens over the next step.
         let (during, s3) = try await started()
         defer { during.supervisor.stop(); s3.pause() }
-        s3.enterPair()
+        s3.pairing.enter()
         during.replies["backup unsaved-key"] = (0, "MADE-UP-KEY\n", "")
         let (gate, open) = AsyncStream<Void>.makeStream()
         var reads = 0

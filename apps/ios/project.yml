@@ -125,6 +125,8 @@ targetTemplates:
       - package: LifeKit
         product: LifeNavigation
       - package: LifeKit
+        product: LifeNotifications
+      - package: LifeKit
         product: LifeSettingsMeta
       - package: LifeKit
         product: LifeWebPreview
@@ -398,6 +400,8 @@ targets:
       - package: LifeWire
         product: LifeWire
       - package: LifeKit
+        product: LifeNotifications
+      - package: LifeKit
         product: LifeTransport
       - package: LifeKit
         product: MacLinkFramework
@@ -478,6 +482,9 @@ targets:
         product: ContextMarkdown
       - package: LifeWire
         product: LifeWire
+        embed: false
+      - package: LifeKit
+        product: LifeNotifications
         embed: false
       # Linked by name: the import alone uses no symbol, so the linker drops it and iOS crashes the extension as it opens.
       - sdk: UserNotificationsUI.framework

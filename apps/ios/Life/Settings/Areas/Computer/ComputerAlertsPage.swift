@@ -20,7 +20,7 @@ struct ComputerAlertsPage: View {
     private static let offID = "off"
 
     private var isSigningIn: Bool {
-        door.shown.contains { if case .setupStep = $0.what { true } else { false } }
+        door.shown.contains { if case .settings(.setupStep) = $0.what { true } else { false } }
     }
 
     private var setting: Setting? { settings.value?.setting(SettingsMap.nightlyReport) }
@@ -73,7 +73,7 @@ struct ComputerAlertsPage: View {
         case .turnOn(let address): save(.string(address), as: choice.id, setting)
         case .signIn(let again):
             if !choice.isChosen { waitingTap.hold(choice, over: settings.value?.nightlyReport) }
-            door.open(.setupStep(.init(id: "google", asksAgain: again)), zoom: .system)
+            door.open(.settings(.setupStep(.init(id: "google", asksAgain: again))), zoom: .system)
         case .nothing: break
         }
     }

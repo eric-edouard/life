@@ -51,25 +51,24 @@ import UIKit
 extension RootView {
     static func surface(of page: OutsideThread) -> String {
         switch page {
-        case .settings, .settingsPage, .settingInfo, .settingDetail, .settingsWaiting, .setupStep, .reachComputer,
-            .aiSheet, .ownWords, .savedWords, .privacySheet, .phoneSheet, .settingsAsk, .computerSleepNow,
-            .computerUnlock, .finishAtComputer, .gallery, .voiceLanguages:
-            "settings"
-        case .computerBackup: "backup"
-        case .computerEncryption: "encryption"
-        case .computerScreen: "computer_screen"
-        case .browserTurn: "browser_turn"
-        case .checkoutPage: "checkout"
-        case .pendant, .pendantSheet, .pendantLightGuide: "pendant_sync"
-        case .pendantPair, .pendantReplace: "pendant_pair"
-        case .ownerVoiceClips: "voice_setup"
+        case .settings, .computer(.sleepNow), .computer(.unlock): "settings"
+        case .computer(.backup): "backup"
+        case .computer(.encryption): "encryption"
+        case .computer(.screen): "computer_screen"
+        case .computer(.browserTurn): "browser_turn"
+        case .computer(.checkoutPage): "checkout"
+        case .pendant(.home), .pendant(.detail), .pendant(.lightGuide): "pendant_sync"
+        case .pendant(.pair), .pendant(.replace): "pendant_pair"
+        case .pendant(.ownerVoiceClips): "voice_setup"
         case .pairOtherOptions: "pairing"
         case .ask: "card_action"
         case .matter, .matterHistory: "matter"
         case .profile: "person"
         case .artifact: "artifact_preview"
-        case .chatPage, .chatInfo, .messageVersions, .forward, .sendRecovery: "chat_send"
-        case .archivedChats: "chat_list"
+        case .messaging(.chatPage), .messaging(.chatInfo), .messaging(.messageVersions),
+            .messaging(.forward), .messaging(.sendRecovery):
+            "chat_send"
+        case .messaging(.archivedChats): "chat_list"
         default: "other"
         }
     }
@@ -274,16 +273,16 @@ extension RootView {
             thread.scroll.go(.bottom)
             state.startsTalking = isInApp
         case .pendant:
-            show(.pendant)
+            show(.pendant(.home))
         case .pendantPair:
             guard !showsDedicatedOnboarding else { return }
-            show(.pendant)
+            show(.pendant(.home))
             // Pairing starts as it opens: a link from another app or a web page stops one tap before.
-            if isInApp { state.door.open(.pendantPair, zoom: .system) }
+            if isInApp { state.door.open(.pendant(.pair), zoom: .system) }
         case .pendantLight:
             guard !showsDedicatedOnboarding else { return }
-            show(.pendant)
-            state.door.open(.pendantLightGuide, zoom: .system)
+            show(.pendant(.home))
+            state.door.open(.pendant(.lightGuide), zoom: .system)
         case .voices:
             show(.ask(.voices()))
         case .agentWork:
@@ -294,15 +293,15 @@ extension RootView {
         case .computerScreen:
             guard !showsDedicatedOnboarding else { return }
             // His hands are on the computer as it opens: a link from outside stops at the page with its button.
-            show(isInApp ? .computerScreen() : .settings(.setting(SettingsArea.computer.rawValue)))
+            show(isInApp ? .computer(.screen()) : .settings(.root(.setting(SettingsArea.computer.rawValue))))
         case .messaging:
             // Onboarding draws no tab bar and keeps Life the tab (spec §10.1): the link opens nothing under it.
             guard !showsDedicatedOnboarding else { return }
             state.door.closeAll(in: .messaging, animated: false)
         case .settings(nil):
-            show(.settings(nil))
+            show(.settings(.root(nil)))
         case .settings(let key?):
-            state.door.replace(with: .settings(SettingsPlace(key)))
+            state.door.replace(with: .settings(.root(SettingsPlace(key))))
         case .entry(let id):
             // A "Hey Life" ask's answer or end, as a tapped thread notification opens it.
             toThread(animated: false)
@@ -323,7 +322,7 @@ extension RootView {
     func openHostMoveScanner(autoScan: Bool, state: RootViewState) {
         dismissKeyboard()
         life.autoStartPairingScanner = autoScan
-        state.door.open(.settings(.phone(.pair)), zoom: .system)
+        state.door.open(.settings(.root(.phone(.pair))), zoom: .system)
     }
 
 }

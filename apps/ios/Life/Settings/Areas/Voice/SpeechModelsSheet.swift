@@ -166,7 +166,7 @@ struct SpeechModelsSheet: View {
                 closeOr(isStarting ? "Checking…" : "Check again") { Task { await checkAgain() } }
             case .setUp(let isRepair):
                 closeOr("Set up") {
-                    door.open(.setupStep(.init(id: "transcription", isRepair: isRepair)), zoom: .system)
+                    door.open(.settings(.setupStep(.init(id: "transcription", isRepair: isRepair))), zoom: .system)
                 }
             }
         case "ready":

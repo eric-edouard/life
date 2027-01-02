@@ -117,7 +117,7 @@ private struct SpeechToTextContent: View {
                         SettingsRowButton(
                             title: "Speaker names", detail: names?.words ?? "Unknown",
                             id: AID.settingsRow(SettingsMap.speakerNames.joined(separator: "+")),
-                            zooming: { door.open(.pendantSheet(.speakerNames), zoom: .from($0)) }
+                            zooming: { door.open(.pendant(.detail(.speakerNames)), zoom: .from($0)) }
                         )
                     }
                     let knowsVoice = reachability.isOutOfReach ? nil : sync?.voiceChecks.hasProfile

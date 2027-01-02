@@ -11,17 +11,17 @@ extension OutsideThreadDoor {
         _ what: OutsideThread, animated: Bool, zoom: ZoomOrigin, closed: (() -> Void)?
     ) -> Bool {
         switch what {
-        case .settings(.some(.reconnectNetwork)):
+        case .settings(.root(.some(.reconnectNetwork))):
             return false
-        case .settings(.some(let place)):
+        case .settings(.root(.some(let place))):
             ensureSettingsOpen(animated: animated, zoom: zoom)
             openResolvedSettingsPlace(place)
             return true
-        case .settingsPage(let targetPath):
+        case .settings(.page(let targetPath)):
             if let settingsIdx = settingsHomeIndex {
                 let hasPendantAbove = path(of: selectedTab)
                     .dropFirst(settingsIdx + 1)
-                    .contains { if case .pendant = $0.what { true } else { false } }
+                    .contains { if case .pendant(.home) = $0.what { true } else { false } }
                 if hasPendantAbove {
                     keepPages(settingsIdx + 1, in: selectedTab)
                 } else if SettingsColumnRow.macPath(targetPath) == targetPath {
@@ -40,14 +40,14 @@ extension OutsideThreadDoor {
 
     func replaceSettingsOnPlatform(with what: OutsideThread) -> Bool {
         switch what {
-        case .settings(.some(.reconnectNetwork)):
+        case .settings(.root(.some(.reconnectNetwork))):
             return false
-        case .settings(.some(let place)):
-            replaceRaw(with: .settings(nil))
+        case .settings(.root(.some(let place))):
+            replaceRaw(with: .settings(.root(nil)))
             openResolvedSettingsPlace(place)
             return true
-        case .settingsPage(let path):
-            replaceRaw(with: .settings(nil))
+        case .settings(.page(let path)):
+            replaceRaw(with: .settings(.root(nil)))
             openSettingsStep(path)
             return true
         default:
@@ -95,11 +95,11 @@ extension OutsideThreadDoor {
             }
             openSettingsStep(path)
         case .computerBackup:
-            open(.computerBackup, zoom: .system)
+            open(.computer(.backup), zoom: .system)
         case .finishAtComputer(let step):
-            open(.finishAtComputer(step), zoom: .system)
+            open(.settings(.finishAtComputer(step)), zoom: .system)
         case .setupStep(let id, let isRepair):
-            open(.setupStep(.init(id: id, isRepair: isRepair)), zoom: .system)
+            open(.settings(.setupStep(.init(id: id, isRepair: isRepair))), zoom: .system)
         }
     }
 
@@ -140,7 +140,7 @@ extension OutsideThreadDoor {
             keepPages(index + 1, in: selectedTab)
         } else {
             if let cover = coverIndex { keepPages(cover, in: selectedTab) }
-            openRaw(.settings(nil), animated: animated, zoom: zoom)
+            openRaw(.settings(.root(nil)), animated: animated, zoom: zoom)
         }
     }
 
@@ -171,19 +171,19 @@ extension OutsideThreadDoor {
     private func openSettingsStep(_ step: SettingsPath, closed: (() -> Void)? = nil) {
         guard let home = settingsHomeIndex else {
             openRaw(
-                .settingsPage(SettingsColumnRow.macPath(step)), animated: false, zoom: .system, closed: closed)
+                .settings(.page(SettingsColumnRow.macPath(step))), animated: false, zoom: .system, closed: closed)
             return
         }
         let shown = path(of: selectedTab).enumerated().dropFirst(home + 1)
             .compactMap { index, shown -> (index: Int, page: SettingsPath)? in
-                if case .settingsPage(let page) = shown.what { (index, page) } else { nil }
+                if case .settings(.page(let page)) = shown.what { (index, page) } else { nil }
             }
         let pages = shown.map(\.page)
         let next = SettingsColumnRow.macPages(pages, adding: step)
         let kept = zip(pages, next).prefix { $0 == $1 }.count
         if kept < pages.count { keepPages(shown[kept].index, in: selectedTab) }
         for page in next.dropFirst(kept) {
-            openRaw(.settingsPage(page), animated: false, zoom: .system, closed: closed)
+            openRaw(.settings(.page(page)), animated: false, zoom: .system, closed: closed)
         }
     }
 }

@@ -351,7 +351,7 @@ struct MainSessionPill: View {
     private func openChat(_ plugin: PluginChatSession) {
         leave {
             self.plugin = nil
-            door.open(.pluginChat(plugin), zoom: .system, closed: { plugin.clearLocal() })
+            door.open(.plugin(.chat(plugin)), zoom: .system, closed: { plugin.clearLocal() })
         }
     }
 

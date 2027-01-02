@@ -38,7 +38,7 @@ struct CustomWordsSheet: View {
             }
             let askSource = zoomID(zoomScope, "askPendant")
             Button {
-                door.open(.settingsAsk(.pendant), zoom: .from(askSource))
+                door.open(.settings(.ask(.pendant)), zoom: .from(askSource))
             } label: {
                 Text("Or just ask Life").font(.line).underline().foregroundStyle(Palette.muted)
                     .frame(minHeight: Metrics.tapTarget).contentShape(.rect)

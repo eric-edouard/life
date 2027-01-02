@@ -265,7 +265,7 @@ struct ChatComposer: View {
             )
         }
         if let refusal = sends.refusal {
-            let copy = ChatSends.humanizeRefusal(
+            let copy = ChatSendRules.humanizeRefusal(
                 refusal,
                 recipient: recipientFirstName.isEmpty ? nil : recipientFirstName)
             return PendantNotice(
@@ -277,7 +277,7 @@ struct ChatComposer: View {
             )
         }
         if let failure = reply.failure {
-            let copy = ChatSends.humanizeRefusal(failure, recipient: nil)
+            let copy = ChatSendRules.humanizeRefusal(failure, recipient: nil)
             return PendantNotice(
                 id: Self.draftAskNoticeID,
                 tone: .warning,
@@ -492,7 +492,7 @@ struct ChatComposer: View {
         guard ask != nil else { return }
         // Where it goes, fails or waits for Try again.
         isFocused = false
-        door.open(.chatPage(ChatPagePresentation(target: target, name: chat?.name)), zoom: .system)
+        door.open(.messaging(.chatPage(ChatPagePresentation(target: target, name: chat?.name))), zoom: .system)
     }
 
     /// "Change something…" sent: its words revise the draft's own card (`answer_request_for_owner` `revise`), never Ask

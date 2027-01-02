@@ -115,7 +115,7 @@ struct ComputerScreenKeys: View {
     }
 
     private func setUp(_ step: MacStep) {
-        door.open(.setupStep(.init(id: step.id, isRepair: step.status == .broken)), zoom: .system) {
+        door.open(.settings(.setupStep(.init(id: step.id, isRepair: step.status == .broken))), zoom: .system) {
             Task { await settingsActions.refreshSettings() }
         }
     }

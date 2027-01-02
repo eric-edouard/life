@@ -23,7 +23,7 @@ struct AgentsStep: View {
     /// In-progress backup account/model selection and explicit confirmation step.
     @State private var backupDraft: BackupDraft?
 
-    private var isRowActionBlocked: Bool { setup.isAIBusy || setup.agentSignIn != nil }
+    private var isRowActionBlocked: Bool { setup.isAIBusy || setup.agentAccounts.signIn != nil }
 
     var body: some View {
         SetupPage(setup: setup, answer: "Done", act: { setup.closeAgents() }) {
@@ -40,7 +40,7 @@ struct AgentsStep: View {
                         words: "Agent accounts",
                         note: "If you have several, pick one in Settings › AI usage › Agent AI.")
                     accounts
-                    if let why = setup.agentsWhy {
+                    if let why = setup.agentAccounts.why {
                         Text(why).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.flag)
                     }
                 }
@@ -59,11 +59,11 @@ struct AgentsStep: View {
                 removing = nil
             }
         }
-        .onChange(of: setup.agentSignIn != nil) { _, signingIn in
+        .onChange(of: setup.agentAccounts.signIn != nil) { _, signingIn in
             if signingIn { backupDraft = nil }
         }
         .task {
-            await setup.followAgents()
+            await setup.agentAccounts.follow()
         }
     }
 
@@ -102,12 +102,12 @@ struct AgentsStep: View {
     }
 
     @ViewBuilder private var accounts: some View {
-        if let agents = setup.agents {
+        if let agents = setup.agentAccounts.accounts {
             VStack(spacing: Brand.Spacing.s) {
                 ForEach(agents) { row($0) }
                 backupTile(for: agents)
             }
-        } else if setup.agentsWhy == nil {
+        } else if setup.agentAccounts.why == nil {
             Sentence("Checking accounts…")
         }
     }
@@ -161,7 +161,7 @@ struct AgentsStep: View {
                         }
                     }
                     Chip(words: "Remove backup", small: true) {
-                        act { _ = await setup.clearAgentBackup() }
+                        act { _ = await setup.agentAccounts.clearBackup() }
                     }
                 }
                 .disabled(isRowActionBlocked)
@@ -195,7 +195,7 @@ struct AgentsStep: View {
             HStack(spacing: Brand.Spacing.s) {
                 Chip(words: "Save backup", small: true) {
                     act {
-                        if await setup.setAgentBackup(instanceId: account.instanceId, model: model.id) {
+                        if await setup.agentAccounts.setBackup(instanceId: account.instanceId, model: model.id) {
                             backupDraft = nil
                         }
                     }
@@ -259,14 +259,14 @@ struct AgentsStep: View {
 
     @ViewBuilder
     private func rowBody(for a: AgentAccount) -> some View {
-        if let flow = setup.agentSignIn, flow.instanceId == a.instanceId {
+        if let flow = setup.agentAccounts.signIn, flow.instanceId == a.instanceId {
             signIn(flow.step)
         } else if signingOut == a.id {
             Sentence(signOutMessage(for: a))
             HStack(spacing: Brand.Spacing.s) {
                 Chip(words: "Sign out", small: true) {
                     signingOut = nil
-                    act { await setup.signOutAgent(a.id) }
+                    act { await setup.agentAccounts.signOut(a.id) }
                 }
                 QuietChip(words: "Cancel") { signingOut = nil }
             }
@@ -276,7 +276,7 @@ struct AgentsStep: View {
             HStack(spacing: Brand.Spacing.s) {
                 Chip(words: "Remove", small: true) {
                     removing = nil
-                    act { await setup.removeAgentAccount(a.id) }
+                    act { await setup.agentAccounts.removeAccount(a.id) }
                 }
                 QuietChip(words: "Cancel") { removing = nil }
             }
@@ -288,9 +288,9 @@ struct AgentsStep: View {
 
     private func rowButtons(for a: AgentAccount) -> some View {
         HStack(spacing: Brand.Spacing.s) {
-            if a.canInstall { Chip(words: "Install", small: true) { act { await setup.installAgent(a.id) } } }
-            if a.canSignIn { Chip(words: "Sign in", small: true) { act { await setup.signInAgent(a.id) } } }
-            if a.canUpdate { Chip(words: "Update", small: true) { act { await setup.updateAgent(a.id) } } }
+            if a.canInstall { Chip(words: "Install", small: true) { act { await setup.agentAccounts.install(a.id) } } }
+            if a.canSignIn { Chip(words: "Sign in", small: true) { act { await setup.agentAccounts.signIn(a.id) } } }
+            if a.canUpdate { Chip(words: "Update", small: true) { act { await setup.agentAccounts.update(a.id) } } }
             if a.canSignOut {
                 Chip(words: "Sign out", small: true) {
                     removing = nil
@@ -299,7 +299,7 @@ struct AgentsStep: View {
             }
             if a.canAddAccount {
                 Chip(words: "Add another account", small: true) {
-                    act { await setup.addAgentAccount(from: a.id) }
+                    act { await setup.agentAccounts.addAccount(from: a.id) }
                 }
             }
             if a.canRemove {
@@ -309,14 +309,14 @@ struct AgentsStep: View {
                 }
             }
             Chip(words: a.enabled ? "Turn off" : "Turn on", small: true) {
-                act { await setup.turnAgent(a.id, on: !a.enabled) }
+                act { await setup.agentAccounts.turn(a.id, on: !a.enabled) }
             }
         }
         .disabled(isRowActionBlocked)
     }
 
     private func signOutMessage(for a: AgentAccount) -> String {
-        if setup.isPrimaryCodex(a) {
+        if setup.agentAccounts.isPrimaryCodex(a) {
             return
                 "Sign out of \(a.label)? It is Life’s ChatGPT login, so this also signs out Life’s memory and voice summaries and stops any running agents. Added accounts and your personal Codex CLI stay signed in."
         }
@@ -351,18 +351,18 @@ struct AgentsStep: View {
         HStack(spacing: Brand.Spacing.s) {
             if step.pasteBack != nil || step.fields?.isEmpty == false {
                 Chip(words: "Continue", small: true) {
-                    act { await setup.finishAgentSignIn(pasted: pasted, values: values) }
+                    act { await setup.agentAccounts.finishSignIn(pasted: pasted, values: values) }
                 }
             }
-            if step.url != nil { Chip(words: "Open again", small: true) { setup.openAgentSignInPage() } }
-            QuietChip(words: "Cancel") { act { await setup.cancelAgentSignIn() } }
+            if step.url != nil { Chip(words: "Open again", small: true) { setup.agentAccounts.openSignInPage() } }
+            QuietChip(words: "Cancel") { act { await setup.agentAccounts.cancelSignIn() } }
         }
         .disabled(setup.isAIBusy)
     }
 
     private func state(of a: AgentAccount) -> String {
         if !a.enabled { return "Off" }
-        if setup.agentSignIn?.instanceId == a.instanceId { return "Signing in…" }
+        if setup.agentAccounts.signIn?.instanceId == a.instanceId { return "Signing in…" }
         if a.signedIn { return a.account.map { "Signed in as \($0)" } ?? "Signed in" }
         return a.note ?? (a.ready ? "Not signed in" : "Not ready")
     }

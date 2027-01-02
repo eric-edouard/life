@@ -202,7 +202,7 @@ import Testing
         try #require(setup.needsTranscriptionSetup != hasVoice)
         await setup.refresh()
         setup.jump(to: .pair)
-        setup.enterPair()
+        setup.pairing.enter()
         helper.replay.info = try answer(started: true, paired: true, wanted: [])
         await setup.refresh()
         try await helper.until { setup.step == .voice || setup.closingState != nil }
@@ -305,7 +305,7 @@ import Testing
         pairing.setup.sources = ["voice"]
         await pairing.setup.refresh()
         pairing.setup.jump(to: .pair)
-        pairing.setup.enterPair()
+        pairing.setup.pairing.enter()
         pairing.replay.info = try answer(started: true, paired: true, wanted: [], backupKeyUnsaved: true)
         await pairing.setup.refresh()
         try await pairing.until { pairing.setup.closingState != nil || pairing.setup.step == .backup }
@@ -320,7 +320,7 @@ import Testing
         await fresh.setup.refresh()
         fresh.setup.backupKey = "MADE-UP-KEY"
         fresh.setup.jump(to: .pair)
-        fresh.setup.enterPair()
+        fresh.setup.pairing.enter()
         fresh.replay.info = try answer(started: true, paired: true, wanted: [])
         await fresh.setup.refresh()
         try await fresh.until { fresh.setup.step == .backup }

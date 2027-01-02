@@ -102,11 +102,11 @@ extension LifeStore {
     func openTurn(_ entry: Int, askedAt: Date?) async {
         thread.focusExchange(entryId: entry)
         guard let askedAt, thread.entry(number: entry) == nil else { return }
-        let resetEpoch = hiddenResetEpoch
+        let resetEpoch = hidden.resetEpoch
         do {
             let page = try await api.readLifeConversation(
                 before: (askedAt + 1).formatted(.wire), beforeId: entry + 1, ifNot: nil)
-            guard resetEpoch == hiddenResetEpoch, case .value(let read, _) = page else { return }
+            guard resetEpoch == hidden.resetEpoch, case .value(let read, _) = page else { return }
             thread.adoptFocusedExchange(read)
         } catch {
             return
@@ -120,12 +120,12 @@ extension LifeStore {
     func readForTap(pushId: String?, entryId: Int?, calendar: Calendar) async -> Int? {
         tapReads += 1
         defer { tapReads -= 1 }
-        let resetEpoch = hiddenResetEpoch
+        let resetEpoch = hidden.resetEpoch
         var liveVoiceAsk: Int?
         if let pushId, let target = pairedTarget {
             do {
                 let focused = try await api.readLifeConversation(pushId: pushId, for: target, timeout: nil)
-                guard resetEpoch == hiddenResetEpoch else { return nil }
+                guard resetEpoch == hidden.resetEpoch else { return nil }
                 if let matched = focused.entries.first(where: { entryId == nil || $0.id == entryId }),
                     matched.asksForLiveVoice(at: now())
                 {
@@ -136,9 +136,9 @@ extension LifeStore {
                 // The full thread read below still shows the exchange when it is within the window.
             }
         }
-        guard resetEpoch == hiddenResetEpoch else { return nil }
+        guard resetEpoch == hidden.resetEpoch else { return nil }
         await refreshItems()
-        guard resetEpoch == hiddenResetEpoch else { return nil }
+        guard resetEpoch == hidden.resetEpoch else { return nil }
         if liveVoiceAsk == nil, let entryId,
             let entry = cards.read.value?.entries.first(where: { $0.id == entryId }),
             entry.asksForLiveVoice(at: now())

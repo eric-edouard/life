@@ -81,13 +81,13 @@ extension View {
     @ViewBuilder func presentedPage(_ route: OutsideThread, close: @escaping () -> Void) -> some View {
         Group {
             switch route {
-            case .computerUnlock, .computerScreen, .pendantPair, .pendantReplace, .camera:
+            case .computer(.unlock), .computer(.screen), .pendant(.pair), .pendant(.replace), .mediaPicker(.camera):
                 PhoneOnlyPage(message: "Open Life on your phone to do this.", close: close)
             default: self
             }
         }
         .background {
-            if case .browserTurn = route {
+            if case .computer(.browserTurn) = route {
                 EmptyView()
             } else {
                 Button("Close", action: close)

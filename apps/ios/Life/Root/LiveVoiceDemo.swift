@@ -262,7 +262,7 @@
         }
 
         private func applyInitialState() {
-            voices.life?.liveVoiceInfo = LiveVoiceInfo(id: "gemini", name: "Gemini Live")
+            voices.life?.liveVoice.info = LiveVoiceInfo(id: "gemini", name: "Gemini Live")
             if state == "plugin-card" || state == "plugin-row" || state == "plugin-row-answered" {
                 if let item = state == "plugin-row-answered" ? Self.demoPluginAskAnswered : Self.demoPluginAskOpen {
                     _ = cards.hold(item, at: .now)

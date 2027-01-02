@@ -127,7 +127,7 @@ test("ios-life-store: a suspended Vault hide cannot replay old reporting consent
   expect(before).toContain("PhoneReport.UsageTracker.reset()");
   expect(before).toContain("PhoneReport.FailureTracker.reset()");
   expect(hide.trim()).toBe(
-    "messaging.codes.updateHidden(hiddenInLife.chatRefs.union(hiddenInLife.personRefs))"
+    "messaging.codes.updateHidden(hidden.hiddenInLife.chatRefs.union(hidden.hiddenInLife.personRefs))"
   );
 });
 

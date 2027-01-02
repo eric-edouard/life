@@ -10,7 +10,7 @@ import SwiftUI
 struct PurchaseCard: View {
     let ask: RequestThreadItem
     let card: RequestForOwner
-    let vault: ComputerScreenSavedCards
+    let vault: BrowserTurnSavedCards
     let later: () -> Void
     let decline: (String) -> Void
     let pairing: () -> PairedLife?
@@ -117,14 +117,14 @@ struct PurchaseCard: View {
         guard isPhone else { return }
         switch action {
         case .pay: if let order = card.purchase { pay(order) }
-        case .bring: door?.open(.loginSources, zoom: .system)
-        case .type: door?.open(.addCard, zoom: .system)
+        case .bring: door?.open(.vault(.loginSources), zoom: .system)
+        case .type: door?.open(.vault(.addCard), zoom: .system)
         case .later: later()
         case .decline: if let drop { decline(drop.id) }
         case .computer:
             if let order = card.purchase {
                 door?.open(
-                    .browserTurn(BrowserTurnPresentation(card: card, site: order.checkout.seller)),
+                    .computer(.browserTurn(BrowserTurnPresentation(card: card, site: order.checkout.seller))),
                     zoom: .system)
             }
         }
@@ -159,7 +159,7 @@ struct PurchaseCard: View {
                 paidWith = selected.face.name
                 if outcome == .hand && isOpen {
                     door.open(
-                        .browserTurn(BrowserTurnPresentation(card: card, site: order.checkout.seller)),
+                        .computer(.browserTurn(BrowserTurnPresentation(card: card, site: order.checkout.seller))),
                         zoom: .system)
                 }
                 await refresh()

@@ -57,7 +57,7 @@ struct MacSettingsShell<StackView: View>: View {
     private var suffixPaths: [SettingsPath] {
         guard path.count > currentSettingsIndex + 1 else { return [] }
         return path.dropFirst(currentSettingsIndex + 1).compactMap { shown in
-            if case .settingsPage(let settingsPath) = shown.what { settingsPath } else { nil }
+            if case .settings(.page(let settingsPath)) = shown.what { settingsPath } else { nil }
         }
     }
 

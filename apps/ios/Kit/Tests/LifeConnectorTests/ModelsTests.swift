@@ -1,3 +1,4 @@
+@testable import LifeNotifications
 @testable import LifeTransport
 @testable import LifeWire
 import Foundation

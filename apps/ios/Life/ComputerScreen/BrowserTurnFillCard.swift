@@ -58,7 +58,7 @@ struct BrowserTurnFillCard: View {
             return
         }
         cards = read
-        if read.isEmpty { door.open(.addCard, zoom: .system) } else if read.count == 1 { use(read[0]) }
+        if read.isEmpty { door.open(.vault(.addCard), zoom: .system) } else if read.count == 1 { use(read[0]) }
     }
 
     private var label: some View {

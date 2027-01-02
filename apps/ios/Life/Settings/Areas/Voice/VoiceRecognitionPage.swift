@@ -84,7 +84,7 @@ struct VoiceRecognitionPage: View {
             let ticket = standing.ask()
             standing.take(status, asked: ticket)
         }
-        door.open(.pendantSheet(.recordVoice(known: standing.status, saved: saved)), zoom: .system)
+        door.open(.pendant(.detail(.recordVoice(known: standing.status, saved: saved))), zoom: .system)
     }
 
     private func read() async {

@@ -80,17 +80,18 @@ struct MemoryAIPage: View {
     private func openPicker(in view: SettingsView?, _ zoom: ZoomOrigin) {
         let pause = view?.openRouterPause(for: .memory)
         door.open(
-            .aiSheet(
-                .openRouterModel(
-                    currentId: view?.setting(SettingsMap.openRouterModel)?.value.text,
-                    job: .memory,
-                    pausedModelId: pause?.reason == .retention ? pause?.model : nil
-                ) { pickedModel, acceptsRetention in
-                    modelChange.use(
-                        pickedModel.isRecommended ? .null : .string(pickedModel.savedId), named: pickedModel.name,
-                        acceptsRetention: acceptsRetention, life: life, door: door)
-                }
-            ),
+            .settings(
+                .aiSheet(
+                    .openRouterModel(
+                        currentId: view?.setting(SettingsMap.openRouterModel)?.value.text,
+                        job: .memory,
+                        pausedModelId: pause?.reason == .retention ? pause?.model : nil
+                    ) { pickedModel, acceptsRetention in
+                        modelChange.use(
+                            pickedModel.isRecommended ? .null : .string(pickedModel.savedId), named: pickedModel.name,
+                            acceptsRetention: acceptsRetention, life: life, door: door)
+                    }
+                )),
             zoom: zoom
         )
     }

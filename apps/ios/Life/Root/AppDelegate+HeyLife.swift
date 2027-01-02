@@ -11,7 +11,7 @@ extension AppDelegate {
     func makeHeyLifeRun() -> HeyLifeRun {
         let (capture, sync, library, thread, api) = (capture, sync, library, life.thread, life.api)
         let (words, voice) = (capture.heyLifeLiveWords, capture.heyLifeDetector.voice)
-        let live = life.liveVoiceSession.hearing
+        let live = life.liveVoice.session.hearing
         return HeyLifeRun(
             HeyLifeRun.Needs(
                 now: { .now },
@@ -93,7 +93,7 @@ extension AppDelegate {
     func isWakeSuppressed(start: Date, end: Date) async -> Bool {
         if sync.isDictating { return true }
         let span = CaptureInstant(min(start, end))..<CaptureInstant(max(start, end))
-        if life.liveVoiceSession.hearing.overlaps(span.dates) { return true }
+        if life.liveVoice.session.hearing.overlaps(span.dates) { return true }
         guard let library else { return false }
         do {
             return try await library.isQuiet(overlapping: span)

@@ -12,7 +12,7 @@ extension OutsideThreadDoor? {
     @MainActor func change(_ setting: Setting, to value: SettingValue, write: @escaping (Bool) -> Void) {
         // Unlock from iPhone is set up, changed and turned off in its own sheet.
         if setting.key == SettingsMap.unlockFromPhone, let self {
-            self.open(.computerUnlock, zoom: .system)
+            self.open(.computer(.unlock), zoom: .system)
             return
         }
         guard let confirm = SettingConfirmation.make(for: setting, to: value) else { write(false); return }
@@ -46,7 +46,9 @@ struct LiveSettingEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                SettingName(title: setting.label, info: setting.info) { door?.open(.settingInfo($0), zoom: .system) }
+                SettingName(title: setting.label, info: setting.info) {
+                    door?.open(.settings(.info($0)), zoom: .system)
+                }
                 if let lead = DestinationAccessLine.lead(setting) {
                     Text(lead).font(.line).foregroundStyle(Palette.muted)
                 }

@@ -64,7 +64,7 @@ private struct AILimitRow: View {
         }
     }
 
-    private func open(zoom: ZoomOrigin) { door.open(.aiSheet(.limit(setting.key)), zoom: zoom) }
+    private func open(zoom: ZoomOrigin) { door.open(.settings(.aiSheet(.limit(setting.key))), zoom: zoom) }
 }
 
 /// Writes a limit's number once he lets go: one write at a time, the last number he left always sent, even once the
@@ -142,7 +142,7 @@ struct AILimitSheet: View {
                 SettingsFailure(text: writer.failure)
                 let askSource = zoomID(zoomScope, "askAIUsage")
                 Button {
-                    door.open(.settingsAsk(.aiUsage), zoom: .from(askSource))
+                    door.open(.settings(.ask(.aiUsage)), zoom: .from(askSource))
                 } label: {
                     Text("Or just ask Life").font(.line).underline().foregroundStyle(Palette.muted)
                         .frame(maxWidth: .infinity, minHeight: Metrics.tapTarget).contentShape(.rect)

@@ -1,3 +1,4 @@
+@testable import LifeNotifications
 @testable import LifeReadState
 @testable import LifeThreadState
 @testable import LifeTransport

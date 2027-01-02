@@ -1,7 +1,7 @@
-import LifeSettingsMeta
 import Foundation
 import LifeNavigation
 import LifeReadState
+import LifeSettingsMeta
 import LifeTransport
 import LifeUI
 import LifeWire
@@ -65,7 +65,7 @@ enum ComputerBackup: Hashable, CaseIterable {
 /// Backup: whether copies are made, voluntary phone setup on iPhone, computer repair / Catalyst fallback, and this phone's own.
 struct BackupSheet: View {
     let close: () -> Void
-    @Environment(LifeStore.self) private var life
+    @Environment(VaultStore.self) private var vault
     @Environment(LifeReachability.self) private var reachability
     @Environment(LifeSettingsActions.self) private var settingsActions
     @Environment(ReadStore<SettingsView>.self) private var settings
@@ -245,7 +245,7 @@ struct BackupSheet: View {
     private func refreshHostBackup() async {
         guard PhoneServices.canKeepBackupKey else { return }
         let started = reachability.pairedLife
-        let offer = await life.readHostBackup()
+        let offer = await vault.readHostBackup()
         guard reachability.pairedLife == started else { return }
         // Out of reach says nothing of the offer: what he was doing with it stays.
         if offer != nil || !reachability.isOutOfReach { hostOffer = offer }
@@ -256,7 +256,7 @@ struct BackupSheet: View {
         (isKeepingHostKey, hostFailure) = (true, nil)
         Task {
             guard reachability.pairedLife == paired else { return }
-            let result = await life.keepHostBackup(in: folder)
+            let result = await vault.keepHostBackup(in: folder)
             await applyHostBackupResult(result, paired: paired)
         }
     }
@@ -266,7 +266,7 @@ struct BackupSheet: View {
         (isKeepingHostKey, hostFailure) = (true, nil)
         Task {
             guard reachability.pairedLife == paired else { return }
-            let result = await life.confirmSavedBackupKey(keyId: keyId, generation: paired.generation)
+            let result = await vault.confirmSavedBackupKey(keyId: keyId, generation: paired.generation)
             await applyHostBackupResult(result, paired: paired)
         }
     }
@@ -282,7 +282,7 @@ struct BackupSheet: View {
             await settingsActions.refreshSettings()
             guard reachability.pairedLife == paired else { return }
         }
-        let refreshed = await life.readHostBackup()
+        let refreshed = await vault.readHostBackup()
         guard reachability.pairedLife == paired else { return }
         Motion.animate(Motion.standard) {
             switch result {

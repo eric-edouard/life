@@ -51,6 +51,7 @@ struct SignInForm: View {
     @Binding var staySignedIn: Bool
     var onRefreshMatches: (() -> Void)? = nil
     @Environment(LifeStore.self) private var life
+    @Environment(VaultStore.self) private var vault
     @Environment(OutsideThreadDoor.self) private var door
 
     @State private var flow: SiteSignIn.Flow = SiteSignIn.Flow()
@@ -181,7 +182,7 @@ struct SignInForm: View {
         if picks.isEmpty, !isLoadingMatches {
             Button("Bring it from your password app") {
                 (password, focus) = ("", nil)
-                door.open(.loginSources, zoom: .system)
+                door.open(.vault(.loginSources), zoom: .system)
             }
             .buttonStyle(.pill(.quiet, size: .compact))
             .disabled(flow.isBusy)
@@ -326,9 +327,9 @@ struct SignInForm: View {
         guard SavedLogins.Origin(need.signInURL) == login.origin, flow.startMatch(pickID) else { return }
         password = ""
         Task {
-            let read = await life.savedLogins.password(for: login, reason: "Sign in to \(login.origin.text)")
+            let read = await vault.savedLogins.password(for: login, reason: "Sign in to \(login.origin.text)")
             guard let read else {
-                let exists: Bool = life.savedLogins.list().contains { $0.ref == login.ref }
+                let exists: Bool = vault.savedLogins.list().contains { $0.ref == login.ref }
                 flow.finishSavedPasswordMissing(stillExists: exists)
                 return
             }

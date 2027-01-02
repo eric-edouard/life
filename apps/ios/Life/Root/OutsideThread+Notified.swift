@@ -28,7 +28,7 @@ extension OutsideThreadDoor {
         }
         switch match.destination(allowsChat: allowsChat) {
         case let .chat(target, around):
-            replace(with: .chatPage(ChatPagePresentation(target: target, around: around)))
+            replace(with: .messaging(.chatPage(ChatPagePresentation(target: target, around: around))))
         case .message(let ref):
             replace(with: .ask(.evidence(ref, origin: stamp.life, client: stamp.client)))
         }

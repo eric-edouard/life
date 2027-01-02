@@ -43,7 +43,7 @@ struct AddCardSheet: View {
                 .accessibilityIdentifier("vault.card.save")
             Button("Bring it from your password app") {
                 close()
-                door.open(.loginSources, zoom: .system)
+                door.open(.vault(.loginSources), zoom: .system)
             }
             .buttonStyle(.pill(.quiet))
             .frame(maxWidth: .infinity)

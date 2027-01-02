@@ -42,7 +42,7 @@ struct ComputerSetupPage: View {
         if let alert = alerts.first(where: { $0.fix.landing == .computerStep(step.id) }) {
             door.fix(alert, in: $repairs, zoom: .system)
         } else {
-            door.open(.setupStep(.init(id: step.id, isRepair: step.mark == .stopped)), zoom: .system)
+            door.open(.settings(.setupStep(.init(id: step.id, isRepair: step.mark == .stopped))), zoom: .system)
         }
     }
 }
@@ -251,7 +251,7 @@ struct ComputerStepRow: View {
 
     private func open() {
         if step.signsInHere, let door {
-            door.open(.setupStep(step.signInOpening), zoom: .system)
+            door.open(.settings(.setupStep(step.signInOpening)), zoom: .system)
             return
         }
         (isOpening, failure) = (true, nil)

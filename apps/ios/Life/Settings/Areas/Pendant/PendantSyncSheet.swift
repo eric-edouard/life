@@ -22,7 +22,7 @@ struct PendantSyncSheet: View {
         PendantSyncLook(
             stage: sync.stage, left: left, toGo: capture.catchUp.timeLeft(now: now), share: share,
             isPaused: isPaused, kind: capture.guidanceKind, act: act,
-            openGuide: { door.open(.pendantLightGuide, zoom: .system) }
+            openGuide: { door.open(.pendant(.lightGuide), zoom: .system) }
         )
         .sheetScroll { SheetHeader(close: close) }
         .fittedSheet()

@@ -2,6 +2,7 @@ import CaptureTypes
 import Foundation
 import Glance
 import LifeNavigation
+import LifeNotifications
 import LifeThreadState
 import LifeUI
 import LifeWire

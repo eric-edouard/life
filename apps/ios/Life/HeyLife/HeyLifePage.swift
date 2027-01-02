@@ -69,7 +69,7 @@ struct HeyLifePage: View {
                     if leave == nil {
                         door.openSettings(.phone(.pair), zoom: .from(pairID))
                     } else {
-                        door.open(.settings(.phone(.pair)), zoom: .from(pairID))
+                        door.open(.settings(.root(.phone(.pair))), zoom: .from(pairID))
                     }
                 }
                 .pageZoomSource(pairID)
@@ -512,7 +512,7 @@ private struct HeyLifeStages: View {
             skip
         case .needsPendant:
             let pendantID = zoomID(zoomScope, "pendantPair")
-            DayButton(title: "Pair a pendant") { door.open(.pendantPair, zoom: .from(pendantID)) }
+            DayButton(title: "Pair a pendant") { door.open(.pendant(.pair), zoom: .from(pendantID)) }
                 .pageZoomSource(pendantID)
             more
         case .off: if isWalk { onward }
@@ -571,7 +571,7 @@ private struct HeyLifeStages: View {
     @ViewBuilder private var signInAgain: some View {
         let signInID = zoomID(zoomScope, "aiSignIn")
         DayButton(title: "Sign in again") {
-            door.open(.setupStep(.init(id: "ai", isRepair: true)), zoom: .from(signInID))
+            door.open(.settings(.setupStep(.init(id: "ai", isRepair: true))), zoom: .from(signInID))
         }
         .pageZoomSource(signInID)
         if isWalk { notNow }
@@ -584,7 +584,9 @@ private struct HeyLifeStages: View {
         } else if flow.hasClips {
             let clipsID = zoomID(zoomScope, "voiceClips")
             DayButton(title: "Review clips") {
-                if let clips = flow.clipsToReview() { door.open(.ownerVoiceClips(clips), zoom: .from(clipsID)) }
+                if let clips = flow.clipsToReview() {
+                    door.open(.pendant(.ownerVoiceClips(clips)), zoom: .from(clipsID))
+                }
             }
             .pageZoomSource(clipsID)
             if flow.canRecord { DayQuiet(title: "Read a few lines more", act: flow.addSample) }
