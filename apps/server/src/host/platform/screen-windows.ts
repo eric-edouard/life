@@ -171,10 +171,6 @@ export const readIsLockedOnWindows = async () => {
     : isWindowsLockedOf(await exec([helper, "lock"], { timeout: 5000 }));
 };
 
-/** Validates a BCP-47 language tag before passing it to Windows capability install (pure). */
-export const isValidBcp47Tag = (tag: string) =>
-  /^[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8})*$/u.test(tag);
-
 // The helper sends a language (possibly null) only for a missing pack. A bare false is an engine error.
 const OcrStatusOutput = z.discriminatedUnion("ok", [
   z.object({ ok: z.literal(true) }),
