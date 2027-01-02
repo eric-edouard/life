@@ -76,6 +76,35 @@ export const unblankedDeletedRefEntryIdsOf = (
     .all(JSON.stringify([...gone]))
     .map((r) => r.id);
 
+/** Whether `thread_entry` `entryId` is already blanked or hidden by `gone` (directly or via cited `refs`). */
+export const isThreadEntryDeleted = (
+  db: Database,
+  entryId: number,
+  gone: ReadonlySet<string>
+): boolean => {
+  if (gone.has(threadEntryRefOf(entryId))) {
+    return true;
+  }
+  const row = db
+    .query<{ deleted_at: string | null; refs: string }, [number]>(
+      "select deleted_at, refs from thread_entry where id = ?"
+    )
+    .get(entryId);
+  if (row === null) {
+    return false;
+  }
+  return (
+    row.deleted_at !== null ||
+    (row.refs !== "[]" && isGoneOf(gone, { id: entryId, refs: row.refs }))
+  );
+};
+
+/** Highest `thread_entry.id` in the store, or 0 when empty. */
+export const maxThreadEntryIdOf = (db: Database): number =>
+  db
+    .query<{ id: number | null }, []>("select max(id) as id from thread_entry")
+    .get()?.id ?? 0;
+
 /** The ask thread entry `id` came from, while the entry is not deleted. */
 export const askKeyOfEntry = (db: Database, id: number) =>
   db
