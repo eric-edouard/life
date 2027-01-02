@@ -16,10 +16,8 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.messaging.NetworkMark
-import com.ericedouard.life.settings.BlockedChannelRows
 import com.ericedouard.life.settings.ChoiceSelector
 import com.ericedouard.life.settings.Integration
-import com.ericedouard.life.settings.MESSAGE_CHANNELS
 import com.ericedouard.life.settings.PlainRow
 import com.ericedouard.life.settings.Said
 import com.ericedouard.life.settings.Setting
@@ -97,6 +95,7 @@ internal fun MessageNotificationsBody(
     isNotificationsAllowed: Boolean,
     openPermissions: () -> Unit,
     openNetworks: () -> Unit,
+    blockedChannels: @Composable () -> Unit,
 ) {
     if (!isNotificationsAllowed) {
         SettingsRow(
@@ -106,7 +105,7 @@ internal fun MessageNotificationsBody(
             open = openPermissions,
         )
     } else {
-        BlockedChannelRows(MESSAGE_CHANNELS)
+        blockedChannels()
     }
     val reaches = networksModel.reaches
     if (reaches == null) {

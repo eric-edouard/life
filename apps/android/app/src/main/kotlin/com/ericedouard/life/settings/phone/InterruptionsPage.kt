@@ -83,7 +83,7 @@ internal fun InterruptionsArea(app: App) {
         if (!isAllowed) {
             SettingsRow(app, SettingsPath.Phone(PhonePage.Permissions), "Notifications", "Off on this phone, so Life can’t notify you", isFlagged = true)
         } else {
-            BlockedChannelRows(INTERRUPTING_CHANNELS)
+            BlockedChannelRows(INTERRUPTING_CHANNELS, view, app.store.sounds, app.store.reminderRingerStore)
         }
         val setting = view.setting(SettingsMap.INTERRUPTION_LEVEL)
         val shown = setting?.let(app.store.settingsModel::shown)

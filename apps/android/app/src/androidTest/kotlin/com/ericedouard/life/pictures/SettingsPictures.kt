@@ -105,18 +105,18 @@ class SettingsPictures : Pictures() {
     @Test fun blockedChannel() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         context.getSystemService(NotificationManager::class.java)
-            .createNotificationChannel(NotificationChannel("messages~made-up", "Messages", NotificationManager.IMPORTANCE_NONE))
+            .createNotificationChannel(NotificationChannel("news", "Other news", NotificationManager.IMPORTANCE_NONE))
         InstrumentationRegistry.getInstrumentation().uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.POST_NOTIFICATIONS)
         try {
             at("settings-channel-off", "Settings, Interruptions, one kind off in Android", "The one kind of notification Android blocks, which a tap opens in its settings.", "interruptions", Light, Dark, LargeText, life = ::withYesterday) {
                 see("Notifications off in Android settings")
             }
             at("settings-channel-open", "Android’s settings for that kind", "Android's own page for the blocked kind, a tap away.", "interruptions", life = ::withYesterday) {
-                tap("Messages")
+                tap("Other news")
                 waitUntilUnsaid("Notifications off in Android settings")
             }
         } finally {
-            context.getSystemService(NotificationManager::class.java).deleteNotificationChannel("messages~made-up")
+            context.getSystemService(NotificationManager::class.java).deleteNotificationChannel("news")
         }
     }
 
