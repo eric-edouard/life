@@ -76,15 +76,15 @@ class MainActivity : ComponentActivity() {
                 LocalAskField provides { a, from, prompt, isSendBlocked, onAnswerSubmitted, sent ->
                     AskField(a, from, prompt = prompt, isSendBlocked = isSendBlocked, onAnswerSubmitted = onAnswerSubmitted, sent = sent)
                 },
-                LocalChatFormattedText provides { text, formatting, channel, style, ink, linkColour, mentionColour, mentionNames, showLinkDestinations, modifier ->
+                LocalChatFormattedText provides { text, formatting, channel, style, ink, linkAndMentionColour, mentionNames, showLinkDestinations, modifier ->
                     ChatFormattedText(
                         text = text,
                         formatting = formatting,
                         channel = channel,
                         style = style,
                         ink = ink,
-                        linkColour = linkColour,
-                        mentionColour = mentionColour,
+                        linkColour = linkAndMentionColour,
+                        mentionColour = linkAndMentionColour,
                         mentions = mentionNames.map { ChatMessage.Mention(it) },
                         showLinkDestinations = showLinkDestinations,
                         modifier = modifier,
