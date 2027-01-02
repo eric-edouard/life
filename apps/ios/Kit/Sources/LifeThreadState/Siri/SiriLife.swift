@@ -46,7 +46,7 @@ public struct SiriLife: Sendable {
                     switch MCPError.of(error) {
                     // Life may have the question: it answers in the thread.
                     case .streamDropped, .timedOut, .cancelled: return .working
-                    case let failure: return .error(what: failure.reason, entry: nil, code: nil)
+                    case let failure: return .error(what: Self.why(failure), entry: nil, code: nil)
                     }
                 }
             }
@@ -104,7 +104,7 @@ public struct SiriLife: Sendable {
             switch MCPError.of(error) {
             // Nothing ran. Anything else may have: never sent twice.
             case .offline, .notPaired, .unknownPhone, .refused, .invalidArguments, .alreadyRemoved:
-                return MCPError.of(error).reason
+                return Self.why(MCPError.of(error))
             default: return Self.unsure
             }
         }
@@ -142,7 +142,12 @@ public struct SiriLife: Sendable {
             guard case .value(let settings, _) = try await api.readSettings(ifNot: nil) else { return Self.off }
             return settings.isSiriOn ? nil : Self.off
         } catch {
-            return MCPError.of(error).reason
+            return Self.why(MCPError.of(error))
         }
+    }
+
+    /// The failure in words, with the way on when this phone has no pairing: the only cause opening Life surely solves.
+    private static func why(_ failure: MCPError) -> String {
+        failure == .notPaired ? "\(failure.reason) Open Life to pair it." : failure.reason
     }
 }

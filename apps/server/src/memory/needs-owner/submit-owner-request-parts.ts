@@ -19,6 +19,7 @@ import {
   optionProblemsOf,
   outgoingProblemOf,
   pageHintOf,
+  rawContextProblemsOf,
   requestSubmissionProblemsOf,
   timeAndQuestionProblemsOf,
 } from "../owner-requests/owner-request-problems";
@@ -184,6 +185,7 @@ export function parseAsk(
       : [
           ...timeAndQuestionProblemsOf(request, now),
           ...optionProblemsOf(request),
+          ...rawContextProblemsOf(request),
         ]),
     !verifiesOwner &&
       hasRawVerifiesOwner(request) &&

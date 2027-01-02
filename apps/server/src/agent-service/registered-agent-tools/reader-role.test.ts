@@ -44,7 +44,10 @@ interface ToolsAnswer {
   result?: {
     content?: { text: string }[];
     isError?: boolean;
-    tools?: { name: string }[];
+    tools?: {
+      inputSchema?: { properties?: Record<string, unknown> };
+      name: string;
+    }[];
   };
 }
 
@@ -304,6 +307,15 @@ describe("a reader withdrawing a card", () => {
           write({ assignment: reader.assignment }),
       }
     );
+    const listed = await rpc(agentService, reader.id, reader.key, {
+      method: "tools/list",
+    });
+    const submitTool = listed.result?.tools?.find(
+      (t) => t.name === "submit_request_for_owner"
+    );
+    expect(
+      Object.keys(submitTool?.inputSchema?.properties ?? {})
+    ).not.toContain("withdraw");
     const withdrawn = await callOf(
       agentService,
       reader,
@@ -314,7 +326,7 @@ describe("a reader withdrawing a card", () => {
       }
     );
     expect(withdrawn.isRefused).toBe(true);
-    expect(withdrawn.text).toContain("read-only");
+    expect(withdrawn.text).toContain("Unknown argument `withdraw`");
     expect(agentQuestionsNow().find((d) => d.id === cardId)?.state).toBe(
       "open"
     );
@@ -362,7 +374,7 @@ describe("a reader withdrawing a card", () => {
       }
     );
     expect(withdrawn.isRefused).toBe(true);
-    expect(withdrawn.text).toContain("read-only");
+    expect(withdrawn.text).toContain("Unknown argument `withdraw`");
     expect(agentQuestionsNow().find((d) => d.id === cardId)?.state).toBe(
       "open"
     );

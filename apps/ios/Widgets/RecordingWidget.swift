@@ -90,7 +90,7 @@ struct RecordingWidgetView: View {
         Group {
             if pendantState != .paired {
                 unpairedView
-                    .widgetURL(URL(string: "life://open?screen=pendant/pair"))
+                    .widgetURL(pendantState.pairingLink)
             } else {
                 switch family {
                 case .accessoryCircular: circular
@@ -137,11 +137,13 @@ struct RecordingWidgetView: View {
                     .foregroundStyle(.primary)
                     .lineLimit(2)
                     .minimumScaleFactor(0.7)
-                Text("Tap to add a pendant")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-                    .padding(.top, Metrics.Spacing.xs)
+                if pendantState.pairingLink != nil {
+                    Text("Tap to add a pendant")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                        .padding(.top, Metrics.Spacing.xs)
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .foregroundStyle(Palette.fg)

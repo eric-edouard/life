@@ -110,10 +110,17 @@ private struct Remote: View {
                 }
 
                 if !hasPendant, waitingCount == nil, nextEvent == nil, work.isEmpty {
-                    Text("Nothing’s waiting")
-                        .font(.footnote)
-                        .foregroundStyle(Palette.muted)
-                        .padding(.top, Metrics.Spacing.s)
+                    // No count is no news from the iPhone, never an empty list: that one reads "Nothing’s waiting" above.
+                    VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                        Text("No status yet")
+                            .font(AccessoryType.title)
+                            .foregroundStyle(Palette.fg)
+                        Text("Open Life on your iPhone")
+                            .font(.footnote)
+                            .foregroundStyle(Palette.muted)
+                    }
+                    .padding(.top, Metrics.Spacing.s)
+                    .accessibilityElement(children: .combine)
                 }
             }
         }

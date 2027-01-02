@@ -233,6 +233,14 @@ data class WatchSnapshot(
         return if (nowMillis - readAt >= STALE_AFTER_MILLIS) emptyList() else working
     }
 
+    /** The pendant's status, none when the phone has no pendant. */
+    val pendant: WatchRecordingGlance? get() = recording?.takeUnless { it.statusHeadline == "No pendant" }
+
+    /** Nothing here is recent enough to show. An empty list the phone just read is news, not this. */
+    fun hasNoNews(nowMillis: Long): Boolean =
+        cleared || (pendant == null && visibleWaitingCount(nowMillis) == null &&
+            visibleEvent(nowMillis) == null && visibleWork(nowMillis).isEmpty())
+
     /** Whether content or freshness timestamps differ meaningfully from `previous`. */
     fun hasContentChangeFrom(previous: WatchSnapshot?): Boolean {
         if (previous == null) return true

@@ -37,25 +37,35 @@ const INTERNAL =
 /** The most of `context` he reads, as `ownWordsOf` counts it (most cards hold under 1,100). */
 const CONTEXT_CHARS = 1200;
 
+/** Names an id or a role's name in what he reads; undefined when there is none. */
+function internalProblemOf(read: string) {
+  const internal = INTERNAL.exec(read);
+  return internal === null
+    ? undefined
+    : `"${internal[0]}" is Life's inside: he reads no ids and no names of agents or roles; link Life's things as \`[words](life:<ref>)\``;
+}
+
+/** Whether `context`, as he reads it, holds more than he needs; undefined when it fits. */
+function contextLengthProblemOf(context: string) {
+  const { length } = ownWordsOf(context);
+  return length > CONTEXT_CHARS
+    ? `\`context\` holds ${length} characters as he reads them (${CONTEXT_CHARS} at most): keep only what he needs to decide`
+    : undefined;
+}
+
 /** What code can see of the self-check (`CARD_SELF_CHECK`): a card that shows an id or a role's name, or holds more than he needs to read; false when nothing does. */
 export function loadProblemOf(ask: z.infer<typeof Ask>) {
-  const context = ownWordsOf(ask.context);
   const read = [
     ask.title,
     ask.question,
-    context,
+    ownWordsOf(ask.context),
     ask.gathered?.text ?? "",
     ...ask.options.map((o) => o.label),
     ...(ask.plan ?? []).flatMap((p) => [p.text, p.when ?? ""]),
   ].join("\n");
-  const internal = INTERNAL.exec(read);
-  if (internal) {
-    return `"${internal[0]}" is Life's inside: he reads no ids and no names of agents or roles; link Life's things as \`[words](life:<ref>)\``;
-  }
-  if (context.length > CONTEXT_CHARS) {
-    return `\`context\` holds ${context.length} characters as he reads them (${CONTEXT_CHARS} at most): keep only what he needs to decide`;
-  }
-  return false;
+  return (
+    internalProblemOf(read) ?? contextLengthProblemOf(ask.context) ?? false
+  );
 }
 
 /** What breaks the rules of an `event` need's times and his calendar; false when nothing does. */
@@ -303,10 +313,33 @@ const isNumberedListOf = (context: string) =>
     .split("\n")
     .filter((l) => NUMBERED_LINE.test(l)).length >= 2;
 
+const numberedListProblemOf = (context: string) =>
+  isNumberedListOf(context)
+    ? 'a numbered list in `context` is a plan as text: give its steps as `plan` and keep `context` to what you found, as bullets (fetch("ask/plan")); a list that is not steps goes as bullets'
+    : undefined;
+
+/** Context problems read from raw fields, so a card refused for its shape names them in the same refusal too. */
+export function rawContextProblemsOf(
+  request: Record<string, unknown>
+): string[] {
+  const textOf = (v: unknown) => (typeof v === "string" ? v : "");
+  const context = textOf(request.context);
+  return [
+    numberedListProblemOf(context),
+    internalProblemOf(
+      [
+        textOf(request.title),
+        textOf(request.question),
+        ownWordsOf(context),
+      ].join("\n")
+    ),
+    contextLengthProblemOf(context),
+  ].filter((p): p is string => typeof p === "string");
+}
+
 /** What breaks the rules of a card's plan (`fetch("ask/plan")`): steps go in `plan`, never as a numbered list in `context` (his word of 22 Nov 2026), and `gathered` goes with `plan`; false when nothing does. */
 export const planProblemOf = (ask: z.infer<typeof Ask>) =>
-  (isNumberedListOf(ask.context) &&
-    'a numbered list in `context` is a plan as text: give its steps as `plan` and keep `context` to what you found, as bullets (fetch("ask/plan")); a list that is not steps goes as bullets') ||
+  numberedListProblemOf(ask.context) ??
   (ask.gathered &&
     !ask.plan &&
     '`gathered` goes with `plan`, its steps (fetch("ask/plan"))');
