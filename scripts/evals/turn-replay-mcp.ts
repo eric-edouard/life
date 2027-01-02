@@ -20,7 +20,7 @@ import { workToolsOf } from "@life/server/src/agent-service/registered-agent-too
 import type { TurnCredentialGrant } from "@life/server/src/agent-service/runtimes/session-tool-credentials";
 import type { AgentService } from "@life/server/src/agent-service/store/agent-service-writes";
 import type { AgentPower } from "@life/server/src/core/agent-role";
-import { isReplayedCopy } from "@life/server/src/core/clock";
+import { isReplayedCopy, realTime } from "@life/server/src/core/clock";
 import { recordIntent } from "@life/server/src/core/replay";
 import {
   compiledToolOf,
@@ -31,6 +31,7 @@ import { SHARED_WRITES } from "@life/server/src/host/http/tools/shared-writes";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
+import { parseScriptArgs } from "../shared/script-cli";
 import {
   matchRecordedCall,
   type RecordedToolCall,
@@ -383,7 +384,7 @@ function buildAgentToolValidators(
   return map;
 }
 
-/** Prepares the copy of `agent-service.sqlite` so the target turn is open for reads, then locks it query-only. */
+/** Prepares the copy of `agent-service.sqlite` so the target turn is open for reads, then reopens it read-only. */
 function openCopyAgentDb(config: McpMockConfig): Database {
   const db = new Database(config.agentDbPath);
   db.run("pragma busy_timeout = 5000");
@@ -396,8 +397,8 @@ function openCopyAgentDb(config: McpMockConfig): Database {
     config.assignmentId
   );
   db.query("UPDATE turn SET ended_at = NULL WHERE id = ?").run(config.turnId);
-  db.run("pragma query_only = 1");
-  return db;
+  db.close();
+  return new Database(config.agentDbPath, { readonly: true });
 }
 
 export interface StartReplayMcpOptions {
@@ -526,7 +527,7 @@ export async function startReplayMcpServer(
         server: "agent_service",
         source: matched.isNear ? "near" : "recorded",
         tool: fullTool,
-        ts: Date.now(),
+        ts: realTime(),
       });
       return jsonRpcOk(parsed.id, {
         content: [{ text: matched.output, type: "text" }],
@@ -553,7 +554,7 @@ export async function startReplayMcpServer(
           server: "agent_service",
           source: "unrecorded",
           tool: fullTool,
-          ts: Date.now(),
+          ts: realTime(),
         });
         return jsonRpcOk(parsed.id, {
           content: [{ text: UNAVAILABLE, type: "text" }],
@@ -575,7 +576,7 @@ export async function startReplayMcpServer(
         server: "agent_service",
         source: isErr ? "refused" : "copy-read",
         tool: fullTool,
-        ts: Date.now(),
+        ts: realTime(),
       });
       return new Response(resText, {
         headers: res.headers,
@@ -591,7 +592,7 @@ export async function startReplayMcpServer(
         server: "agent_service",
         source: "unrecorded",
         tool: fullTool,
-        ts: Date.now(),
+        ts: realTime(),
       });
       return jsonRpcOk(parsed.id, {
         content: [{ text: UNAVAILABLE, type: "text" }],
@@ -612,7 +613,7 @@ export async function startReplayMcpServer(
             server: "agent_service",
             source: "refused",
             tool: fullTool,
-            ts: Date.now(),
+            ts: realTime(),
           });
           return jsonRpcOk(parsed.id, {
             _meta: { "life/refusal": "invalid_arguments" },
@@ -629,7 +630,7 @@ export async function startReplayMcpServer(
         server: "agent_service",
         source: "write-intent",
         tool: fullTool,
-        ts: Date.now(),
+        ts: realTime(),
       });
       return jsonRpcOk(parsed.id, {
         content: [{ text: receiptText, type: "text" }],
@@ -643,7 +644,7 @@ export async function startReplayMcpServer(
       server: "agent_service",
       source: "unrecorded",
       tool: fullTool,
-      ts: Date.now(),
+      ts: realTime(),
     });
     return jsonRpcOk(parsed.id, {
       content: [{ text: UNAVAILABLE, type: "text" }],
@@ -692,7 +693,7 @@ export async function startReplayMcpServer(
         server: "life_connector",
         source: matched.isNear ? "near" : "recorded",
         tool: fullTool,
-        ts: Date.now(),
+        ts: realTime(),
       });
       return jsonRpcOk(parsed.id, {
         content: [{ text: matched.output, type: "text" }],
@@ -707,7 +708,7 @@ export async function startReplayMcpServer(
         server: "life_connector",
         source: "unrecorded",
         tool: fullTool,
-        ts: Date.now(),
+        ts: realTime(),
       });
       return jsonRpcOk(parsed.id, {
         content: [{ text: UNAVAILABLE, type: "text" }],
@@ -732,7 +733,7 @@ export async function startReplayMcpServer(
           server: "life_connector",
           source: "unrecorded",
           tool: fullTool,
-          ts: Date.now(),
+          ts: realTime(),
         });
         return jsonRpcOk(parsed.id, {
           content: [{ text: UNAVAILABLE, type: "text" }],
@@ -749,7 +750,7 @@ export async function startReplayMcpServer(
         server: "life_connector",
         source: isErr ? "refused" : "copy-read",
         tool: fullTool,
-        ts: Date.now(),
+        ts: realTime(),
       });
       return new Response(resText, {
         headers: res.headers,
@@ -762,7 +763,7 @@ export async function startReplayMcpServer(
         server: "life_connector",
         source: "unrecorded",
         tool: fullTool,
-        ts: Date.now(),
+        ts: realTime(),
       });
       return jsonRpcOk(parsed.id, {
         content: [{ text: UNAVAILABLE, type: "text" }],
@@ -833,7 +834,7 @@ export async function startReplayMcpServer(
 }
 
 if (import.meta.main) {
-  const configPath = process.argv[2];
+  const configPath = parseScriptArgs({ allowPositionals: true }).positionals[0];
   if (configPath === undefined || configPath === "") {
     throw new Error("usage: bun turn-replay-mcp.ts <config.json>");
   }

@@ -30,12 +30,17 @@ import {
 import { T3_SETTINGS_LIFE_HOLDS } from "@life/server/src/agent-service/runtimes/t3/t3-settings";
 import { MAIN_THREAD } from "@life/server/src/agent-service/runtimes/tool-guard";
 import type { AgentPower } from "@life/server/src/core/agent-role";
+import { iso, realTime } from "@life/server/src/core/clock";
 import { OWNER_DATA_DIR } from "@life/server/src/core/paths";
 import { copyDb } from "@life/server/src/core/sqlite";
 import { readInForce } from "@life/server/src/memory/matters/instructions";
 import { z } from "zod";
 
-import { firstScriptLine, startScriptProcess } from "../shared/script-cli";
+import {
+  firstScriptLine,
+  parseScriptArgs,
+  startScriptProcess,
+} from "../shared/script-cli";
 import { alone, COPIES } from "./measured-copy";
 import { envOf, makeCopy, nightlyAt, unpackAt } from "./replay";
 import {
@@ -70,9 +75,6 @@ import {
   withCutSessionCopy,
 } from "./turn-replay-session";
 
-// `bun scripts/evals/replay-turns.ts [--cases <path>] [--case <id> ...] [--arm baseline|candidate]
-//    [--repeat N] [--model claude-opus-5-6] [--out <dir>] [--budget 30]`
-// `bun scripts/evals/replay-turns.ts --report <baselineOut> <candidateOut> [--out <dir>] [--seed <seed>]`
 // Replays real past turns from snapshots in time using THIS checkout's production prompts, tools,
 // schemas and message blocks, sealed inside macOS sandbox-exec + loopback proxy.
 
@@ -111,54 +113,52 @@ function defaultCasesPath(): string {
   return existsSync(fromEnv) ? fromEnv : DEFAULT_CASES;
 }
 
-function parseCli(argv: string[]): CliOptions {
-  const opts: CliOptions = {
-    arm: "baseline",
-    budgetUsd: 30,
-    caseIds: [],
-    casesPath: defaultCasesPath(),
-    model: "claude-opus-5-6",
-    outDir: join(
-      DEFAULT_OUT_ROOT,
-      new Date().toISOString().replaceAll(/[:.]/gu, "-")
-    ),
-    repeat: 1,
-    seed: randomBytes(8).toString("hex"),
-  };
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i];
-    const next = argv[i + 1];
-    const hasNext = next !== undefined && next !== "";
-    if (a === "--cases" && hasNext) {
-      opts.casesPath = next;
-      i++;
-    } else if (a === "--case" && hasNext) {
-      opts.caseIds.push(next);
-      i++;
-    } else if (a === "--arm" && (next === "baseline" || next === "candidate")) {
-      opts.arm = next;
-      i++;
-    } else if (a === "--model" && hasNext) {
-      opts.model = next;
-      i++;
-    } else if (a === "--repeat" && hasNext) {
-      opts.repeat = Math.max(1, Number.parseInt(next, 10) || 1);
-      i++;
-    } else if (a === "--budget" && hasNext) {
-      opts.budgetUsd = Number.parseFloat(next) || 30;
-      i++;
-    } else if (a === "--out" && hasNext) {
-      opts.outDir = next;
-      i++;
-    } else if (a === "--seed" && hasNext) {
-      opts.seed = next;
-      i++;
-    } else if (a === "--report" && hasNext && argv[i + 2] !== undefined) {
-      opts.reportDirs = [next, argv[i + 2] ?? ""];
-      i += 2;
-    }
+const USAGE = `bun scripts/evals/replay-turns.ts [--cases <path>] [--case <id> ...] [--arm baseline|candidate]
+   [--repeat N] [--model claude-opus-5-6] [--out <dir>] [--budget 30]
+bun scripts/evals/replay-turns.ts --report <baselineOut> <candidateOut> [--out <dir>] [--seed <seed>]`;
+
+function parseCli(): CliOptions {
+  const { positionals, values } = parseScriptArgs({
+    allowPositionals: true,
+    options: {
+      arm: { default: "baseline", type: "string" },
+      budget: { default: "30", type: "string" },
+      case: { default: [], multiple: true, type: "string" },
+      cases: { default: defaultCasesPath(), type: "string" },
+      model: { default: "claude-opus-5-6", type: "string" },
+      out: {
+        default: join(
+          DEFAULT_OUT_ROOT,
+          iso(realTime()).replaceAll(/[:.]/gu, "-")
+        ),
+        type: "string",
+      },
+      repeat: { default: "1", type: "string" },
+      report: { type: "boolean" },
+      seed: { default: randomBytes(8).toString("hex"), type: "string" },
+    },
+    usage: USAGE,
+  });
+  const [baseDir, candDir] = positionals;
+  if (
+    values.report === true
+      ? baseDir === undefined || candDir === undefined
+      : baseDir !== undefined
+  ) {
+    throw new Error(USAGE);
   }
-  return opts;
+  return {
+    arm: z.enum(["baseline", "candidate"]).parse(values.arm),
+    budgetUsd: z.coerce.number().positive().parse(values.budget),
+    caseIds: values.case,
+    casesPath: values.cases,
+    model: values.model,
+    outDir: values.out,
+    repeat: z.coerce.number().int().positive().parse(values.repeat),
+    ...(baseDir !== undefined &&
+      candDir !== undefined && { reportDirs: [baseDir, candDir] }),
+    seed: values.seed,
+  };
 }
 
 /** Disallowed tools production holds for Claude on this kind of thread. */
@@ -511,7 +511,7 @@ async function executeSingleTurn(opts: {
   );
 
   mkdirSync(dirname(opts.stderrOutPath), { recursive: true });
-  const startedMs = Date.now();
+  const startedMs = realTime();
   let mcp: Awaited<ReturnType<typeof startMcpChild>> | undefined;
   try {
     mcp = await startMcpChild(
@@ -527,7 +527,7 @@ async function executeSingleTurn(opts: {
       calls: [],
       caseId: opts.c.id,
       costUsd: 0,
-      durationSec: (Date.now() - startedMs) / 1000,
+      durationSec: (realTime() - startedMs) / 1000,
       errorReason: `mcp start failed: ${err instanceof Error ? err.message : String(err)}`,
       exitCode: 1,
       instructionsDigest: opts.digest,
@@ -620,7 +620,7 @@ async function executeSingleTurn(opts: {
 
     writeFileSync(opts.stderrOutPath, res.stderr, "utf8");
 
-    const durationSec = (Date.now() - startedMs) / 1000;
+    const durationSec = (realTime() - startedMs) / 1000;
     let parsed: z.infer<typeof ClaudeResultSchema> = {};
     let errorReason: string | undefined;
 
@@ -919,7 +919,7 @@ export function buildJoinedBlindedReport(
 }
 
 async function main() {
-  const opts = parseCli(process.argv.slice(2));
+  const opts = parseCli();
 
   if (opts.reportDirs !== undefined) {
     const [baseDir, candDir] = opts.reportDirs;
@@ -953,7 +953,7 @@ async function main() {
         const sha = nightlyAt(lookup.startedAt);
         let copyDir = copiesBySha.get(sha);
         if (copyDir === undefined) {
-          copyDir = join(COPIES, `turn-eval-${sha.slice(0, 10)}-${Date.now()}`);
+          copyDir = join(COPIES, `turn-eval-${sha.slice(0, 10)}-${realTime()}`);
           makeCopy(copyDir, lookup.startedAt);
           await unpackAt(copyDir, sha);
           copiesBySha.set(sha, copyDir);
