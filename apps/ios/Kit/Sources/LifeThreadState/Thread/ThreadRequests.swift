@@ -515,6 +515,12 @@ public final class ThreadRequests {
         replacedInView(ref) == nil ? known(ref) : openDrafts[ref]
     }
 
+    /// A network's open sign-in card, while he can still answer it.
+    public func signInCard(for source: String) -> RequestForOwner? {
+        let ask = self.ask("fix:signed-out/\(source)")
+        return ask?.isAnswerable == true ? ask?.requestForOwner : nil
+    }
+
     /// Prefer a local answer (including a closed parent from a stop) over a stale read or local remainder;
     /// otherwise prefer the host read over a local remainder once it lands.
     private func known(_ ref: String) -> RequestThreadItem? {

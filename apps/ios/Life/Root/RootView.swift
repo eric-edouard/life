@@ -159,7 +159,7 @@ struct RootView: View {
         case .matter, .matterHistory: "matter"
         case .profile: "person"
         case .artifact: "artifact_preview"
-        case .chatPage, .chatInfo, .messageVersions, .forward: "chat_send"
+        case .chatPage, .chatInfo, .messageVersions, .forward, .sendRecovery: "chat_send"
         case .archivedChats: "chat_list"
         default: "other"
         }
@@ -1780,6 +1780,10 @@ struct RootView: View {
             guard let offer else { return }
             offer.isFirst = !life.isPaired
             dismissKeyboard()
+            if life.isPaired, door.isPairingOverForward {
+                life.pairOffer = offer
+                return
+            }
             toThread()
             life.pairOffer = offer
             if life.isPaired { door.open(.settings(.phone(.pair)), zoom: .system) }

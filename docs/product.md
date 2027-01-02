@@ -579,7 +579,8 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   with the page. A direct chat's header fits its name. A group shows its own photo or a group icon and one muted line of members
   separated by a comma and space. Typing temporarily replaces the names. Both leave room before the apps' marks, each of which
   opens the chat in its app. "New messages" stands over what came since he last read or answered, on any device. A
-  forwarded message shows its own words only. A chat page shows every kind of message, reactions, "Edited" versions and others' typing,
+  forwarded message shows its own words only. One under way or that may have gone is never offered again, even after the
+  app closes; Pair again, Reconnect or the PIN opens over Forward and comes back to the chat he picked, and pairing again closes both. A chat page shows every kind of message, reactions, "Edited" versions and others' typing,
   with Copy and "Open in <app>"; a quiet line opens each day ("Yesterday 19:46"), and again after an hour of quiet. No bubble
   shows a time (his ask of 23 Dec 2026): a long press opens the menu on the message's day and time, and only his newest
   message says how far it is ("Sending…", "Sent", "Delivered", "Read") under it. His own bubble rises from the field, up and a little to the right; theirs drops straight down, the same motion. A message that lands while
