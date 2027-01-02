@@ -6,6 +6,7 @@ import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.RequestForOwner.Option
 import com.ericedouard.life.answers.RequestForOwnerGroup
 import com.ericedouard.life.answers.RequestThreadItem
+import com.ericedouard.life.ui.RequestVerb
 import com.ericedouard.life.answers.wireJson
 import java.nio.file.Files
 import java.time.Instant
@@ -101,12 +102,12 @@ class ThreadRequestVolumeAndDismissalTest {
         val safeChoice = askItem(choiceCard())
         val choicePres = ThreadRequestPresentation.evaluate(safeChoice, safeChoice.ref)
         assertTrue(choicePres is ThreadRequestPresentation.InlineAction)
-        assertEquals(ThreadRequestPresentation.Verb.CHOOSE, ThreadRequestPresentation.verb(safeChoice, choicePres))
+        assertEquals(RequestVerb.CHOOSE, ThreadRequestPresentation.verb(safeChoice, choicePres))
 
         val safeDraft = askItem(draftCard())
         val draftPres = ThreadRequestPresentation.evaluate(safeDraft, safeDraft.ref)
         assertTrue(draftPres is ThreadRequestPresentation.InlineDraft)
-        assertEquals(ThreadRequestPresentation.Verb.REVIEW, ThreadRequestPresentation.verb(safeDraft, draftPres))
+        assertEquals(RequestVerb.REVIEW, ThreadRequestPresentation.verb(safeDraft, draftPres))
 
         // Draft with an extra non-outgoing option stays inline (quiet word beside Later instead of demoting to a bare link).
         val draftWithExtra = askItem(
@@ -157,7 +158,7 @@ class ThreadRequestVolumeAndDismissalTest {
         )
         val peerLinkPres = ThreadRequestPresentation.evaluate(peerLinkCard, peerLinkCard.ref)
         assertEquals(ThreadRequestPresentation.Row, peerLinkPres)
-        assertEquals(ThreadRequestPresentation.Verb.REVIEW, ThreadRequestPresentation.verb(peerLinkCard, peerLinkPres))
+        assertEquals(RequestVerb.REVIEW, ThreadRequestPresentation.verb(peerLinkCard, peerLinkPres))
 
         // Closed/queued/discarded/sendBlocked/guessed-recipient stay on row.
         assertEquals(ThreadRequestPresentation.Row, ThreadRequestPresentation.evaluate(askItem(choiceCard(), isOpen = false, state = RequestThreadItem.State.SETTLED), "ask:birch-1"))

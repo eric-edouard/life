@@ -1,7 +1,7 @@
 package com.ericedouard.life.voice
 
 import com.ericedouard.life.FakePreferences
-import com.ericedouard.life.Pairing
+import com.ericedouard.life.maclink.Pairing
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.LifeError

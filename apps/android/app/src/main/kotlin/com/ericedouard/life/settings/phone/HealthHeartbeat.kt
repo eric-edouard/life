@@ -9,7 +9,7 @@ import android.os.BatteryManager
 import android.os.Build
 import android.os.PowerManager
 import com.ericedouard.life.BuildConfig
-import com.ericedouard.life.Pairing
+import com.ericedouard.life.maclink.Pairing
 import com.ericedouard.life.pendant.PendantKind
 import com.ericedouard.life.pendant.PendantLink
 import com.ericedouard.life.pendant.PendantStatus

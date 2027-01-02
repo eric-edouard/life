@@ -15,7 +15,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import com.ericedouard.life.messaging.NetworkMark
+import com.ericedouard.life.ui.NetworkMark
 import com.ericedouard.life.settings.ChoiceSelector
 import com.ericedouard.life.settings.Integration
 import com.ericedouard.life.settings.PlainRow

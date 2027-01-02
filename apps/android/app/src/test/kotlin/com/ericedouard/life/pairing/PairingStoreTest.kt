@@ -11,10 +11,10 @@ import com.ericedouard.life.press.Presses
 import com.ericedouard.life.pendant.Uploader
 import com.ericedouard.life.pendant.record
 import com.ericedouard.life.FakePreferences
-import com.ericedouard.life.LifePairing
-import com.ericedouard.life.MacLinkAddress
-import com.ericedouard.life.PairLink
-import com.ericedouard.life.Pairing
+import com.ericedouard.life.maclink.LifePairing
+import com.ericedouard.life.maclink.MacLinkAddress
+import com.ericedouard.life.maclink.PairLink
+import com.ericedouard.life.maclink.Pairing
 import com.ericedouard.life.answers.AnswerStore
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.FakeLife.Companion.answer
@@ -29,8 +29,8 @@ import com.ericedouard.life.heylife.PendingWakeCancel
 import com.ericedouard.life.voice.QuietRangeEntry
 import com.ericedouard.life.voice.FileQuietRangeOutbox
 import com.ericedouard.life.maclink.Seal
-import com.ericedouard.life.settings.phone.SettingsReminders
-import com.ericedouard.life.settings.phone.SettingsStore
+import com.ericedouard.life.settings.SettingsReminders
+import com.ericedouard.life.settings.SettingsStore
 import com.ericedouard.life.thread.ToldStore
 import java.time.ZoneOffset
 import java.util.Base64

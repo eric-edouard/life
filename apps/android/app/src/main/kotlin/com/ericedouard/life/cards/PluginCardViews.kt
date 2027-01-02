@@ -43,9 +43,9 @@ import com.ericedouard.life.answers.RequestForOwner.Option
 import com.ericedouard.life.answers.RequestForOwner.PluginCard
 import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.settings.pluginSymbolDrawable
-import com.ericedouard.life.thread.ThreadRequestPresentation
-import com.ericedouard.life.thread.ThreadRequestVerbPill
 import com.ericedouard.life.ui.Brand
+import com.ericedouard.life.ui.RequestVerb
+import com.ericedouard.life.ui.ThreadRequestVerbPill
 import com.ericedouard.life.ui.MIN_TOUCH_TARGET_DP
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.headline
@@ -106,7 +106,7 @@ internal fun PluginCardRowContent(
     plugin: PluginCard,
     statusLine: CardLine?,
     isSettled: Boolean,
-    verb: ThreadRequestPresentation.Verb?,
+    verb: RequestVerb?,
     isSoloOpen: Boolean,
 ) {
     val brand = Brand.current

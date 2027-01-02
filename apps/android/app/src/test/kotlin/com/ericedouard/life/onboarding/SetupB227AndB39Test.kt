@@ -3,7 +3,7 @@ package com.ericedouard.life.onboarding
 import androidx.compose.runtime.Composable
 import com.ericedouard.life.App
 import com.ericedouard.life.FakePreferences
-import com.ericedouard.life.Pairing
+import com.ericedouard.life.maclink.Pairing
 import com.ericedouard.life.connector.LifeCredentials
 import com.ericedouard.life.connector.LifeEndpoint
 import com.ericedouard.life.connector.LifeTokens

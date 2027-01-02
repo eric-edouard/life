@@ -1,5 +1,5 @@
 import Foundation
-import LifeNavigation
+import LifeActions
 
 /// A Face ID check his live Ask Life answer confirms in place (the `face_id` line, `request_owner_face_id`): Life's
 /// card `ref` and `cardVersion`, answered only from this answer while it is on screen. The device-owner check runs on a

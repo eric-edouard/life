@@ -2,7 +2,7 @@ package com.ericedouard.life.pendant
 
 import com.ericedouard.life.FakePreferences
 import com.ericedouard.life.pendant.OmiUpdate.Refusal
-import com.ericedouard.life.settings.phone.PhoneReport
+import com.ericedouard.life.connector.PhoneReport
 import java.io.File
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first

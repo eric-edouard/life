@@ -26,7 +26,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.answers.Party
 import com.ericedouard.life.dictation.DictationHost
-import com.ericedouard.life.messaging.dayLine
+import com.ericedouard.life.ui.dayLine
 import com.ericedouard.life.settings.AreYouSure
 import com.ericedouard.life.settings.ChoiceRow
 import com.ericedouard.life.settings.PlainRow

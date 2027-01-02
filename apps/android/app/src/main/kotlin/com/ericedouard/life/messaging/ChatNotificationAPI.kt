@@ -1,5 +1,7 @@
 package com.ericedouard.life.messaging
 
+import com.ericedouard.life.connector.ChatPicture
+
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.failingAsLifeError
 import kotlinx.serialization.Serializable

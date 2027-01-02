@@ -374,6 +374,13 @@ export async function stageLocalSpeech(app: string, root = ROOT) {
   const runtime = sha256Hasher();
   for (const name of [
     "app.py",
+    "audio.py",
+    "check.py",
+    "dictation.py",
+    "models.py",
+    "scheduler.py",
+    "server.py",
+    "state.py",
     "pyproject.toml",
     "uv.lock",
     "fixtures/two-voices.ogg",

@@ -8,23 +8,21 @@
 // to the earliest main snapshot holding the fixes. Main keeps admitting work the whole time and its movement never
 // counts as a repair. Infrastructure failures retry the same candidate on their own
 // budget, without a model. Two unsuccessful attempts escalate with the evidence and stop the loop.
-import { appendFile, mkdir, stat, writeFile } from "node:fs/promises";
+import { mkdir, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { clock } from "@life/server/src/core/clock";
-import { sha256Hex } from "@life/server/src/core/hash";
-import { z } from "zod";
 
-import { execSyncResult } from "../shared/script-cli";
 import type { PickFailure } from "./promotion-candidate";
-import {
-  firstFixedSnapshot,
-  heldCasesRecheckOf,
-  isValidHunkPickPath,
-  isValidPickPath,
-} from "./promotion-candidate";
+import { firstFixedSnapshot, heldCasesRecheckOf } from "./promotion-candidate";
 import type { Io } from "./promotion-io";
-import { commandOf, loggerOf } from "./promotion-io";
+import {
+  HEX_SHA,
+  LOG_LIMIT,
+  MAX_WORKERS,
+  repairHistoryPathOf,
+  repairingStateOf,
+} from "./promotion-repair-report";
 import type { JobRecord } from "./promotion-run";
 import {
   cancelRun,
@@ -37,13 +35,11 @@ import type {
   PromotionState,
   Repair,
   RepairCause,
-  RepairOutcome,
   RepairReport,
 } from "./promotion-state";
 import {
   evidenceDirOf,
   promoterCommandOf,
-  readState,
   SHORT_SHA,
   save,
   shortOf,
@@ -65,33 +61,9 @@ const MAX_INFRA_RETRIES = 2;
 const MAX_LAUNCHES = 3;
 const CLAIM_MINUTES = 10;
 const CLAIM_MS: number = CLAIM_MINUTES * MINUTE;
-const MAX_WORKERS = 8;
-const LOG_LIMIT = 200_000;
-/** Marks a failure found while the hosted run still runs: its coordinator watches the rest. */
 const RUN_STILL_RUNNING = "run still running";
-const HEX_SHA = /^[0-9a-f]{4,40}$/iu;
-const REPAIR_CAUSE_PREFIX = "repair cause ";
 
 type FailureKind = "check" | "infra";
-type CandidateRelation = "after" | "at" | "before" | "diverged" | "unknown";
-
-interface LoggedLandedCommit {
-  isAfterCandidate: boolean;
-  relation: CandidateRelation;
-  sha: string;
-}
-
-interface RepairCauseLogEntry {
-  batch: string;
-  by: string;
-  candidate: string;
-  id: string;
-  landed: LoggedLandedCommit[];
-  outcome: RepairOutcome;
-  round: number;
-  status: "fixed" | "unfixed";
-  workers: string[];
-}
 
 const deleteBranch = (io: Io, branch?: string): void => {
   if (branch?.startsWith("promote/") === true) {
@@ -186,9 +158,6 @@ const exhaustedOf = (repair: Repair): string[] =>
   repair.causes
     .filter((c: RepairCause): boolean => c.attempts >= MAX_REPAIR_ATTEMPTS)
     .map((c: RepairCause): string => c.id);
-
-const repairHistoryPathOf = (common: string, batch: string): string =>
-  join(evidenceDirOf(common), `${batch}-repair`, "repair-history.md");
 
 const coordinatorBriefOf = (
   state: PromotionState,
@@ -640,19 +609,6 @@ const stepRepair = (
   return Promise.resolve(state);
 };
 
-const repairingStateOf = async (
-  common: string,
-  batch: string
-): Promise<PromotionState & { repair: Repair }> => {
-  const state = await readState(common);
-  if (state.phase !== "repairing" || state.repair?.batch !== batch) {
-    throw new Error(
-      `No repair is open for batch ${batch.slice(0, SHORT_SHA)} (phase ${state.phase})`
-    );
-  }
-  return { ...state, repair: state.repair };
-};
-
 /** A coordinator claims its batch; a second coordinator (a duplicate or lost launch) is refused and stops. */
 const claimRepair = async (
   common: string,
@@ -685,431 +641,14 @@ const claimRepair = async (
   );
 };
 
-const REPORTED_CAUSES = z.array(
-  z
-    .object({
-      hunks: z
-        .record(
-          z.string().refine(isValidHunkPickPath, "invalid hunk pick path"),
-          z
-            .array(
-              z
-                .number()
-                .int()
-                .positive()
-                .refine(Number.isSafeInteger, "unsafe hunk index")
-            )
-            .min(1)
-        )
-        .refine(
-          (map: Record<string, number[]>): boolean =>
-            Object.keys(map).length > 0,
-          "hunks must not be empty"
-        )
-        .optional(),
-      id: z.string().min(1),
-      landed: z.array(z.string()).optional(),
-      paths: z
-        .array(z.string().refine(isValidPickPath, "invalid repo-relative path"))
-        .min(1)
-        .optional(),
-      replace: z.boolean().optional(),
-      status: z.enum(["fixed", "unfixed"]),
-      workers: z.array(z.string()).optional(),
-    })
-    .refine((cause): boolean => {
-      if (cause.paths === undefined || cause.hunks === undefined) {
-        return true;
-      }
-      const pathSet = new Set(cause.paths);
-      return Object.keys(cause.hunks).every(
-        (p: string): boolean => !pathSet.has(p)
-      );
-    }, "paths and hunks must be disjoint on the same cause")
-);
-
-const mergeLanded = (
-  prior: string[] | undefined,
-  reported: string[] | undefined
-): string[] | undefined => {
-  if (prior === undefined || prior.length === 0) {
-    return reported;
-  }
-  if (reported === undefined || reported.length === 0) {
-    return prior;
-  }
-  const merged = [...prior];
-  for (const sha of reported) {
-    if (
-      !merged.some((existing: string): boolean => shaMatches(existing, sha))
-    ) {
-      merged.push(sha);
-    }
-  }
-  return merged;
-};
-
-/**
- * Merges a round's reported causes: a cause reported again after being fixed recurred, so that fix failed.
- * Unscoped follow-up fixes under an existing fixed cause keep prior landed commits unless `replace: true` is set;
- * pick-conflict replacements (`prior.status === "unfixed"`) and scoped (`paths`/`hunks`) reports also replace `landed`.
- */
-const mergeCauses = (
-  known: RepairCause[],
-  reported: z.infer<typeof REPORTED_CAUSES>
-): RepairCause[] => {
-  const causes = [...known];
-  for (const cause of reported) {
-    const { replace, ...stored } = cause;
-    const at = causes.findIndex((c: RepairCause): boolean => c.id === cause.id);
-    const prior = at === -1 ? undefined : causes[at];
-    const failed =
-      (prior?.failed ?? 0) +
-      (prior?.status === "fixed" ? 1 : 0) +
-      (cause.status === "unfixed" ? 1 : 0);
-    const shouldPreserveLanded =
-      replace !== true &&
-      prior?.status === "fixed" &&
-      cause.status === "fixed" &&
-      prior.paths === undefined &&
-      prior.hunks === undefined &&
-      cause.paths === undefined &&
-      cause.hunks === undefined;
-    const landed = shouldPreserveLanded
-      ? mergeLanded(prior.landed, cause.landed)
-      : cause.landed;
-    const next: RepairCause = {
-      ...stored,
-      attempts: (prior?.attempts ?? 0) + 1,
-      failed,
-      ...(landed === undefined ? {} : { landed }),
-    };
-    if (at === -1) {
-      causes.push(next);
-    } else {
-      causes[at] = next;
-    }
-  }
-  return causes;
-};
-
-const FETCH_TIMEOUT_MS = 20_000;
-const MAIN_REF = "refs/remotes/origin/main";
-
-const gitInCommon = (
-  common: string,
-  args: string[]
-): { code: number; stderr: string; stdout: string } =>
-  commandOf(["git", "--git-dir", common, ...args]);
-
-const commitShaOf = (common: string, ref: string): string | undefined => {
-  if (!HEX_SHA.test(ref)) {
-    return undefined;
-  }
-  const res = gitInCommon(common, [
-    "rev-parse",
-    "--verify",
-    "--quiet",
-    `${ref}^{commit}`,
-  ]);
-  return res.code === 0 ? res.stdout.trim() : undefined;
-};
-
-const isAncestorInCommon = (
-  common: string,
-  ancestor: string,
-  descendant: string
-): boolean =>
-  gitInCommon(common, ["merge-base", "--is-ancestor", ancestor, descendant])
-    .code === 0;
-
-/**
- * Classifies a landed commit against the failed candidate using Git ancestry (immune to clock skew and same-second
- * commits). Only strict descendants of the candidate landed after it was cut.
- */
-const landedCommitOf = (
-  common: string,
-  candidateCommit: string | undefined,
-  sha: string
-): LoggedLandedCommit => {
-  const landedCommit = commitShaOf(common, sha);
-  if (candidateCommit === undefined || landedCommit === undefined) {
-    return { isAfterCandidate: false, relation: "unknown", sha };
-  }
-  if (landedCommit === candidateCommit) {
-    return { isAfterCandidate: false, relation: "at", sha };
-  }
-  if (isAncestorInCommon(common, candidateCommit, landedCommit)) {
-    return { isAfterCandidate: true, relation: "after", sha };
-  }
-  if (isAncestorInCommon(common, landedCommit, candidateCommit)) {
-    return { isAfterCandidate: false, relation: "before", sha };
-  }
-  return { isAfterCandidate: false, relation: "diverged", sha };
-};
-
-/** Bounded: a stalled or offline fetch must never hold the promoter's lock; the caller judges what it then sees. */
-const fetchMainInCommon = (common: string): void => {
-  execSyncResult(
-    [
-      "git",
-      "--git-dir",
-      common,
-      "fetch",
-      "--quiet",
-      "origin",
-      "+refs/heads/main:refs/remotes/origin/main",
-    ],
-    { timeout: FETCH_TIMEOUT_MS }
-  );
-};
-
-const ensureReportedCommitsFetched = (
-  common: string,
-  candidate: string,
-  causes: z.infer<typeof REPORTED_CAUSES>
-): void => {
-  const refs = [
-    candidate,
-    ...causes.flatMap((cause): string[] => cause.landed ?? []),
-  ];
-  const hasMissing = refs.some(
-    (ref: string): boolean =>
-      HEX_SHA.test(ref) && commitShaOf(common, ref) === undefined
-  );
-  if (hasMissing) {
-    // A fix just squashed onto origin/main may not be in common's object store yet (the sha then logs as `unknown`).
-    fetchMainInCommon(common);
-  }
-};
-
-/** Each fixed cause's landed commits that main does not hold, as `cause: sha`: what `endRound` would count failed. */
-const fixesNotOnMainOf = (
-  common: string,
-  causes: z.infer<typeof REPORTED_CAUSES>
-): string[] =>
-  causes.flatMap((cause): string[] => {
-    if (cause.status !== "fixed") {
-      return [];
-    }
-    const landed = cause.landed ?? [];
-    if (landed.length === 0) {
-      return [`${cause.id}: no landed commit`];
-    }
-    return landed
-      .filter(
-        (sha: string): boolean =>
-          commitShaOf(common, sha) === undefined ||
-          !isAncestorInCommon(common, sha, MAIN_REF)
-      )
-      .map((sha: string): string => `${cause.id}: ${sha}`);
-  });
-
-/**
- * Refuses a report whose fixed cause names a commit main does not hold (a mistyped sha, a fix not landed yet), before
- * anything is written: the coordinator corrects it at once instead of the round ending with that cause counted failed.
- */
-const refuseFixesNotOnMain = (
-  common: string,
-  causes: z.infer<typeof REPORTED_CAUSES>
-): void => {
-  if (fixesNotOnMainOf(common, causes).length === 0) {
-    return;
-  }
-  fetchMainInCommon(common);
-  const missing = fixesNotOnMainOf(common, causes);
-  if (missing.length > 0) {
-    throw new Error(
-      `Not on main, so not a fix: ${missing.join(", ")}. Report each landed commit's sha from git rev-parse, or the cause as unfixed`
-    );
-  }
-};
-
-const appendLogLines = async (
-  log: (line: string) => Promise<void>,
-  lines: string[]
-): Promise<void> => {
-  const [first, ...rest] = lines;
-  if (first === undefined) {
-    return;
-  }
-  await log(first);
-  await appendLogLines(log, rest);
-};
-
-/** Appends a concise round summary to the batch's repair-history.md so later rounds inherit prior reasoning. */
-const appendRepairHistory = async (
-  common: string,
-  state: PromotionState & { repair: Repair },
-  report: {
-    causes: z.infer<typeof REPORTED_CAUSES>;
-    outcome: RepairOutcome;
-  }
-): Promise<void> => {
-  await mkdir(join(evidenceDirOf(common), `${state.repair.batch}-repair`), {
-    recursive: true,
-  });
-  const causes = report.causes
-    .map((cause): string => {
-      const shas = (cause.landed ?? []).map(shortOf).join(",");
-      return `${cause.id}(${cause.status}${shas === "" ? "" : `:${shas}`})`;
-    })
-    .join(", ");
-  await appendFile(
-    repairHistoryPathOf(common, state.repair.batch),
-    `- Round ${state.repair.rounds + 1} · candidate ${shortOf(state.candidate ?? state.repair.batch)} · ${report.outcome} · ${causes || "no causes"}\n`
-  );
-};
-
-/** Appends one append-only promotion log line per reported cause, kept after promotion clears state.repair. */
-const logReportedCauses = (
-  common: string,
-  state: PromotionState & { repair: Repair },
-  report: {
-    by: string;
-    causes: z.infer<typeof REPORTED_CAUSES>;
-    outcome: RepairOutcome;
-  }
-): Promise<void> => {
-  const candidate = state.candidate ?? state.repair.batch;
-  ensureReportedCommitsFetched(common, candidate, report.causes);
-  const candidateCommit = commitShaOf(common, candidate);
-  const lines = report.causes.map((cause): string => {
-    const entry: RepairCauseLogEntry = {
-      batch: state.repair.batch,
-      by: report.by,
-      candidate,
-      id: cause.id,
-      landed: (cause.landed ?? []).map((sha: string): LoggedLandedCommit =>
-        landedCommitOf(common, candidateCommit, sha)
-      ),
-      outcome: report.outcome,
-      round: state.repair.rounds + 1,
-      status: cause.status,
-      workers: cause.workers ?? [],
-    };
-    return `${REPAIR_CAUSE_PREFIX}${JSON.stringify(entry)}`;
-  });
-  return appendLogLines(loggerOf(common), lines);
-};
-
-/** The claimed coordinator reports its round once; an identical repeat (a lost response) is a no-op. */
-const reportRepair = async (
-  common: string,
-  report: { batch: string; by: string; causes: string; outcome: string }
-): Promise<void> => {
-  const state = await repairingStateOf(common, report.batch);
-  if (
-    state.repair.claimedBy === undefined ||
-    state.repair.claimedBy !== report.by
-  ) {
-    throw new Error(
-      `Only the coordinator that claimed batch ${report.batch.slice(0, SHORT_SHA)} reports it`
-    );
-  }
-  if (
-    report.outcome !== "repaired" &&
-    report.outcome !== "unrepaired" &&
-    report.outcome !== "retry" &&
-    report.outcome !== "escalate"
-  ) {
-    throw new Error(
-      "Usage: report <batch sha> <thread id> repaired|unrepaired|retry|escalate '<causes json>'"
-    );
-  }
-  const parsed = REPORTED_CAUSES.safeParse(JSON.parse(report.causes));
-  if (!parsed.success) {
-    throw new Error(
-      'Causes must be [{"id","status":"fixed|unfixed","landed"?,"workers"?}]'
-    );
-  }
-  const ids = parsed.data.map((cause): string => cause.id);
-  const duplicates = [
-    ...new Set(ids.filter((id, index): boolean => ids.indexOf(id) !== index)),
-  ];
-  if (duplicates.length > 0) {
-    throw new Error(
-      `Duplicate cause id(s) in report: ${duplicates.join(", ")}`
-    );
-  }
-  if (
-    report.outcome === "escalate" &&
-    !parsed.data.some((cause): boolean => cause.status === "unfixed")
-  ) {
-    throw new Error(
-      "Escalation requires at least one unfixed cause explaining what cannot be repaired on the pinned snapshot"
-    );
-  }
-  const digest = sha256Hex(`${report.outcome}\n${JSON.stringify(parsed.data)}`);
-  if (state.repair.reported !== undefined) {
-    if (state.repair.reported.digest === digest) {
-      return;
-    }
-    throw new Error("This round is already reported");
-  }
-  if (report.outcome === "retry") {
-    if (state.candidate === undefined) {
-      throw new Error("Cannot retry without an active candidate");
-    }
-    if (state.flakeRetriedFor === state.candidate) {
-      throw new Error(
-        `Flake retry already used for candidate ${shortOf(state.candidate)}`
-      );
-    }
-    const exhausted = exhaustedOf(state.repair);
-    const blocked = parsed.data
-      .map((cause): string => cause.id)
-      .filter((id: string): boolean => exhausted.includes(id));
-    if (blocked.length > 0) {
-      throw new Error(`Cannot retry exhausted cause(s): ${blocked.join(", ")}`);
-    }
-  } else {
-    refuseFixesNotOnMain(common, parsed.data);
-  }
-  await writeState(
-    common,
-    {
-      ...state,
-      repair: {
-        ...state.repair,
-        causes:
-          report.outcome === "retry"
-            ? state.repair.causes
-            : mergeCauses(state.repair.causes, parsed.data),
-        reported: { by: report.by, digest, outcome: report.outcome },
-      },
-    },
-    clock().getTime()
-  );
-  // Best-effort: the report is already written; a logging failure never fails or blocks it.
-  try {
-    await logReportedCauses(common, state, {
-      by: report.by,
-      causes: parsed.data,
-      outcome: report.outcome,
-    });
-  } catch (error) {
-    process.stderr.write(`repair cause log skipped: ${String(error)}\n`);
-  }
-  try {
-    await appendRepairHistory(common, state, {
-      causes: parsed.data,
-      outcome: report.outcome,
-    });
-  } catch (error) {
-    process.stderr.write(`repair history skipped: ${String(error)}\n`);
-  }
-};
-
 export type { FailureKind };
+export { REPAIR_CAUSE_PREFIX, reportRepair } from "./promotion-repair-report";
 export {
   claimRepair,
   deleteBranch,
   escalate,
   failCandidate,
   failPickConflict,
-  REPAIR_CAUSE_PREFIX,
   RUN_STILL_RUNNING,
-  reportRepair,
   stepRepair,
 };

@@ -1,14 +1,12 @@
 package com.ericedouard.life.press
 
-import com.ericedouard.life.Pairing
+import com.ericedouard.life.maclink.Pairing
 import com.ericedouard.life.connector.LifeAPI
-import com.ericedouard.life.pendant.LimitlessStatus
-import com.ericedouard.life.pendant.RecordingReport
 import com.ericedouard.life.spokenask.HeyLifeAudioWindow
 import com.ericedouard.life.spokenask.LivePageEnd
 import com.ericedouard.life.spokenask.SpokenAskLiveAudio
 import com.ericedouard.life.thread.AskRequest
-import com.ericedouard.life.thread.AskedFrom
+import com.ericedouard.life.connector.AskedFrom
 import com.ericedouard.life.thread.PressAsk
 import com.ericedouard.life.thread.PressTurn
 import java.io.IOException
@@ -61,14 +59,14 @@ internal suspend fun SpokenAskLiveAudio.pressWindow(
     at: Long,
     previousAt: Long?,
     pairing: String,
-    pressStatus: (suspend () -> LimitlessStatus?)? = null,
+    pressStatus: (suspend () -> PressSilenceStatus?)? = null,
 ): HeyLifeAudioWindow? = pressWindowWithOutcome(at, previousAt, pairing, pressStatus).window
 
 internal suspend fun SpokenAskLiveAudio.pressWindowWithOutcome(
     at: Long,
     previousAt: Long?,
     pairing: String,
-    pressStatus: (suspend () -> LimitlessStatus?)? = null,
+    pressStatus: (suspend () -> PressSilenceStatus?)? = null,
 ): PressWindowResult {
     val cutoff = maxOf(at - 30_000, previousAt ?: Long.MIN_VALUE)
     if (hasCoverage(at)) {
@@ -84,10 +82,10 @@ internal suspend fun SpokenAskLiveAudio.pressWindowWithOutcome(
             val silence = if (pressStatus != null) {
                 async {
                     val status = pressStatus()
-                    if (status == null || status.recording != RecordingReport.NotRecording) {
+                    if (status == null || !status.isNotRecording) {
                         awaitCancellation()
                     }
-                    val newest = status.storage?.newest ?: awaitCancellation()
+                    val newest = status.newestPage ?: awaitCancellation()
                     latestPageEnd.first { page ->
                         page != null && page.endsWithStopSession && page.pageIndex + 1 == newest
                     }!!
@@ -121,7 +119,7 @@ internal suspend fun AcceptedPress.ask(
     stillRecording: () -> Boolean,
     hear: suspend (HeyLifeAudioWindow) -> List<PressTurn>,
     send: suspend (AskRequest, String) -> Unit,
-    pressStatus: (suspend () -> LimitlessStatus?)? = null,
+    pressStatus: (suspend () -> PressSilenceStatus?)? = null,
     clockMs: () -> Long = System::currentTimeMillis,
 ): PressFastMetrics {
     var soundMs = 0L

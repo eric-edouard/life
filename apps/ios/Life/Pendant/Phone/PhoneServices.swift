@@ -1,4 +1,4 @@
-import LifeNavigation
+import LifeActions
 import LifeOnboarding
 import MacLink
 import ServerAPI

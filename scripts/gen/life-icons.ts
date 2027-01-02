@@ -15,7 +15,10 @@ const LUCIDE = dirname(
   fileURLToPath(import.meta.resolve("lucide-static/package.json"))
 );
 const ICONS = join(LUCIDE, "icons");
-export const LIFE_ICONS_SWIFT = join(root, "apps/ios/LifeUI/LifeIcons.swift");
+export const LIFE_ICONS_SWIFT = join(
+  root,
+  "apps/ios/LifeUI/Design/LifeIcons.swift"
+);
 const SHAPE = /<(path|circle|rect|line|polyline|ellipse)\b([^>]*)\/>/g;
 const ATTRIBUTE = /([\w-]+)="([^"]*)"/g;
 

@@ -153,22 +153,22 @@ const SYSTEM_CAPS: Record<string, Record<string, number>> = {
   "Life/DesignSystem/View+groupedRow.swift": {
     blockRadius: 1,
   },
-  "LifeUI/CardSurface.swift": {
+  "LifeUI/Cards/CardSurface.swift": {
     capsule: 1,
   },
-  "LifeUI/Face.swift": {
+  "LifeUI/Design/Face.swift": {
     font: 1,
   },
-  "LifeUI/Glass.swift": {
+  "LifeUI/Design/Glass.swift": {
     blockRadius: 1,
   },
-  "LifeUI/LifeWords.swift": {
+  "LifeUI/Copy/LifeWords.swift": {
     colour: 1,
   },
-  "LifeUI/MarkdownView.swift": {
+  "LifeUI/Design/MarkdownView.swift": {
     capsule: 1,
   },
-  "LifeUI/MessageBubble.swift": {
+  "LifeUI/Chat/MessageBubble.swift": {
     colour: 2,
   },
 };
@@ -279,7 +279,7 @@ test("gates-ii-ratchets: Swift rules count literal sleeps and block radii withou
 });
 
 // `LifeUI/Haptics.swift` alone asks iOS for a haptic, so the owner's `phone.haptics` stops every one. The Watch has its own.
-const HAPTICS_DOOR = `${IOS}/LifeUI/Haptics.swift`;
+const HAPTICS_DOOR = `${IOS}/LifeUI/Design/Haptics.swift`;
 const RAW_HAPTIC =
   /\bsensoryFeedback\b|FeedbackGenerator\b|\bCHHaptic|kSystemSoundID_Vibrate|\bAudioServicesPlayAlertSound/;
 const rawHapticIn = (text: string) => RAW_HAPTIC.test(swiftCodeOf(text));

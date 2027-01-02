@@ -1,7 +1,7 @@
 package com.ericedouard.life.connection
 
 import androidx.compose.runtime.snapshots.Snapshot
-import com.ericedouard.life.Pairing
+import com.ericedouard.life.maclink.Pairing
 import com.ericedouard.life.connection.ConnectionCheck.Found
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.FakeLife.Companion.answer

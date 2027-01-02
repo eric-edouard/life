@@ -1,6 +1,5 @@
 package com.ericedouard.life.shell
 
-import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.snapshots.Snapshot
 import com.ericedouard.life.answers.CardAnswer
@@ -30,13 +29,13 @@ class TabbedPagesTest {
         val pages = TabbedPages(onTopChanged = { edits.closeAnswer() })
         val answer = CardAnswer("dec_call", "v1", "called", "Called", "Call the shop", null)
         edits.openAnswer(answer)
-        edits.field(answer.target).setTextAndPlaceCursorAtEnd("Left a message")
+        edits.setAnswerWords(answer.target, "Left a message")
         pages.open(Fake("profile"))
         assertEquals(null, edits.answer)
         pages.back()
         assertEquals(null, edits.answer)
         edits.openAnswer(answer)
-        assertEquals("Left a message", edits.field(answer.target).text.toString())
+        assertEquals("Left a message", edits.answerWords(answer.target))
     }
 
     @Test fun waitingForAPageEndsHoweverHeLeavesIt() = runBlocking {

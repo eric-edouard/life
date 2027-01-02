@@ -30,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,17 +46,27 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.R
+import com.ericedouard.life.connector.AskedFrom
 import com.ericedouard.life.pendant.PendantPage
 import com.ericedouard.life.pendant.pendantInShort
 import com.ericedouard.life.pendant.ReportedPendant
 import com.ericedouard.life.pendant.pendantPlace
-import com.ericedouard.life.settings.SettingsPage
 import com.ericedouard.life.dictation.SaysFootRoom
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.DesignBasic
 import com.ericedouard.life.ui.LocalDesign
 import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.small
+
+/** Provided by `MainActivity` so feature pages can render the shared ask composer without importing `thread/`. */
+val LocalAskField = staticCompositionLocalOf<@Composable (
+    app: App,
+    from: AskedFrom,
+    prompt: String,
+    isSendBlocked: Boolean,
+    onAnswerSubmitted: (() -> Unit)?,
+    sent: () -> Unit,
+) -> Unit> { error("MainActivity provides LocalAskField") }
 
 /**
  * Every page of the app: its title with the way back (a tab's root: Pendant and Settings), its content, and the field
@@ -171,7 +182,7 @@ private fun PhoneActions(app: App) {
             Icon(painterResource(R.drawable.ic_pendant), contentDescription = "Pendant", tint = tone)
         }
     }
-    IconButton({ app.pages.open(SettingsPage) }) {
+    IconButton({ app.openSettingsHome() }) {
         Icon(painterResource(R.drawable.ic_settings), contentDescription = "Settings", tint = brand.ink)
     }
 }

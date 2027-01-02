@@ -156,7 +156,7 @@ struct RecordingWidgetView: View {
     private var small: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
             HStack(spacing: Metrics.Spacing.s) {
-                StatusDot(state: snapshot.dot(now: now))
+                StatusDot(state: snapshot.dot(now: now), liveColor: Palette.flag)
                 Text(GlanceCopy.pendant)
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.secondary)
@@ -247,7 +247,11 @@ private struct BatteryFigure: View {
     var body: some View {
         let isLow = percent <= Self.lowAtOrBelow && isCurrent
         HStack(spacing: Metrics.Spacing.xs) {
-            BatteryGlyph(percent: percent, tone: isLow ? Palette.flag : Palette.fg, isCurrent: isCurrent, width: 22)
+            BatteryGlyph(
+                percent: percent, tone: isLow ? Palette.flag : Palette.fg, isCurrent: isCurrent, width: 22,
+                trackColor: Palette.tint, dimColor: Palette.faint.opacity(Metrics.Opacity.dim),
+                boltColor: Palette.fg, boltShadowColor: Palette.bg,
+                terminalSpacing: Metrics.Spacing.xs / 4)
             Text("\(percent)%")
                 .font(AccessoryType.caption)
                 .foregroundStyle(isLow ? Palette.flag : .secondary)

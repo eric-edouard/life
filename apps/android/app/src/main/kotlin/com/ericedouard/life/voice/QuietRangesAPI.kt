@@ -1,6 +1,6 @@
 package com.ericedouard.life.voice
 
-import com.ericedouard.life.Pairing
+import com.ericedouard.life.maclink.Pairing
 import com.ericedouard.life.connector.LifeError
 import java.io.IOException
 import java.time.Instant

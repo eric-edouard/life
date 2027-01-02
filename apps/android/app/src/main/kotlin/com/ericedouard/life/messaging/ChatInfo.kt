@@ -43,10 +43,9 @@ import com.ericedouard.life.settings.SwitchRow
 import com.ericedouard.life.settings.HiddenInLifeTarget
 import com.ericedouard.life.settings.HiddenInLifeToggleRow
 import com.ericedouard.life.settings.chosen
-import com.ericedouard.life.settings.hiddenInLifeActions
+import com.ericedouard.life.messaging.hiddenInLifeActions
 import com.ericedouard.life.settings.inset
 import com.ericedouard.life.settings.isOn
-import com.ericedouard.life.settings.openSettings
 import com.ericedouard.life.settings.parts
 import com.ericedouard.life.settings.text
 import com.ericedouard.life.settings.words

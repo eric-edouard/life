@@ -2,7 +2,7 @@ package com.ericedouard.life.pendant
 
 import android.os.SystemClock
 import com.ericedouard.life.pendant.OmiUpdate.Refusal
-import com.ericedouard.life.settings.phone.PhoneReport
+import com.ericedouard.life.connector.PhoneReport
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.coroutineScope

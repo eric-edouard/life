@@ -14,8 +14,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.ericedouard.life.pairing.PairingStore
-import com.ericedouard.life.pendant.PendantPage
-import com.ericedouard.life.settings.SettingsPage
 import com.ericedouard.life.shell.TabbedPages
 import kotlinx.coroutines.flow.first
 
@@ -31,11 +29,7 @@ fun PhoneNotes(
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val pairing by pairingStore.status.collectAsStateWithLifecycle()
-    val opened = when (topPage.page) {
-        SettingsPage -> "settings"
-        PendantPage -> "pendant"
-        else -> null
-    }
+    val opened = topPage.page?.openedNoteName
     LaunchedEffect(topPage.id, pairing.life) { if (opened != null) thread.note("opened", opened) }
     LaunchedEffect(owner, pairing.life) {
         if (pairing.life == null) return@LaunchedEffect

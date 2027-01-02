@@ -1,5 +1,7 @@
 package com.ericedouard.life.settings.privacy
 
+import com.ericedouard.life.settings.listed
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -54,7 +56,7 @@ import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.small
 import kotlinx.serialization.json.JsonElement
 import com.ericedouard.life.settings.AiPage
-import com.ericedouard.life.settings.ai.AiOverview
+import com.ericedouard.life.settings.AiOverview
 import com.ericedouard.life.cards.hisClock
 import com.ericedouard.life.settings.IntegrationAppearance
 import com.ericedouard.life.settings.pluginSymbolDrawable
@@ -78,7 +80,6 @@ import com.ericedouard.life.settings.SettingsView
 import com.ericedouard.life.settings.WhileInFront
 import com.ericedouard.life.settings.isOn
 import com.ericedouard.life.settings.items
-import com.ericedouard.life.settings.openSettings
 import com.ericedouard.life.settings.with
 
 private val ICON = 32.dp
@@ -88,10 +89,6 @@ private val OUTFLOW = 48.dp
 
 /** A recipient's name needs this much, at the usual text size. */
 private val RECIPIENT = 88.dp
-
-/** "a", "a and b", "a, b and c". */
-internal fun listed(words: List<String>): String =
-    if (words.size < 2) words.joinToString() else "${words.dropLast(1).joinToString()} and ${words.last()}"
 
 /** The places in the map's columns, 8 at most, in rows as even as they go: for each, its last icon, where its line starts. A shorter
  * last row leaves the last columns ending a row above. */

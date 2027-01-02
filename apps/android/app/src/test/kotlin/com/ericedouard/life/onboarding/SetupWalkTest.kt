@@ -3,7 +3,7 @@ package com.ericedouard.life.onboarding
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.settings.Integration
 import com.ericedouard.life.settings.ListedSetupStep
-import com.ericedouard.life.settings.phone.MyConversationsNeeds
+import com.ericedouard.life.settings.MyConversationsNeeds
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
