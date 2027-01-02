@@ -31,6 +31,7 @@ import {
 } from "../integrations/integrations";
 import { readListedRequests } from "../open-requests/open-requests";
 import { EMAIL_STEP, reportKey } from "../outputs/report";
+import { hostPlatform } from "../platform/host-platform";
 import { readFullDiskAccess } from "../platform/mac-access";
 import { agentServiceCard } from "./agent-service-status";
 import { jobCards } from "./job-cards";
@@ -309,7 +310,7 @@ function outputCards(r: Reads): Card[] {
         [mailFailed > 0, { tone: "warn", word: `${mailFailed} failed` }],
         [
           settings().nightlyReportAccount === undefined,
-          { tone: "idle", word: "kept on the Mac" },
+          { tone: "idle", word: `kept on the ${hostPlatform.computerWord}` },
         ],
         [true, { tone: "ok", word: "sending" }]
       ),

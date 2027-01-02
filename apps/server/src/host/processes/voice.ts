@@ -35,6 +35,7 @@ import { connectorOrigin } from "../connector/connector-http";
 import { supervisedJob } from "../health/job-status";
 import { readBackupTarget } from "../platform/backup-target";
 import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
+import type { HostPlatform } from "../platform/host-platform-contract";
 import { nonHostRole } from "../platform/host-role";
 import { recordStarting } from "../platform/speech-install";
 import {
@@ -83,8 +84,7 @@ export {
   voiceSpeechModeOf,
 } from "./voice-launch";
 
-const { isLoaded, keepRunning, logOf, plistOf, stopRunning } =
-  hostPlatform.launchd;
+const { isLoaded, keepRunning, plistOf, stopRunning } = hostPlatform.launchd;
 
 // Voice: the pendant pipeline's processes on this Mac (its server, speaker recognition, the embedder),
 // each a launchd job Life's helper installs (`voiceStart`), so a Life crash or quit never stops them: the server
@@ -492,19 +492,23 @@ export interface VoiceChildStatus {
  */
 export function voiceLineOf(
   children: Record<VoiceChild, VoiceChildStatus>,
-  answering: boolean
+  answering: boolean,
+  keepsVoice: HostPlatform["keepsVoice"] = "launchd"
 ) {
   const all = Object.entries(children);
   const why = all.find(([, c]) => c.why && c.why !== "off")?.[1].why;
   if (why) {
     return why;
   }
-  const down = all
-    .filter(([, c]) => !c.why && c.state !== "running")
-    .map(([name]) => name);
   if (!answering) {
     return "Not answering";
   }
+  if (keepsVoice === "supervisor") {
+    return "Running";
+  }
+  const down = all
+    .filter(([, c]) => !c.why && c.state !== "running")
+    .map(([name]) => name);
   return down.length > 0
     ? `Running; not running: ${down.join(", ")}`
     : "Running";
@@ -548,7 +552,11 @@ export async function isVoiceAnswering(
  * each job's log. Never a secret, never the build (a binary's hash on a 5-second poll). What stops it being read (a
  * secrets file or server.env others can read) is its line alone.
  */
-export async function voiceStatus(at = voicePathsHere(), isOwn = isOwnLife()) {
+export async function voiceStatus(
+  at = voicePathsHere(),
+  isOwn = isOwnLife(),
+  platform: HostPlatform = hostPlatform
+) {
   let inputs: VoiceInputs;
   try {
     inputs = await readVoiceInputs(
@@ -565,9 +573,10 @@ export async function voiceStatus(at = voicePathsHere(), isOwn = isOwnLife()) {
       VOICE_CHILDREN.map(async (c) => {
         const launch = VOICE_LAUNCHES[c](inputs);
         const why = typeof launch === "object" ? null : (launch ?? "off");
-        const state = isOwn
-          ? await hostPlatform.launchd.readJobState(jobOf(c))
-          : undefined;
+        const state =
+          isOwn && platform.keepsVoice === "launchd"
+            ? await platform.launchd.readJobState(jobOf(c))
+            : undefined;
         return [c, { state: state ?? null, why }] as const;
       })
     ).then(
@@ -582,8 +591,10 @@ export async function voiceStatus(at = voicePathsHere(), isOwn = isOwnLife()) {
     backupSet: isOn("backup"),
     backups: inputs.backups,
     chatgpt: hasVoiceCodexLogin(),
-    line: voiceLineOf(children, answering),
-    logs: Object.fromEntries(VOICE_CHILDREN.map((c) => [c, logOf(jobOf(c))])),
+    line: voiceLineOf(children, answering, platform.keepsVoice),
+    logs: Object.fromEntries(
+      VOICE_CHILDREN.map((c) => [c, platform.launchd.logOf(jobOf(c))])
+    ),
     openRouterKey: inputs.openRouterKey !== undefined,
     speakers: voiceSpeechModeOf(inputs) !== undefined && inputs.speakers,
     ...(canTranscribeOf(inputs)

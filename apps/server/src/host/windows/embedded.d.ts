@@ -287,7 +287,12 @@ declare module "*/setup-computer-screen.js" {
   }): {
     answered: () => Promise<void>;
     answers: () => { go: string; skip: string | null };
+    ask: (id: string) => Promise<void>;
+    back: () => boolean;
+    enter: () => Promise<void>;
+    notNow: () => Promise<void>;
     page: () => string;
+    read: () => Promise<void>;
   };
   const path: string;
   export default path;

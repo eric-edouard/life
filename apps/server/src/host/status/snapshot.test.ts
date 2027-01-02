@@ -6,6 +6,7 @@ import { voiceServer } from "../../test-data/store-fixtures";
 import { crashCard } from "../health/crash-card";
 import { quietestAt, toneOf } from "../integrations/integration-health";
 import { alertKeyOf, pastCards, redCards } from "../outputs/report";
+import { hostPlatform } from "../platform/host-platform";
 import * as macAccess from "../platform/mac-access";
 import { snapshot } from "./snapshot";
 
@@ -72,7 +73,7 @@ test(
       setSettings({ nightlyReportAccount: undefined });
       expect(await email()).toMatchObject({
         tone: "idle",
-        word: "kept on the Mac",
+        word: `kept on the ${hostPlatform.computerWord}`,
       });
     } finally {
       setSettings({ nightlyReportAccount });

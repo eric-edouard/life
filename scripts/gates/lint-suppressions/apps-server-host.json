@@ -2144,9 +2144,6 @@
     },
     "typescript/no-floating-promises": {
       "count": 1
-    },
-    "typescript/no-unsafe-assignment": {
-      "count": 1
     }
   },
   "apps/server/src/host/processes/voice.ts": {

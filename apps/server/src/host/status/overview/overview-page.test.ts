@@ -26,6 +26,7 @@ import type { SetupRunner } from "../../platform/host-platform-contract";
 import { createSetupReporter } from "../../setup/setup-reporting";
 import { serveSetup } from "../../windows/setup-server";
 import { endNoticeFor } from "./overview-draw.js";
+import { noticeNowOf } from "./overview-view.js";
 
 // Shared computer overview over a made-up host: every answer of `fixtures/overview/` drawn, each of a node's words
 // looked for in that node's own part, every button's effect, an export's way in and out, and words that try to be
@@ -1809,4 +1810,20 @@ test("endNoticeFor gates You’re connected on real overview readiness", () => {
   const uncheckedNotice = endNoticeFor("connected", unchecked);
   expect(uncheckedNotice.title).toBe("Connected — still checking");
   expect(uncheckedNotice.title).not.toBe("You’re connected");
+  expect(endNoticeFor("connected", undefined).detail).toContain(
+    "this computer"
+  );
+  expect(endNoticeFor("connected", ready).detail).toContain("this computer");
+  expect(
+    noticeNowOf({
+      computerSentenceStart: () => "This PC",
+      endNoticeKind: undefined,
+      failures: 0,
+      isInApp: true,
+      isNotFound: false,
+      isRefused: true,
+      nativeHost: undefined,
+      overview: undefined,
+    })?.title
+  ).toBe("This PC is no longer paired");
 });

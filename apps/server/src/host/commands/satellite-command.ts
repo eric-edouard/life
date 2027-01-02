@@ -331,6 +331,9 @@ function clearAcknowledgedCollect(
 }
 
 function uninstallLaunchAgent(): void {
+  if (hostPlatform.keepsVoice !== "launchd") {
+    return;
+  }
   hostPlatform.launchd.refuseJobChange();
   const plistPath = join(
     hostPlatform.launchd.launchAgentsDir(),

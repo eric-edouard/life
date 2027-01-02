@@ -1,4 +1,6 @@
 import { describe, expect, it, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 import { clock } from "../../core/clock";
 import { logEvents, logFileOf } from "../../core/log";
@@ -151,6 +153,27 @@ describe("openInBrowser", () => {
       "run.error"
     ).findLast((e) => e.step === "windows.open-browser");
     expect(JSON.stringify(lastBoth)).not.toContain("very-secret-key");
+  });
+
+  test("open-page.ps1 never blocks on MessageBox and openInBrowser enforces a bounded timeout", async () => {
+    const ps1 = readFileSync(join(import.meta.dir, "open-page.ps1"), "utf8");
+    expect(ps1).not.toContain("MessageBox");
+    expect(ps1).not.toContain("Windows.Forms");
+
+    const url = "http://127.0.0.1:41234/#secret";
+    const never = () =>
+      new Promise<number>(() => {
+        // Intentionally never settles to verify timeout enforcement.
+      });
+    expect(await openInBrowser(url, never, undefined, 40)).toBe(false);
+    expect(
+      await openInBrowser(
+        url,
+        () => Promise.reject(new Error("no ps")),
+        never,
+        40
+      )
+    ).toBe(false);
   });
 });
 
