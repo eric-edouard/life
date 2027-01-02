@@ -1,6 +1,6 @@
 ---
 title: Automation level
-description: Automation presets and individual switches that control background work, reply drafts and automatic to-dos.
+description: Choose an automation preset or adjust individual switches for background work, reply drafts, and automatic to-dos.
 code:
   - apps/server/src/wire/settings/automation-level.ts
   - apps/server/src/agent-service-reads/requested-work.ts
@@ -11,11 +11,11 @@ code:
   - apps/ios/Life/Settings/Areas/AI/AutomationPage.swift
 ---
 
-Life defaults to **Asks first**: it watches incoming messages, drafts replies and suggests to-dos, waiting for your approval before sending or adding them. It can send at once when you ask it to. To make Life wait until you ask, choose **Only when asked** in **Settings**, **Automation**.
+By default, Life runs at **Asks first**: it watches incoming messages, drafts replies, and suggests to-dos, waiting for your approval before sending or adding them. It can still send immediately when you ask it to. To make Life wait until you ask before starting any work, switch to **Only when asked** in **Settings → Automation**.
 
-## Choose a level
+## Choose a preset
 
-Open **Settings**, **Automation** and pick a preset:
+Open **Settings → Automation** and pick a level:
 
 | Level | Starts work alone | Drafts replies | Adds to-dos alone |
 | --- | --- | --- | --- |
@@ -23,18 +23,18 @@ Open **Settings**, **Automation** and pick a preset:
 | **Asks first** (default) | Yes | Yes | No, suggests them |
 | **Does small tasks** | Yes | Yes | A connected assistant may, up to 20 a day, from recordings of your voice |
 
-After changing the level, you can undo it to restore the previous switches unless you already changed one manually.
+After changing the level, you can undo the change to restore your previous switches unless you have already modified one manually.
 
 ## Fine-tune individual switches
 
-Customize each switch in **Settings**, **Automation**, **Agents and apps**:
+Adjust each behavior separately in **Settings → Automation → Agents and apps**:
 
 - **Automatic work**: turns background agent work on or off. When off, Life does not draft replies on its own. Turn off **New to-dos** separately.
 - **Start only when I ask**: stops Life from starting background work on its own while keeping agents available when you ask.
 - **Draft replies**: lets Life prepare reply drafts for incoming chats.
-- **New to-dos**: lets a connected assistant add important to-dos that Life heard you say, without asking. It skips shared lists. If you remove one, these additions stop until you turn this on again.
+- **New to-dos**: lets a connected assistant add important to-dos that Life heard you say, without asking. It skips shared lists. If you remove an added to-do, automatic additions stop until you turn this switch on again.
 
-Standing instructions can override these defaults for a specific person, project or chat. **Start work on new messages immediately** applies even at **Only when asked**.
+> **Note:** Standing instructions can override these defaults for a specific person, project, or chat. **Start work on new messages immediately** applies even when the automation level is set to **Only when asked**.
 
 ## Privacy and security
 
@@ -42,7 +42,10 @@ Standing instructions can override these defaults for a specific person, project
 - Stored: Your automation settings stay on your computer.
 - Leaves your computer: Background wakes send redacted source text to your AI provider. See [What leaves your computer](../privacy-and-security/what-leaves-your-computer.md).
 - Who approves: You choose the automation level in the Life app.
-- Turn it off: Pick **Only when asked** in **Settings**, **Automation**, or switch off **Automatic work** in **Settings**, **Automation**, **Agents and apps**.
+- Turn it off: Pick **Only when asked** in **Settings → Automation**, or switch off **Automatic work** in **Settings → Automation → Agents and apps**.
 - Limits: **Does small tasks** allows writes to your to-do app without asking. **Only when asked** does not stop Life from building your memory or opening matters.
 
-Next: [Standing instructions](standing-instructions.md).
+## Next steps
+
+- [Standing instructions](standing-instructions.md): override automation defaults for a specific person, project, matter, or channel
+- [Agents](agents.md): start, steer, and stop background agents or switch to Isolated mode

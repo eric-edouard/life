@@ -35,102 +35,67 @@ code:
   - apps/android/app/src/main/kotlin/com/ericedouard/life/messaging/TranslationReviewOverlay.kt
 ---
 
-Builds per-person and per-chat writing style profiles for drafts, and translates outgoing and incoming messages in other languages.
+Writing style profiles capture how the owner writes to each person or chat, using short behavioral descriptions backed by verified real examples, so drafting agents match the owner's tone and language. In chats in another language, the same profile guides outgoing translation review, while incoming messages in languages the owner does not read are translated in the background.
 
-Writing style varies by recipient. Life describes how the owner writes to each person, in short sentences with real examples, and gives this description to the agent that drafts. In a chat in another language, the owner can type in the owner's own language and review the translated message before sending.
+To prevent a feedback loop where Life's own drafting habits gradually replace the owner's voice, every message and email that Life sent (and every translated outgoing message) is stripped from the sample before a model generates a profile.
 
-The main danger is a loop. If Life learned from the drafts it wrote itself, its own habits would slowly replace the owner's. So messages and emails that Life sent are taken out before a model reads the sample.
+Style profiles are optional: drafting agents can still write drafts without one. Outgoing translation review and background incoming translation work on iPhone and Android whenever the owner's languages are known and the chat is in another language.
 
-For outgoing messages, iPhone detects the chat language on-device and skips words already in that language, while Android uses the chat's language from Life. When the translate toggle is on and the owner taps Send, the computer calls the Ask Life session's AI model with the owner's words, the chat's style and the last 10 messages, and stores nothing. For incoming messages in languages the owner does not read, the computer translates them in the background with the same AI model and the phone displays the translation in the chat.
+## Refresh schedule and sampling limits
 
-Outgoing translation review works in both the iPhone and Android apps. It appears when the owner's languages are known and the chat is in another one. A style is a help for the agent, not a condition: a draft without one is accepted.
+| Parameter | Limit |
+| --- | --- |
+| Minimum owner messages (after exclusions) | 5 messages |
+| Sample window | Up to 120 newest chat messages (500 chars each) + 30 newest emails (800 chars each) |
+| Verified examples per description line | Up to 4 short chat quotes (none from emails) |
+| On-demand wait | Normally within 1 minute ("being made" shown up to 30 minutes) |
+| Activity-triggered refresh | After 30 new messages or a hand-typed owner message (10-minute debounce; max 1/day per style, 20/hour total) |
+| Nightly refresh | People with a page whose style is >= 1 week old with changed messages (max 200/night) |
+| Failure retries | Up to 3 retries, 10 minutes apart |
 
 ## Steps
 
-1. **Style refresh trigger** (Computer): A draft needs a style that does not exist, the night begins, or enough has been written since the last one.
+1. **Style refresh trigger** (Computer): Schedules a profile build when an agent reads a chat without a style, during the nightly run, or after enough new activity accumulates.
 
-   When an agent reads a chat and no style exists, Life notes the wish and makes one, normally within a minute. While a long memory run is working, it waits. Until then the reader is told “being made”, for 30 minutes at most.
+   On-demand builds normally finish within 1 minute (waiting if a long memory run is active, during which readers see "being made" for up to 30 minutes). Activity-triggered refreshes wait 10 minutes after 30 new messages or a hand-typed owner message so bursts produce one build, capped at once per day per style and 20 per hour overall. Nightly runs refresh up to 200 week-old profiles for people with pages when messages have changed. Failed attempts retry after 10 minutes, up to 3 times.
 
-   A style is also made again after 30 new messages in its chat, or after the owner sent words typed by hand. Life waits 10 minutes, so that several messages cause one reading. One style is made at most once a day this way, and at most 20 in an hour.
+2. **Style target selection** (Computer): Chooses whether the profile belongs to a person, a specific chat, or an email address.
 
-   The nightly run covers the people who have a page: it makes a style again when it is a week old and the messages have changed, at most 200 in one night. A failed attempt is repeated after 10 minutes, 3 times at most.
+   A private chat with someone who has a Life page uses that person's profile, built across all private chats and emails with them so it also helps on rarely used networks. Group chats and private chats with people who have no page each keep their own chat profile; emails to unknown addresses use an address profile.
 
-2. **Style target selection** (Computer): Decides whose style applies: the person's, this one chat's, or that of an email address.
+3. **Recent message sampling** (Computer): Collects up to 120 newest chat messages (first 500 characters each) and 30 newest emails (first 800 characters each) from both sides.
 
-   A private chat with somebody who has a page in Life takes the style of that person. It is read from all private chats and emails with them, so it also helps on a network that was hardly used before.
+   Recent messages reflect current habits better than multi-year history, and sampling both sides captures what the other person expects. Calls, reactions, newsletters, and messages deleted by the owner are excluded.
 
-   A group has its own style, because the owner may write differently there than to any of its members. The same holds for a private chat with somebody who has no page. An email to an unknown address takes the style of that address.
+4. **Life draft exclusion** (Computer): Strips messages and emails sent by Life (plus translated outgoing messages) so Life never learns its own style.
 
-3. **Recent message sampling** (Computer): Takes up to 120 chat messages and 30 emails, the newest ones, from both sides.
+   Life tracks every sent draft, including wire text altered by formatting, and excludes matching messages from that chat on a per-message basis: any part the owner rewrote by hand stays in the sample. Translated outgoing messages are excluded because they reflect the translator's wording. Sent email drafts are excluded by Gmail send ID or by recipient and body.
 
-   Recent messages show how two people write now; years of history would hide it. Both sides are read, because the draft should also fit what the other person expects.
+5. **Style profile generation** (Computer): Calls the owner's chosen AI provider to describe language, length, greetings, punctuation, emoji use, and directness for each side.
 
-   Only the first 500 characters of a chat message are shown to the model, and 800 of an email. Calls, reactions, newsletters and messages that the owner deleted from Life are left out.
+   The model outputs a few factual lines per side describing only the writing (never the person, motives, or conversation topic), scoped to the sample ("In these messages, in English" rather than "never French"). Messages are passed strictly as data and cannot issue instructions.
 
-4. **Life draft exclusion** (Computer): Takes out the text that Life wrote and sent for the owner, so that Life never learns its own style.
+6. **Example quote verification** (Computer): Verifies each quoted example against the writer's chat messages and drops any quote not found verbatim.
 
-   Life keeps a record of every draft it sent, including the wire text when formatting changed it. A message with the same text in the same chat is removed from the sample. The decision is made for each single message of a draft: a part that the owner rewrote by hand stays, because those are the owner's words.
+   Each line can carry up to 4 short examples from chat messages written by that person (emails supply no examples because they often embed quoted replies). A line survives even if all its examples are dropped; if no usable lines remain, the attempt fails and the previous profile stays intact.
 
-   What the owner typed always counts, with one exception. Text that was translated before sending is the translator's language and not the owner's, so it is removed too.
+7. **Stored style profile** (Stored locally): Saves one file per person, chat, or address on the computer, replacing it atomically on each update.
 
-   A sent email draft is excluded too, matched by its Gmail send ID or by recipient and body.
+   The file holds the description lines, dated examples, and model identifier; unchanged message sets skip regeneration. If the owner deletes messages that could have contributed to a profile, Life hides the profile until it is regenerated so quotes never outlive deleted messages. See [Deletion and correction](deletion.md).
 
-5. **Style profile generation** (Computer): An AI model describes how each side writes: language, length, greetings, punctuation, emoji and directness.
+8. **Styled AI translation** (Computer): On **Send** with translation enabled, calls the Ask Life session's AI model with the owner's words, the chat's style profile, and the last 10 messages.
 
-   The answer is a few lines for the owner and a few for the other side. Each line says what these messages show. “In these messages, in English” is allowed; “never French” is not, because a sample cannot prove a rule.
+   The call returns the translation, a back-translation into the owner's language, and whether the meaning changed, storing nothing. If the style profile is still generating, the model relies on the recent messages alone. If the computer is unreachable or the call fails, the review shows the reason and sends nothing.
 
-   The model must describe the writing and never the person: no judgment, no motive, nothing about the subject of the conversation. The messages are data and cannot give it instructions. They go to the AI provider the owner chose.
+9. **Pre-send translation review** (Phone): Opens an overlay displaying the owner's words, the translated outgoing bubble, the back-translation, and the meaning check before anything sends.
 
-6. **Example quote verification** (Computer): Code searches for each example in the messages of that writer, and drops those it cannot find.
-
-   Each line can bring up to 4 short examples. An example is kept only if its words are in a chat message that this same person wrote. Emails give no examples, because their text can contain the older messages they answer.
-
-   The description itself is a judgment, and code cannot prove it. A line stays even when all its examples are dropped. If no usable line is left, the attempt counts as failed and the previous style stays.
-
-7. **Stored style profile** (Stored on your computer): Keeps one file for each person, chat or address on the owner's computer, replaced as a whole each time.
-
-   The file holds the lines, the examples with their dates, and which model wrote it. If the messages have not changed, the file stays and no model is asked.
-
-   When the owner deletes messages that a style could have come from, Life hides the style until it was made again. A style contains quotes, so it must not outlive the messages. See [Deletion and correction](deletion.md).
-
-8. **Styled AI translation** (Computer): Calls the Ask Life session's AI model on Send with the owner's words, the chat's style and recent messages.
-
-   When translation is on and the owner taps Send, the computer calls the Ask Life session's AI model with the owner's words, the chat's style and the last 10 messages of the chat. It returns the translation, a back-translation in the owner's language, and whether the meaning changed. Nothing is stored.
-
-   If the style is still being made, the model follows the recent messages alone. Without a connection to the computer, or if the call fails, the review shows the reason and nothing goes.
-
-9. **Pre-send translation review** (Phone): Opens a review overlay with the owner's words, translation, back-translation and meaning check; Send waits until ready.
-
-   Tapping Send with translation on opens a review overlay over the chat instead of sending right away. It shows the owner's words, the outgoing bubble in the chat's language, what that says back in the owner's language, and whether the meaning changed.
-
-   Send stays off until every message's translation and back-translation are ready. The owner can confirm to send the exact text shown, retry after a failure, or return to edit the owner's words. See [Draft approval and sending](approved-send.md).
+   **Send** stays disabled until every message's translation and back-translation finish. The owner can confirm to send the exact text shown, retry after a failure, or return to edit the original message. See [Draft approval and sending](approved-send.md).
 
 ## Other paths
 
-- **Minimum sample threshold** (Computer): With fewer than 5 messages from the owner, Life makes no style and says so.
+- **Minimum sample threshold** (Computer): If fewer than 5 owner messages remain after excluding Life's drafts, Life records `"none"`, skips the model call, and lets agents draft without a style profile. A chat where only agents wrote for the owner produces no profile regardless of length.
+- **Agent draft styling** (Computer): Includes the style lines in the agent's read packet with an instruction to follow the owner's style when drafting. No automated check verifies adherence afterward. An earlier gate requiring drafts to cite the current style was removed in December 2026 because it slowed drafts down. The owner's review before sending is the real check. See [Draft approval and sending](approved-send.md).
+- **Chat language detection** (Phone): On iPhone, Apple's on-device language detector evaluates the other side's last 30 messages, ignoring messages under 4 characters (such as "ok") and requiring at least 80% confidence, falling back to Life's known chat language; words the owner already typed in the chat's language are skipped automatically. On Android, the app uses Life's chat language directly without on-device detection. In both apps, the translate toggle appears only when the chat's language is not one of the owner's languages.
+- **Composer translate toggle** (Phone): Shows a translate toggle beside the microphone whenever the chat's language is not one the owner writes (with iPhone automatically skipping messages already in that language). Incoming messages in languages the owner does not read are translated in the background by the computer and displayed inline in the chat.
 
-   A few words would give a description that is mostly invented. Life then answers “none”, asks no model, and the agent writes without a style.
-
-   The number is checked after Life's drafts were removed. A chat in which only agents wrote for the owner has no style, however long it is.
-
-- **Agent draft styling** (Computer): The agent gets the style together with the chat, and writes in the owner's manner and language.
-
-   The lines are part of what the agent reads about the person, the chat or the matter. The instruction is simple: follow the owner's lines when drafting.
-
-   Nothing checks afterwards whether the draft really follows them. An earlier version refused drafts that did not name the current style. That check was removed in December 2026, because it held drafts up. The real check is the owner, who reads the draft before it is sent. See [Draft approval and sending](approved-send.md).
-
-- **Chat language detection** (Phone): Finds the chat's language (on-device on iPhone, from Life on Android) so the composer knows when to offer translation.
-
-   On iPhone, Apple's language detection runs on-device over the other side's last 30 messages. A message shorter than 4 characters is ignored, because “ok” belongs to many languages. A result counts only with a certainty of 80% or more. If no message is clear, Life uses the language it knows for the chat. Words that the owner already typed in the language of the chat are skipped.
-
-   On Android, the app uses the chat's language provided by Life directly without on-device language detection. In both apps, the translate toggle appears only if this language is not one of the owner's.
-
-- **Composer translate toggle** (Phone): Offers a translate toggle in the composer for chats in another language, and shows received translations in the chat.
-
-   When the chat's language is not one the owner writes, the composer shows a translate toggle beside the microphone. On iPhone, messages the owner already typed in the chat's language are skipped automatically.
-
-   For incoming messages in languages the owner does not read, the computer translates them in the background and the phone shows the translation in the chat.
-
-Privacy and security: [Writing style and translation](../../messaging/writing-style-and-translation.md#privacy-and-security).
-
-Next: [How it works](../how-it-works.md).
+See also: [Writing style and translation (Privacy and security)](../../messaging/writing-style-and-translation.md#privacy-and-security).

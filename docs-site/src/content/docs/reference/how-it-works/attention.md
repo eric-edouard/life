@@ -36,102 +36,92 @@ code:
   - prompts/memory-matter-observer.v*.md
 ---
 
-Classifies messages and recordings with a tool-free model, then decides agent starts, access and cost limits in code.
+Most incoming messages need no action. Life reads new messages and recordings and tracks only what would cost the owner something if missed, what someone is waiting on, or what the owner explicitly asked it to follow; everything else is remembered without further work.
 
-Most messages need nothing. Life reads new messages and recordings, and follows only what would cost the owner something if missed, what someone is waiting for, or what the owner asked it to follow. The rest is remembered without any further work.
+The pipeline splits judgment from enforcement. A tool-free model reads the words and returns only a proposal, because no fixed rule can distinguish a real promise from a joke. Host code then validates that proposal and decides whether an agent may start, whether it gets full or read-only access, and whether spending limits allow it. A message can therefore influence judgment, but it can never run a command or grant itself access.
 
-The work is divided in two. A model reads the words and judges their meaning, because no fixed rule can tell a real promise from a joke. It has no tools: it can only return a proposal. Code then checks the proposal, and decides whether an agent may start, whether it gets full or read-only access, and whether the spending limit allows it. A message can therefore influence the judgment, but it cannot run a command or grant itself access.
+On a fresh installation, the automation level defaults to **Asks first**: agents may start on new messages and prepare reply drafts, and nothing is sent without the owner's word. At **Only when asked**, new messages still update matters but start no agent unless a standing instruction says so. Agents require the agent service, which setup turns on.
 
-On a fresh installation, the automation level is “Asks first”: agents may start on new messages and prepare reply drafts, and nothing is sent without the owner's word. At “Only when asked”, new messages still update matters, but they start no agent unless a standing instruction says so. Agents need the agent service, which setup turns on.
+## Automation levels
 
-## Steps
+| Level | New messages and drafts | Automatic to-do items |
+| --- | --- | --- |
+| **Only when asked** | Updates matters; starts no agent unless a standing instruction overrides it (for example, "start work on messages from a named contact immediately") | Off |
+| **Asks first** (default) | Starts agents on new messages and prepares reply drafts | Off |
+| **Does small tasks** | Starts agents on new messages and prepares reply drafts | Adds up to 20 items/day from the most important to-dos and promises heard in the owner's own voice; removing one stops automatic adding |
 
-1. **New messages and recordings** (Computer): Collects what is new, at least every 5 minutes. A chat waits for 2 minutes without a new message, 10 at most.
+At any level, two holds apply: if the owner marked a matter as self-handled, news on it starts no agent; if the newest message is the owner's own promise, Life waits 3 hours in case the owner is already taking care of it. See [To-do list](to-do-list.md).
 
-   Code chooses when something is read, not whether it matters. A chat or email thread waits until its last message is 2 minutes old, so that a question written in four messages is read as one. If people keep writing, it stops waiting 10 minutes after its first unread message. Life looks when a message arrives and at least every 5 minutes, so the reading itself can come a few minutes later.
+## How incoming messages are triaged
 
-   Automated messages are left out. A group where the owner wrote nothing that day and is not named waits for the night. Finished recorded conversations are read too, before the chats.
+1. **Collect new messages and recordings** (Computer): Checks on message arrival and at least every 5 minutes, waiting for quiet chats before reading.
 
-   If the AI provider cannot be reached, nothing is marked as read and the same material is tried again. When more than 75% of the subscription's allowance is used (the default limit), this reading slows to once an hour.
+   A chat or email thread waits until its last message is 2 minutes old (stopping after 10 minutes from the first unread message if people keep writing) so multi-message questions are read together.
 
-2. **Model judgment** (Outside service): A model without tools decides whether the news concerns an open matter, deserves a new one, or needs nothing.
+   Automated messages are skipped, groups where the owner wrote nothing that day and is not named wait for night, and finished recorded conversations are read before chats. If the AI provider is unreachable, nothing is marked read and the same material retries. Above 75% of a subscription allowance (the default limit), triage slows to once an hour.
 
-   The model runs at the AI provider the owner chose. It receives the new lines, the open matters they may concern, and the standing instructions. A new matter needs one of five reasons: money, legal, health, a promise with a real consequence, or an instruction of the owner. A message that expects an answer counts as the last one. An errand, an idea or a small favour opens nothing.
+2. **Judge meaning with a tool-free model** (Outside service): Decides whether new lines concern an open matter, deserve a new one, or need nothing.
 
-   Before it answers, it can ask code to look something up, such as a payment or an earlier conversation: at most 3 rounds and 12 lookups. That is how it finds that a bill was already paid.
+   Running at the owner's chosen AI provider, the model receives the new lines, relevant open matters, and standing instructions. Opening a new matter requires one of five reasons: money, legal, health, a promise with a real consequence, or an owner instruction (a message expecting an answer counts as the last one); errands, ideas, and small favors open nothing.
 
-   The messages are given as untrusted data. The model has no tools, so an order hidden in a message has nothing to act with. It can still mislead the judgment, which is why later steps do not rely on the model.
+   Before answering, the model can ask code for up to 3 rounds and 12 lookups (such as checking whether a bill was already paid). Messages are passed as untrusted data and the model has no tools, though it can still be misled, which is why later steps enforce all limits in code.
 
-3. **Proposal validation** (Computer): Code refuses a proposal whose quote, source or reason does not hold. The model gets one chance to correct the refused parts.
+3. **Validate proposals in code** (Computer): Rejects any proposal whose quote, source, or reason fails verification, giving the model one retry on refused parts.
 
-   Each proposal must cite records that were read in this run, with the exact words. A reason that rests on an instruction must name a real one. A matter proposed without any reason is not lost: it opens as “not judged yet” and is treated as protected until the nightly look judges it. A protected matter cannot be dropped without evidence.
+   Each proposal must cite exact words from records read in this run, and instruction-based reasons must name a real instruction. A matter proposed without a reason opens as "not judged yet" and stays protected (cannot be dropped without evidence) until the nightly review judges it.
 
-   Accepted parts are kept. The model sees only the refused parts, with the cause, and answers once more. If the matter changed in the meantime, for example because the owner answered, the write is refused and the material is read again. If the model gives an unusable answer 3 times on the same material, Life stops trying.
+   Accepted parts are kept, and the model gets one retry on refused parts with their causes. If the matter changed meanwhile (for example, because the owner answered), the write is refused and the material is re-read. After 3 unusable model answers on the same material, Life stops trying.
 
-4. **Matter creation or update** (Stored on your computer): Records what is open, why Life follows it, the next step, and what it is waiting for.
+4. **Create or update the matter** (Stored on your computer): Records what is open, why Life follows it, the next step, and what it is waiting for.
 
-   A matter is one outcome that can be recognised as finished. A new message about it updates the same matter instead of opening another one. It is private by default: the model may offer it to the owner only when something concrete needs attention now.
+   A matter represents one outcome that can be recognized as finished, so follow-up messages update it instead of opening duplicates. Matters are private by default and surfaced to the owner only when something concrete needs attention now.
 
-   A matter also names what could move it forward, such as a message from a person or a payment of a certain amount. Code compares new events with that condition, without a model, and passes a match on to the next step. See [Matter tracking](matters.md).
+   Waiting conditions (such as a message from a person or a payment of a certain amount) are matched by code without a model. See [Matter tracking](matters.md).
 
-5. **Automation level** (Computer): Applies the owner's choice: “Only when asked”, “Asks first” (the default) or “Does small tasks”.
+5. **Apply the automation level** (Computer): Checks the owner's chosen level and any active holds before starting an agent.
 
-   The level is a name for four settings. “Only when asked” starts no agent on news. “Asks first” lets agents start on new messages and prepare replies. “Does small tasks” also adds to-do items without asking, but only from the most important to-dos and promises heard in the owner's own voice, and at most 20 a day. When the owner removes one of these items, automatic adding stops.
+   Host code evaluates the current level (see [Automation levels](#automation-levels)) along with any self-handled or 3-hour promise holds before allowing an agent to run.
 
-   Two situations hold the work at any level. If the owner marked a matter as self-handled, no news of it starts an agent. If the newest message is the owner's own promise, Life waits 3 hours, because the owner may be doing it already.
+6. **Check sender trust** (Computer): Inspects who the matter involves and blocks or restricts stranger-driven work.
 
-   The exception to “Only when asked” is a standing instruction such as “start work on messages from a named contact immediately”. It counts as a request made in advance. See [To-do list](to-do-list.md).
+   An agent receives full access only when the owner opened the work, the matter involves someone the owner knows, or it contains an owner-written step; otherwise no agent starts.
 
-6. **Sender trust check** (Computer): Work that rests only on a stranger's words starts no agent, or an agent that can only read.
+   Reply drafting is stricter: code checks actual message senders (never model-listed names), and if anyone in the chat is unknown to the owner, the drafting agent is restricted to read-only (no commands, files, or web). Trust is re-checked before every run, defaulting to read-only if the people or matter cannot be read. See [Agent permissions](agent-limits.md).
 
-   Code looks at who the matter involves. An agent gets full access when the owner opened the work, when the matter involves someone the owner knows, or when it contains a step the owner wrote. Otherwise no agent starts on it.
+7. **Check spending limits** (Computer): Enforces per-matter and monthly cost caps when configured.
 
-   A reply is judged more strictly, by the actual senders of the messages and never by the names the model listed. If anyone in the chat is unknown to the owner, the agent that drafts the reply can only read: it cannot run commands, change files or open web pages. The check is repeated before each run. If the people or the matter cannot be read, the access is read-only. See [Agent permissions](agent-limits.md).
+   Spending checks are active only when the owner set a monthly amount or an instruction budget (setup sets $20/month for OpenRouter and nothing otherwise). One piece of work can spend 2% of the monthly amount by default, checked before and during each run.
 
-7. **Spending check** (Computer): Pauses work that reached its share of the monthly amount, 2% by default, and asks the owner whether to continue.
+   At the limit, the agent is told to stop and ask; if it continues, its run stops after more than 5 further tool calls (the default). Once the monthly amount is spent, automatic work waits 60 minutes longer before each run rather than stopping completely; the owner's own requests and answers never wait. Between event-triggered runs, an agent normally waits 10 minutes, capping what a burst of messages can cost.
 
-   The check exists only when the owner set a monthly amount or gave a budget in an instruction. Setup sets 20 dollars a month when OpenRouter is chosen, and nothing otherwise. The cost of one piece of work is compared with its limit before each run and during the run. At the limit, the agent is told to stop and ask. If it continues, its run is stopped once it has started more than 5 further tool calls (the default).
+8. **Run the agent** (Computer): Starts an agent with structured event facts so it can investigate and choose what to do next.
 
-   Once the month's amount is spent, automatic work waits 60 minutes longer before each run, but is not blocked. The owner's own requests and answers never wait. Between two runs started by events, an agent normally waits 10 minutes, which also limits what a burst of messages can cost.
+   The agent receives facts about what happened (who, when, which chat), never message text as an instruction, and opens the words itself as data. It can finish quietly, update notes, wait for an event or date, prepare a document, or ask the owner, and can send messages through Life only via an approved draft. See [Agent turns and waits](agent-work.md).
 
-8. **Agent execution** (Computer): An agent reads the matter, finds out what is missing, and chooses what to do next.
+9. **Surface an owner request** (Phone): Shows one concrete decision in the app whenever the owner's input is needed.
 
-   The agent is told what happened and where (who, when, which chat), never the words of the message as an instruction. It opens the words itself, as data.
+   Decisions (a reply to approve, a choice to make, or missing information) appear in the app immediately. Whether the phone also sounds a notification is decided separately in code. A draft sends only after the owner approves the exact text. See [Notification timing](notification-timing.md).
 
-   From here the choice is again a judgment. The agent can finish quietly, update its notes, wait for an event or a date, prepare a document, or ask the owner. It cannot send a message to anyone through Life except as a draft that the owner approves. See [Agent turns and waits](agent-work.md).
+10. **Fold in owner responses and rules** (You): Applies the owner's answers, feedback, and lasting rules to future decisions.
 
-9. **Owner request** (Phone): Shows the owner one decision: a reply to approve, a choice to make, or information that is missing.
+    The owner can edit or discard a draft, drop or take over a matter, or tell Ask Life what was wrong. Life occasionally asks "How am I doing?" after an answer: a bad mark stops that matter from notifying (unless an owner rule overrides it) and tells the model not to open similar ones without a stronger reason.
 
-   The request is in the app at once. Whether it also makes the phone sound is a separate decision, taken by code alone.
+    A rule like "stop following offers from this shop" becomes a standing instruction read by future judgments; no model is trained on it.
 
-   A draft becomes a message only after the owner approves the exact text. See [Notification timing](notification-timing.md).
+## Nightly review, standing instructions, and quiet outcomes
 
-10. **Owner response or rule** (You): The owner answers, changes the matter, or states a rule. Each correction affects the decisions that follow.
+- **Nightly matter review** (Computer): Selects open matters whose date arrived, matters read under older instructions, and matters whose reason was never judged, running each individually through the same model step as new messages.
 
-   There are several ways to correct a decision. The owner can edit or discard a draft, drop a matter, take it over, or say in Ask Life what was wrong. Life sometimes asks “How am I doing?” after an answer. A bad mark stops that matter from notifying, unless a rule of the owner says otherwise, and tells the model not to open similar ones without a stronger reason.
+  At least 25 matters are reviewed per night (more when needed to clear a backlog within 7 nights). Code closes any matter with no remaining step and no news for 7 days unless it is protected (money, legal, health, a promise, or not judged yet), waiting on something, or handled by the owner. See [Matter tracking](matters.md).
 
-   A sentence such as “stop following offers from this shop” becomes a standing instruction. No model is trained on it: the correction works because the next judgment reads it.
+- **Standing instructions** (Stored on your computer): Stores the owner's lasting rules verbatim (such as "draft for anyone who writes from the school" or "stay out of this project").
 
-## Other paths
+  The model reads all of them, and host code enforces rules that must never depend on a model: hold notifications, always interrupt, no drafts, a budget, or start work immediately on messages from a person.
 
-- **Nightly matter review** (Computer): Each night, selects matters whose date has come or that were never judged, and has them looked at again.
+  When two rules conflict, newer beats older, narrower beats broader, and a refusal beats a permission. Exact alerts match each new message in code without a model. Changing a plain-language rule re-judges recent already-read messages under the new rules.
 
-   Some things change because nothing happened: a deadline is close, or a promised answer did not come. Each night Life selects the open matters whose date has come, those read under older instructions, and those whose reason was never judged. Each one is judged on its own, by the same model step as a new message.
+- **No matter opened** (Stored on your computer): Produces no matter, no agent, and no notification, which is the usual outcome.
 
-   At least 25 are allowed per night, and more when needed, so that a backlog is finished within 7 nights. A matter with no step left to do and no news for 7 days is closed by code, unless it is protected (money, legal, health, a promise, or not judged yet), waits for something, or is handled by the owner. See [Matter tracking](matters.md).
+  Instructions to the model describe at length what not to follow. The text remains in the source archive and separate fact extraction still covers it so the owner can ask about it later. See [Fact extraction](facts.md).
 
-- **Standing instructions** (Stored on your computer): Stores the owner's lasting rules. The model reads all of them, and code itself enforces the few that must never depend on a model.
-
-   The owner can say “draft for anyone who writes from the school” or “stay out of this project”. The words are stored as said. When two rules disagree, the newer one wins over the older one, the narrower one over the broader one, and a refusal over a permission.
-
-   Some rules also have an effect in code: hold notifications, always interrupt, no drafts, a budget, or start work on new messages from a person immediately. An exact alert goes further: code compares each new message with the condition, without any model.
-
-   When a rule in plain words changes, recent messages already read are judged again under the new rules.
-
-- **No matter opened** (Stored on your computer): The usual result: no matter, no agent, no notification. The message can still become a fact in memory.
-
-   Doing nothing is an accepted answer, and the instructions to the model describe at length what should not be followed. The text stays in the source archive, and the separate reading that extracts facts still covers it, so the owner can ask about it later. See [Fact extraction](facts.md).
-
-Privacy and security: [Matters](../../matters-and-plans/matters.md#privacy-and-security).
-
-Next: [How it works](../how-it-works.md).
+See also: [Matters](../../matters-and-plans/matters.md#privacy-and-security) for privacy and security details, or [How it works](../how-it-works.md).

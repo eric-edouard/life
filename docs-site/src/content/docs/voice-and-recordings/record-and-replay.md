@@ -12,14 +12,14 @@ code:
   - apps/ios/Watch/**
 ---
 
-Pause a Limitless Pendant from Life, from iPhone Control Center or Shortcuts, or by holding the pendant button. Life does not ask others for recording consent; following local laws is up to you.
+Pause and resume a Limitless Pendant from Life, iPhone Control Center, Shortcuts, a watch, or the pendant button. Choose how much audio Life keeps, and replay recorded clips with highlighted transcripts.
 
 ## Pause and resume
 
-- In Life: open your pendant's status screen and turn **Recording** off to pause, on to resume. This works on a connected Limitless Pendant. Life waits for the pendant to confirm. Already-recorded audio still syncs while paused.
-- On the pendant: hold the Limitless Pendant button to toggle recording.
-- On iPhone without opening Life: use **Pendant Recording** in Control Center, or the **Pause Pendant Recording** and **Resume Pendant Recording** Shortcuts.
-- On a watch: the Apple Watch and Wear OS apps show the recording state and pause or resume a Limitless Pendant through your phone.
+- **In Life**: Open your pendant's status screen and turn **Recording** off to pause, or on to resume. Works on a connected Limitless Pendant. Life waits for the pendant to confirm, and already-recorded audio continues syncing while paused.
+- **On the pendant**: Hold the Limitless Pendant button to toggle recording.
+- **From iPhone Control Center or Shortcuts**: Use **Pendant Recording** in Control Center, or run the **Pause Pendant Recording** and **Resume Pendant Recording** Shortcuts without opening Life.
+- **From a watch**: The Apple Watch and Wear OS apps show the recording state and pause or resume a Limitless Pendant through your phone.
 
 If the pendant does not confirm, Life warns that the change may not have happened. Check the pendant light or try again.
 
@@ -29,20 +29,22 @@ A pendant records all speech within earshot, including people who do not know it
 
 ## Choose what Life keeps
 
-On your phone, open **Settings** → **Pendant** → **Recording privacy**. By default Life keeps everyone’s voices, audio and words. Changes apply to new recordings. To keep less, choose **Use this setting**. Keeping more takes effect as soon as you tap.
+On your phone, open **Settings → Pendant → Recording privacy**. By default, Life keeps everyone’s voices, audio, and words. Changes apply to new recordings: choosing to keep less requires tapping **Use this setting**, while choosing to keep more takes effect as soon as you tap.
 
-- **My conversations** keeps conversations you take part in. Your computer needs local speech recognition and a sample of your voice. During setup, Life offers this choice after learning your voice. Skipping leaves your settings alone.
-- **Words only** deletes the audio once the words are clear. Earlier recordings stay. **Save a copy** still includes the last day’s audio held on your phone.
+- **My conversations**: Keeps conversations you take part in. Your computer needs local speech recognition and a sample of your voice. During setup, Life offers this choice after learning your voice; skipping leaves your settings alone.
+- **Words only**: Deletes the audio once the words are clear. Earlier recordings stay, and **Save a copy** still includes the last day’s audio held on your phone.
 
-With **My conversations**, open **New voices** under **Pendant** to review conversations Life thinks you missed. Tap a row to listen. **Keep** saves the whole conversation. **Delete now** asks for confirmation. Otherwise Life deletes it at the time shown. Life does not use those words while they wait.
+With **My conversations**, open **Settings → Pendant → New voices** to review conversations Life thinks you missed. Tap a row to listen, **Keep** to save the whole conversation, or **Delete now** (which asks for confirmation). Otherwise Life deletes the conversation at the time shown, and does not use those words while they wait.
 
 ## Replay a recording
 
-A recording saved as words only says “Audio not kept”. Choosing to keep less clears the recordings your phone kept for playback.
+Play clips in Life on your phone from voice cards, search results, or **Voice recognition**. Each clip shows its words, highlights them as they play, and jumps to any word you tap.
 
-Play clips in Life on your phone from voice cards, search results or **Voice recognition**. A clip shows its words, highlights them as they play and plays from a word you tap.
+A recording saved as words only displays “Audio not kept”. Choosing to keep less clears the recordings your phone kept for playback.
 
-While your phone plays a clip out loud, Life marks that time, so the pendant's copy is left out of transcripts. Dictation is different: the pendant can still record and transcribe what you dictate, in the cloud if you turned on cloud transcription. Pause the pendant before you dictate something private.
+While your phone plays a clip out loud, Life marks that time so the pendant's copy is left out of transcripts.
+
+> **Warning:** Dictation is different: a recording pendant can still capture and transcribe what you dictate, including in the cloud if you turned on cloud transcription. Pause the pendant before you dictate something private.
 
 ## Privacy and security
 
@@ -53,6 +55,7 @@ While your phone plays a clip out loud, Life marks that time, so the pendant's c
 - Turn it off: Pause recording on the pendant or on its status screen in Life, or unpair the pendant.
 - Limits: Dictation, and some playback, can still end up in a transcript. Deleting a recording from memory hides it; the audio stays on your computer.
 
-How it works: [Memory processing pipeline](../how-its-built/memory/a-day-becomes-memory.md).
+## Next steps
 
-Next: [Transcription and speakers](transcription-and-speakers.md).
+- [Transcription and speakers](transcription-and-speakers.md): choose local or cloud transcription and enroll speaker voices
+- [Memory processing pipeline](../how-its-built/memory/a-day-becomes-memory.md): see how recordings become stored facts

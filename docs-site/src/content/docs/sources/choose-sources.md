@@ -8,9 +8,13 @@ code:
   - apps/server/src/sources/shared/contract.ts
 ---
 
-Life reads the sources that are on in **Settings**, **Privacy**, **Data sources**. Ask Life and your agents' history start on. Setup can turn on voice, and connecting Google turns on Gmail. You can keep a source in memory, hide it from memory while still archiving it, or turn it off.
+Life reads only the data sources you enable in **Settings → Privacy → Data sources**. Ask Life and your agents' history start on by default; setup can turn on voice, and connecting Google turns on Gmail.
+
+For each source, you choose whether Life uses it in memory, archives it while keeping it out of memory results, or stops reading it altogether.
 
 ## Available sources
+
+Platform availability and local storage depend on how each source connects to your computer:
 
 | Source | Mac | Windows | Stored copy |
 | --- | --- | --- | --- |
@@ -27,13 +31,13 @@ Life reads the sources that are on in **Settings**, **Privacy**, **Data sources*
 
 ## Hide or turn off a source
 
-Open **Settings**, **Privacy**, **Data sources**, tap a source and choose:
+Open **Settings → Privacy → Data sources**, tap a source, and choose its mode:
 
 | Choice | What happens |
 | --- | --- |
-| **In memory** | Life reads it and uses it in memory and answers |
-| **Hidden from memory** | Life still reads and archives it, but leaves it out of memory results |
-| **Off** | Life stops reading it. Existing memory stays unless you also hide it |
+| **In memory** | Life reads the source and uses it in memory and answers |
+| **Hidden from memory** | Life still reads and archives the source, but leaves it out of memory results |
+| **Off** | Life stops reading the source. Existing memory stays unless you also hide it |
 
 ## Privacy and security
 
@@ -41,7 +45,11 @@ Open **Settings**, **Privacy**, **Data sources**, tap a source and choose:
 - Stored: Archived copies and the memory built from them stay on your computer. See [Storage and encryption](../privacy-and-security/storage-and-encryption.md).
 - Leaves your computer: Life strips known card numbers, IBANs and labelled secrets from text sent to your AI provider. It does not filter images or PDFs.
 - Who approves: You can change each source and grant permissions. Agents cannot change sources.
-- Turn it off: Set a source to **Off** in **Settings**, **Privacy**, **Data sources**, or revoke its OS permission.
+- Turn it off: Set a source to **Off** in **Settings → Privacy → Data sources**, or revoke its OS permission.
 - Limits: Turning a source off does not erase archive copies or memory already built from it. See [Deletion and retention](../privacy-and-security/deletion-and-retention.md).
 
-Next: [Mail, calendar, notes and calls](mail-calendar-notes-and-calls.md).
+## Next steps
+
+- [Mail, calendar, notes and calls](mail-calendar-notes-and-calls.md): connect Google accounts and sync Apple Mail, Notes, calls and contacts
+- [Photos, health and places](photos-health-and-places.md): enable local photo descriptions, health sync and phone location
+- [History and imports](history-and-imports.md): set how far back Life reads and import past exports

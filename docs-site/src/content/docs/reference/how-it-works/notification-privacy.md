@@ -35,82 +35,70 @@ code:
   - apps/voice-server/src/store/housekeeping/push-tokens.ts
 ---
 
-Sends only opaque IDs in standard pushes so the phone fetches text over an encrypted link, and encrypts iPhone Live Activity snapshots per phone.
+Standard push notifications for iPhone and Android pass through Apple or Google and Life's push relay, so they never carry personal text: only a device token, notification type, priority level, and an opaque 16-character ID (including incoming chat notifications, which hash the chat reference). The phone fetches the actual text directly from the owner's computer over an end-to-end encrypted link, falling back to generic text if the computer is unreachable.
 
-Standard push notifications for iPhone and Android pass through Apple or Google and Life's push relay, so they carry no message text: only a device token, notification type, priority level and an opaque 16-character ID (including incoming message notifications, which hash the chat reference). The phone fetches the actual text directly from the owner's computer over an end-to-end encrypted link. If the computer is unreachable, the phone shows a generic fallback string.
-
-On iPhone, Live Activities for requests the owner started via “Hey Life” or typed in the app carry compressed snapshots encrypted with AES-256-GCM under a separate key per paired iPhone. The push relay and Apple see only ciphertext, delivery metadata and a fixed start alert, with no plaintext fallback. Turning off Live Activities for Life in iPhone Settings makes the app clear the phone's Live Activity tokens on the computer, and Life stops sending updates. If the phone is offline, this happens when it reconnects.
+On iPhone, Live Activities for requests started via “Hey Life” or typed in the app use compressed snapshots encrypted with AES-256-GCM under a separate key per paired iPhone. The push relay and Apple see only ciphertext, delivery metadata, and a fixed start alert, with no plaintext fallback. Turning off Live Activities for Life in iPhone Settings causes the app to clear its Live Activity tokens on the computer (immediately, or on reconnect if offline) so Life stops sending updates.
 
 ## Steps
 
-1. **Notification dispatch** (Computer): Accepts approved notifications using a fixed schema with no fields for names, titles or message text.
+1. **Notification dispatch** (Computer): Accepts approved notifications against a fixed schema with no fields for names, titles, or message text.
 
-   This path starts after the decision to notify. It accepts only a fixed list of notification types. The format has no field for a title, a name or a text, so a mistake elsewhere in the code cannot put words into an ordinary notification. See [Notification timing](notification-timing.md).
+   Only an allowlisted set of notification types is accepted, preventing code elsewhere from accidentally placing personal text into a standard push payload. See [Notification timing](notification-timing.md).
 
-2. **Opaque ID generation** (Computer): Hashes the internal request ID into 16 hex characters using a secret key that never leaves the computer.
+2. **Opaque ID generation** (Computer): Hashes each internal request ID into 16 hexadecimal characters using a local secret key that never leaves the computer.
 
-   The number is a keyed hash (HMAC-SHA-256, shortened to 16 hexadecimal characters). Without the key, nobody can calculate which request it stands for, or test a guess. The same request always gives the same number, so a newer notification can replace the older one, and the phone can remove it later.
+   The ID is a truncated HMAC-SHA-256 digest. Without the host key, nobody can reverse the ID or verify a guess, while the same request always hashes to the same ID so later notifications can replace or dismiss it.
 
-3. **Notification delivery** (Voice server): Sends the type, priority and opaque ID to each registered phone via the push relay or directly to Apple.
+3. **Notification delivery** (Voice server): Sends the type, priority, and opaque ID to each registered phone through the push relay or directly to Apple.
 
-   Apple accepts notifications for an app only when they are signed with the app developer's key. A normal installation does not have that key, and therefore uses the relay. An installation that has its own key signs and sends directly.
+   Apple requires pushes to be signed with the app developer's key. Standard installations route through the push relay; installations with their own signing key sign and send directly.
 
-   The answer is recorded without any words. For an answer in the conversation, a failed notification is tried again for up to a day. For a request, a failed notification is tried again on later checks until it leaves the computer or the request is no longer open.
+   Delivery responses are logged without text. Failed pushes for conversation answers retry for up to 1 day; failed pushes for owner requests retry on subsequent checks until they leave the computer or the request closes.
 
-4. **Push relay** (Outside service): Validates the schema, attaches generic text, signs with the app key and forwards to Apple without storing notifications.
+4. **Push relay** (Outside service): Validates the payload schema, attaches generic placeholder text, signs with the app key, and forwards to Apple without storing notifications.
 
-   This service exists so that the signing key never has to be on a user's computer. It refuses every message that is not exactly in the allowed format or is larger than 4 KB. It allows 1,000 notifications an hour per device token and 6,000 per sending IP address or network prefix.
+   The push relay keeps the developer signing key off user computers. It rejects any payload that deviates from the schema or exceeds 4 KB, and enforces rate limits of 1,000 notifications per hour per device token and 6,000 per sending IP address or network prefix.
 
-   It sees the phone's token, the type, the number and the loudness, and the internet address of the sending computer. Its log contains the type and the first 8 characters of the token. Only counters, and which Apple server accepted a token, are kept in memory until it restarts.
+   The relay sees the device token, type, opaque ID, priority, and sender IP address. Its logs record only the type and the first 8 characters of the token; only rate-limit counters and Apple server routing remain in memory until restart. Its Apple authentication token renews every 30 minutes.
 
-   Its proof of identity towards Apple is a signed token, renewed every 30 minutes.
+5. **Apple push delivery** (Outside service): Delivers the push to the iPhone with generic placeholder text and a flag that invokes the app's notification extension.
 
-5. **Apple push delivery** (Outside service): Delivers the notification to the iPhone with generic placeholder text and a flag to invoke the app extension.
+   Apple sees which app is notified, when, the type, and the identical generic placeholder used for every Life user.
 
-   Apple sees which app is notified, when, the type and the general text, which is the same for every user of Life. The notification carries a mark that asks iOS to let the app rewrite it before showing it.
+6. **Notification extension** (Phone): Runs a background app extension on the phone to replace the generic text before the notification appears.
 
-6. **Notification extension** (Phone): Runs a background app extension on the phone to replace the generic text before the notification is displayed.
-
-   The extension runs without the app being open. It first checks which computer this phone is paired with, and marks the notification with that pairing. So buttons on an old notification cannot act on another computer that was paired later.
-
-   If the phone is not paired, the general text is shown without any attempt to read. Exact alerts keep a general text too: they only say that something matched.
+   The extension checks which computer the phone is currently paired with and tags the notification with that pairing so buttons on an older notification cannot act on a computer paired later. Unpaired phones display the generic text without fetching. Exact alerts also keep generic text stating only that a condition matched.
 
 7. **Encrypted content fetch** (Computer): Fetches only the matching request from the owner's computer over the end-to-end encrypted link.
 
-   The extension uses the same encrypted link as the app, with its own key. It sends the number and receives the request, or nothing if it was already answered. The same reading returns the number of requests waiting on the owner for the app icon.
+   Using its own key on the same encrypted link as the app, the extension sends the opaque ID and receives either the request or nothing if it was already answered, along with the pending request count for the app badge. Each attempt allows up to 20 seconds and retries once if the connection drops. See [Encrypted phone connection](private-connection.md).
 
-   One attempt may take 20 seconds, because a new connection to a computer at home can be slow. If the connection breaks, the extension tries once more. See [Encrypted phone connection](private-connection.md).
+8. **Local notification rendering** (Phone): Replaces the placeholder with the question or full draft, recipient, and version-bound action buttons.
 
-8. **Local notification rendering** (Phone): Replaces the placeholder with the question or full draft and recipient, plus action buttons tied to the draft version.
+   Life never truncates a draft because the owner can approve it directly from the notification. The notification stores the draft version it rendered; if the draft changes before the owner taps **Send**, the action is refused.
 
-   A draft is never shortened by Life, because the owner may approve it from the notification. The notification remembers the version it showed. If the draft changed since, its Send button is refused.
+   iOS keeps the rendered text on device until the notification is cleared. For chat drafts, Life stores only IDs and a digest and re-reads the request on tap. Chat message notifications show the chat's picture (from the phone's local copy or fetched over the encrypted link without being retained), use an opaque chat ID, and donate nothing to Siri. Custom notification sounds are fetched over the encrypted link (`GET /notification-sounds/<id>`) and applied locally while the push payload names only the default sound, so the push relay, Apple, and Google never see the chosen sound. See [Draft approval and sending](approved-send.md).
 
-   iOS stores the visible text with the notification until it is removed. For a draft to a chat, Life adds only ids and a digest to it, and reads the request again when the owner taps. A chat message notification shows the chat's picture in front, from the phone's copy or fetched over the encrypted link and not kept by Life, with an opaque chat id and nothing donated to Siri. Custom notification sounds are also fetched over the encrypted link (`GET /notification-sounds/<id>`) and applied on the phone; the push payload still names only the default sound, so the push relay, Apple and Google never see the chosen sound. See [Draft approval and sending](approved-send.md).
+9. **Notification dismissal** (Phone): Sends a silent push carrying the same opaque ID to clear notifications answered elsewhere.
 
-9. **Notification dismissal** (Phone): Sends a silent push with the same opaque ID to clear the notification once answered elsewhere.
-
-   The push again contains only numbers, up to 100 at once. iOS may delay silent pushes, so the app also removes old notifications whenever it reads the list of requests. If the removal cannot be sent, the computer tries again for up to a day.
+   Each silent push carries up to 100 opaque IDs. Because iOS can delay silent pushes, the app also clears stale notifications whenever it refreshes the request list. Failed removals retry for up to 1 day.
 
 ## Other paths
 
-- **Push token registration** (Phone): Uploads the device push token to the owner's voice server and refreshes it every 6 hours.
+- **Push token registration** (Phone): Uploads the iOS push token to the owner's voice server and confirms it about every 6 hours.
 
-   iOS gives the app a push token. The app uploads it to the owner's own voice server and confirms it again about every 6 hours. The voice server stores the 10 most recent ones, so that several phones can be notified. When Apple reports a token as invalid, for example after the app was removed, it is deleted.
+  The voice server retains the 10 most recent tokens so multiple phones can receive notifications, and deletes any token Apple reports as invalid (such as after uninstalling the app).
 
-- **Generic fallback text** (Phone): Displays generic text such as “Life needs your answer” when the computer is offline or unreachable in time.
+- **Generic fallback text** (Phone): Displays generic wording such as “Life needs your answer” when the computer is offline or does not respond in time.
 
-   Nothing is lost, only the words are missing. The notification still carries the number, so a tap opens the right request once the computer can be reached. It carries no version of a draft, so nothing can be sent from it.
+  The notification still carries the opaque ID so tapping it opens the right request once the computer is reachable, and omits any draft version so nothing can be sent from it. The owner can customize fallback wording on the phone; custom text stays on the phone and never reaches the push relay or Apple.
 
-   The owner can replace these general texts. That wording is stored on the phone and applied there, so the relay and Apple never receive it.
+- **Encrypted Live Activity push** (Voice server): Compresses and encrypts the owner's request, current step, first answer line, and working agents with a per-iPhone AES-256-GCM key before sending through the push relay and Apple.
 
-- **Encrypted Live Activity push** (Voice server): Compresses and encrypts the owner's request, current step, first answer line and working agents with a per-iPhone AES-256-GCM key before sending through the push relay and Apple.
+  Because iOS updates Live Activities directly from push payloads, the host enrolls a separate key per paired iPhone (over the paired link, or via a separate QR secret for direct HTTPS pairing) and stores only the grant-bound key, token digests, and ordering receipts in private host state (`activity-bindings`, excluded from export and restore). The iPhone stores its device-only decryption key in the Keychain and keeps a copy in its private App Group folder (readable only by Life and its extensions after first unlock and excluded from backups), because iOS denies Live Activity renderers Keychain access.
 
-   iOS updates a Live Activity directly from the push payload. To keep the words private from the push relay and Apple, the host enrolls a separate key per paired iPhone (over the paired link, or a separate QR secret for a direct HTTPS pairing) and stores only the grant-bound key, token digests and ordering receipts in private host state (`activity-bindings`, excluded from export and restore). That iPhone keeps the device-only decryption key in the Keychain. iOS gives the process that draws a Live Activity no Keychain access, so the app also keeps a copy of the key in its private App Group folder. Only Life and its extensions can read it, after the first unlock since the iPhone started, and it is excluded from backups.
+  Each encrypted snapshot carries the question, latest step, first answer line or end reason, and up to three working agents (task title, step, and provider); questions from Siri or other apps are excluded. The push relay and Apple see only the push token, topic, size, event, priority, generation, sequence, timing, ciphertext, and a fixed start alert, with no plaintext fallback.
 
-   The encrypted snapshot contains the question, the latest step, the first line of the answer or the reason it ended, and up to three working agents with task title, step and provider. Questions from Siri or from other apps are not included. The push relay and Apple see the push token, topic, size, event, priority, generation, sequence, timing, ciphertext and a fixed start alert. There is no plaintext fallback.
+  Updates send on every change and every 5 minutes as a heartbeat; after about 11 minutes without an update, the phone shows “No news from your computer”. Before each push, the voice server queries the host over loopback (`GET /paired-phones/status/:clientId`) for the key and pairing status, sending nothing if the phone is revoked or the host is unreachable. A deleted thread entry authorizes only a wordless dismissal. Turning off Live Activities for Life in iPhone Settings clears the phone's tokens on the computer (immediately, or upon reconnecting if offline) and stops updates.
 
-   Updates are sent on changes and every 5 minutes as a sign of life. After about 11 minutes without news, the phone says “No news from your computer”. Before each push, the voice server requests the key and pairing status from the host over loopback (`GET /paired-phones/status/:clientId`); if the phone is revoked or the host cannot be reached, it sends nothing. A deleted thread entry can authorize only a wordless dismissal. Turning off Live Activities for Life in iPhone Settings makes the app clear the phone's Live Activity tokens on the computer, and Life stops sending updates. If the phone is offline, this happens when it reconnects.
-
-Privacy and security: [Notifications](../../matters-and-plans/notifications.md#privacy-and-security).
-
-Next: [How it works](../how-it-works.md).
+See also: [Notifications](../../matters-and-plans/notifications.md#privacy-and-security).

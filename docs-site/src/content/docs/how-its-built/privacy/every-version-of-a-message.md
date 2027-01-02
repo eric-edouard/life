@@ -10,44 +10,44 @@ code:
   - apps/server/src/host/bridges/bridges.ts
 ---
 
-Chat apps display only the latest state of a message. Life's archive appends a new row for each message, edit and deletion event it receives from bridged chat networks, preserving earlier text.
+Chat apps display only the latest state of a message. Life's archive appends a new row for every message, edit, and deletion event received from bridged chat networks, preserving earlier text locally on the host.
 
 <!-- visual: message-versions -->
 
 ## Event capture
 
-1. A bridge receives each event as a linked device of the owner's account and forwards it to Synapse, a local Matrix server listening only on the host.
-2. Synapse assigns a sequential number to each event. Life sets `redaction_retention_period: null` so Synapse keeps original text after a deletion.
-3. The archive process copies events after its saved position every 5 seconds. Another process can request an immediate copy, at most once per second per network.
+Bridged chat archiving covers WhatsApp, LINE, Instagram, Messenger, Telegram, and LinkedIn, with one SQLite database per network in the archive.
 
-This covers WhatsApp, LINE, Instagram, Messenger, Telegram and LinkedIn. Each network has its own SQLite database in the archive.
+1. A bridge receives each event as a linked device of the owner's account and forwards it to Synapse, a local Matrix server listening only on the host.
+2. Synapse assigns a sequential number to each event. Life sets `redaction_retention_period: null` so Synapse keeps original text even after a deletion arrives.
+3. The archive process copies new events after its saved position every 5 seconds. Another process can trigger an immediate copy, at most once per second per network.
 
 ## Stored rows by event
 
 | Event | New row in `messages` |
 | --- | --- |
 | Message | Message text |
-| Edit | Updated text, linked to the original message id |
+| Edit | Updated text, linked to the original message ID |
 | Deletion | Empty text, marked as deleted |
 
-Readers select the last non-deletion version, with or without text, and attach the deletion mark. The Messaging page can also list all stored versions of an edited message.
+When reading a chat, Life selects the last non-deletion version (with or without text) and attaches the deletion mark. The Messaging page can also list every stored version of an edited message.
 
 ## Crash recovery and batching
 
-For most networks, a single database transaction saves the new rows and the updated position, so after a crash either both persist or neither does. Each pass reads up to 5,000 events and stops at the last position Synapse has published.
-
-WhatsApp stores its position in a separate file and reads up to 500 events per pass. After a crash, Life checks whether the prepared rows were saved before continuing.
-
-Unparseable events are logged and skipped.
+- **Most bridged networks**: A single database transaction writes both the new rows and the updated position, so after a crash either both persist or neither does. Each pass reads up to 5,000 events and stops at the last position Synapse has published.
+- **WhatsApp**: Stores its position in a separate file and reads up to 500 events per pass. After a crash, Life checks whether the prepared rows were already saved before continuing.
+- **Unparseable events**: Logged and skipped without stalling the loop.
 
 ## Limits
 
-- Messages deleted before the bridge received them, such as while the host was off.
-- Messages beyond the 500 per chat that a bridge requests after an interruption.
-- View-once media and anything else a network does not send to a linked device.
-- Earlier versions in iMessage and Apple Mail, which Life reads in place without archiving.
+Life can archive only events that reach the bridge while the host is running:
 
-When the owner deletes a record from Life's memory, the archive keeps its rows. See [Memory deletion](deleting-a-memory.md).
+- Messages deleted before the bridge received them, such as while the host was turned off
+- Messages beyond the 500 per chat that a bridge requests after an interruption
+- View-once media and anything else a network does not send to a linked device
+- Earlier versions in iMessage and Apple Mail, which Life reads in place without archiving
+
+> **Note:** Deleting a record from Life's memory leaves the archive rows intact. See [Memory deletion](deleting-a-memory.md).
 
 ## In the code
 
@@ -57,6 +57,8 @@ When the owner deletes a record from Life's memory, the archive keeps its rows. 
 - `apps/server/src/sources/archive/archive-store.ts`: tables and writes
 - `apps/server/src/sources/archive/archived.ts`: displayed version selection
 
-Privacy and security: what this reads, stores and sends, and how to turn it off, is in [Deleted and edited messages](../../messaging/deleted-and-edited-messages.md#privacy-and-security).
+## Next steps
 
-More detail: [Message collection](../../reference/how-it-works/messages-in.md).
+- [Deleted and edited messages](../../messaging/deleted-and-edited-messages.md#privacy-and-security): what message archiving reads, stores, and sends, and how to turn it off
+- [Message collection reference](../../reference/how-it-works/messages-in.md): how bridged and direct message sources enter Life
+- [Memory deletion](deleting-a-memory.md): how read-time memory deletion interacts with archived rows

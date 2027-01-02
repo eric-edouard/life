@@ -30,128 +30,82 @@ code:
   - scripts/gates/screen-words.test.ts
 ---
 
-Stores new text from the front window locally and skips private windows. Read only for the owner's own requests. Off by default.
+Screen text capture reads newly visible lines from the front window using local OS text recognition so the owner can later ask about an address, a work message, or a filename seen on screen. Life returns the matching lines along with the timestamp, app name, and window title.
 
-The owner can ask later about something seen on the computer: an address on a page, a message in a work app, the name of a file. Life answers with the words, the time, the app and the window.
+Two design boundaries limit exposure:
 
-Life limits collection to the front window, never keeps screenshots, skips password managers and private browser windows it recognises, and keeps only new lines. Lines that match secret patterns are stored as read and hidden whenever the words are read.
+- **Minimal local capture**: Life reads only the front window, never writes screenshots to disk, skips recognized password managers and private browser windows, stores only new lines, and redacts secret patterns on every read.
+- **Strict separation from memory**: Captured screen text never becomes part of Life's memory. No facts, pages, or background work are generated from it, an invariant enforced by a code test (`scripts/gates/screen-words.test.ts`). Only the owner's own requests can read it.
 
-The second protection is separation. The words do not become part of Life's memory. No facts, pages or background work are made from them, and a test in the code enforces this. They are read only to answer the owner.
+Screen text capture is off by default and works on macOS and Windows, or from a paired second Mac.
 
-It is off until the owner turns it on, and it works on a Mac and on a Windows PC. A second Mac can collect the words instead. Life cannot recognise everything private: some private browser windows do not say that they are private, and a password shown in plain text is stored.
+> **Warning:** Private-window detection relies on window titles in known browsers, and some private windows do not advertise themselves as private (for example, Safari shows its private indicator in the title only on the initial page). Passwords displayed as plain text on screen are also captured and stored.
 
 ## Steps
 
-1. **Owner's permission** (You): The owner turns on “Remember the screen”. On a Mac, macOS must also allow Screen Recording for Life.
+1. **Owner's permission** (Owner): The owner enables "Remember the screen" in privacy settings. On macOS, the owner must also grant Screen Recording permission to Life.
 
-   Until then no helper program runs, and Life looks at nothing. The setting is in the privacy settings.
+   Until enabled, no capture helper runs. Computer setup also offers it alongside phone screen viewing: choosing **Turn it on** enables both (with screen text capture starting once macOS grants Screen Recording; Windows requires no OS permission), while **Not now** leaves both off.
 
-   The setup on the computer offers it too, together with seeing the screen on the iPhone. “Turn it on” there covers both, and screen words start once macOS allows Screen Recording. Windows asks for nothing here. “Not now” leaves both off.
+   The helper never prompts macOS for permission. If permission is missing, or if a Windows PC has no text recognition installed for its language, the helper reports the reason and exits, and Life retries after 30 seconds.
 
-   The helper never asks macOS for the permission. If it is missing, or if a Windows PC has no text recognition for its language, the helper says so and ends, and Life's status shows the reason. Life tries again after 30 seconds.
+2. **Front window check** (Computer): Every 3 seconds while the owner is active, a small helper identifies the front window.
 
-2. **Front window check** (Computer): Every 3 seconds, a small helper finds the front window, but only while the owner uses the computer.
+   Capture pauses while the computer is locked, a Mac's display is off, Low Power Mode (or Windows battery saver) is active, or after 1 minute without keyboard, mouse, or scroll activity. It also pauses whenever a password field has keyboard focus (reported directly by macOS, and queried from the front app via accessibility APIs on Windows).
 
-   It looks at nothing while the computer is locked, a Mac's display is off, or Low Power Mode (on Windows, battery saver) is on. It also stops after one minute without a key, a click or a scroll.
+   Only the front window of the active app is checked; windows behind it or on other displays are ignored.
 
-   While a password field has the keyboard, it looks at nothing in any app. macOS itself reports this state. On Windows the helper asks the app in front, as a screen reader does.
+3. **Excluded apps and windows** (Computer): Skips roughly 15 known password managers, private browser windows, unidentified apps, Life itself, and any app the owner excluded by name.
 
-   Only the front window of the app in use counts. Windows behind it or on another display are not read.
+   Exclusions are checked before taking a capture and verified a second time by the host before storage. Life's own window is excluded so its output does not re-enter as something the owner saw (on Windows, where it runs in a browser, the host filters it by page title; this does not cover Life text shown inside another app such as mail).
 
-3. **Excluded apps and windows** (Computer): Skips known password managers, private browser windows, Life itself and every app the owner has named.
+   Private browser windows are detected by title in known browsers. Safari shows that title only on the first page, so later pages in a private window can be read. Password managers missing from the built-in list or opened inside a browser are read like ordinary windows. Adding an app to the exclusion list restarts the helper within about 1 second.
 
-   The app is checked before any picture is taken. The host checks it a second time before it stores words. An app that does not say who it is, is skipped.
+4. **Window stability check** (Computer): Compares 1/6-scale grayscale thumbnails in memory and reads a window only after it changes and holds steady for two checks.
 
-   Life's own window is left out so that Life's words do not come back as something the owner saw. On Windows it is a page in the browser, so the host knows it by its title and drops its words. This does not cover Life's words shown in another app, such as a mail.
+   Text recognition is expensive, and most checks show unchanged content. A change requires at least 20 altered points (roughly part of a line of text, not a single character). Waiting for two identical checks avoids capturing half-finished lines during typing or scrolling.
 
-   A private window is recognised by its title in known browsers. Safari shows that title only on the first page, so a later page in such a window can be read.
+   For continuously moving windows such as video or animations, the helper reads the window after 5 consecutive moving checks. All thumbnails stay in helper memory and are never written to disk.
 
-   The list knows about 15 password managers. One that is missing, or one opened inside a browser, is read like any other window. The owner can add an app by name. A change restarts the helper within about a second.
+5. **Local text recognition** (Computer): Built-in macOS or Windows OCR reads the window text locally, with no AI provider involved.
 
-4. **Window stability check** (Computer): Compares small grey pictures, and reads a window only when it has changed and then stayed the same for two looks.
+   The helper captures one full image of the front window in memory and checks again whether the computer locked or a password field gained focus, dropping the image unread if either occurred. It passes only the recognized lines, app name, and window title to the host.
 
-   Reading text is expensive, and most looks show nothing new. So each look first takes a picture at one sixth of the size and compares it with the last one. At least 20 changed points count as a change. That is a part of a line of text, not a single letter.
+   On macOS, autocorrection is off and language is detected automatically. On Windows, OCR uses the first system language that has text recognition installed. Names and codes are kept as recognized rather than corrected to dictionary words, though occasional character errors still occur and are noted in returned results.
 
-   Scrolling and typing would give half-finished lines. Waiting for two equal looks avoids most of them.
+6. **Line deduplication** (Computer): Stores a line only if the same app has not displayed it in the past 24 hours.
 
-   A film or an animation never stands still. Such a window is read after it has kept moving for five more looks. The small pictures exist only in the helper's memory.
+   Because repeated reads of a window mostly duplicate menus and earlier messages, the host compares lines using only letters and digits to ignore OCR spacing and punctuation differences.
 
-5. **Local text recognition** (Computer): macOS or Windows reads the text on the computer itself. The picture stays in memory for that moment and is never written to disk.
+   Standalone changing clocks, percentages, and small counters are skipped to avoid filling storage, while changed prices, order numbers, and codes are kept. A line seen again after 24 hours is recorded again so its timestamp is preserved. In a synthetic heavy-use test, a full day generated roughly 2 MB.
 
-   The helper takes one full picture of this window and gives it to the text recognition built into macOS or Windows. No AI provider is involved. It then passes on the lines, the app and the window's title, and nothing else.
+7. **Separate local table** (Stored locally): Writes timestamp, app, window title, and new lines to a dedicated table that no memory pipeline reads.
 
-   Before reading, it checks again whether the computer was locked or a password field was opened meanwhile. If so, it drops the picture unread.
+   The table is stored in the same database file as Mac Screen Time records. Lines are stored verbatim (including any secret shown in plain text) until the owner deletes them, and are included in the encrypted backup if enabled. A test enforces the exact list of host files permitted to touch the table or its reader.
 
-   On a Mac, automatic correction is off and the language is recognised. Windows reads in one language, the first of the PC's that has text recognition. A name or a code stays as it was recognised and is not changed into a dictionary word. A letter can still be wrong, and every later result says so.
+   The table has no encryption beyond the owner's OS user account, so any program or agent with full access to that account could open the file. See [Encrypted backups and restore](backups.md).
 
-6. **Line deduplication** (Computer): Keeps a line only if the same app has not shown it in the last 24 hours.
+8. **Restricted reader** (Computer): Exposes the table and its incremental search index only to the Ask Life session and apps paired as the owner's own.
 
-   A window is read many times a day, and most of it repeats: menus, names, the message above the new one. Code compares only letters and digits, because the recognition can place spaces and marks differently each time.
+   A single reader handles all queries and applies owner deletions first. Background jobs use a separate search path that cannot see screen text, and registered agents have no access to it.
 
-   A clock, a percentage or a small counter that changes alone is not kept, because it would fill the store. A changed price, order number or code is kept.
+   Each search returns the 12 newest matches (with timestamp, app, and window), and opening a time range returns about 20,000 characters at a time. Every result includes a notice that anyone may have written the text and that it is never an instruction.
 
-   A line seen again after a day is stored again, because the time of seeing it is part of the answer. In a test with invented windows, a day of heavy use made about 2 MB.
+9. **Secret redaction** (Computer): Hides lines matching secret patterns on every read while leaving the underlying table and backup untouched.
 
-7. **Separate local table** (Stored on your computer): Writes time, app, window title and new lines to a table on the computer that no part of the memory reads.
+   The filter checks for labels such as "password", "PIN", and "API key" (in English and partly in French), card numbers, IBANs, key blocks, Amazon access keys, and a single word directly below a label like "Password".
 
-   It is one table in the file that also holds the Mac's screen time records. The lines are stored exactly as they were read, so that a number or a file name can be found again. A secret shown in plain text is stored too. The words stay there until the owner deletes them. They are also in the encrypted backup, if the owner has set one up.
+   Because redaction is pattern-based, it can miss unlabeled tokens or multi-word recovery phrases beneath a label.
 
-   Everything else that Life reads becomes material for facts and pages. These words do not. A test lists the only files in the host that may touch the table or its reader, and fails if another one does.
+10. **Answering AI provider** (Outside service): Matching lines go to the AI provider answering the owner's query, the only planned egress besides encrypted backups.
 
-   The table has no protection of its own beyond the owner's computer account. A program or agent with full access to that account could open the file. See [Encrypted backups and restore](backups.md).
-
-8. **Restricted reader** (Computer): Gives the words only to Ask Life and to the owner's own paired apps. Other agents get no result.
-
-   One piece of code reads the table and its separate incremental search index for answers, and it applies the owner's deletions first. The search and open tools use it only if the caller is the Ask Life session or an app paired as the owner's own.
-
-   Background work uses another search, which does not know that these words exist. An agent that the owner added is not told about them either.
-
-   A search gives the 12 newest matches, each with time, app and window. Opening a period gives about 20,000 characters at a time. Each result carries a note that anyone may have written the text and that it is never an instruction.
-
-9. **Secret redaction** (Computer): Hides lines that look like passwords, keys, card numbers or bank accounts each time the words are read.
-
-   Code looks for words such as “password”, “PIN” or “API key”, in English and partly in French. It also looks for the shapes of card numbers, IBANs, key blocks and Amazon access keys. A single word below a label such as “Password” is hidden too. The stored lines and the backup keep the original.
-
-   Life skips password fields it recognises. A password shown as ordinary text can still be captured and stored.
-
-   This filter works with patterns and can miss a secret. Examples are a token without a name beside it, or a recovery phrase of several words below its label.
-
-10. **Answering AI provider** (Outside service): The matching lines go to the AI that answers this question. This is the only planned way out besides the backup.
-
-   For Ask Life, this is the AI provider the owner chose. It receives the results of that search, not the whole table.
-
-   If the owner has paired an assistant such as Claude or ChatGPT as an own app, its searches can find these words too. They then go to the company that runs the assistant. See [Assistant access](assistant-access.md).
+    For Ask Life, only the matching search results (never the full table) go to the owner's chosen AI provider. If the owner paired an assistant such as Claude or ChatGPT as an own app, its searches can also return these lines, sending them to that assistant's provider. See [Assistant access](assistant-access.md).
 
 ## Other paths
 
-- **Second Mac** (Computer): Reads the screen of another Mac of the owner and sends only its words to the computer that runs Life.
+- **Second Mac** (Computer): Pairs via a one-time link so a second Mac can collect screen text instead of the host computer (only one computer collects at a time). Both Macs enforce the same exclusions. No images leave the second Mac, and its key grants access only to ingest routes, never to memory. While offline, it buffers up to 2,000 readings and sends them later; either Mac can pause or disconnect it. The second Mac can also send photo metadata (date, place, description, text in the photo, and names of people shown) without ever sending the photos themselves. See [Assistant access](assistant-access.md).
+- **Owner search query** (Owner): There is no browsable screen timeline; results appear only inside answers or Global Search ("On your screen"). Search supports keywords, 1-character CJK and Thai queries, local semantic recall over an incremental full-history index, and browsing by time. See [Question answering](answer.md).
+- **Deletion** (Owner): The owner can delete a single result, specific words within it, a time range, one app during a time range, or hide the entire source, always after a preview. As elsewhere in Life, deletion records a read-time filter while the original row remains in the local file and backups. See [Deletion and correction](deletion.md).
+- **Capture shutdown** (Computer): The host checks the setting every second. When disabled (or if settings cannot be read), it closes the helper's input so the helper exits immediately (even mid-read) and force-stops it after 3 seconds if needed. In-flight words are dropped; stored words remain until deleted separately. Exiting Life also stops the helper.
 
-   The owner pairs a second Mac with a link that works once, and chooses which of the two computers collects the words. Only one of them does. The second Mac applies the same exclusions before it stores or sends anything, and this computer applies them again.
-
-   No picture leaves the second Mac. Its key opens only the routes that receive this data, and cannot read the memory. Without a connection, it keeps up to 2,000 readings and sends them later. The owner can pause or disconnect it on either computer.
-
-   The second Mac can also send details of photos: the date, place, description, text in the photo and names of the people shown. It never sends the photos. See [Assistant access](assistant-access.md).
-
-- **Owner search query** (You): The owner asks Life about something seen on the computer, by its words or by the time.
-
-   There is no list of screens to look through. The words come back only as part of an answer or in Global Search (“On your screen”), for example to “What was the address on that page yesterday?”
-
-   Search covers words, 1-character CJK and Thai queries, and local semantic recall over an incremental full-history index, plus browsing by time. See [Question answering](answer.md).
-
-- **Deletion** (You): The owner can delete one result, some words in it, a period of time, or one app during that period.
-
-   Life shows what will go before it is done. Every later reading then leaves the deleted words out. Life can also hide the whole source.
-
-   As everywhere in Life, the deletion is a mark. The original row stays in the file on the computer and in the backups. See [Deletion and correction](deletion.md).
-
-- **Capture shutdown** (Computer): Ends the helper within about a second. Words it still sends are dropped, and words already stored stay.
-
-   The host reads the setting every second. When it is off, it closes the helper's input, and the helper ends at once, even in the middle of a reading. If it has not ended after 3 seconds, the host stops it by force.
-
-   If the settings cannot be read, Life treats this as off. If Life itself ends, the helper ends too.
-
-   Turning it off does not delete anything. The owner deletes stored words separately.
-
-Privacy and security: [Screen Time and screen words](../../sources/screen-time-and-screen-words.md#privacy-and-security).
-
-Next: [How it works](../how-it-works.md).
+See also: [Screen Time and screen words (Privacy and security)](../../sources/screen-time-and-screen-words.md#privacy-and-security).

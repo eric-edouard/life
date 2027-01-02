@@ -11,7 +11,9 @@ code:
   - apps/server/src/sources/shared/networks.ts
 ---
 
-Life reads Apple Mail, Apple Notes and call history directly on Mac, and connects to Gmail, Google Calendar, Google Contacts and Google Tasks on Mac and Windows. Official releases include a Google sign-in client, so you need your own only if your build lacks one or your Google Workspace blocks it.
+Life reads Apple Mail, Apple Notes and call history directly on Mac, and connects to Gmail, Google Calendar, Google Contacts and Google Tasks on Mac and Windows.
+
+Official releases include a Google sign-in client, so you need your own only if your build lacks one or your Google Workspace blocks it.
 
 ## Sources and sync methods
 
@@ -24,22 +26,24 @@ Life reads Apple Mail, Apple Notes and call history directly on Mac, and connect
 | Phone and FaceTime calls | Mac | Archives call logs (who, when, duration, audio or video). No call audio |
 | Contacts | Mac, Windows | Reads Apple Contacts on Mac and Google Contacts while Gmail is connected |
 
-Calls in WhatsApp, LINE, Messenger, Instagram and Telegram appear in their chats, on Mac and Windows.
+Calls in WhatsApp, LINE, Messenger, Instagram and Telegram appear in their chats on Mac and Windows.
 
-## Several Google accounts
+## Manage multiple Google accounts
 
-Open **Settings**, **Privacy**, **Data sources**, **Google accounts** to see, add or remove accounts. Life reads mail and contacts from every account. The calendar and tasks come from the one account chosen for each.
+Open **Settings → Privacy → Data sources → Google accounts** to see, add or remove accounts. Life reads mail and contacts from every connected account; calendar and tasks come from the one account you choose for each.
 
-Removing an account deletes its sign-in from your computer. Life stops reading it and can't send from it. What Life already remembers stays.
+Removing an account deletes its sign-in from your computer. Life stops reading that account and cannot send from it, while existing memory stays on your computer.
 
 ## Custom Google sign-in client
 
-When connecting Google, your browser opens for Gmail, Calendar, Tasks and Contacts. Tick every requested permission box; leaving one unticked causes Life to refuse the sign-in.
+When you connect Google, your browser opens to request access to Gmail, Calendar, Tasks and Contacts.
 
-You need your own Google client only when:
+> **Note:** Tick every requested permission box during Google sign-in. Leaving any box unticked causes Life to refuse the sign-in.
 
-- Your build of Life does not bundle a Google client (Life tells you when you try to connect).
-- Your Google Workspace admin blocks third-party clients with an organization policy error.
+You need your own Google client only when one of these applies:
+
+- **Unbundled build**: your build of Life does not bundle a Google client (Life tells you when you try to connect).
+- **Workspace policy block**: your Google Workspace admin blocks third-party clients with an organization policy error.
 
 ## Privacy and security
 
@@ -47,7 +51,11 @@ You need your own Google client only when:
 - Stored: Gmail, Apple Notes versions and call logs archive on your computer. Google tokens stay in a local keyring on your computer, never with Life's maker. See [Storage and encryption](../privacy-and-security/storage-and-encryption.md).
 - Leaves your computer: Google requests go directly from your computer to Google. Selected text goes to your AI provider.
 - Who approves: You grant **Full Disk Access** on Mac and sign in to Google in your browser.
-- Turn it off: Turn off sources in **Settings**, **Privacy**, **Data sources**, revoke **Full Disk Access** or remove an account in **Google accounts**.
+- Turn it off: Turn off sources in **Settings → Privacy → Data sources**, revoke **Full Disk Access** or remove an account in **Google accounts**.
 - Limits: Messages deleted in Gmail or calls deleted in Phone stay in Life's archive once copied.
 
-Next: [Photos, health and places](photos-health-and-places.md).
+## Next steps
+
+- [Photos, health and places](photos-health-and-places.md): enable local photo descriptions, health sync and phone location
+- [Choose sources](choose-sources.md): hide or turn off individual data sources
+- [Storage and encryption](../privacy-and-security/storage-and-encryption.md): see how local archives and tokens are stored
