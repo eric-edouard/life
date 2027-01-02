@@ -107,6 +107,17 @@ data class ThreadEntry(
     /** Whether its words may be asked again as they are. What the pendant heard is his to read first, in the field. */
     val canAskAgain: Boolean get() = phase == Phase.Failed && follows == null && isAsked && !isInterrupted && !isBlocked && !isSpoken
 
+    /** His one way on with a failed ask from here; null when it has none. */
+    internal enum class Again { Continue, TryAgain, Edit }
+
+    internal val again: Again? get() = when {
+        isInterrupted -> Again.Continue
+        canAskAgain -> Again.TryAgain
+        // What the pendant heard is his to read before it is asked again.
+        phase == Phase.Failed && isSpoken && words.isNotBlank() && !isBlocked -> Again.Edit
+        else -> null
+    }
+
     /** Whether `record` is Life's record of this very ask. Two phones may answer one question under its one key: other words
      * are the other phone's answer. */
     internal fun isIn(record: WireEntry): Boolean =

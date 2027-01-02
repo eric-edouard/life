@@ -11,6 +11,7 @@ import com.ericedouard.life.answers.OwnerCheck
 import com.ericedouard.life.answers.OwnerProof
 import com.ericedouard.life.answers.SaysItIsHim
 import com.ericedouard.life.answers.wireJson
+import com.ericedouard.life.settings.MacStep
 import com.ericedouard.life.voicePairingKey
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.LifeAPI
@@ -19,6 +20,7 @@ import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.voice.OwnerVoiceCandidateBatcher
 import com.ericedouard.life.voice.OwnerVoiceExactCandidates
 import com.ericedouard.life.voice.OwnerVoiceRecovery
+import com.ericedouard.life.voice.OwnerVoiceStatus
 import com.ericedouard.life.voice.VoiceClip
 import com.ericedouard.life.voice.VoiceTurn
 import java.io.File
@@ -200,6 +202,57 @@ class SpokenAndInlineFaceIDTest {
         val entry = ThreadEntry.of(wire, "entry-9")
         assertTrue(entry.isSpoken)
         assertEquals(VoiceTurn(jobA, 2), entry.spokenTurn)
+    }
+
+    @Test fun onlyAVoiceKnownMissingOffersRecording() {
+        val missing = "Life doesn’t know your voice yet. Teach it in Life’s setup on your computer."
+        val needed = OwnerVoiceStatus(OwnerVoiceStatus.State.Needed)
+        assertTrue(OwnerVoiceRecovery.canRecordMissingVoice(missing, needed))
+        assertFalse(OwnerVoiceRecovery.canRecordMissingVoice(missing, needed.copy(takesRecordings = false)))
+        assertFalse(OwnerVoiceRecovery.canRecordMissingVoice(missing, null))
+        for (state in OwnerVoiceStatus.State.entries - OwnerVoiceStatus.State.Needed) {
+            assertFalse("$state", OwnerVoiceRecovery.canRecordMissingVoice(missing, OwnerVoiceStatus(state)))
+        }
+        assertFalse(OwnerVoiceRecovery.canRecordMissingVoice(OwnerVoiceRecovery.REFUSAL_MESSAGE, needed))
+    }
+
+    private fun failedAsk(action: String = FailureAction.SIGN_IN, more: String = "", words: String = "What is left?"): ThreadEntry = ThreadEntry.of(
+        wireJson.decodeFromString<WireEntry>(
+            """{"id":5,"at":"2026-01-01T10:00:00Z","words":"$words","error":"Sign in, then ask again.","failureAction":"$action"$more}""",
+        ),
+        "row",
+    )
+
+    @Test fun onlyARefusedSignInWithNoAccountInSignsInHere() {
+        for (isLatest in listOf(true, false)) for (wasMissing in listOf(true, false)) {
+            fun step(action: String, status: MacStep.Status?) = FailedAskAccountStep.of(failedAsk(action), status, wasMissing, isLatest)
+            assertEquals(FailedAskAccountStep.SignInHere, step(FailureAction.SIGN_IN, MacStep.Status.Needed))
+            for (other in listOf(MacStep.Status.Broken, MacStep.Status.Waiting, MacStep.Status.Unknown, null)) {
+                assertEquals("$other", FailedAskAccountStep.AtComputer, step(FailureAction.SIGN_IN, other))
+            }
+            // An outage or a safety check that can't run, even with the step needed: signing in here fixes neither.
+            for (any in MacStep.Status.entries + null) {
+                assertEquals("$any", FailedAskAccountStep.AtComputer, step(FailureAction.AI_ACCOUNTS, any))
+            }
+        }
+    }
+
+    @Test fun aRepairedAskAlwaysKeepsAWorkingButton() {
+        fun step(ask: ThreadEntry, wasMissing: Boolean = true, isLatest: Boolean = true) =
+            FailedAskAccountStep.of(ask, MacStep.Status.Done, wasMissing, isLatest)
+        val spoken = ""","spoken":{"opening":"Hey Life"}"""
+        val press = ""","pressId":"press-1""""
+        for ((more, again) in listOf("" to ThreadEntry.Again.TryAgain, spoken to ThreadEntry.Again.Edit, press to ThreadEntry.Again.Edit)) {
+            val ask = failedAsk(more = more)
+            assertEquals(again, ask.again)
+            assertEquals(FailedAskAccountStep.Repaired, step(ask))
+            assertEquals(FailedAskAccountStep.AtComputer, step(ask, isLatest = false))
+            assertEquals(FailedAskAccountStep.AtComputer, step(ask, wasMissing = false))
+        }
+        for (ask in listOf(failedAsk(more = press, words = ""), failedAsk(more = spoken, words = ""), failedAsk(more = ""","isBlocked":true"""))) {
+            assertEquals(null, ask.again)
+            assertEquals(FailedAskAccountStep.AtComputer, step(ask))
+        }
     }
 
     /** C68 — `confirmWithSingleRetry` retries transient errors once and hides quietly on 403/404/cancel/refusal. */

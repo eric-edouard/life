@@ -134,7 +134,7 @@ private fun ComputerAlerts(app: App, setting: Setting, report: NightlyReport) {
     model.refusal(setting.key)?.let { Said(it, isProblem = true) }
 
     if (isSigningIn) {
-        GoogleSignInSheet(
+        PhoneSignInSheet(
             app,
             ComputerMomentWords(
                 title = "Sign in with Google", lead = "Life sends the report from your account to you alone.",
@@ -149,11 +149,11 @@ private fun ComputerAlerts(app: App, setting: Setting, report: NightlyReport) {
     if (isAtComputer) ComputerStepSheet(app, "google", opensAtOnce = true) { closeSignIn() }
 }
 
-/** Google's sign-in over the page. `address`: the account it is for, empty for one more, null for the one the computer knows. */
+/** A sign-in to Google or an AI account (`stepId`) over the page. `address`: the account it is for, empty for one more, null for the one the computer knows. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun GoogleSignInSheet(
-    app: App, words: ComputerMomentWords, address: String? = null, atComputer: () -> Unit, close: () -> Unit,
+internal fun PhoneSignInSheet(
+    app: App, words: ComputerMomentWords, address: String? = null, stepId: String = "google", atComputer: () -> Unit, close: () -> Unit,
 ) = ModalBottomSheet(
     onDismissRequest = close,
     sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -161,9 +161,22 @@ internal fun GoogleSignInSheet(
 ) {
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 28.dp)) {
         PhoneSignInStep(
-            app, words, stepId = "google", googleAddress = address, doneLabel = "Done", onAtComputer = atComputer, onDone = close,
+            app, words, stepId = stepId, googleAddress = address, doneLabel = "Done", onAtComputer = atComputer, onDone = close,
         )
     }
+}
+
+/** His AI account's sign-in over the page, here or at the computer where it can't be done here. */
+@Composable
+internal fun AiSignInSheet(app: App, close: () -> Unit) {
+    var isAtComputer by remember { mutableStateOf(false) }
+    val words = remember {
+        val view = app.store.settingsModel.view
+        val stage = ComputerStepStage.of("agents", view, isOutOfReach = false)
+        ComputerMomentWords(title = stage.title, lead = stage.lead, doneTitle = stage.title, doneLead = "")
+    }
+    if (isAtComputer) ComputerStepSheet(app, "agents", opensAtOnce = true, close = close)
+    else PhoneSignInSheet(app, words, stepId = "agents", atComputer = { isAtComputer = true }, close = close)
 }
 
 /** His phone with an alert on it and the report as a letter, each over where it reaches him. */

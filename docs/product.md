@@ -305,6 +305,12 @@ verified success or recovery. A prolonged loss of contact leaves the outcome unc
 
 The dated picks behind each line are in [`design/philosophy.md`](design/philosophy.md).
 
+- An ask stopped by a missing setup offers that step under its reason, on the phone and the Mac. **Sign in** shows only
+  on an ask refused for a missing sign-in, while the computer says no AI account is in. Any other account trouble opens
+  the step on the computer. **Record your voice** shows while the
+  computer says it holds no voice of the owner; a voice it didn't recognize, or a read that failed, offers no recording.
+  Once it is set up, the newest ask waits for **Try again**, or **Edit and ask again** for spoken words; an older one
+  keeps its way to the computer. Nothing is sent by itself.
 - When an Ask Life turn confirms writes, the phone shows them above the reply (and even if the turn later fails or
   stops): a row per change with a green tick, folding past 3 behind "Show N more". An instruction or saved words show
   his words as a link, with "New instruction", "Instruction changed", "Instruction ended" or "Saved to memory" under

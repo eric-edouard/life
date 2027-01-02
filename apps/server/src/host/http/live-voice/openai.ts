@@ -201,6 +201,9 @@ export class OpenAILiveSession extends LiveVoiceSession {
   private heardItemId: string | undefined;
   private isResponding = false;
   private isResponseWanted = false;
+  private isHearingSpeech = false;
+  private speechHold: ReturnType<typeof setTimeout> | undefined;
+  private responseId = "";
   private responseInput = this.input;
   private lastSample: number | undefined;
   private readonly transcripts = new Map<string, string>();
@@ -302,10 +305,12 @@ export class OpenAILiveSession extends LiveVoiceSession {
     const { lastSample, pcm24kBase64 } = upsample16kTo24k(pcm, this.lastSample);
     this.lastSample = lastSample;
     if (pcm24kBase64.length === 0) return;
+    if (this.isHearingSpeech) this.speechHold?.refresh();
     this.send({ audio: pcm24kBase64, type: "input_audio_buffer.append" });
   }
 
   protected sendTyped(text: string): void {
+    this.releaseSpeech();
     this.committedItemId = undefined;
     this.heardItemId = undefined;
     this.addText(text);
@@ -324,8 +329,30 @@ export class OpenAILiveSession extends LiveVoiceSession {
   }
 
   private respond(): void {
-    this.isResponseWanted = this.isResponding;
-    if (!this.isResponding) this.send({ type: "response.create" });
+    this.isResponseWanted = this.isResponding || this.speechHold !== undefined;
+    if (!this.isResponseWanted) this.send({ type: "response.create" });
+  }
+
+  // A result still enters context during speech. The automatic response can then use it.
+  // If the mic goes away mid-word or no response follows, release pending speech once.
+  private holdSpeech(): void {
+    this.releaseSpeech();
+    this.isHearingSpeech = true;
+    this.speechHold = setTimeout(() => {
+      this.releaseSpeech();
+      if (this.isResponseWanted) this.respond();
+    }, this.timings.responseHoldMs ?? 2000);
+  }
+
+  private releaseSpeech(): void {
+    clearTimeout(this.speechHold);
+    this.speechHold = undefined;
+    this.isHearingSpeech = false;
+  }
+
+  override end(): void {
+    this.releaseSpeech();
+    super.end();
   }
 
   private answer(
@@ -351,7 +378,17 @@ export class OpenAILiveSession extends LiveVoiceSession {
   protected handleMessage(message: Record<string, unknown>): void {
     const itemId =
       typeof message.item_id === "string" ? message.item_id : undefined;
-    const delta = stringOrEmpty(message.delta);
+    if (
+      this.responseId &&
+      typeof message.response_id === "string" &&
+      message.response_id !== this.responseId
+    )
+      return;
+    // A cut ends playback immediately. The old response can still have frames in flight.
+    const delta =
+      this.isResponding && this.responseInput === this.input
+        ? stringOrEmpty(message.delta)
+        : "";
     switch (message.type) {
       case "input_audio_buffer.committed": {
         if (itemId === undefined || itemId === this.committedItemId) return;
@@ -364,6 +401,7 @@ export class OpenAILiveSession extends LiveVoiceSession {
         return;
       }
       case "input_audio_buffer.speech_started": {
+        this.holdSpeech();
         this.beginSpeech();
         this.committedItemId = undefined;
         this.goodbyeSpokenOver();
@@ -371,11 +409,14 @@ export class OpenAILiveSession extends LiveVoiceSession {
         return;
       }
       case "input_audio_buffer.speech_stopped": {
+        this.isHearingSpeech = false;
+        this.speechHold?.refresh();
         this.goodbyeSpeechStopped();
         return;
       }
       case "conversation.item.input_audio_transcription.delta": {
-        if (delta.length > 0) this.heardMore(itemId, delta);
+        const heard = stringOrEmpty(message.delta);
+        if (heard.length > 0) this.heardMore(itemId, heard);
         return;
       }
       case "conversation.item.input_audio_transcription.completed": {
@@ -385,6 +426,13 @@ export class OpenAILiveSession extends LiveVoiceSession {
         return;
       }
       case "response.created": {
+        if (this.speechHold !== undefined) {
+          this.releaseSpeech();
+          this.isResponseWanted = false;
+        }
+        this.responseId = isRecord(message.response)
+          ? stringOrEmpty(message.response.id)
+          : "";
         this.responseInput = this.input;
         this.isResponding = true;
         this.calls = [];
@@ -412,16 +460,22 @@ export class OpenAILiveSession extends LiveVoiceSession {
         return;
       }
       case "response.done": {
-        this.responseDone(isRecord(message.response) ? message.response : {});
+        const response = isRecord(message.response) ? message.response : {};
+        if (
+          this.responseId &&
+          typeof response.id === "string" &&
+          response.id !== this.responseId
+        )
+          return;
+        this.responseDone(response);
         return;
       }
       case "error": {
         const error = isRecord(message.error) ? message.error : {};
-        // Harmless races when a response is cancelled or overlaps.
-        if (
-          error.code === "response_cancel_not_active" ||
-          error.code === "conversation_already_has_active_response"
-        ) {
+        if (error.code === "response_cancel_not_active") return;
+        if (error.code === "conversation_already_has_active_response") {
+          // A manual response crossed an automatic one. The tool output is already in context.
+          if (this.isResponding) this.isResponseWanted = true;
           return;
         }
         const why = stringOrEmpty(error.message);
