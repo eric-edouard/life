@@ -289,10 +289,9 @@ internal fun LiveWords(draft: String, heard: String, maxLines: Int, modifier: Mo
         draft.last().isWhitespace() -> "$draft$heard"
         else -> "$draft $heard"
     }
-    val inset = 2.dp
-    val height = with(LocalDensity.current) { style.lineHeight.toDp() * maxLines } + inset * 2
+    val height = with(LocalDensity.current) { style.lineHeight.toDp() * maxLines }
     Box(modifier.fillMaxWidth().heightIn(max = height).clipToBounds().verticalScroll(scroll)) {
-        BasicText(combined, modifier = Modifier.padding(vertical = inset), style = style)
+        BasicText(combined, style = style)
     }
 }
 

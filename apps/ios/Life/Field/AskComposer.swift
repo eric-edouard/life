@@ -205,7 +205,7 @@ struct AskComposer<Plus: View>: View {
                             draft: run.keptCaret?.text ?? "", words: dictation.preview,
                             isWriting: dictation.phase == .writing,
                             maximumLines: isStacked
-                                ? Composer.stackedLineRange.upperBound
+                                ? Composer.stackedPreviewLines
                                 : (dynamicTypeSize.isAccessibilitySize
                                     ? Composer.accessibilityLineRange.upperBound
                                     : Composer.inlineLineRange.upperBound)
@@ -665,6 +665,8 @@ private struct PromptSuggestionPlaceholder: View {
 
 extension Composer {
     internal static let stackedLineRange: ClosedRange<Int> = 1...8
+    /// `TextField`'s `1...8` max height holds 6 lines once `.ownerMessage` line spacing is applied.
+    internal static let stackedPreviewLines: Int = 6
     internal static let accessibilityLineRange: ClosedRange<Int> = 1...2
     internal static let inlineLineRange: ClosedRange<Int> = 1...1
 }

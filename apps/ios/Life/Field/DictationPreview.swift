@@ -3,14 +3,12 @@ import SwiftUI
 
 /// The full preview lays out once. Only the ink of newly heard words changes from frame to frame.
 struct DictationPreview: View {
-    /// Small breathing room inside the clipped scroll viewport so ascenders (accented capitals) and descenders
-    /// never clip against the top or bottom scroll edges.
-    private static let verticalInset: CGFloat = 2
-
     internal let draft: String
     let words: String
     let isWriting: Bool
-    var maximumLines: Int = 8
+    /// Six lines with `.ownerMessage` line spacing match `TextField`'s `1...8` max height (~162 pt) with
+    /// zero layout shift when words settle and zero clipped line sliver at the top of the scroll viewport.
+    var maximumLines: Int = 6
     var placeholderText: String? = nil
 
     @State private var heard: HeardWords?
@@ -31,23 +29,20 @@ struct DictationPreview: View {
     var body: some View {
         // Reserve one line like the focused field so "Listening…" sits at the same spot; grow naturally up to max,
         // and shrink to fit whenever `ComposerLayout` caps available height (landscape, large Dynamic Type).
-        // Match `TextField` (`UITextView`) line spacing (`0`) so live words and typed words share identical height.
+        // Keep the inherited `.ownerMessage` line spacing with zero extra vertical inset so the scroll viewport is
+        // an exact integer number of lines — keeping the scrolled-off previous line cleanly above the clip edge.
         ZStack(alignment: .topLeading) {
             Text(verbatim: "M")
             (heard?.text(after: prefix) ?? placeholder).lineLimit(maximumLines)
         }
-        .lineSpacing(0)
-        .padding(.vertical, Self.verticalInset)
         .hidden()
         .frame(maxWidth: .infinity, alignment: .leading)
         .overlay {
             ScrollView(.vertical) {
                 preview
-                    .lineSpacing(0)
                     .contentTransition(.identity)
                     .lineLimit(nil)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.vertical, Self.verticalInset)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .accessibilityIdentifier("dictation-preview")
