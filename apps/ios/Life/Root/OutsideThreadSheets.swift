@@ -209,18 +209,20 @@ extension ModalLevel {
                 refreshItems: { await life.refreshItemsChecked(onlyNews: true) }
             ) { door.closeModal(from: level) }
         case .browserTurn(let presentation):
-            BrowserTurnPage(
+            CheckoutTurnHost(
                 presentation: presentation,
                 paired: life.pairedLife,
                 savedCards: BrowserTurnSavedCards(
                     saved: vault.savedCards, additions: { vault.additions }, now: life.now),
+                handoff: { try await life.handoffBrowserTurn(of: presentation.card, for: $0) },
                 send: { try await life.browserTurn($0, for: $1) },
                 stream: { try await life.streamBrowserTurn(of: presentation.card, viewport: $0, for: $1, hear: $2) },
                 sendCard: { await life.fillBrowserTurnCard($0, for: $1) },
                 answerRequest: { request, paired, onState in
                     await life.answerOnComputerScreen(request, for: paired, settled: onState)
-                }
-            ) { door.closeModal(from: level) }
+                },
+                close: { door.closeModal(from: level) }
+            )
         case .checkoutPage(let url): SafariPage(url: url) { door.closeModal(from: level) }
         }
     }

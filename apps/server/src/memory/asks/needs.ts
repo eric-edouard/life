@@ -266,6 +266,8 @@ const BrowserNeed = z
     browser: z.string().regex(/^web_[0-9a-f]{16}$/u),
     /** Verified zero-cookie checkout/cart URL (`mode: "page"` only) for system browser sheet, with `browser` as fallback. */
     checkoutUrl: CheckoutUrl.optional(),
+    /** Verified cookie-backed checkout (`mode: "page"` only, never alongside `checkoutUrl`) for isolated in-app WebView. */
+    inAppCheckout: z.literal(true).optional(),
     kind: z.literal("browser"),
     /** `captcha`: reversible inline CAPTCHA; `page`: one-way full-screen hand-over (checkout, 3DS, etc.). */
     mode: z.enum(["captcha", "page"]),
@@ -276,6 +278,12 @@ const BrowserNeed = z
   .refine(
     (n) => n.mode === "page" || n.checkoutUrl === undefined,
     '`checkoutUrl` is only allowed when `mode` is `"page"`'
+  )
+  .refine(
+    (n) =>
+      n.inAppCheckout === undefined ||
+      (n.mode === "page" && n.checkoutUrl === undefined),
+    '`inAppCheckout` is only allowed when `mode` is `"page"` and `checkoutUrl` is omitted'
   );
 const Event = z
   .object({

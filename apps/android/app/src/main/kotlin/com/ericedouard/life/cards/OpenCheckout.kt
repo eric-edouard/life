@@ -31,6 +31,7 @@ import kotlin.math.roundToInt
 @Composable
 internal fun OpenCheckout(launch: BrowserTurnLaunch, isOutOfReach: Boolean, onOpenOnComputer: (BrowserTurnLaunch) -> Unit) {
     val url = launch.checkoutUrl
+    val inApp = url == null && launch.inAppCheckout
     val window = LocalWindowInfo.current
     // What the browser answers says nothing of whether he paid.
     val tab = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { }
@@ -38,25 +39,27 @@ internal fun OpenCheckout(launch: BrowserTurnLaunch, isOutOfReach: Boolean, onOp
         Pill(
             text = "Open checkout",
             primary = true,
-            // His own browser needs nothing of his computer.
+            // His own browser needs nothing of his computer; in-app and computer checkout both need the Mac link.
             enabled = url != null || !isOutOfReach,
             modifier = Modifier.fillMaxWidth(),
         ) {
             if (url == null) {
-                onOpenOnComputer(launch)
+                onOpenOnComputer(launch.copy(startInApp = inApp))
             } else {
                 try {
                     tab.launch(customTabIntent(url, heightPx = (window.containerSize.height * SHEET_HEIGHT).roundToInt()))
                 } catch (_: ActivityNotFoundException) {
-                    onOpenOnComputer(launch)
+                    onOpenOnComputer(launch.copy(startInApp = false))
                 }
             }
         }
-        if (url != null) {
+        if (url != null || inApp) {
             Box(
                 Modifier
                     .heightIn(min = MIN_TOUCH_TARGET_DP.dp)
-                    .clickable(enabled = !isOutOfReach, role = Role.Button) { onOpenOnComputer(launch) }
+                    .clickable(enabled = !isOutOfReach, role = Role.Button) {
+                        onOpenOnComputer(launch.copy(startInApp = false))
+                    }
                     .alpha(if (isOutOfReach) 0.45f else 1f),
                 contentAlignment = Alignment.Center,
             ) {

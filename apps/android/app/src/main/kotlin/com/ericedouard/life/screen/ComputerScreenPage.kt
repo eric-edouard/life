@@ -439,7 +439,7 @@ data class ComputerScreenPage(val launch: ComputerScreenLaunch? = null) : Page {
     }
 }
 
-/** A page of Life's browser he finishes himself (`BrowserTurnScreen`), opened from its card. */
+/** A page of Life's browser he finishes himself (`CheckoutWebViewScreen` or `BrowserTurnScreen`), opened from its card. */
 data class BrowserTurnPage(val launch: BrowserTurnLaunch) : Page {
     override val hidesTabs: Boolean get() = true
 
@@ -454,7 +454,20 @@ data class BrowserTurnPage(val launch: BrowserTurnLaunch) : Page {
                 scope = app.store.scope,
             )
         }
-        BrowserTurnScreen(launch, host, this)
+        var useComputer by remember(launch.card.ref, launch.startInApp) {
+            mutableStateOf(!launch.startInApp)
+        }
+        if (useComputer) {
+            BrowserTurnScreen(launch, host, this)
+        } else {
+            CheckoutWebViewScreen(
+                launch = launch,
+                host = host,
+                gate = app.store.siteSignInGate,
+                page = this,
+                onOpenOnComputer = { useComputer = true },
+            )
+        }
     }
 }
 

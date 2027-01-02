@@ -262,6 +262,12 @@ extension RequestForOwner {
     /// The handed-over page's address, when his own browser can open it (`browser` with `checkoutUrl`).
     public var browserCheckoutURL: URL? { needs?.lazy.compactMap(\.browserCheckoutURL).first }
 
+    /// Whether the handed-over page opens in Life's clean in-app web view (`browser` with `inAppCheckout: true` and no
+    /// `checkoutUrl`).
+    public var hasInAppCheckout: Bool {
+        browserCheckoutURL == nil && needs?.contains(where: \.hasInAppCheckout) == true
+    }
+
     /// Whether `request` picks an option marked `verifiesOwner` (requiring Face ID or passcode before sending).
     public func verifiesOwner(for request: AnswerRequest) -> Bool {
         request.options.contains { id in

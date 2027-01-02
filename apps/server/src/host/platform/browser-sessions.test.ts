@@ -5,9 +5,11 @@ import { z } from "zod";
 
 import {
   closeBrowserSessions,
+  exportOwnerBrowserHandoff,
   isBrowserOpen,
   runBrowserUse,
 } from "./browser-sessions";
+import type { VerifyCheckoutBrowser } from "./checkout-url";
 
 // The real browser is driven by `bun run e2e:browser-sessions`; here, what needs none.
 
@@ -268,6 +270,355 @@ test("startSession refuses a 4th browser when all 3 slots are busy", async () =>
       release();
     }
     await Promise.all(pending);
+  } finally {
+    await closeBrowserSessions();
+  }
+});
+
+test("hand --in-app validates current page URL, rejects passing both flags, and prints inAppCheckout need", async () => {
+  let pageUrl = "http://127.0.0.1/checkout";
+  const page = z.custom<Page>().parse({
+    evaluate: () => Promise.resolve({ document: 1, isLoaded: true }),
+    goto: () => Promise.resolve(),
+    snapshot: () =>
+      Promise.resolve({
+        formattedTree: "[0-1] button",
+        urlMap: {},
+        xpathMap: {},
+      }),
+    title: () => Promise.resolve("Checkout"),
+    url: () => Promise.resolve(pageUrl),
+  });
+  const browser = makeStubBrowser({
+    activePage: () => Promise.resolve(page),
+  });
+  const id = sessionIdOf(
+    await runBrowserUse(
+      { kind: "start", url: "https://shop.example.com/checkout" },
+      () => Promise.resolve(browser)
+    )
+  );
+  try {
+    // Passing both checkoutUrl and inAppCheckout is refused without locking out the session.
+    await expect(
+      runBrowserUse({
+        checkoutUrl: "https://shop.example.com/cart/1:1",
+        id,
+        inAppCheckout: true,
+        kind: "hand",
+      })
+    ).rejects.toThrow("not both");
+
+    // Non-https / loopback current page is refused BEFORE one-way handover locks out the session.
+    await expect(
+      runBrowserUse({ id, inAppCheckout: true, kind: "hand" })
+    ).rejects.toThrow("only https");
+
+    pageUrl = "https://shop.example.com/checkout";
+    const handed = await runBrowserUse({
+      id,
+      inAppCheckout: true,
+      kind: "hand",
+    });
+    expect("text" in handed && handed.text).toContain(
+      JSON.stringify({
+        browser: id,
+        inAppCheckout: true,
+        kind: "browser",
+        mode: "page",
+        site: "shop.example.com",
+      })
+    );
+  } finally {
+    await closeBrowserSessions();
+  }
+});
+
+test("verifyCheckout reads URL + cookies briefly without killing the open session on timeout and resolves Tier 1 -> Tier 2 -> computer without printing cookies", async () => {
+  let getCookiesDelayMs = 0;
+  const sessionCookies = [
+    {
+      domain: "shop.example.com",
+      httpOnly: true,
+      name: "secret_cart_cookie",
+      path: "/",
+      secure: true,
+      value: "SUPER_SECRET_COOKIE_VALUE",
+    },
+  ];
+  const page = z.custom<Page>().parse({
+    evaluate: () => Promise.resolve({ document: 1, isLoaded: true }),
+    goto: () => Promise.resolve(),
+    snapshot: () =>
+      Promise.resolve({
+        formattedTree: "[0-1] button: Checkout",
+        urlMap: {},
+        xpathMap: {},
+      }),
+    title: () => Promise.resolve("Checkout"),
+    url: () => Promise.resolve("https://shop.example.com/checkout"),
+  });
+  const browser = makeStubBrowser({
+    activePage: () => Promise.resolve(page),
+    send: z.custom<() => Promise<never>>().parse(async (method: string) => {
+      if (method === "Storage.getCookies") {
+        if (getCookiesDelayMs > 0) {
+          await Bun.sleep(getCookiesDelayMs);
+        }
+        return { cookies: sessionCookies };
+      }
+      return {};
+    }),
+  });
+  const id = sessionIdOf(
+    await runBrowserUse(
+      { kind: "start", url: "https://shop.example.com/checkout" },
+      () => Promise.resolve(browser)
+    )
+  );
+
+  const makeVerifyLauncher =
+    (mode: "browser" | "computer" | "inApp") =>
+    (): Promise<VerifyCheckoutBrowser> => {
+      let hasSeededCookie = false;
+      const bodyText = () =>
+        mode === "browser" || (mode === "inApp" && hasSeededCookie)
+          ? "Checkout Order summary Ceramic Mug Total €29.50"
+          : "Your cart is empty";
+      const fakePage = {
+        evaluate: <T>(fn: () => T): Promise<T> => {
+          const text = bodyText();
+          const g = globalThis as Record<string, unknown>;
+          const prevDoc = g.document;
+          const prevLoc = g.location;
+          const prevNodeFilter = g.NodeFilter;
+          g.document = {
+            body: { innerText: text, textContent: text },
+            createTreeWalker: () => {
+              let done = false;
+              return {
+                nextNode: () => {
+                  if (done) return null;
+                  done = true;
+                  return {
+                    parentElement: { tagName: "DIV" },
+                    textContent: text,
+                  };
+                },
+              };
+            },
+            querySelector: () => null,
+            querySelectorAll: () => [],
+            readyState: "complete",
+            title: "Checkout",
+          };
+          g.location = { href: "https://shop.example.com/checkout" };
+          g.NodeFilter = { SHOW_TEXT: 4 };
+          try {
+            return Promise.resolve(fn());
+          } finally {
+            g.document = prevDoc;
+            g.location = prevLoc;
+            g.NodeFilter = prevNodeFilter;
+          }
+        },
+        goto: () => Promise.resolve(),
+        title: () => Promise.resolve("Checkout"),
+        url: () => "https://shop.example.com/checkout",
+      };
+      return Promise.resolve({
+        browser: {
+          context: {
+            activePage: () => Promise.resolve(fakePage),
+            pages: () => Promise.resolve([fakePage]),
+          },
+        },
+        close: () => Promise.resolve(),
+        send: (method: string, params: Record<string, unknown>) => {
+          if (
+            method === "Storage.setCookies" &&
+            Array.isArray(params.cookies) &&
+            params.cookies.length > 0
+          ) {
+            hasSeededCookie = true;
+          }
+          return Promise.resolve({});
+        },
+      });
+    };
+
+  try {
+    // 1. Read timeout throws notDone WITHOUT closing the live shopping browser.
+    getCookiesDelayMs = 60;
+    await expect(
+      runBrowserUse(
+        { id, kind: "verifyCheckout" },
+        undefined,
+        undefined,
+        undefined,
+        { readLimitMs: 15 }
+      )
+    ).rejects.toThrow("timed out");
+    expect(isBrowserOpen(id)).toBe(true);
+    getCookiesDelayMs = 0;
+
+    // 2. Tier 1 (`browser`): zero-cookie succeeds, returns `checkoutUrl`, never prints cookies.
+    const tier1 = await runBrowserUse(
+      {
+        expectedItems: ["Ceramic Mug"],
+        expectedTotal: "€29.50",
+        id,
+        kind: "verifyCheckout",
+      },
+      undefined,
+      undefined,
+      undefined,
+      { launch: makeVerifyLauncher("browser"), settleMs: 10 }
+    );
+    const tier1Text = "text" in tier1 ? tier1.text : "";
+    expect(tier1Text).not.toContain("SUPER_SECRET_COOKIE_VALUE");
+    expect(tier1Text).not.toContain("secret_cart_cookie");
+    expect(JSON.parse(tier1Text)).toMatchObject({
+      checkoutUrl: "https://shop.example.com/checkout",
+      ok: true,
+      tier: "browser",
+    });
+
+    // 3. Tier 2 (`inApp`): zero-cookie fails, cookie-backed succeeds, never prints cookies.
+    const tier2 = await runBrowserUse(
+      {
+        expectedItems: ["Ceramic Mug"],
+        expectedTotal: "€29.50",
+        id,
+        kind: "verifyCheckout",
+      },
+      undefined,
+      undefined,
+      undefined,
+      { launch: makeVerifyLauncher("inApp"), settleMs: 10 }
+    );
+    const tier2Text = "text" in tier2 ? tier2.text : "";
+    expect(tier2Text).not.toContain("SUPER_SECRET_COOKIE_VALUE");
+    expect(tier2Text).not.toContain("secret_cart_cookie");
+    expect(JSON.parse(tier2Text)).toMatchObject({
+      ok: true,
+      tier: "inApp",
+    });
+
+    // 4. Tier 3 (`computer`): both fail, session still stays open & usable.
+    const tier3 = await runBrowserUse(
+      {
+        expectedItems: ["Ceramic Mug"],
+        expectedTotal: "€29.50",
+        id,
+        kind: "verifyCheckout",
+      },
+      undefined,
+      undefined,
+      undefined,
+      { launch: makeVerifyLauncher("computer"), settleMs: 10 }
+    );
+    const tier3Text = "text" in tier3 ? tier3.text : "";
+    expect(tier3Text).not.toContain("SUPER_SECRET_COOKIE_VALUE");
+    expect(JSON.parse(tier3Text)).toMatchObject({
+      ok: false,
+      tier: "computer",
+    });
+    expect(isBrowserOpen(id)).toBe(true);
+    const looked = await runBrowserUse({ id, kind: "look" });
+    expect("text" in looked ? looked.text : "").toContain("Checkout");
+  } finally {
+    await closeBrowserSessions();
+  }
+});
+
+test("exportOwnerBrowserHandoff requires handed mode: page, validates URL, re-checks mayGoOn before & after cookies, and keeps browser held", async () => {
+  let currentUrl = "https://shop.example.com/checkout";
+  let onGetCookies: (() => void) | undefined;
+  const page = z.custom<Page>().parse({
+    evaluate: () => Promise.resolve({ document: 1, isLoaded: true }),
+    goto: () => Promise.resolve(),
+    snapshot: () =>
+      Promise.resolve({
+        formattedTree: "[0-1] button",
+        urlMap: {},
+        xpathMap: {},
+      }),
+    title: () => Promise.resolve("Checkout"),
+    url: () => Promise.resolve(currentUrl),
+  });
+  const browser = makeStubBrowser({
+    activePage: () => Promise.resolve(page),
+    send: z.custom<() => Promise<never>>().parse((method: string) => {
+      if (method === "Storage.getCookies") {
+        onGetCookies?.();
+        return Promise.resolve({
+          cookies: [
+            {
+              domain: "shop.example.com",
+              httpOnly: true,
+              name: "cart",
+              path: "/",
+              secure: true,
+              value: "guest_1",
+            },
+          ],
+        });
+      }
+      return Promise.resolve({});
+    }),
+  });
+  const id = sessionIdOf(
+    await runBrowserUse(
+      { kind: "start", url: "https://shop.example.com/checkout" },
+      () => Promise.resolve(browser)
+    )
+  );
+  try {
+    // Refuses non-handed browser.
+    await expect(exportOwnerBrowserHandoff(id, () => true)).rejects.toThrow(
+      "no longer open"
+    );
+
+    await runBrowserUse({ id, inAppCheckout: true, kind: "hand" });
+
+    // Refuses private/non-https URL even after handoff.
+    currentUrl = "http://127.0.0.1/internal";
+    await expect(exportOwnerBrowserHandoff(id, () => true)).rejects.toThrow(
+      "only https"
+    );
+    currentUrl = "https://shop.example.com/checkout";
+
+    // Refuses if mayGoOn flips false mid-Storage.getCookies.
+    let allowed = true;
+    onGetCookies = () => {
+      allowed = false;
+    };
+    await expect(exportOwnerBrowserHandoff(id, () => allowed)).rejects.toThrow(
+      "no longer available"
+    );
+    onGetCookies = undefined;
+
+    // Succeeds and keeps the browser held and locked out from agents.
+    const handoff = await exportOwnerBrowserHandoff(id, () => true);
+    expect(handoff).toEqual({
+      cookies: [
+        {
+          domain: "shop.example.com",
+          httpOnly: true,
+          name: "cart",
+          path: "/",
+          secure: true,
+          value: "guest_1",
+        },
+      ],
+      host: "shop.example.com",
+      url: "https://shop.example.com/checkout",
+    });
+    expect(isBrowserOpen(id)).toBe(true);
+    await expect(runBrowserUse({ id, kind: "look" })).rejects.toThrow(
+      "owner has this browser"
+    );
   } finally {
     await closeBrowserSessions();
   }

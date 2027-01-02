@@ -8,12 +8,25 @@ import { errorOf } from "../../core/log-line";
 import { validateCheckoutUrl } from "../../memory/asks/needs";
 import { launchIsolatedBrowser } from "./browser-broker";
 import type { Listen, Send } from "./browser-pipe";
+import type { CheckoutCookie } from "./checkout-cookies";
+import { cdpCookieOf, sanitizeCheckoutCookies } from "./checkout-cookies";
 
 export type { ValidateCheckoutUrlOptions } from "../../memory/asks/needs";
 export {
   MAX_CHECKOUT_URL_CHARS,
   validateCheckoutUrl,
 } from "../../memory/asks/needs";
+export type {
+  CheckoutCookie,
+  CheckoutCookieSameSite,
+  SanitizeCheckoutCookiesOptions,
+} from "./checkout-cookies";
+export {
+  MAX_CHECKOUT_COOKIES,
+  MAX_CHECKOUT_COOKIES_BYTES,
+  readCdpCookies,
+  sanitizeCheckoutCookies,
+} from "./checkout-cookies";
 
 // Deterministic zero-cookie verification for checkout/cart URLs (Tier 1 system-browser checkout).
 // Opens the candidate URL in a brand-new, empty-cookie disposable browser (never reusing personal profiles), expands
@@ -88,6 +101,26 @@ export interface VerifyCheckoutUrlInput {
   /** Candidate checkout or cart permalink URL to verify with zero cookies. */
   url: string;
 }
+
+export interface VerifyCookieCheckoutUrlInput extends VerifyCheckoutUrlInput {
+  /** Guest cookies to seed via CDP `Storage.setCookies` (zero localStorage/sessionStorage, zero JS). */
+  cookies: readonly unknown[];
+}
+
+export type CheckoutTierVerification =
+  | (CheckoutUrlVerification & {
+      checkoutUrl: string;
+      ok: true;
+      tier: "browser";
+    })
+  | (CheckoutUrlVerification & {
+      ok: true;
+      tier: "inApp";
+    })
+  | (CheckoutUrlVerification & {
+      ok: false;
+      tier: "computer";
+    });
 
 interface PageSnapshot {
   fullText: string;
@@ -485,15 +518,12 @@ const frontPageOf = async (
   return page;
 };
 
-/**
- * Verifies a checkout or cart URL in a brand-new, empty-cookie isolated browser (always closed and wiped in `finally`).
- * Expands collapsed Order Summary accordions / `<details>` sections in read-only mode before checking items and total.
- */
-export async function verifyZeroCookieCheckoutUrl(
-  input: VerifyCheckoutUrlInput
-): Promise<CheckoutUrlVerification> {
+const verifyCheckoutInFreshBrowser = async (
+  input: VerifyCheckoutUrlInput,
+  parsed: URL,
+  cookies: readonly CheckoutCookie[]
+): Promise<CheckoutUrlVerification> => {
   const allowLoopback = input.allowLoopback === true;
-  const parsed = validateCheckoutUrl(input.url, { allowLoopback });
   const expectedItems = (input.expectedItems ?? [])
     .map((item) => item.trim())
     .filter(Boolean);
@@ -530,6 +560,16 @@ export async function verifyZeroCookieCheckoutUrl(
     }
     session = launched;
     const page = await frontPageOf(launched);
+    if (cookies.length > 0) {
+      if (launched.send === undefined) {
+        throw new Error(
+          "Verification browser does not support CDP cookie seeding."
+        );
+      }
+      await launched.send("Storage.setCookies", {
+        cookies: cookies.map(cdpCookieOf),
+      });
+    }
     const guard = await installDocumentRedirectGuard(launched, allowLoopback);
     try {
       await page.goto(parsed.toString());
@@ -605,4 +645,73 @@ export async function verifyZeroCookieCheckoutUrl(
     limit.abort();
     await closeSafely();
   }
+};
+
+/**
+ * Verifies a checkout or cart URL in a brand-new, empty-cookie isolated browser (always closed and wiped in `finally`).
+ * Expands collapsed Order Summary accordions / `<details>` sections in read-only mode before checking items and total.
+ */
+export async function verifyZeroCookieCheckoutUrl(
+  input: VerifyCheckoutUrlInput
+): Promise<CheckoutUrlVerification> {
+  const parsed = validateCheckoutUrl(input.url, {
+    allowLoopback: input.allowLoopback === true,
+  });
+  return await verifyCheckoutInFreshBrowser(input, parsed, []);
+}
+
+/**
+ * Verifies whether a checkout URL + sanitized guest cookies alone (no localStorage/sessionStorage, no JS injection)
+ * rebuild the exact basket in a brand-new isolated browser (Tier 2 in-app WebView eligibility).
+ */
+export async function verifyCookieCheckoutUrl(
+  input: VerifyCookieCheckoutUrlInput
+): Promise<CheckoutUrlVerification> {
+  const allowLoopback = input.allowLoopback === true;
+  const parsed = validateCheckoutUrl(input.url, { allowLoopback });
+  const sanitized = sanitizeCheckoutCookies(input.cookies, { allowLoopback });
+  return await verifyCheckoutInFreshBrowser(input, parsed, sanitized);
+}
+
+/**
+ * Resolves the highest verified checkout tier for an open browser's URL and cookies:
+ * Tier 1 (`browser`: zero-cookie URL) -> Tier 2 (`inApp`: cookie-backed URL) -> Tier 3 (`computer`: live stream).
+ * Never includes cookies in its output.
+ */
+export async function verifyCheckoutTiers(
+  input: VerifyCookieCheckoutUrlInput
+): Promise<CheckoutTierVerification> {
+  const allowLoopback = input.allowLoopback === true;
+  const zero = await verifyZeroCookieCheckoutUrl(input);
+  if (zero.ok) {
+    return {
+      ...zero,
+      checkoutUrl: input.url,
+      ok: true,
+      tier: "browser",
+    };
+  }
+  if (input.cookies.length === 0) {
+    return { ...zero, ok: false, tier: "computer" };
+  }
+  let sanitized: CheckoutCookie[];
+  try {
+    sanitized = sanitizeCheckoutCookies(input.cookies, { allowLoopback });
+  } catch (error) {
+    return {
+      ...zero,
+      ok: false,
+      reason:
+        error instanceof Error ? error.message : "cookies failed safety check",
+      tier: "computer",
+    };
+  }
+  const cookieBacked = await verifyCookieCheckoutUrl({
+    ...input,
+    cookies: sanitized,
+  });
+  if (cookieBacked.ok) {
+    return { ...cookieBacked, ok: true, tier: "inApp" };
+  }
+  return { ...cookieBacked, ok: false, tier: "computer" };
 }

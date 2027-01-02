@@ -593,6 +593,12 @@ public struct MCPLifeAPI: LifeAPI {
         try await client.fillBrowserTurnCard(write, for: target)
     }
 
+    public func handoffBrowserTurn(ref: String, cardVersion: String, for target: PairingTarget) async throws
+        -> BrowserTurn.Handoff
+    {
+        try await client.handoffBrowserTurn(ref: ref, cardVersion: cardVersion, for: target)
+    }
+
     public func readHostBackup() async throws -> HostBackup { try await client.readHostBackup() }
 
     public func startHostBackup(_ folder: String) async throws -> String { try await client.startHostBackup(folder) }

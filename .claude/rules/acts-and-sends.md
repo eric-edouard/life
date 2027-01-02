@@ -136,6 +136,10 @@ Models return JSON that zod validates; every quote is checked against its source
   handed him (`life browser hand`, works even while the computer is locked), never one an agent still has: only fields
   the page names as a card's and he can see, or the one he tapped. Life never presses Pay, and no value comes back or is
   kept.
+  Isolated in-app checkout handoff (`POST /browser-turn/handoff`, phone claim + Mac link alone, `owner-browser-turns.ts`
+  and `browser-sessions.ts`) exports only the current public `https:` address and sanitized guest cookies (never a
+  sign-in, CAPTCHA, `purchase`, or `checkoutUrl` card) of an open `mode: "page"` `inAppCheckout: true` browser into a
+  non-persistent, zero-JS in-app WebView on his phone while keeping the computer browser held and locked out from agents.
 - His read receipts and typing, only on networks he switched on (`messaging.readReceipts`, `messaging.typing`, off by
   default, each default in the settings schema alone), through his chat acts below.
 - An option his app carries out itself (an app act: a plain answer to it is refused in `pickProblemOf`) joins `APP_ACTS` (`host/open-requests/card-for-app.ts`) and both apps' `carriesOut` lists in the PR that adds it, never `BEFORE_THE_LIST`. A read that hands his app an open card's options passes it through `cardForApp`, before its `version`. Its refusal says what to do next.
