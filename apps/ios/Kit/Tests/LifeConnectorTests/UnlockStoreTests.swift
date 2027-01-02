@@ -88,10 +88,13 @@ private func view(isOn: Bool = true, isLocked: Bool? = true) throws -> SettingsV
     #expect(await passwords.readPresence(for: link) == nil)
     items.blocksMetadata.withLock { $0 = false }
     passwords.forget(link)
-    #expect(store.displayState(on, hasBiometry: true, isMissing: false).isReady)
+    let unavailable = PhoneBiometry(type: .none, canEvaluate: false, error: nil)
+    #expect(store.displayState(on, biometry: unavailable, isMissing: false).isReady)
     #expect(!store.state(on).isReady)
-    #expect(!store.displayState(on, hasBiometry: true, isMissing: true).isReady)
-    #expect(store.displayState(on, hasBiometry: false, isMissing: false) == .noBiometry)
+    #expect(!store.displayState(on, biometry: unavailable, isMissing: true).isReady)
+    #expect(await store.save("replacement") { nil } == .kept)
+    let isMissing = await passwords.readPresence(for: link) == false
+    #expect(store.displayState(on, biometry: unavailable, isMissing: isMissing).isReady)
 }
 
 /// One try that the computer answers `outcome`.

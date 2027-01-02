@@ -5,8 +5,6 @@ import LocalAuthentication
 
 /// Saving the computer password requires a fresh biometric check on this iPhone.
 nonisolated enum UnlockKey {
-    static var hasBiometry: Bool { PhoneBiometry.current.available }
-
     static func look(_ reason: String) async -> UnlockStore.Look {
         let context = LAContext()
         // No passcode fallback for Unlock.
@@ -24,6 +22,6 @@ nonisolated enum UnlockKey {
 
 extension UnlockStore.Device {
     static let iPhone = UnlockStore.Device(
-        hasBiometry: { UnlockKey.hasBiometry }, look: { await UnlockKey.look($0) },
+        look: { await UnlockKey.look($0) },
         feel: { Haptics.play($0 ? .success : .error) })
 }

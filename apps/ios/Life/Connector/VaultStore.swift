@@ -60,7 +60,7 @@ final class VaultStore {
     func unlockStatus(_ settings: SettingsView?) -> UnlockState {
         guard let life, let status, status.computer == life.pairedComputer else { return .unknown }
         return life.unlock.displayState(
-            settings, hasBiometry: status.biometry.available, isMissing: status.password == false)
+            settings, biometry: status.biometry, isMissing: status.password == false)
     }
 
     @ObservationIgnored private weak var life: LifeStore?

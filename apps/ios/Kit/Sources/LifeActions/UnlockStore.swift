@@ -49,13 +49,13 @@ public final class UnlockStore {
 
     /// What only the app can ask of this iPhone: biometrics and a tap back.
     public struct Device: Sendable {
-        let hasBiometry: @MainActor @Sendable () -> Bool
+        let hasBiometry: (@MainActor @Sendable () -> Bool)?
         let look: @Sendable (String) async -> Look
         /// True: it opened.
         let feel: @MainActor @Sendable (Bool) -> Void
 
         @preconcurrency public init(
-            hasBiometry: @escaping @MainActor @Sendable () -> Bool, look: @escaping @Sendable (String) async -> Look,
+            hasBiometry: (@MainActor @Sendable () -> Bool)? = nil, look: @escaping @Sendable (String) async -> Look,
             feel: @escaping @MainActor @Sendable (Bool) -> Void = { _ in /* none here */ }
         ) {
             (self.hasBiometry, self.look, self.feel) = (hasBiometry, look, feel)
@@ -102,7 +102,7 @@ public final class UnlockStore {
     private var returns = 0
     public var hasBiometry: Bool {
         _ = returns
-        return device.hasBiometry()
+        return device.hasBiometry?() ?? PhoneBiometry.current.available
     }
     public func cameBack() { returns += 1 }
     public var isBusy: Bool { phase != .idle && phase != .unlocked }
@@ -119,8 +119,13 @@ public final class UnlockStore {
         displayState(view, hasBiometry: hasBiometry, isMissing: link != nil && !hasPassword)
     }
 
+    /// The injected device supplies both display and action checks in synthetic runs.
+    public func displayState(_ view: SettingsView?, biometry: PhoneBiometry, isMissing: Bool) -> UnlockState {
+        displayState(view, hasBiometry: device.hasBiometry?() ?? biometry.available, isMissing: isMissing)
+    }
+
     /// Rendering uses the last metadata read. A tap still calls state(_:) with fresh device checks.
-    public func displayState(_ view: SettingsView?, hasBiometry: Bool, isMissing: Bool) -> UnlockState {
+    private func displayState(_ view: SettingsView?, hasBiometry: Bool, isMissing: Bool) -> UnlockState {
         var held = memory
         if held.hasPassword, isMissing { held.forgot(held.again) }
         return UnlockState.of(
