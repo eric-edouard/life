@@ -52,6 +52,9 @@ const NOT_APPENDS: Record<string, string> = {
   // His yes of 17 Dec 2026: v1 → v2 once, whole, under the lock, with a backup; deleted once run on his data.
   "memory/matters/convert-instructions-v2.ts:convertInstructionsToV2":
     "one-time v2 conversion under the lock",
+  // His yes of 2 Jan 2027: one retired icon on stored cards, whole, under both locks, with a backup.
+  "host/updates/convert-retired-plugin-icons.ts:convertRetiredPluginIcons":
+    "one-time icon conversion under the lock",
 };
 /** The modules that may hold the deletion door (`deleteFromMemory`): the CLI, the connector's door and the main session. */
 const DELETION_DOOR_IMPORTERS = ["host/acts/deletion-door.ts"];
