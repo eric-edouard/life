@@ -24,11 +24,12 @@ import type { FreshRead } from "../matters/matter-support";
 import type { MatterEventDraft } from "../matters/matter-writer";
 import { projectMatterDrafts } from "../matters/matter-writer";
 import { isDerivedRefOf } from "../refs/refs";
-import type { BuildContext, ObserveRejection } from "./matter-observer-actions";
-import {
-  isInstructionUnfounded,
-  ObserverAction,
-} from "./matter-observer-actions";
+import type {
+  BuildContext,
+  ObserveRejection,
+} from "./matter-observer-action-parts";
+import { ObserverAction } from "./matter-observer-action-parts";
+import { isInstructionUnfounded } from "./matter-observer-actions";
 import type { ObserverReaders, ShownStep } from "./matter-observer-readers";
 import type { ObserverReadResult } from "./matter-reread";
 import { ReadRequest } from "./matter-reread";

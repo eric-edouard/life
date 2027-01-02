@@ -11,7 +11,7 @@ import {
   matterItems,
   rankedMattersOf,
 } from "../lookups/read-open-items";
-import { dayLines } from "../reads/read-day";
+import { dayLines } from "../reads/day-format";
 import { isMailerHandle } from "../units/units";
 import type { MatterRecords, MatterStepNow } from "./matter-steps";
 import {

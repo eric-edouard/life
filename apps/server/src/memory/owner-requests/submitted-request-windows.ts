@@ -1,9 +1,10 @@
-import { CHANGED_DRAFT, REPLACED_WORK_REVISION } from "./draft-contest";
+import { CHANGED_DRAFT } from "./draft-contest";
+import { REPLACED_WORK_REVISION } from "./draft-revision-rules";
+import { actDueOf, actOutcomeOf } from "./submitted-request-acts";
 import type {
   SubmittedRequestForOwner,
   Withdrawn,
 } from "./submitted-request-events";
-import { actDueOf, actOutcomeOf } from "./submitted-request-state";
 
 /** Whether its asker did not withdraw it itself: he answered in its draft's chat himself or withdrew it by his word (`byOwner`), or another asker's card took its place (`replacedBy`; its own revision is its own act). */
 const isWithdrawnForIt = (w?: Withdrawn) =>

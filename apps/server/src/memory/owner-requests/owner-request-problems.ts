@@ -17,7 +17,7 @@ import type { MatterStepNow } from "../matters/matter-steps";
 import { openStepsOf } from "../matters/matter-steps";
 import { matterSubjectOf } from "../matters/matter-subject";
 import { lifeRefsOf } from "../refs/refs";
-import { draftPersonOf } from "./draft-ask";
+import { draftPersonOf } from "./draft-ask-parts";
 import {
   adminProblemOf,
   browserProblemOf,
@@ -39,14 +39,14 @@ import {
   isRedraftOf,
   Option,
 } from "./request-submission";
-import type { SubmittedRequestForOwner } from "./submitted-request-events";
 import {
   isDiscardOf,
   isDiscardedOf,
   isDroppedOf,
   isPlainNoOf,
   RESERVED_LIFE_OPTION_IDS,
-} from "./submitted-request-state";
+} from "./submitted-request-acts";
+import type { SubmittedRequestForOwner } from "./submitted-request-events";
 
 // What breaks a card's rules beyond its shape (`submitOwnerRequest`), in words the asking agent can fix, each naming the
 // ask page that explains it (`fetch("ask/<name>")`, `request-submission.ts`).

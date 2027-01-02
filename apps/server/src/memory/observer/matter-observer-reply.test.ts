@@ -13,8 +13,9 @@ import { matterNowFixture } from "../../test-data/test-matters";
 import type { MatterBatchItem } from "../matters/matter-candidates";
 import { screenChunk } from "./matter-arrival";
 import { observeMatter } from "./matter-observer";
-import type { BuildOutcome } from "./matter-observer-actions";
-import { buildObserverAction, ObserverAction } from "./matter-observer-actions";
+import type { BuildOutcome } from "./matter-observer-action-parts";
+import { ObserverAction } from "./matter-observer-action-parts";
+import { buildObserverAction } from "./matter-observer-actions";
 import { defaultObserverReaders } from "./matter-observer-readers";
 
 // Reply matters (`reply:<chat key>`): who wrote the message is in the matter even when the model names no one (the trust

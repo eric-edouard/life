@@ -19,10 +19,8 @@ import {
 } from "../../records/learned-skill";
 import { deletionsNow, refuseIfDeletedSince } from "../corrections/corrections";
 import { hiddenSourcesNow } from "../corrections/hidden-sources";
-import {
-  readLearnedSkillsCatalog,
-  sourceChannelOfSkillRef,
-} from "../reads/learned-skills";
+import { readLearnedSkillsCatalog } from "../reads/learned-skills";
+import { sourceChannelOfSkillRef } from "../reads/skill-evidence";
 import { begin, readsOf } from "../runs/run";
 import { LEARNED_SKILLS, LEARNED_SKILLS_STATE } from "../store/memory-paths";
 import type {

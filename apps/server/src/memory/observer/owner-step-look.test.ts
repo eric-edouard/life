@@ -62,12 +62,13 @@ import { messageUnits } from "../units/build-units";
 import { recordToldLife } from "../units/record-told-life";
 import { readToldLife, TOLD_LIFE } from "../units/told-life";
 import { voiceUnitId } from "../units/unit-ids";
-import { buildObserverAction, ObserverAction } from "./matter-observer-actions";
+import { ObserverAction } from "./matter-observer-action-parts";
+import { buildObserverAction } from "./matter-observer-actions";
 import type { ObserverReaders } from "./matter-observer-readers";
 import { defaultObserverReaders } from "./matter-observer-readers";
 import { readSourceAgain, unavailable } from "./matter-reread";
-import type { OwnerStepAsk } from "./owner-step-look";
 import { lookAtOwnerSteps, OWNER_STEP_SEEN } from "./owner-step-look";
+import type { OwnerStepAsk } from "./owner-step-look-parts";
 
 // Each case reads and writes real stores several times: a busy Mac takes longer than the default 5 s.
 setDefaultTimeout(60_000);

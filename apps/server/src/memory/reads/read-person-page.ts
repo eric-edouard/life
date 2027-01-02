@@ -90,18 +90,10 @@ import {
 } from "./person-page-parts";
 
 export {
-  type Dated,
-  ending,
-  evidenceRead,
-  heardEvidence,
   nowReads,
   offersOf,
-  orNone,
-  paged,
   type PartInputs,
   partLines,
-  type PersonalParts,
-  readOf,
 } from "./person-page-parts";
 
 // `bun life memory person [name]` and the connector's `read_people_and_organizations`: the people and organizations Life

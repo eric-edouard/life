@@ -14,7 +14,7 @@ import {
 } from "../reads/skill-guidance";
 import { LEARNED_SKILLS, SKILL_SELECTIONS } from "../store/memory-paths";
 import { MATTER_OBSERVER_PROMPT, observeMatter } from "./matter-observer";
-import { ObserverAction } from "./matter-observer-actions";
+import { ObserverAction } from "./matter-observer-action-parts";
 import type { ObserverReaders } from "./matter-observer-readers";
 import { unavailable } from "./matter-reread";
 

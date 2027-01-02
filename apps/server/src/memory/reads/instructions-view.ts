@@ -9,20 +9,22 @@ import { directoryPartiesOf, loadTruth } from "../identity/read-truth";
 import type {
   Effect,
   InstructionSubject,
-  OwnerInstruction,
-} from "../matters/instructions";
+} from "../matters/instruction-schemas";
 import {
-  decidingOf,
   EFFECT_LABELS,
   EFFECTS,
+  NO_EFFECT_LABEL,
+} from "../matters/instruction-schemas";
+import type { OwnerInstruction } from "../matters/instructions";
+import {
+  decidingOf,
   effectOf,
   instructionHistoryOf,
   instructionsNow,
   instructionsOn,
-  NO_EFFECT_LABEL,
+  lifePreferencesOf,
   onMattersNow,
   readInstructions,
-  lifePreferencesOf,
 } from "../matters/instructions";
 import { CARD_MAX_HOLD_HOURS } from "../matters/interruption-level";
 import { readMergedInto, readOpenMatters } from "../matters/matter-index-reads";

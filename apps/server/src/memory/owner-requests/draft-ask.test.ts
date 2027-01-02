@@ -34,11 +34,11 @@ import { fakeMessaging, TAKES_ALL } from "../../test-data/messaging-fake";
 import { StoredDraft } from "../asks/draft";
 import { readPeople } from "../people/read-people";
 import { INFERRED } from "../store/memory-paths";
+import { resolveDraft } from "./draft-ask";
 import {
   chatTakesLinesOf,
-  resolveDraft,
   withoutNeedlessTranslation,
-} from "./draft-ask";
+} from "./draft-ask-parts";
 import { sendDraft } from "./draft-send";
 import { cloneToSend } from "./send-files";
 

@@ -60,12 +60,7 @@ import {
 } from "./day-format";
 import { byTime, paid, paymentLine, placedOn } from "./payments";
 
-export {
-  coveredLines,
-  DAY_SECTIONS,
-  dayLines,
-  type DayParts,
-} from "./day-format";
+export { coveredLines, dayLines, type DayParts } from "./day-format";
 
 // `bun life memory day <date>` and the connector's `read_day`: what happened that day (its episodes), what is due, its
 // units (recorded conversations among them), its key observations and what Life changed.

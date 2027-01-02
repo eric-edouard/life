@@ -100,5 +100,3 @@ export async function readPaymentDays(q: {
       .map(([r, spent]) => `- ${named({ speaker: r })}: ${euros(spent)}`),
   ]);
 }
-
-export { paymentDayOf, paymentWordsOf } from "./payments";

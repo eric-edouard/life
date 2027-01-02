@@ -46,15 +46,6 @@ import {
   withoutLifeQuotesOn,
 } from "./matter-reread";
 
-export {
-  type BuildContext,
-  type BuildOutcome,
-  NO_SUCH_INSTRUCTION,
-  ObserverAction,
-  type ObserveRejection,
-  type RoundNotes,
-} from "./matter-observer-action-parts";
-
 // Action schemas, evidence checks, and `MatterEventDraft` builders for the v12 matter observer.
 
 function buildCloseOrClosing(

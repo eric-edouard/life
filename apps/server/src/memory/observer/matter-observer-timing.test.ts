@@ -2,8 +2,9 @@ import { describe, expect, it } from "bun:test";
 
 import type { MatterNow, RawRef } from "../../records/matter-event";
 import { matterNowFixture } from "../../test-data/test-matters";
-import type { BuildOutcome } from "./matter-observer-actions";
-import { buildObserverAction, ObserverAction } from "./matter-observer-actions";
+import type { BuildOutcome } from "./matter-observer-action-parts";
+import { ObserverAction } from "./matter-observer-action-parts";
+import { buildObserverAction } from "./matter-observer-actions";
 
 const AT = "2026-12-02T10:00:00.000Z";
 const source: RawRef = {

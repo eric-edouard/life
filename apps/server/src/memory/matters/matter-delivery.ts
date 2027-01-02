@@ -32,8 +32,6 @@ import {
 } from "./matter-index-reads";
 import { matterSubjectOf } from "./matter-subject";
 
-export type { MatterOverrides } from "./matter-attention";
-
 /** Life's mark that it showed him a matter (offered, pushed, or his Later): when, and the deadline and sources shown. */
 export interface DeliveryMark {
   at: string;

@@ -32,14 +32,9 @@ import {
   SUPERSESSIONS,
   UNITS,
 } from "../store/memory-paths";
-import {
-  changeFeed,
-  feedPage,
-  fileSource,
-  listSource,
-  matchesFilter,
-  readObservation,
-} from "./changes";
+import { matchesFilter } from "./change-feed-items";
+import { changeFeed, readObservation } from "./changes";
+import { feedPage, fileSource, listSource } from "./feed-page";
 
 /** A feed source of `lines` as they are now. */
 const asSource = (s: { lines: string[]; name: string }) =>

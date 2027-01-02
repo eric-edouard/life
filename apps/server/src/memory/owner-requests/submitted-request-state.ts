@@ -46,7 +46,6 @@ export {
   actOfOption,
   actOutcomeOf,
   draftReplyOutcomeOf,
-  isDiscardOf,
   isDiscardedOf,
   isDroppedOf,
   isPlainNoOf,
@@ -54,9 +53,7 @@ export {
   openNotSentOf,
   OWNER_ANSWER_ACTS,
   RESERVED_LIFE_OPTION_IDS,
-  sendsAheadEndOf,
   sinceOf,
-  withOutcomeOf,
 } from "./submitted-request-acts";
 
 // A request as stored, read: its lines folded in order into `SubmittedRequestForOwner`s (the first answer, withdrawal and end

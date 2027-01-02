@@ -354,5 +354,3 @@ export function workerSkillLines(
       ]
     : [];
 }
-
-export { readLearnedSkillsCatalog } from "./learned-skills";

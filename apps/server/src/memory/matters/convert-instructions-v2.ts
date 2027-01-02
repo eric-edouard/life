@@ -10,9 +10,9 @@ import { LIFE_STATE_DIR } from "../../core/paths";
 import { isAppState } from "../../core/platform";
 import { commitMemory } from "../store/commit-memory";
 import { locked } from "../store/memory-lock";
-import type { Effect } from "./instructions";
+import type { Effect } from "./instruction-schemas";
+import { EFFECTS } from "./instruction-schemas";
 import {
-  EFFECTS,
   INSTRUCTIONS,
   OwnerInstruction,
   withInstructionLock,
