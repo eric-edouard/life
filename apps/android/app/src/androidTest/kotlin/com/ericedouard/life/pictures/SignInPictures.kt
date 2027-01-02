@@ -157,7 +157,8 @@ class SignInPictures : Pictures() {
         scrollTo("Your Vault")
         tap("Your Vault")
         scrollTo("Install 1Password")
-        see("Disconnect")
+        scrollTo("Disconnect")
+        check(countOf("Disconnect") == 1)
     }
 
     @Test fun onePasswordConnecting() = at("saved-logins-connect", "Settings, Your Vault", "Connect tapped: the three steps and the field for the token.", "security", Light, LargeText, life = {
