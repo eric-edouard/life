@@ -87,6 +87,7 @@ class HeyLifeLiveCoordinator(
     private var recordingWaitJob: Job? = null
     private var capJob: Job? = null
     private var liveJob: Job? = null
+    private var warmRequestEndJob: Job? = null
     private var verifyJob: Job? = null
     private var speculativeTimerJob: Job? = null
     private var speculativeVerify: SpeculativeVerify? = null
@@ -235,6 +236,7 @@ class HeyLifeLiveCoordinator(
             speechStartMs = current.wakeStartMs,
             wroteAtMs = throughMs,
             isClosed = current.isClosed,
+            byTap = true,
             isPartlyUnconfirmed = false,
         )
         verifyJob = scope.launch {
@@ -617,6 +619,29 @@ class HeyLifeLiveCoordinator(
             candidate?.job?.cancel()
             return
         }
+        warmRequestEndJob?.cancel()
+        warmRequestEndJob = null
+        val previewWords = session.state?.words?.trim()?.takeIf { it.isNotEmpty() }
+        val currentWakeStart = session.state?.wakeStartMs
+        val speechEndMs = session.lastVoiceMs ?: throughMs
+        val pTo = previewToMs
+        if (!isContinuation && !closed && !isDictating() && previewWords != null &&
+            currentWakeStart != null && speechEndMs != null && pTo != null && pTo >= speechEndMs
+        ) {
+            val quietEndMs = maxOf(pTo, windowEndMs ?: speechEndMs)
+            warmRequestEndJob = scope.launch {
+                if (pairingId() != activePairing || isDictating() || isQuiet(currentWakeStart, quietEndMs)) {
+                    return@launch
+                }
+                try {
+                    fetchRequestEnd(listOf(previewWords))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    // Best-effort cache warm only.
+                }
+            }
+        }
         verifyJob?.cancel()
         verifyJob = scope.launch {
             if (isDictating()) {
@@ -780,6 +805,7 @@ class HeyLifeLiveCoordinator(
         silenceJob?.cancel(); silenceJob = null
         capJob?.cancel(); capJob = null
         liveJob?.cancel(); liveJob = null
+        warmRequestEndJob?.cancel(); warmRequestEndJob = null
         verifyJob?.cancel(); verifyJob = null
         requestEndJob?.cancel(); requestEndJob = null
     }

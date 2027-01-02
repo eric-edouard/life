@@ -68,7 +68,7 @@ private let request: [(String, TimeInterval, TimeInterval)] = [("Hey Life,", 0.1
                 frames: { [self] in voice.hear($0, start: $1).frames },
                 followWords: { _, _, _, _ in /* No live words here. */ },
                 requestEnd: { [self] in await requestEndAnswer($0) },
-                verifiedWords: { [self] _, through, within, onSkip, verify in
+                verifiedWords: { [self] _, through, _, within, onSkip, verify in
                     if await MainActor.run(body: { checkTakes >= within }) {
                         onSkip("timeout")
                         return nil
@@ -80,7 +80,7 @@ private let request: [(String, TimeInterval, TimeInterval)] = [("Hey Life,", 0.1
                     }
                     return .init(text: text, audioStart: t0, audioEnd: t0.addingTimeInterval(3))
                 },
-                speculativeVerifiedWords: { [self] _, through, within, onSkip, verify in
+                speculativeVerifiedWords: { [self] _, through, _, within, onSkip, verify in
                     guard await MainActor.run(body: { enablesSpeculative }) else { return nil }
                     if await MainActor.run(body: { checkTakes >= within }) {
                         onSkip("timeout")
@@ -826,6 +826,34 @@ private let request: [(String, TimeInterval, TimeInterval)] = [("Hey Life,", 0.1
         #expect(world.sent == ["Hey Life, call the bank"])
         #expect(world.checks == 2)
         #expect(world.checkedThrough == [t0.addingTimeInterval(2.0)])
+    }
+
+    @Test func speculativeVerifyAdoptsInSteadyNoisyRoomUsingPreThroughAmbientFloor() async {
+        let world = World()
+        world.enablesSpeculative = true
+        world.wake()
+        // Noisy room: 1.0 s loud, then 0.6 s of steady 0.14 ambient floor (below speechLevel 0.42).
+        await world.page(at: 0, .init(repeating: loud, count: 10) + .init(repeating: 0.14, count: 6))
+        #expect(world.checks == 1)
+
+        // Post-through steady ambient hum (0.18 < min(0.14 * 1.8, 0.42 * 0.65) = 0.252) adopts with 0 extra checks.
+        await world.page(at: 1.6, [0.18] + .init(repeating: 0.14, count: 7))
+        #expect(world.sent == ["Hey Life, call the bank"])
+        #expect(world.checks == 1)
+    }
+
+    @Test func cutWarmsRequestEndInParallelOnlyWhenPreviewCoversSpeechEnd() async throws {
+        let world = World()
+        world.requestEnds = [1]
+        world.wake()
+        let ask = try #require(world.asks.shown?.id)
+        // Preview already covers speechEnd (t0 + 1.0) -> cut() warms requestEnd once in parallel.
+        world.run.heardLiveWords(
+            .init(
+                ask: ask, words: "Hey Life, check my calendar",
+                timed: [], audioStart: t0, audioEnd: t0.addingTimeInterval(1.2)))
+        await world.page(at: 0, .init(repeating: loud, count: 10) + .init(repeating: silent, count: 14))
+        #expect(world.questions.contains(["Hey Life, check my calendar"]))
     }
 
     @Test func speculativeVerifyBlocksAdoptionWhenQuietRangeStartsBeforeFullQuiet() async {

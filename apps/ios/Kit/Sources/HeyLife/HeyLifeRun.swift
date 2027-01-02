@@ -26,7 +26,8 @@ public final class HeyLifeRun {
 
     public typealias VerifiedWords =
         @Sendable (
-            _ ask: UUID, _ through: Date, _ within: Duration, _ onSkip: @escaping @Sendable (String) -> Void,
+            _ ask: UUID, _ through: Date, _ speechEnd: Date?, _ within: Duration,
+            _ onSkip: @escaping @Sendable (String) -> Void,
             _ verify: @escaping HeyLifeLiveWords.Verify
         ) async -> HeyLifeLiveWords.VerifiedWords?
 
@@ -176,6 +177,8 @@ public final class HeyLifeRun {
     public func cancelCheck() {
         verifyingTask?.cancel()
         verifyingTask = nil
+        warmRequestEndTask?.cancel()
+        warmRequestEndTask = nil
         silenceWatchdog?.cancel()
         silenceWatchdog = nil
         cancelSpeculative()
@@ -320,6 +323,7 @@ public final class HeyLifeRun {
         }
         let end = speechEnd?.end.heard(start: start, levels: frames, duration: duration)
         let pageEnd = start.addingTimeInterval(duration)
+        recordQuietFloor(wake: wake, start: start, pageEnd: pageEnd, frames: frames)
         observeSpeculativeFrames(askId: ask.id, wake: wake, start: start, pageEnd: pageEnd, frames: frames)
         if let end {
             turnRecord?.ended(
@@ -338,8 +342,12 @@ public final class HeyLifeRun {
 
     /// Minimum silence past `lastLoud` before firing a speculative verification (still never sent until full `quiet`).
     private static let speculativeQuiet: TimeInterval = 0.5
-    /// Strict per-100ms silence ceiling past speculative `through`: any frame at or above this forces a full re-verify.
+    /// Strict per-100ms silence ceiling past speculative `through` in a quiet room; raised safely against steady ambient
+    /// noise observed before `through` (capped well below `speechLevel`).
     private static let speculativeSilenceCeiling: Double = 0.1
+    private var quietFloor: (wake: SpokenAskState.Wake, lastLoud: Date, minLevel: Double)?
+    private var latestPreview: (ask: UUID, words: String, end: Date)?
+    private var warmRequestEndTask: Task<Void, Never>?
 
     private struct SpeculativeResult: Sendable {
         let verified: HeyLifeLiveWords.VerifiedWords?
@@ -355,6 +363,7 @@ public final class HeyLifeRun {
         let speechEnd: Date
         let through: Date
         let isContinuation: Bool
+        let ambientFloor: Double?
         var sawAudioPastThrough = false
         var sawSoftEnergyPastThrough = false
         let task: Task<SpeculativeResult, Never>
@@ -396,6 +405,17 @@ public final class HeyLifeRun {
         speculativeCheck = nil
     }
 
+    private func recordQuietFloor(wake: SpokenAskState.Wake, start: Date, pageEnd: Date, frames: [Double]) {
+        guard let lastLoud = speechEnd?.wake == wake ? speechEnd?.end.lastLoud : nil else { return }
+        if quietFloor?.wake != wake || quietFloor?.lastLoud != lastLoud { quietFloor = nil }
+        for (index, level) in frames.enumerated() where level < SpokenAskState.speechLevel {
+            let frameStart = start.addingTimeInterval(Double(index) * HeyLifeSpeechEnd.frame)
+            guard frameStart >= lastLoud, frameStart < pageEnd else { continue }
+            let next = quietFloor.map { min($0.minLevel, level) } ?? level
+            quietFloor = (wake, lastLoud, next)
+        }
+    }
+
     private func observeSpeculativeFrames(
         askId: UUID, wake: SpokenAskState.Wake, start: Date, pageEnd: Date, frames: [Double]
     ) {
@@ -405,13 +425,17 @@ public final class HeyLifeRun {
             cancelSpeculative()
             return
         }
+        let ceiling =
+            spec.ambientFloor.map {
+                max(Self.speculativeSilenceCeiling, min($0 * 1.8, SpokenAskState.speechLevel * 0.65))
+            } ?? Self.speculativeSilenceCeiling
         let fullThrough = spec.speechEnd.addingTimeInterval(Self.speechPadding)
         if pageEnd > spec.through {
             spec.sawAudioPastThrough = true
             for (index, level) in frames.enumerated() {
                 let frameStart = start.addingTimeInterval(Double(index) * HeyLifeSpeechEnd.frame)
                 let frameEnd = min(start.addingTimeInterval(Double(index + 1) * HeyLifeSpeechEnd.frame), pageEnd)
-                if frameEnd > spec.through, frameStart < fullThrough, level >= Self.speculativeSilenceCeiling {
+                if frameEnd > spec.through, frameStart < fullThrough, level >= ceiling {
                     spec.sawSoftEnergyPastThrough = true
                     break
                 }
@@ -483,13 +507,15 @@ public final class HeyLifeRun {
                 return verdict.text
             }
             let localSkip = VerdictWhy()
-            let verified = await runner(ask, through, Self.verdictWait, { localSkip.set($0) }, verify)
+            let verified = await runner(ask, through, speechEnd, Self.verdictWait, { localSkip.set($0) }, verify)
             return SpeculativeResult(
                 verified: verified, why: why.value, localSkip: localSkip.value,
                 isPartlyUnconfirmed: isPartlyUnconfirmed.withLock { $0 }, timingFields: timing.fields)
         }
+        let floor = quietFloor?.wake == wake && quietFloor?.lastLoud == speechEnd ? quietFloor?.minLevel : nil
         speculativeCheck = SpeculativeCheck(
-            ask: ask, wake: wake, speechEnd: speechEnd, through: through, isContinuation: isContinuation, task: task)
+            ask: ask, wake: wake, speechEnd: speechEnd, through: through, isContinuation: isContinuation,
+            ambientFloor: floor, task: task)
         guard !isContinuation else { return }
         Task { [weak self] in
             let result = await task.value
@@ -561,6 +587,14 @@ public final class HeyLifeRun {
         }
         needs.checking(ask, .confirming, end, nil)
         needs.speechEnded(wake.start, end, request)
+        warmRequestEndTask?.cancel()
+        warmRequestEndTask = nil
+        if !isContinuation, !isHeld, request == nil,
+            let preview = latestPreview, preview.ask == ask, !preview.words.isEmpty, preview.end >= end
+        {
+            let words = preview.words
+            warmRequestEndTask = Task { [needs] in _ = await needs.requestEnd([words]) }
+        }
         verifyingTask = Task {
             /// Why only the recording can still start his request; nil when it isn't waited for.
             let reason: String?
@@ -699,7 +733,8 @@ public final class HeyLifeRun {
             return verdict.text
         }
         let localSkip = VerdictWhy()
-        let verified = await needs.verifiedWords(ask, through, Self.verdictWait, { localSkip.set($0) }, verify)
+        let verified = await needs.verifiedWords(
+            ask, through, speechEnd, Self.verdictWait, { localSkip.set($0) }, verify)
         return finishVerifiedWords(
             ask: ask, speechEnd: speechEnd, verified: verified, why: why.value, localSkip: localSkip.value,
             isPartlyUnconfirmed: isPartlyUnconfirmed.withLock { $0 }, timingFields: timing.fields)
@@ -776,6 +811,10 @@ public final class HeyLifeRun {
     private var liveWordsLogged: UUID?
 
     public func heardLiveWords(_ preview: HeyLifeLiveWords.Preview) {
+        let trimmed = preview.words.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty {
+            latestPreview = (preview.ask, trimmed, preview.audioEnd)
+        }
         needs.heardWords(preview)
         followRequestEnd(preview)
         guard liveWordsLogged != preview.ask, let shown = needs.shown(), shown.id == preview.ask,
