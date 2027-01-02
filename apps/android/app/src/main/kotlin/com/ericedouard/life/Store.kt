@@ -263,7 +263,7 @@ class Store(internal val context: Context) {
     )
     val phoneBuild: String = com.ericedouard.life.BuildConfig.VERSION_CODE.toString()
 
-    val uiFailures = com.ericedouard.life.settings.phone.UiFailureTracker(
+    val uiFailures = com.ericedouard.life.connector.UiFailureTracker(
         phoneBuild = phoneBuild,
     )
 
@@ -275,7 +275,7 @@ class Store(internal val context: Context) {
         }
     }
 
-    internal val heldReports = com.ericedouard.life.settings.phone.HeldReports(
+    internal val heldReports = com.ericedouard.life.connector.HeldReports(
         read = { prefs.getString(HELD_REPORTS_KEY, null) },
         write = { held -> prefs.edit { if (held == null) remove(HELD_REPORTS_KEY) else putString(HELD_REPORTS_KEY, held) } },
     )
@@ -661,7 +661,7 @@ class Store(internal val context: Context) {
     /** The app's one shared audio player, keyed on the **voice server** pairing identity (not Life's connector pairing). */
     val playback by lazy { createPlayback() }
 
-    internal fun voicePairingId(voice: com.ericedouard.life.Pairing): String = voicePairingKey(voice)
+    internal fun voicePairingId(voice: Pairing): String = voicePairingKey(voice)
 
     val pushToken by lazy { createPushToken() }
 
@@ -810,5 +810,5 @@ class Store(internal val context: Context) {
 }
 
 /** Stable identity of a voice-server pairing (distinct from Life's connector pairing; changes on server, mac, or local queue). */
-internal fun voicePairingKey(voice: com.ericedouard.life.Pairing): String =
+internal fun voicePairingKey(voice: Pairing): String =
     "${voice.server}|${voice.macLink?.mac.orEmpty()}|${voice.localId}"

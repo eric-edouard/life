@@ -339,7 +339,7 @@ class CardPage(
                             adminRuns = app.store.adminRuns,
                             onOpenComputerScreen = { app.pages.open(ComputerScreenPage(it)) },
                             onOpenBrowserTurn = { app.pages.open(BrowserTurnPage(it)) },
-                            onOpenEncryption = { app.pages.open(com.ericedouard.life.settings.EncryptionPage) },
+                            onOpenEncryption = { app.pages.open(com.ericedouard.life.settings.hub.EncryptionPage) },
                             onChooseCalendar = { app.openSettings(CALENDAR_SETTING) },
                             onSignInNetwork = { net ->
                                 app.openSettings(SettingsOpening(listOf(SettingsPath.ReconnectNetwork(net, NetworkName.of(net)))))

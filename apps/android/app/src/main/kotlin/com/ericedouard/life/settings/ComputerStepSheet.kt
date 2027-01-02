@@ -52,6 +52,14 @@ import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.answers.AnswerResult
 import com.ericedouard.life.connector.LifeError
+import com.ericedouard.life.settings.phone.ComputerStepStage
+import com.ericedouard.life.settings.phone.ComputerSystem
+import com.ericedouard.life.settings.phone.DraftSignIn
+import com.ericedouard.life.settings.phone.FinishLine
+import com.ericedouard.life.settings.phone.FinishStage
+import com.ericedouard.life.settings.phone.FinishStep
+import com.ericedouard.life.settings.phone.FinishWindow
+import com.ericedouard.life.settings.phone.stage
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body

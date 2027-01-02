@@ -1,5 +1,6 @@
 package com.ericedouard.life.settings.phone
 
+import com.ericedouard.life.pendant.HeyLifeReadiness
 import com.ericedouard.life.settings.Integration
 
 /**

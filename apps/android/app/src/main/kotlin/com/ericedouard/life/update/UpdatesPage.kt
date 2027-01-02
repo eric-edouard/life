@@ -45,6 +45,7 @@ import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.SettingsPathOwner
 import com.ericedouard.life.settings.SettingsView
 import com.ericedouard.life.settings.WhileInFront
+import com.ericedouard.life.settings.hub.SettingsPathPage
 import com.ericedouard.life.settings.inset
 import com.ericedouard.life.settings.isOn
 import com.ericedouard.life.settings.phone.ComputerState

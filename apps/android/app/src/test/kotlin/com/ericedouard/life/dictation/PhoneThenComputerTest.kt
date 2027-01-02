@@ -1,6 +1,6 @@
 package com.ericedouard.life.dictation
 
-import com.ericedouard.life.settings.phone.HeldReports
+import com.ericedouard.life.connector.HeldReports
 import java.net.ConnectException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

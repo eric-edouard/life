@@ -63,7 +63,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.ui.res.painterResource
 import com.ericedouard.life.R
 import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.settings.phone.ComputerStepSheet
 import com.ericedouard.life.settings.privacy.GoogleSignIn
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
