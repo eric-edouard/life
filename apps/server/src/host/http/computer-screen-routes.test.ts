@@ -337,9 +337,6 @@ function rig(change: Partial<ComputerScreenDeps> = {}) {
       "";
     return {
       ...opened,
-      fillsCard: /x-life-fills-card: 1/iu.test(
-        Buffer.concat(got).toString("latin1")
-      ),
       id,
       /** The view's last word, once its stream ended. */
       why: async () => {
@@ -422,7 +419,6 @@ test("computer-screen-callers: an agent, another paired app, and his phone's own
       ["GET", "/computer-screen"],
       ["GET", "/computer-screen/still"],
       ["GET", "/computer-screen/clipboard?view=v1"],
-      ["POST", "/computer-screen/card"],
       ["POST", "/computer-screen/input"],
       ["POST", "/computer-screen/clipboard"],
     ] as const) {
@@ -442,9 +438,6 @@ test("computer-screen-callers: an agent, another paired app, and his phone's own
   expect(
     (await fetch(`${url}/input`, { body: "{}", headers, method: "POST" }))
       .status
-  ).toBe(403);
-  expect(
-    (await fetch(`${url}/card`, { body: "{}", headers, method: "POST" })).status
   ).toBe(403);
   expect(
     (await fetch(`${url}/clipboard`, { body: "{}", headers, method: "POST" }))
@@ -851,99 +844,6 @@ test("computer-still-hung: a helper that never answers is killed at its limit, a
   command = [process.execPath, helper, join(dir, "log")];
   expect((await r.still()).status).toBe(200);
 }, 20_000);
-
-test("card: only the open view of an unlocked computer, whole valid parts, and never a word of it back", async () => {
-  const typed: unknown[] = [];
-  let isLocked = false;
-  let isHis = false;
-  let isBroken = false;
-  let mayStillType = (): boolean => false;
-  const typing = Promise.withResolvers<null>();
-  const letGo = Promise.withResolvers<null>();
-  const r = rig({
-    fillCard: async (parts, isTapped, mayGoOn) => {
-      mayStillType = mayGoOn;
-      if (parts[0]?.part === "holder") {
-        typing.resolve(null);
-        await letGo.promise;
-      }
-      if (isBroken) {
-        throw new Error("the page went away");
-      }
-      typed.push({ isTapped, parts });
-      return parts.map((p) => p.part);
-    },
-    isBrowserHis: () => isHis,
-    isLocked: () => Promise.resolve(isLocked),
-  });
-  const said = async (sent: ReturnType<typeof r.exchange>) => {
-    let all = "";
-    for await (const chunk of { [Symbol.asyncIterator]: () => sent.reader }) {
-      all += String(chunk);
-    }
-    expect(all).not.toContain("4242");
-    return [Number(all.split(" ")[1]), all.split("\r\n\r\n")[1]];
-  };
-  const fill = async (payload: Extra) =>
-    await said(r.exchange("POST", "/computer-screen/card", PHONE, payload));
-  const number = { part: "number", value: "4242424242424242" };
-  const expiry = { part: "expiry", value: "08/29" };
-  expect(await fill({ parts: [number], view: "none" })).toEqual([
-    409,
-    "no-view",
-  ]);
-  const before = await r.view();
-  expect(before.fillsCard).toBe(false);
-  isHis = true;
-  const view = await r.view();
-  expect(view.fillsCard).toBe(true);
-  expect(await before.why()).toBe("another");
-  const { id } = view;
-  for (const parts of [
-    [],
-    [{ part: "number", value: "4242 4242" }],
-    [{ part: "expiry", value: "13/29" }],
-    [{ part: "code", value: "12345" }],
-    [{ part: "holder", value: " \n" }],
-    [{ part: "pin", value: "1234" }],
-    [number, number],
-  ]) {
-    expect(await fill({ parts, view: id })).toEqual([400, "not a card"]);
-  }
-  expect(
-    await fill({ isTapped: true, parts: [number, expiry], view: id })
-  ).toEqual([400, "not a card"]);
-  expect(typed).toEqual([]);
-  expect(await fill({ parts: [number, expiry], view: id })).toEqual([
-    200,
-    '{"filled":["number","expiry"]}',
-  ]);
-  expect(await fill({ isTapped: true, parts: [expiry], view: id })).toEqual([
-    200,
-    '{"filled":["expiry"]}',
-  ]);
-  expect(typed).toEqual([
-    { isTapped: false, parts: [number, expiry] },
-    { isTapped: true, parts: [expiry] },
-  ]);
-  isBroken = true;
-  expect(await fill({ parts: [number], view: id })).toEqual([409, "failed"]);
-  isLocked = true;
-  expect(await fill({ parts: [number], view: id })).toEqual([409, "locked"]);
-  expect(typed).toHaveLength(2);
-  // One at a time, and nothing more is typed once he closes the screen.
-  [isBroken, isLocked] = [false, false];
-  const slow = fill({ parts: [{ part: "holder", value: "Ines" }], view: id });
-  await typing.promise;
-  expect(await fill({ parts: [number], view: id })).toEqual([409, "failed"]);
-  expect(mayStillType()).toBe(true);
-  expect(await r.post({ batch: 1, end: true, view: id })).toBe(200);
-  expect(await view.why()).toBe("closed");
-  expect(mayStillType()).toBe(false);
-  letGo.resolve(null);
-  expect(await slow).toEqual([200, '{"filled":["holder"]}']);
-  await helperGone(r);
-});
 
 test("computer-clipboard: reads and writes UTF-8 text within 64 KB for the active view, and rejects empty, oversized, and wrong-view calls", async () => {
   const r = rig();

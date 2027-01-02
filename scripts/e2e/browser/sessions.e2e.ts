@@ -17,7 +17,9 @@ import {
 } from "../../../apps/server/src/host/platform/browser-broker";
 import {
   closeBrowserSessions,
-  fillCard,
+  closeOwnerBrowser,
+  fillOwnerBrowserCard,
+  lookAtOwnerBrowser,
   runBrowserUse,
 } from "../../../apps/server/src/host/platform/browser-sessions";
 import { parseScriptArgs } from "../../shared/script-cli";
@@ -65,8 +67,8 @@ let launched: IsolatedBrowserSession | undefined;
 const words = async (
   use: Parameters<typeof runBrowserUse>[0]
 ): Promise<string> => {
-  const answer = await runBrowserUse(use, async (options) => {
-    launched = await launchIsolatedBrowser({ executablePath, ...options });
+  const answer = await runBrowserUse(use, async () => {
+    launched = await launchIsolatedBrowser({ executablePath });
     noteProfiles();
     return launched;
   });
@@ -101,21 +103,8 @@ const noteProfiles = (): void => {
 /** How many of them are still on disk, the folder itself and not only its marker. */
 const leftProfiles = (): number =>
   [...profiles].filter((folder) => existsSync(folder)).length;
-/** Whether Life's browser is the app in front on this Mac. */
-const isBrowserInFront = (): boolean => {
-  const front = execFileSync("/usr/bin/lsappinfo", ["front"]).toString().trim();
-  return execFileSync("/usr/bin/lsappinfo", ["info", "-only", "name", front])
-    .toString()
-    .includes("Chrome for Testing");
-};
-const startedOn = async (url: string, isShopping?: true): Promise<string> =>
-  /session: (\S+)/u.exec(
-    await words({
-      kind: "start",
-      ...(isShopping === true ? { isShopping } : {}),
-      url,
-    })
-  )?.[1] ?? "";
+const startedOn = async (url: string): Promise<string> =>
+  /session: (\S+)/u.exec(await words({ kind: "start", url }))?.[1] ?? "";
 
 try {
   await provePageLoads({ executablePath });
@@ -181,58 +170,8 @@ try {
   assert.deepEqual([first.status, second.status], ["fulfilled", "rejected"]);
   assert.equal(await words({ id, kind: "close" }), "Closed.");
   await assert.rejects(words({ id, kind: "look" }), /start again/u);
-  // Shopping: hidden and usable, then his alone.
-  await assert.rejects(
-    words({ id: await startedOn(at("/")), kind: "hand" }),
-    /--shop/u
-  );
-  let cameInFront = false;
-  const watch = setInterval(() => {
-    cameInFront ||= isBrowserInFront();
-  }, 100);
-  const clicked = await startedOn(at("/"), true);
-  page = await words({ id: clicked, kind: "look" });
-  page = await words({
-    id: clicked,
-    kind: "click",
-    ref: refOf(page, "button: Vanish"),
-  });
-  assert.doesNotMatch(page, /button: Vanish/u);
-  page = await words({
-    id: clicked,
-    kind: "click",
-    ref: refOf(page, "link: Popup"),
-  });
-  assert.match(page, /title: Popup/u);
-  page = await words({ id: clicked, kind: "goto", url: at("/") });
-  page = await words({
-    id: clicked,
-    kind: "click",
-    ref: refOf(page, "button: Off"),
-  });
-  assert.match(page, /title: Home/u);
-  page = await words({
-    id: clicked,
-    kind: "click",
-    ref: refOf(page, "button: Opens"),
-  });
-  assert.match(page, /title: Popup/u);
-  page = await words({ id: clicked, kind: "goto", url: at("/") });
-  await words({
-    id: clicked,
-    kind: "select",
-    option: "Medium",
-    ref: refOf(page, "(?:combobox|select): Size"),
-  });
-  page = await words({ id: clicked, kind: "look" });
-  page = await words({
-    id: clicked,
-    kind: "click",
-    ref: refOf(page, "button: Go"),
-  });
-  assert.match(page, /found\?.*s=m/u);
-  await words({ id: clicked, kind: "close" });
-  const shop = await startedOn(at("/checkout"), true);
+  // Headless one-way checkout hand-over (`mode: "page"`): works without a desktop window or Screen Recording.
+  const shop = await startedOn(at("/checkout"));
   page = await words({ id: shop, kind: "look" });
   await words({
     id: shop,
@@ -240,9 +179,6 @@ try {
     ref: refOf(page, "textbox: Card"),
     text: "kept",
   });
-  clearInterval(watch);
-  assert.equal(cameInFront, false, "shopping came in front of him");
-  // Another tab at the same address, not the one in front: he must get the one the agent filled.
   assert.ok(launched !== undefined);
   const { send } = launched;
   const pagesNow = async (): Promise<string[]> =>
@@ -251,7 +187,6 @@ try {
       .map((t) => t.targetId);
   const [filled] = await pagesNow();
   assert.ok(filled !== undefined);
-  await send("Target.createTarget", { background: true, url: at("/checkout") });
   const inTab = async (
     targetId: string,
     expression: string
@@ -270,14 +205,10 @@ try {
       );
     return result.value;
   };
-  setSettings({ host: { screenOnPhone: false } });
-  await assert.rejects(words({ id: shop, kind: "hand" }), /still yours/u);
-  setSettings({ host: { screenOnPhone: true } });
   assert.match(
     await words({ id: shop, kind: "hand" }),
-    /owner has this browser[\s\S]*computerFocus: \{"height":0\.\d+/u
+    /"kind":"browser","mode":"page"/u
   );
-  assert.equal(isBrowserInFront(), true);
   for (const use of [
     { id: shop, kind: "look" },
     { id: shop, kind: "screenshot" },
@@ -287,19 +218,17 @@ try {
   ] as const) {
     await assert.rejects(runBrowserUse(use), /owner has this browser/u);
   }
-  // macOS takes a moment to open a minimised window.
-  const seenBy = clock().getTime() + 5000;
-  let shown = await inTab(filled, "document.visibilityState");
-  while (shown !== "visible" && clock().getTime() < seenBy) {
-    await Bun.sleep(100);
-    shown = await inTab(filled, "document.visibilityState");
-  }
-  assert.equal(shown, "visible");
+  const initialView = await lookAtOwnerBrowser(shop, undefined, {
+    canFillCard: true,
+    viewport: { height: 760, width: 400 },
+  });
+  assert.ok(typeof initialView === "object" && initialView.picture.length > 0);
+  assert.equal(initialView.canFillCard, true);
   assert.equal(
     await inTab(filled, 'document.querySelector("input").value'),
     "kept"
   );
-  // Fill card, in the frame of another site inside the shop's page.
+  // Fill card, in the frame of another site inside the shop's page (headless, no desktop window).
   await inTab(
     filled,
     `void document.body.insertAdjacentHTML("beforeend", '<iframe src="${at("/card-form").replace("localhost", "127.0.0.1")}"></iframe>')`
@@ -324,46 +253,48 @@ try {
       filled,
       `void (document.querySelector("iframe").style.cssText = "${style}")`
     );
-  // One tap fills only a form he can see.
   for (const hidden of ["opacity:0", "position:absolute;left:-9999px"]) {
     await styled(hidden);
     assert.deepEqual(
-      await fillCard([number, expiry, code], false, () => true),
+      await fillOwnerBrowserCard(
+        shop,
+        [number, expiry, code],
+        false,
+        () => true
+      ),
       []
     );
     assert.equal(await held(), ",,");
   }
   await styled("");
   await inTab(filled, 'void document.querySelector("iframe").scrollIntoView()');
-  // Nor one covered by something else in its own page; its own label may lie over it.
+  await Bun.sleep(200);
   await inTab(
     frame,
     `void document.body.insertAdjacentHTML("beforeend", '<p id="cover" style="position:fixed;inset:0;margin:0;background:#fff">Sale</p>')`
   );
   assert.deepEqual(
-    await fillCard([number, expiry, code], false, () => true),
+    await fillOwnerBrowserCard(shop, [number, expiry, code], false, () => true),
     []
   );
   await inTab(frame, "cover.remove()");
-  // Nor anything once he left the screen.
+  await Bun.sleep(200);
   await assert.rejects(
-    fillCard([number], false, () => false),
+    fillOwnerBrowserCard(shop, [number], false, () => false),
     /he left/u
   );
   assert.equal(await held(), ",,");
-  assert.deepEqual(await fillCard([number, expiry, code], false, () => true), [
-    "number",
-    "expiry",
-    "code",
-  ]);
+  assert.deepEqual(
+    await fillOwnerBrowserCard(shop, [number, expiry, code], false, () => true),
+    ["number", "expiry", "code"]
+  );
   assert.equal(await held(), "4242424242424242,08 / 29,123");
-  // Then one part at a time, into the field he taps.
   const put = async (
     field: string,
-    card: Parameters<typeof fillCard>[0][number]
+    card: Parameters<typeof fillOwnerBrowserCard>[1][number]
   ): Promise<unknown[]> => {
     await inTab(frame, `void document.getElementById("${field}").focus()`);
-    const said = await fillCard([card], true, () => true);
+    const said = await fillOwnerBrowserCard(shop, [card], true, () => true);
     return [
       said,
       await inTab(frame, `document.getElementById("${field}").value`),
@@ -383,34 +314,38 @@ try {
       [[], ""],
     ]
   );
-  // His popup asks him to confirm: Life must leave it to him. His yes fails if Life answered first.
-  const before = await pagesNow();
+  // Headless popup + JS confirm() dialog: surfaced on view.dialog without hanging Chrome, answered via action.dialog.
   await inTab(filled, 'void window.open("/popup")');
-  await Bun.sleep(1000);
-  const popup = (await pagesNow()).find((t) => !before.includes(t));
-  assert.ok(popup !== undefined);
-  // Attached first: a page waiting on its dialog answers nothing else.
-  const { sessionId: his } = z
-    .object({ sessionId: z.string() })
-    .parse(
-      await send("Target.attachToTarget", { flatten: true, targetId: popup })
-    );
-  await send("Page.enable", {}, his);
+  await Bun.sleep(500);
+  const popupView = await lookAtOwnerBrowser(shop, undefined, {
+    canFillCard: true,
+  });
+  assert.ok(typeof popupView === "object" && popupView.isPopup === true);
+  const popupId = (await pagesNow()).find((t) => t !== filled);
+  assert.ok(popupId !== undefined);
   await inTab(
-    popup,
+    popupId,
     'void setTimeout(() => { document.title = "said " + confirm("Pay?") }, 0)'
   );
-  await Bun.sleep(1000);
-  await send("Page.handleJavaScriptDialog", { accept: true }, his);
-  assert.equal(await inTab(popup, "document.title"), "said true");
+  await Bun.sleep(400);
+  const withDialog = await lookAtOwnerBrowser(shop, undefined, {
+    canFillCard: true,
+  });
+  assert.ok(
+    typeof withDialog === "object" && withDialog.dialog?.message === "Pay?"
+  );
+  const afterDialog = await lookAtOwnerBrowser(
+    shop,
+    { accept: true, generation: withDialog.generation, kind: "dialog" },
+    { canFillCard: true }
+  );
+  assert.ok(
+    typeof afterDialog === "object" && afterDialog.dialog === undefined
+  );
+  assert.equal(await inTab(popupId, "document.title"), "said true");
   assert.deepEqual(launched.takeDialogs(), []);
-  // He closes every window: its browser and profile go without waiting for the 30 minutes.
-  assert.equal(leftProfiles(), 2);
-  for (const targetId of await pagesNow()) {
-    await send("Target.closeTarget", { targetId });
-  }
-  await Bun.sleep(8000);
-  assert.equal(leftProfiles(), 1);
+  // Closing the card immediately closes the browser and wipes its profile.
+  await closeOwnerBrowser(shop);
   assert.equal(await words({ id: shop, kind: "close" }), "Already closed.");
   // A page that never answers again can't hold the close, nor the gateway's own stop.
   page = await words({ kind: "start", url: at("/hangs") });

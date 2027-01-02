@@ -15,7 +15,7 @@ import type { AdminUse } from "../asks/admin-command";
 import { readAdminUses } from "../asks/admin-command";
 import type { Cursor, StoredDraft } from "../asks/draft";
 import { latestCursorOf } from "../asks/draft";
-import { adminNeedOf, captchaNeedOf, signInNeedOf } from "../asks/needs";
+import { adminNeedOf, browserNeedOf, signInNeedOf } from "../asks/needs";
 import type { ReviewFileInput, StoredReviewFile } from "../asks/review-files";
 import { readRequestRefsProblem, readsOnce } from "../lookups/find-refs";
 import { effectOf } from "../matters/instructions";
@@ -448,9 +448,9 @@ export const SIGN_IN_IS_A_WORKERS =
 export const ADMIN_IS_A_WORKERS =
   "an `admin` card is a worker's, asked on its own assignment: only that worker is woken with how the command ended. Hand the task to a registered agent (the main session: `forward_owner_ask_to_agent`) and let it ask the card";
 
-/** Why a `captcha` card asked outside a worker's assignment is refused. */
-export const CAPTCHA_IS_A_WORKERS =
-  "a `captcha` card is a worker's, asked on its own assignment: only that worker is woken and has the browser. Hand the task to a registered agent (the main session: `forward_owner_ask_to_agent`) and let it ask the card";
+/** Why a `browser` card asked outside a worker's assignment is refused. */
+export const BROWSER_IS_A_WORKERS =
+  "a `browser` card is a worker's, asked on its own assignment: only that worker is woken and has the browser. Hand the task to a registered agent (the main session: `forward_owner_ask_to_agent`) and let it ask the card";
 
 /** Refuses an `admin` card his no on this task already answered, then any not asked on a worker's own assignment. */
 const refuseDeclinedAdmin = (
@@ -630,8 +630,8 @@ async function submitRequestForOwner(
   const task = { assignment, matter: matter?.id };
   refuseDeclinedSignIn(ask.needs, cards, task);
   refuseDeclinedAdmin(ask.needs, cards, task);
-  if (captchaNeedOf(ask.needs) !== undefined && task.assignment === undefined) {
-    throw notDone(CAPTCHA_IS_A_WORKERS);
+  if (browserNeedOf(ask.needs) !== undefined && task.assignment === undefined) {
+    throw notDone(BROWSER_IS_A_WORKERS);
   }
   const needs = await withAdminUses(ask.needs);
   const { instructions = [], sourceVersions } = await checkAgent(draft);

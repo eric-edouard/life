@@ -12,7 +12,7 @@ import type { RequestNeed } from "../asks/needs";
 import {
   accessOf,
   amountOf,
-  captchaNeedOf,
+  browserNeedOf,
   isQrAskingOtherOf,
 } from "../asks/needs";
 import { StoredReviewFile } from "../asks/review-files";
@@ -596,7 +596,7 @@ export function doneSeenShownOf(l?: DoneSeen, needs?: readonly RequestNeed[]) {
       state: l.state,
     };
   }
-  if (captchaNeedOf(needs)) {
+  if (browserNeedOf(needs)?.mode === "captcha") {
     return { line: "CAPTCHA solved", state: l.state };
   }
   if (l.state === "maybe") {

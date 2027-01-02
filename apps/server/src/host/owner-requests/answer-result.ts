@@ -7,6 +7,7 @@ import { errorOf } from "../../core/log-line";
 import { cardMoved, notDone } from "../../core/refused";
 import { readAccessStatuses } from "../../memory/asks/access";
 import type { SentFrom } from "../../memory/asks/draft";
+import { browserNeedOf } from "../../memory/asks/needs";
 import type { MatterStepNow } from "../../memory/matters/matter-steps";
 import { readMatterBookAndRecords } from "../../memory/matters/matters";
 import type {
@@ -90,6 +91,11 @@ import {
 } from "../messaging/card-sends-in-flight";
 import { freshenChannel } from "../messaging/chat-sync";
 import { readOpenRequestForOwner } from "../open-requests/open-requests";
+import {
+  closeOwnerBrowser,
+  isBrowserPopupOpen,
+  releaseOwnerBrowser,
+} from "../platform/browser-sessions";
 import { clearComputerHandoff } from "../platform/computer-handoffs";
 import {
   checkMessagesAutomation,
@@ -711,6 +717,11 @@ async function answer(
     wordsReadAt,
     report
   );
+  const browserNeed =
+    known === undefined ? undefined : browserNeedOf(known.needs);
+  if (browserNeed?.mode === "page" && isBrowserPopupOpen(browserNeed.browser)) {
+    throw notDone("close the new window first before answering this card.");
+  }
   const {
     answer: asRead,
     check,
@@ -786,6 +797,11 @@ async function answer(
       act !== "look"
     ) {
       clearComputerHandoff(ref);
+    }
+    if (browserNeed?.mode === "page") {
+      await closeOwnerBrowser(browserNeed.browser);
+    } else if (browserNeed?.mode === "captcha") {
+      await releaseOwnerBrowser(browserNeed.browser);
     }
     return await ownerRequestResult(ref, answerKey);
   }

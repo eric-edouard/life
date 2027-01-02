@@ -24,7 +24,6 @@ import {
   stopBrowser,
 } from "./throwaway-profile";
 
-export type { PipeBroker } from "./pipe-broker";
 export { createPipeBroker } from "./pipe-broker";
 
 // Supervised local launcher for Life's isolated Stagehand browser.
@@ -35,9 +34,19 @@ const TargetList = z.object({
   targetInfos: z.array(z.object({ type: z.string(), url: z.string() })),
 });
 
-const Dialog = z.object({ message: z.string(), type: z.string() });
+const Dialog = z.object({
+  defaultPrompt: z.string().optional(),
+  message: z.string(),
+  type: z.enum(["alert", "beforeunload", "confirm", "prompt"]),
+});
 /** A yes to these goes on with what the page was doing; any other dialog asks something and is dismissed. */
 const ACCEPTED_DIALOGS = new Set(["alert", "beforeunload"]);
+
+export interface OwnerBrowserDialog {
+  defaultPrompt?: string | undefined;
+  message: string;
+  type: "alert" | "beforeunload" | "confirm" | "prompt";
+}
 
 const EXTENSION_READY_MS = 10_000;
 const EXTENSION_POLL_MS = 100;
@@ -45,8 +54,6 @@ const EXTENSION_POLL_MS = 100;
 export interface LaunchIsolatedBrowserOptions {
   /** Override executable path (still passes publisher verification). */
   executablePath?: string;
-  /** Opens a real window, minimised, which can be brought forward with its page as it is; a headless browser never can. */
-  hasWindow?: boolean;
   /** Test hook for temp profile directory creation. */
   makeTempDir?: () => Promise<string>;
   /** Test hook for browser process spawning. */
@@ -64,10 +71,14 @@ export interface IsolatedBrowserSession {
   readonly browser: Awaited<ReturnType<typeof localBrowser.connect>>;
   readonly send: Send;
   readonly stagehand: Stagehand;
+  /** Answers the currently open owner-mode JS dialog, if any. */
+  answerDialog: (accept: boolean, promptText?: string) => Promise<void>;
   close: () => Promise<void>;
-  /** From now on a dialog of the page is the owner's: he sees it and answers it, and Life reads none. */
-  leaveDialogs: () => void;
-  /** The words of the dialogs the page showed since the last call. */
+  /** Currently open JS dialog waiting for the owner's answer (owner mode only). */
+  pendingDialog: () => OwnerBrowserDialog | undefined;
+  /** Switches dialogs to owner mode: Life stops auto-answering and stops recording words for agents. */
+  takeOverDialogs: () => void;
+  /** The words of the dialogs the page showed since the last call (agent mode only). */
   takeDialogs: () => string[];
 }
 
@@ -108,7 +119,10 @@ export async function launchIsolatedBrowser(
   let spawnErrored = false;
   let broker: PipeBroker | undefined;
   let closed = false;
-  let answersDialogs = true;
+  let dialogMode: "agent" | "owner" = "agent";
+  let openDialog:
+    | (OwnerBrowserDialog & { sessionId: string | undefined })
+    | undefined;
   const dialogs: string[] = [];
 
   const isGone = (): boolean =>
@@ -144,10 +158,8 @@ export async function launchIsolatedBrowser(
       "--disable-sync",
       "--disable-background-networking",
       "--no-default-browser-check",
-      // Shaped like a phone: the owner sees it on one.
-      ...(options.hasWindow === true
-        ? ["--no-startup-window", "--window-size=520,900"]
-        : ["--headless=new", "about:blank"]),
+      "--headless=new",
+      "about:blank",
     ];
     const env = isolatedBrowserEnvOf(dir);
     child = options.spawnBrowser
@@ -170,12 +182,23 @@ export async function launchIsolatedBrowser(
 
     await send("Browser.getVersion", {});
     broker = await createPipeBroker(send, listen);
-    // An open dialog freezes its page, and no one is there to close it.
+    // In agent mode an open dialog freezes its page, so Life answers it; in owner mode it is surfaced on the owner's
+    // browser turn so the owner can accept or dismiss it without hanging headless Chrome.
     listen("Page.javascriptDialogOpening", (params, sessionId) => {
-      if (!answersDialogs) {
+      const parsed = Dialog.safeParse(params);
+      if (!parsed.success) {
         return;
       }
-      const { message, type } = Dialog.parse(params);
+      const { defaultPrompt, message, type } = parsed.data;
+      if (dialogMode === "owner") {
+        openDialog = {
+          ...(defaultPrompt === undefined ? {} : { defaultPrompt }),
+          message,
+          sessionId,
+          type,
+        };
+        return;
+      }
       if (type !== "beforeunload") {
         dialogs.push(message);
       }
@@ -185,16 +208,9 @@ export async function launchIsolatedBrowser(
         sessionId
       ).catch((error: unknown) => warnClose("dialog", error));
     });
-
-    if (options.hasWindow === true) {
-      // Opened here, not at the start: a start-up window would come in front of what he is doing.
-      await send("Target.createTarget", {
-        background: true,
-        newWindow: true,
-        url: "about:blank",
-        windowState: "minimized",
-      });
-    }
+    listen("Page.javascriptDialogClosed", () => {
+      openDialog = undefined;
+    });
     const deadline = clock().getTime() + EXTENSION_READY_MS;
     let extensionReady = false;
     while (clock().getTime() < deadline && !isGone()) {
@@ -229,15 +245,41 @@ export async function launchIsolatedBrowser(
       logging: { level: "off" },
     });
     return {
+      answerDialog: async (accept, promptText) => {
+        const current = openDialog;
+        if (current === undefined) {
+          return;
+        }
+        openDialog = undefined;
+        await send(
+          "Page.handleJavaScriptDialog",
+          {
+            accept,
+            ...(promptText === undefined ? {} : { promptText }),
+          },
+          current.sessionId
+        );
+      },
       browser,
       close,
-      leaveDialogs: () => {
-        answersDialogs = false;
-        dialogs.length = 0;
-      },
+      pendingDialog: () =>
+        openDialog === undefined
+          ? undefined
+          : {
+              ...(openDialog.defaultPrompt === undefined
+                ? {}
+                : { defaultPrompt: openDialog.defaultPrompt }),
+              message: openDialog.message,
+              type: openDialog.type,
+            },
       send: broker.send,
       stagehand,
       takeDialogs: () => dialogs.splice(0),
+      takeOverDialogs: () => {
+        dialogMode = "owner";
+        dialogs.length = 0;
+        openDialog = undefined;
+      },
     };
   } catch (error) {
     await close();

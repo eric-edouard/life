@@ -10,7 +10,7 @@ import { adminCommandProblemOf } from "../asks/admin-command";
 import type { StoredDraft } from "../asks/draft";
 import {
   adminNeedOf,
-  CAPTCHA_MINUTES,
+  BROWSER_TURN_MINUTES,
   accessOf,
   eventOf,
   NEED_KINDS,
@@ -236,7 +236,7 @@ export function requestSubmissionProblemsOf(
     optionNeedProblemOf(ask, silence, "adds", "event", "is added"),
     eventProblemOf(ask),
     signInReadyProblemOf(ask),
-    captchaProblemOf(ask, now),
+    browserProblemOf(ask, now),
     optionNeedProblemOf(ask, silence, "runsAdmin", "admin", "runs"),
     adminProblemOf(ask),
     optionNeedProblemOf(ask, silence, "signsIn", "signin", "signs in"),
@@ -519,17 +519,29 @@ const signInReadyProblemOf = (ask: z.infer<typeof Ask>) =>
   !canSignInNow() &&
   "Life can't sign in to websites on this computer yet: ask him to do the step himself (an `app` or `link` need), or work from what you have";
 
-/** What breaks a CAPTCHA card's rules (`fetch("ask/captcha")`), which alone may have one option: solving it is its other answer; false when nothing does. */
-const captchaProblemOf = (ask: z.infer<typeof Ask>, now: Date) => {
-  const asked = ask.needs?.filter((n) => n.kind === "captcha") ?? [];
+/** What breaks a `browser` card's rules (`fetch("ask/browser")`): CAPTCHA cards alone may have one option; false when clear. */
+const browserProblemOf = (ask: z.infer<typeof Ask>, now: Date) => {
+  const asked = ask.needs?.filter((n) => n.kind === "browser") ?? [];
   if (asked.length === 0) {
     return ask.options.length < 2 && "a card has at least 2 `options`";
   }
+  if (asked.length > 1) {
+    return "at most one `browser` need per card";
+  }
+  const [need] = asked;
+  if (need === undefined) {
+    return false;
+  }
   return (
-    (ask.needs?.length !== 1 && "a `captcha` need is its card's only one") ||
-    (ask.draft !== undefined && "a `captcha` card has no `draft`") ||
-    (Date.parse(ask.deadline) - now.getTime() > CAPTCHA_MINUTES * MIN &&
-      `a \`captcha\` card's \`deadline\` is at most ${CAPTCHA_MINUTES} minutes ahead: the page waits no longer`)
+    (need.mode === "captcha" &&
+      ask.needs?.length !== 1 &&
+      "a `browser` CAPTCHA need is its card's only one") ||
+    (need.mode === "page" &&
+      ask.options.length < 2 &&
+      "a `browser` page card has at least 2 `options`") ||
+    (ask.draft !== undefined && "a `browser` card has no `draft`") ||
+    (Date.parse(ask.deadline) - now.getTime() > BROWSER_TURN_MINUTES * MIN &&
+      `a \`browser\` card's \`deadline\` is at most ${BROWSER_TURN_MINUTES} minutes ahead: the page waits no longer`)
   );
 };
 
