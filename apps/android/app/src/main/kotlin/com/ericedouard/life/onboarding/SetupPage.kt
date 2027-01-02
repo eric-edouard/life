@@ -1,6 +1,6 @@
 package com.ericedouard.life.onboarding
 
-/** One page of the phone's setup, in the order of the day it draws (`SetupPage.swift`). No `unlock` step (#5407/#5446). */
+/** One page of the phone's setup, in the order of the day it draws (`SetupPage.swift`). */
 enum class SetupPage(
     val id: String,
     val time: String,
@@ -21,6 +21,7 @@ enum class SetupPage(
     Voice("voice", "11:30", false, "Your voice", "Life knows your voice from the others.", "Life doesn’t know which voice is yours."),
     RecordingPrivacy("recording_privacy", "11:45", false, "Recording privacy", "Your recording privacy choice is saved.", "Everything your pendant hears is kept."),
     Logins("logins", "12:10", false, "Saved logins", "Your logins are kept on this phone.", "No logins saved on this phone yet."),
+    Unlock("unlock", "12:30", false, "Unlock", "This phone unlocks your computer.", "This phone can’t unlock your computer yet."),
     Chats("chats", "13:00", false, "Chats", "Replies are drafted, waiting for your OK.", "Life doesn’t see your messages."),
     Plate("plate", "18:30", false, "Off your plate", "One thing less to think about.", "Tell Life what’s going on, whenever you like.");
 
@@ -28,7 +29,7 @@ enum class SetupPage(
     val isPhonePage: Boolean get() = this in phonePages
 
     companion object {
-        val phonePages: List<SetupPage> get() = listOf(Health, Notifications, Place, Pendant, Voice, RecordingPrivacy, Logins)
+        val phonePages: List<SetupPage> get() = listOf(Health, Notifications, Place, Pendant, Voice, RecordingPrivacy, Logins, Unlock)
 
         fun of(id: String?): SetupPage? = id?.let { key -> entries.firstOrNull { it.id == key } }
     }

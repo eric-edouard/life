@@ -298,6 +298,8 @@ struct ThreadView: View, Equatable {
                     if isLastOwnerBubble {
                         SentBubbleEndAnchor(
                             hasReplyHeader: entry.about != nil, hasPressLine: isPress,
+                            hasPendantLine: !questionWords.isEmpty
+                                && (entry.spoken != nil || (isAcceptedVoice && !isPress)),
                             isWaiting: entry.phase == .waiting)
                     }
                 }
@@ -449,7 +451,8 @@ struct ThreadView: View, Equatable {
             !refusedVoiceTurns.isEmpty
         else { return }
         voiceCandidates.resolve(pairing: pairing, turns: refusedVoiceTurns) { turns in
-            try await client.ownerVoiceExactCandidates(turns: turns)
+            guard OwnerVoiceRecovery.canLookForClips(try await client.readOwnerVoice()) else { return .init() }
+            return try await client.ownerVoiceExactCandidates(turns: turns)
         }
     }
 
@@ -491,9 +494,7 @@ struct ThreadView: View, Equatable {
         } else if !isFirstConversationAvailable {
             VStack(spacing: Metrics.Spacing.m) {
                 Glyph(.life, size: Metrics.tapTarget).foregroundStyle(Palette.muted)
-                Text("Set up AI in Settings to ask Life questions.")
-                    .font(.threadCaption).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
-                QuietChip(title: "Set up AI") { door?.openSettings(.area(.aiUsage), zoom: .system) }
+                SetupBeforeFirstAsk(settings: settings.value)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, Metrics.Spacing.xl)
@@ -1441,16 +1442,8 @@ private struct EntryView: View {
                             .padding(.vertical, Metrics.Spacing.s)
                             .background(
                                 Palette.fg.opacity(Metrics.Opacity.well), in: .rect(cornerRadius: Metrics.Radius.block))
-                        } else if OwnerVoiceRecovery.isNoVoiceProfileMessage(entry.failure) {
-                            Text(entry.failure)
-                                .font(.threadSecondary)
-                                .foregroundStyle(Palette.fg)
-                            if isLatestAsk {
-                                VoiceForFailedAsk(words: entry.words, failure: entry.failure)
-                                    .padding(.top, Metrics.Spacing.s)
-                            }
                         } else if isVoiceConfirmed {
-                            Text(OwnerVoiceRecovery.refusalMessage)
+                            Text(entry.failure)
                                 .font(.threadSecondary)
                                 .foregroundStyle(Palette.fg)
                             OwnerVoiceAddedLine(
@@ -1458,7 +1451,7 @@ private struct EntryView: View {
                                 accessibilityPrefix: "ownerVoice.refusal"
                             )
                         } else if let voiceCandidate {
-                            Text(OwnerVoiceRecovery.refusalMessage)
+                            Text(entry.failure)
                                 .font(.threadSecondary)
                                 .foregroundStyle(Palette.fg)
                             OwnerVoiceConfirmControl(
@@ -1471,14 +1464,20 @@ private struct EntryView: View {
                                 },
                                 onConfirmFinished: onVoiceConfirmFinished
                             )
-                        } else if entry.spoken?.turn != nil {
-                            Text(OwnerVoiceRecovery.refusalMessage)
+                        } else if entry.isVoiceUnverified == true, isLatestAsk {
+                            VoiceForFailedAsk(entry: entry)
+                        } else if entry.spoken?.turn != nil || entry.isVoiceUnverified == true {
+                            Text(entry.failure)
                                 .font(.threadSecondary)
                                 .foregroundStyle(Palette.fg)
+                        } else if entry.failureAction == .signInOnComputer {
+                            AccountForFailedAsk(entry: entry, isLatestAsk: isLatestAsk) {
+                                thread.askAgain(entry.id, screen: cards.threadScreen())
+                            }
                         } else {
                             let canRetry =
-                                isLatestAsk && !entry.words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                                && entry.canAskAgain && entry.failureAction == nil
+                                isLatestAsk && entry.hasWhatToAsk
+                                && entry.canAskAgain && entry.failureAction == nil && entry.code != .agentServiceOff
                             AnswerFailureWell(
                                 message: entry.failure,
                                 retry: canRetry
@@ -1503,6 +1502,10 @@ private struct EntryView: View {
                             TintPill(title: "Continue")
                         }
                         .buttonStyle(.plain).frame(minHeight: Metrics.tapTarget)
+                    } else if FailedAskSetupStep.isFor(entry, isLatest: isLatestAsk) {
+                        SetupForFailedAsk(entry: entry, isLatestAsk: isLatestAsk) {
+                            thread.askAgain(entry.id, screen: cards.threadScreen())
+                        }
                     } else if entry.failureAction == .openAgentsSettings {
                         Button {
                             door?.openSettings(.area(.aiUsage), zoom: .system)
@@ -1510,14 +1513,16 @@ private struct EntryView: View {
                             TintPill(title: "Settings › AI usage")
                         }
                         .buttonStyle(.plain).frame(minHeight: Metrics.tapTarget)
-                    } else if let action = entry.failureAction, action != .unknown {
+                    } else if entry.failureAction == .openAIAccounts {
                         AccountForFailedAsk(entry: entry, isLatestAsk: isLatestAsk) {
                             thread.askAgain(entry.id, screen: cards.threadScreen())
                         }
                     }
                     if isLatestAsk, !isCalmDismissal, !isVoiceConfirmed, voiceCandidate == nil,
+                        entry.isVoiceUnverified != true,
                         entry.spoken?.turn == nil, !entry.isInterrupted,
-                        ![.questionClosed, .wakeAlreadyAsked, .wakeDismissed].contains(entry.code)
+                        ![.questionClosed, .wakeAlreadyAsked, .wakeDismissed].contains(entry.code),
+                        entry.mayBeDiagnosed(AskLifeReadiness(settings?.value))
                     {
                         ThreadProviderDiagnosisRow(
                             entry: entry,

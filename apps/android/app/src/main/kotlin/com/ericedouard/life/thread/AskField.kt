@@ -413,7 +413,7 @@ fun AskField(
     val hasLiveVoice = supportsLiveVoice && liveVoiceState.isAvailable
     val answering = thread.answeringQuestion.takeIf { isThreads && activeEdit == null }
     val replying = thread.replyingTo.takeIf { isThreads && answering == null && activeEdit == null }
-    val offered = if (isThreads && !isLiveVoice && replying == null && answering == null && activeEdit == null) Composer.offered(thread.offeredSuggestion, words) else null
+    val offered = if (isThreads && !isLiveVoice && replying == null && answering == null && activeEdit == null && MainSessionPillPresentation.offTitle(app.store.settingsModel.view) == null) Composer.offered(thread.offeredSuggestion, words) else null
     val shownPrompt = when {
         activeEdit?.naming == true -> "Type or say their name"
         activeEdit != null -> "What should Life know?"

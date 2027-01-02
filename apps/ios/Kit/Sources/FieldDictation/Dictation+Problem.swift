@@ -42,7 +42,7 @@ extension Dictation {
             case .notReached: "Can’t reach your computer\nYour recording is saved. Life keeps trying."
             case .hostNotReady: "Your computer isn’t ready\nYour recording is saved. Life keeps trying."
             case .localUnavailable: "Speech is downloading\nYour recording is saved. Life keeps trying."
-            case .hostOff: "Speech isn’t set up\nTurn it on in Life on your computer. Your recording is saved."
+            case .hostOff: "Speech isn’t set up\nYour recording is saved."
             case .hostFailed: "Your computer had a problem\nYour recording is saved."
             case .nothingHeard: "No words heard\nYour recording is saved."
             case .notWrittenRetry: "Not written yet\nYour recording is saved."

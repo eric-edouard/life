@@ -288,7 +288,7 @@ extension CatalogView {
             Sample("ChatListEmpty", route: ("messaging", 16)) {
                 ChatListEmpty(
                     title: "Connect your chats",
-                    message: "Open Settings → Phone → Text and messaging → Messaging networks to see your networks.")
+                    message: "Read and answer them here", action: ("Choose an app", { _ in }))
                 ChatListEmpty(title: "No chats on Instagram yet", message: "Chats from Instagram show here")
             },
             Sample("OpenInAppLink", route: ("messaging", 14)) {

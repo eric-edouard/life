@@ -630,6 +630,31 @@ describe.each(PROVIDERS)("a %s conversation", (provider) => {
     expect(live.ended()).toEqual([{ kind: "ended", reason: "goodbye" }]);
   });
 
+  test("timing markers cover detected speech end and only the first audio frame per reply", async () => {
+    const live = opened(provider);
+    await live.session.start();
+    const audio =
+      provider === "openai"
+        ? { type: "response.output_audio.delta", delta: "AQI=" }
+        : {
+            serverContent: {
+              modelTurn: { parts: [{ inlineData: { data: "AQI=" } }] },
+            },
+          };
+    await live.says(
+      STARTS_SPEAKING[provider],
+      STOPS_SPEAKING[provider],
+      ...(provider === "openai" ? [{ type: "response.created" }] : []),
+      audio,
+      audio
+    );
+    expect(live.reports.filter((r) => r.kind === "timing")).toEqual([
+      { kind: "timing", phase: "speech-stopped" },
+      { kind: "timing", phase: "audio-started" },
+    ]);
+    live.session.end();
+  });
+
   test("survives frames that are not what the provider promised", async () => {
     const live = opened(provider);
     await live.session.start();

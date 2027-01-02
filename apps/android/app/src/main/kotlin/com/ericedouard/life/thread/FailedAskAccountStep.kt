@@ -11,6 +11,14 @@ internal enum class FailedAskAccountStep {
     /** Its account was missing while this ask stood here, and is in now: the same ask again (`ThreadEntry.again`). */
     Repaired;
 
+    /** What he can do now. Null: Life's own words, which name the way at the computer. */
+    val words: String?
+        get() = when (this) {
+            SignInHere -> "No AI account is signed in. Sign in, then ask again."
+            AtComputer -> null
+            Repaired -> "Your AI account is signed in now. You can ask again."
+        }
+
     companion object {
         /** `wasMissing`: an earlier read, since this ask failed, said so. Done alone proves no repair: another account may be in. */
         fun of(ask: ThreadEntry, status: MacStep.Status?, wasMissing: Boolean, isLatest: Boolean): FailedAskAccountStep = when {

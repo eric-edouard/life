@@ -137,6 +137,39 @@ test.skipIf(process.platform === "win32")(
   }
 );
 
+test.skipIf(process.platform !== "darwin")(
+  "macOS's own python3 and git stubs run Life's when told to, arguments and exit code kept",
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), "Life bundle "));
+    const t3 = join(root, "Contents", "Resources", "t3");
+    const helpers = join(root, "Contents", "Helpers");
+    try {
+      await mkdir(join(helpers, "tools", "bin"), { recursive: true });
+      await writeFallbackLaunchers(t3, false);
+      for (const at of ["uv", "tools/bin/git"]) {
+        await writeFile(
+          join(helpers, at),
+          '#!/bin/sh\nfor a; do printf "[%s]" "$a"; done\n',
+          { mode: 0o755 }
+        );
+      }
+      const env = { DEVELOPER_DIR: join(t3, "developer-tools") };
+      expect(await execOk(["/usr/bin/python3", "-c", "a b"], { env })).toBe(
+        "[run][-q][--managed-python][--no-project][python][-c][a b]"
+      );
+      expect(await execOk(["/usr/bin/git", "log", "a b"], { env })).toBe(
+        "[log][a b]"
+      );
+      await writeFile(join(helpers, "uv"), "#!/bin/sh\nexit 3\n");
+      expect(
+        await Bun.spawn(["/usr/bin/python3"], { env, stdin: "ignore" }).exited
+      ).toBe(3);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  }
+);
+
 test.skipIf(process.platform === "win32")(
   "an agent finds Life's uv and ffmpeg by name, arguments kept; Windows gets both shells' launchers",
   async () => {

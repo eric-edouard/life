@@ -568,3 +568,22 @@ func onlyTheSelectedRootCanStandBesideItsLastPage(besideRoot: Bool) {
     screen.pages.selectedTab = .messaging
     #expect(screen.drawn == .compact)
 }
+
+/// Updates opened from a sheet: over setup it keeps what he was doing under it, elsewhere nothing is left covering it.
+@MainActor @Test(arguments: [true, false]) func updatesIsNeverCovered(isInSetup: Bool) {
+    let pages = Dropped().pages
+    #expect(pages.makeWayForUpdates(isInSetup: isInSetup) == isInSetup)
+
+    // A sign-in or a voice sample alone, with no Settings stack under it.
+    pages.open(.forward)
+    let sheet = pages.modals.map(\.id)
+    #expect(pages.makeWayForUpdates(isInSetup: isInSetup) == isInSetup)
+    #expect(pages.modals.map(\.id) == (isInSetup ? sheet : []))
+
+    // Over the Settings sheet: only what is above it closes, and Updates goes on its stack.
+    pages.closeAll()
+    pages.open(.settings)
+    pages.open(.forward)
+    #expect(!pages.makeWayForUpdates(isInSetup: isInSetup))
+    #expect(pages.modals.map(\.what.modalNavigation) == [.settings])
+}

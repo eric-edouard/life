@@ -79,7 +79,11 @@ internal fun SpeechModelsContent(
     model: SettingsModel,
     isReached: Boolean,
     onClose: () -> Unit,
-) {
+) = SettingsColumn(padding) { SpeechModelsBody(model, isReached, onClose) }
+
+/** The same content without a page around it, for a sheet. */
+@Composable
+internal fun SpeechModelsBody(model: SettingsModel, isReached: Boolean, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
     var isStarting by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf<String?>(null) }
@@ -94,91 +98,89 @@ internal fun SpeechModelsContent(
         }
     }
 
-    SettingsColumn(padding) {
-        when (state?.state) {
-            "needs_consent" -> {
-                val isRecognitionOnly = state.mode == "recognition"
-                SpeechHeader(
-                    title = if (isRecognitionOnly) "Recognize voices here?" else "Turn speech into text here?",
-                    subtitle = if (isRecognitionOnly) "Your computer then knows who is speaking."
-                    else "Your recordings are then written out on your computer.",
-                )
-                FactLine("Download", if (isRecognitionOnly) "1.2 GB, once" else "3 GB, once")
-                FactLine("Free space needed", "${state.requiredFreeGb ?: if (isRecognitionOnly) 3 else 6} GB")
-                FactLine("Comes from", "Hugging Face, GitHub")
-                Row(
-                    Modifier.fillMaxWidth().inset.padding(top = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+    when (state?.state) {
+        "needs_consent" -> {
+            val isRecognitionOnly = state.mode == "recognition"
+            SpeechHeader(
+                title = if (isRecognitionOnly) "Recognize voices here?" else "Turn speech into text here?",
+                subtitle = if (isRecognitionOnly) "Your computer then knows who is speaking."
+                else "Your recordings are then written out on your computer.",
+            )
+            FactLine("Download", if (isRecognitionOnly) "1.2 GB, once" else "3 GB, once")
+            FactLine("Free space needed", "${state.requiredFreeGb ?: if (isRecognitionOnly) 3 else 6} GB")
+            FactLine("Comes from", "Hugging Face, GitHub")
+            Row(
+                Modifier.fillMaxWidth().inset.padding(top = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Pill("Not now", primary = false, Modifier.weight(1f), onClick = onClose)
+                val canDownload = !isStarting && isReached
+                Pill(
+                    if (isStarting) "Starting…" else "Download",
+                    primary = true,
+                    Modifier.weight(1f).alpha(if (canDownload) 1f else 0.45f),
                 ) {
-                    Pill("Not now", primary = false, Modifier.weight(1f), onClick = onClose)
-                    val canDownload = !isStarting && isReached
-                    Pill(
-                        if (isStarting) "Starting…" else "Download",
-                        primary = true,
-                        Modifier.weight(1f).alpha(if (canDownload) 1f else 0.45f),
-                    ) {
-                        if (!canDownload) return@Pill
-                        scope.launch {
-                            isStarting = true
-                            failure = null
-                            val saved = model.save("voice.speechModelsConsent", JsonPrimitive(true), confirmed = true)
-                            when (saved) {
-                                is SettingSave.Refused -> failure = saved.why
-                                is SettingSave.Unknown -> failure = saved.why
-                                SettingSave.Passed -> failure = "Try again."
-                                SettingSave.Saved -> model.refresh()
-                            }
-                            isStarting = false
+                    if (!canDownload) return@Pill
+                    scope.launch {
+                        isStarting = true
+                        failure = null
+                        val saved = model.save("voice.speechModelsConsent", JsonPrimitive(true), confirmed = true)
+                        when (saved) {
+                            is SettingSave.Refused -> failure = saved.why
+                            is SettingSave.Unknown -> failure = saved.why
+                            SettingSave.Passed -> failure = "Try again."
+                            SettingSave.Saved -> model.refresh()
                         }
+                        isStarting = false
                     }
                 }
             }
-            "downloading" -> {
-                val pct = (state.percent ?: 0).coerceIn(0, 100)
-                SpeechHeader(
-                    title = "Downloading speech models",
-                    subtitle = "You can close this. It carries on.",
-                )
-                Box(
-                    Modifier.fillMaxWidth().inset.height(8.dp)
-                        .clip(RoundedCornerShape(99.dp))
-                        .background(Brand.current.card),
-                ) {
-                    Box(
-                        Modifier.fillMaxWidth((pct / 100f).coerceAtLeast(0.04f))
-                            .height(8.dp)
-                            .clip(RoundedCornerShape(99.dp))
-                            .background(Brand.current.ink),
-                    )
-                }
-                Row(
-                    Modifier.fillMaxWidth().inset.padding(top = 6.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    BasicText(speechSizeLabel(state.line), style = small(Brand.current.muted))
-                    BasicText("$pct%", style = small(Brand.current.muted))
-                }
-                Pill("Close", primary = false, Modifier.fillMaxWidth().inset.padding(top = 12.dp), onClick = onClose)
-            }
-            "failed" -> {
-                val reason = state.reason ?: "The speech download didn’t finish."
-                val isSpace = reason.contains("Free ", ignoreCase = true) || reason.contains("GB")
-                SpeechHeader(
-                    title = if (isSpace) "Not enough space" else "Download failed",
-                    subtitle = reason,
-                )
-                Pill("Close", primary = false, Modifier.fillMaxWidth().inset.padding(top = 12.dp), onClick = onClose)
-            }
-            else -> {
-                SpeechHeader(
-                    title = "Speech is ready",
-                    subtitle = "New recordings are written out on your computer.",
-                )
-                Pill("Done", primary = true, Modifier.fillMaxWidth().inset.padding(top = 12.dp), onClick = onClose)
-            }
         }
-        failure?.let { Said(it, isProblem = true) }
+        "downloading" -> {
+            val pct = (state.percent ?: 0).coerceIn(0, 100)
+            SpeechHeader(
+                title = "Downloading speech models",
+                subtitle = "You can close this. It carries on.",
+            )
+            Box(
+                Modifier.fillMaxWidth().inset.height(8.dp)
+                    .clip(RoundedCornerShape(99.dp))
+                    .background(Brand.current.card),
+            ) {
+                Box(
+                    Modifier.fillMaxWidth((pct / 100f).coerceAtLeast(0.04f))
+                        .height(8.dp)
+                        .clip(RoundedCornerShape(99.dp))
+                        .background(Brand.current.ink),
+                )
+            }
+            Row(
+                Modifier.fillMaxWidth().inset.padding(top = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                BasicText(speechSizeLabel(state.line), style = small(Brand.current.muted))
+                BasicText("$pct%", style = small(Brand.current.muted))
+            }
+            Pill("Close", primary = false, Modifier.fillMaxWidth().inset.padding(top = 12.dp), onClick = onClose)
+        }
+        "failed" -> {
+            val reason = state.reason ?: "The speech download didn’t finish."
+            val isSpace = reason.contains("Free ", ignoreCase = true) || reason.contains("GB")
+            SpeechHeader(
+                title = if (isSpace) "Not enough space" else "Download failed",
+                subtitle = reason,
+            )
+            Pill("Close", primary = false, Modifier.fillMaxWidth().inset.padding(top = 12.dp), onClick = onClose)
+        }
+        else -> {
+            SpeechHeader(
+                title = "Speech is ready",
+                subtitle = "New recordings are written out on your computer.",
+            )
+            Pill("Done", primary = true, Modifier.fillMaxWidth().inset.padding(top = 12.dp), onClick = onClose)
+        }
     }
+    failure?.let { Said(it, isProblem = true) }
 }
 
 @Composable

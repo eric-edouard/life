@@ -367,7 +367,7 @@ suspend fun LifeAPI.readComputerClipboard(view: String): ComputerScreen.Clipboar
                 .getOrElse { throw LifeError.Failed("Couldn’t read your computer’s clipboard.") }
             401 -> throw LifeError.Failed(MCPClient.NOT_SIGNED_IN, 401, hasGone = false)
             403 -> throw LifeError.Failed(ComputerScreen.LINK_ONLY, 403)
-            404 -> throw LifeError.Failed("Update Life on your computer to share the clipboard.", 404)
+            404 -> throw LifeError.Failed("Update Life on your computer to share the clipboard.", 404, needsUpdate = true)
             409 -> throw LifeError.Refused(clipboardErrorOf(body))
             else -> throw LifeError.Failed("Couldn’t read your computer’s clipboard.", answer.code)
         }
@@ -388,7 +388,7 @@ suspend fun LifeAPI.writeComputerClipboard(write: ComputerScreen.ClipboardWrite)
         400 -> throw LifeError.Refused("Phone clipboard is empty.")
         401 -> throw LifeError.Failed(MCPClient.NOT_SIGNED_IN, 401, hasGone = false)
         403 -> throw LifeError.Failed(ComputerScreen.LINK_ONLY, 403)
-        404 -> throw LifeError.Failed("Update Life on your computer to share the clipboard.", 404)
+        404 -> throw LifeError.Failed("Update Life on your computer to share the clipboard.", 404, needsUpdate = true)
         409 -> throw LifeError.Refused(clipboardErrorOf(reply.text))
         413 -> throw LifeError.Refused("Clipboard text is too large (64 KB max).")
         else -> throw LifeError.Failed("Couldn’t send clipboard to your computer.", reply.code)
@@ -409,7 +409,7 @@ suspend fun LifeAPI.fillCard(write: ComputerScreen.CardWrite): Set<ComputerScree
             .getOrElse { throw LifeError.Failed(CARD_NOT_FILLED) }
         401 -> throw LifeError.Failed(MCPClient.NOT_SIGNED_IN, 401, hasGone = false)
         403 -> throw LifeError.Failed(ComputerScreen.LINK_ONLY, 403)
-        404 -> throw LifeError.Failed("Update Life on your computer to fill your card.", 404)
+        404 -> throw LifeError.Failed("Update Life on your computer to fill your card.", 404, needsUpdate = true)
         409 -> throw LifeError.Refused(viewErrorOf(reply.text, CARD_NOT_FILLED))
         else -> throw LifeError.Failed(CARD_NOT_FILLED, reply.code)
     }
@@ -430,7 +430,7 @@ private fun viewErrorOf(code: String, other: String): String = when (code.trim()
 private fun screenRefusalOf(code: Int) = when (code) {
     401 -> LifeError.Failed(MCPClient.NOT_SIGNED_IN, code, hasGone = false)
     403 -> LifeError.Failed(ComputerScreen.LINK_ONLY, code)
-    404 -> LifeError.Failed("Update Life on your computer to see it from here.", code)
+    404 -> LifeError.Failed("Update Life on your computer to see it from here.", code, needsUpdate = true)
     else -> LifeError.Failed("Life answered $code.", code)
 }
 

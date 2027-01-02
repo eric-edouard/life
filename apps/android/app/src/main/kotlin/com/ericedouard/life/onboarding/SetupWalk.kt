@@ -46,6 +46,7 @@ data class SetupWalk(
         SetupPage.Voice -> voiceStanding()
         SetupPage.RecordingPrivacy -> recordingPrivacyStanding()
         SetupPage.Logins -> onPhone("logins")
+        SetupPage.Unlock -> onPhone("unlock")
         SetupPage.Chats -> chatsStanding()
         SetupPage.Health -> onPhone("health")
         SetupPage.Notifications -> onPhone("notifications")

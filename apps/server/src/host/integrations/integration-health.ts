@@ -69,6 +69,13 @@ export const isWorkingOrConnecting = (state: IntegrationState) =>
 
 /** An integration's state, decided once (`integrationHealthOf`): `why` in plain words for waiting_on_user and broken; `tone` and `word` are the status card's reading of it. */
 export interface IntegrationHealth {
+  /** The setup that would resolve this particular cause. Missing means no known setup action. */
+  remedy?:
+    | "ai"
+    | "google"
+    | "network"
+    | "permission:full_disk_access"
+    | "transcription";
   isUnread?: true;
   state: IntegrationState;
   tone: Tone;
@@ -95,6 +102,7 @@ export type IntegrationFacts = {
       storeAbsent?: boolean;
       storeFailing?: string;
       bridgeDown?: string;
+      canAddFromPhone?: true;
       canReconnectFromPhone?: true;
       silentAfter: number;
       now: number;
@@ -117,8 +125,13 @@ export type IntegrationFacts = {
       now: number;
     }
   | { kind: "ai"; online: boolean; host: string; isKeyRefused?: boolean }
-  | { kind: "voice"; answering: boolean; line: string }
-  | { kind: "google" }
+  | {
+      kind: "voice";
+      answering: boolean;
+      line: string;
+      speechNeedsSetup?: string;
+    }
+  | { kind: "google"; isUnchecked?: true }
 );
 
 /** Why Google couldn't be checked, offline or an inconclusive probe: nothing of his to do. */
@@ -167,8 +180,9 @@ const unmetRequirementHealthOf = (
     unmet.kind === "sign_in" &&
     unmet.with === "network" &&
     f.kind === "source" &&
-    f.canReconnectFromPhone === true;
+    (f.canReconnectFromPhone === true || f.canAddFromPhone === true);
   return {
+    remedy: remedyOf(unmet, f.kind),
     state: "waiting_on_user",
     tone: "bad",
     why: canPhoneReconnect
@@ -177,6 +191,17 @@ const unmetRequirementHealthOf = (
     word: "can't read",
   };
 };
+
+function remedyOf(
+  r: StepRequirement,
+  kind: IntegrationFacts["kind"]
+): IntegrationHealth["remedy"] {
+  if (r.kind === "permission") return "permission:full_disk_access";
+  if (r.kind === "sign_in" && (r.with === "google" || r.with === "network"))
+    return r.with;
+  if (kind === "ai") return "ai";
+  return kind === "source" && r.kind === "key" ? "network" : undefined;
+}
 
 const kindHealthOf = (f: IntegrationFacts): IntegrationHealth => {
   switch (f.kind) {
@@ -228,6 +253,7 @@ export function integrationHealthOf(f: IntegrationFacts): IntegrationHealth {
     return {
       state: "broken",
       tone: "bad",
+      remedy: "ai",
       why: "OpenRouter no longer accepts your key. Sign in to OpenRouter again on your computer.",
       word: "key refused",
     };
@@ -237,11 +263,20 @@ export function integrationHealthOf(f: IntegrationFacts): IntegrationHealth {
     return unmetHealth;
   }
   // Offline says nothing of his sign-in: nothing here asks him to sign in again.
-  if (f.kind === "google" && f.missing === GOOGLE_UNCHECKED_WHY) {
+  if (f.kind === "google" && f.isUnchecked === true) {
     return unchecked(GOOGLE_UNCHECKED_WHY);
   }
   if (nonEmpty(f.missing) !== undefined) {
     const why = f.missing;
+    if (f.kind === "google" || f.kind === "ai") {
+      return {
+        remedy: f.kind,
+        state: "waiting_on_user",
+        tone: "bad",
+        why,
+        word: "can't read",
+      };
+    }
     return f.kind === "source" && f.imported === true
       ? { state: "waiting_on_user", tone: "idle", why, word: "not imported" }
       : { state: "waiting_on_user", tone: "bad", why, word: "can't read" };
@@ -386,6 +421,15 @@ function aiHealthOf(f: AiFacts): IntegrationHealth {
 
 /** The voice engine's health: running while it answers, else broken with its own line. */
 function voiceHealthOf(f: VoiceFacts): IntegrationHealth {
+  if (f.answering && f.speechNeedsSetup !== undefined) {
+    return {
+      remedy: "transcription",
+      state: "broken",
+      tone: "bad",
+      why: f.speechNeedsSetup,
+      word: "not answering",
+    };
+  }
   return f.answering
     ? { state: "working", tone: "ok", word: "running" }
     : { state: "broken", tone: "bad", why: f.line, word: "not answering" };
@@ -423,14 +467,14 @@ function requirementWhyOf(r: StepRequirement): string {
 }
 
 /** Why the Google integration needs attention: revoked accounts, ungranted scopes, or an inconclusive probe. */
-export const googleMissingOf = (
+export const googleProblemOf = (
   google: readonly {
     address: string;
     isUnchecked?: true;
     valid: boolean;
   }[],
   short: readonly string[] | null
-): string | undefined => {
+): { missing?: string; isUnchecked?: true } => {
   const revoked = google
     .filter((a) => !a.valid && a.isUnchecked !== true)
     .map((a) => a.address);
@@ -438,9 +482,11 @@ export const googleMissingOf = (
   if (revoked.length > 0 || shortList.length > 0) {
     const all = [...new Set([...revoked, ...shortList])];
     const suffix = shortList.length > 0 ? " and tick every box." : ".";
-    return `Sign in with Google again for ${all.join(", ")}${suffix}`;
+    return {
+      missing: `Sign in with Google again for ${all.join(", ")}${suffix}`,
+    };
   }
   return Array.isArray(short) && !google.some((a) => a.isUnchecked === true)
-    ? undefined
-    : GOOGLE_UNCHECKED_WHY;
+    ? {}
+    : { isUnchecked: true };
 };

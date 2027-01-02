@@ -818,7 +818,7 @@ fun RequestCard(
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     plainNos.forEach { option ->
                         OptionWithEffect(
-                            card, option, label(option),
+                            card, option, answers, label(option),
                             isBusy = isAnyBusy && activeTappedId == option.id,
                             busyStatus = busyStatusFor(option),
                             confirmedLabel = confirmedLabelFor(option),
@@ -874,9 +874,7 @@ fun RequestCard(
                                 isHidden = isHiddenOption(option.id),
                                 Modifier.fillMaxWidth().alpha(optionAlpha(option)),
                             ) { tap(option) }
-                            card.effect(option, now, clock)?.let {
-                                BasicText(it, Modifier.alpha(if (isAnyBusy || isAnyConfirmed) 0f else 1f), style = small(brand.muted))
-                            }
+                            OptionEffect(card, option, answers, now, clock, isHidden = isAnyBusy || isAnyConfirmed)
                         }
                     }
                 }
@@ -891,15 +889,13 @@ fun RequestCard(
                             isHidden = isHiddenOption(option.id),
                             Modifier.fillMaxWidth().alpha(optionAlpha(option)),
                         ) { tap(option) }
-                        card.effect(option, now, clock)?.let {
-                            BasicText(it, Modifier.alpha(if (isAnyBusy || isAnyConfirmed) 0f else 1f), style = small(brand.muted))
-                        }
+                        OptionEffect(card, option, answers, now, clock, isHidden = isAnyBusy || isAnyConfirmed)
                     }
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     others.forEach { option ->
                         OptionWithEffect(
-                            card, option, label(option),
+                            card, option, answers, label(option),
                             isBusy = isAnyBusy && activeTappedId == option.id,
                             busyStatus = busyStatusFor(option),
                             confirmedLabel = confirmedLabelFor(option),
@@ -997,11 +993,26 @@ internal fun DraftKey(icon: Int, label: String, isOn: Boolean = false, onClick: 
 
 @Composable
 private fun OptionWithEffect(
-    card: RequestForOwner, option: Option, label: String, isBusy: Boolean, busyStatus: String?, confirmedLabel: String?,
+    card: RequestForOwner, option: Option, answers: Answers, label: String, isBusy: Boolean, busyStatus: String?, confirmedLabel: String?,
     isHidden: Boolean, now: Instant, clock: HisClock, modifier: Modifier = Modifier, isPrimary: Boolean = false, onClick: () -> Unit,
 ) = Column(modifier.alpha(if (isHidden) 0f else 1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
     OptionButton(label, isPrimary = isPrimary, isBusy = isBusy, busyStatus = busyStatus, confirmedLabel = confirmedLabel, isHidden = isHidden, onClick = onClick)
-    card.effect(option, now, clock)?.let { BasicText(it, Modifier.alpha(if (isBusy || confirmedLabel != null) 0f else 1f), style = small(Brand.current.muted)) }
+    OptionEffect(card, option, answers, now, clock, isHidden = isBusy || confirmedLabel != null)
+}
+
+private const val SET_UP_UNLOCK = "Set up Unlock on this phone first. You type your computer’s password once."
+
+/** What a tap does, under its button. An unlock says first that this phone has to be set up for it; once it is, the line goes and keeps its room. */
+@Composable
+private fun OptionEffect(card: RequestForOwner, option: Option, answers: Answers, now: Instant, clock: HisClock, isHidden: Boolean) {
+    val needsSetUp = option.unlocksHost && answers.needsUnlockSetUp
+    val beganWithoutPassword = remember(card.ref, option.id) { needsSetUp }
+    val effect = (if (needsSetUp || beganWithoutPassword) SET_UP_UNLOCK else card.effect(option, now, clock)) ?: return
+    BasicText(
+        effect,
+        Modifier.keepsRoomOnly(beganWithoutPassword && !needsSetUp).alpha(if (isHidden) 0f else 1f),
+        style = small(Brand.current.muted),
+    )
 }
 
 @Composable

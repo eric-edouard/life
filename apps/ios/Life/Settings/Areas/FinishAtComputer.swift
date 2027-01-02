@@ -171,6 +171,8 @@ struct SetupStage<Picture: View, Extra: View>: View {
     var address: Binding<String>?
     var failure: String?
     let button: String?
+    /// What else the button will say here: it keeps the height of the highest.
+    var buttonAlsoSays: [String] = []
     var isMain = true
     var isBusy = false
     /// False while something it needs is still missing.
@@ -235,7 +237,7 @@ struct SetupStage<Picture: View, Extra: View>: View {
     @ViewBuilder private var action: some View {
         VStack(spacing: Metrics.Spacing.s) {
             if let button {
-                Button(button, action: act)
+                Button(action: act) { SteadyLabel(words: button, others: buttonAlsoSays) }
                     .buttonStyle(.pill(isMain ? .filled : .quiet, isBusy: isBusy))
                     .disabled(isBusy || !canAct)
                     .accessibilityIdentifier(id)
@@ -253,13 +255,14 @@ struct SetupStage<Picture: View, Extra: View>: View {
 extension SetupStage where Extra == EmptyView {
     init(
         title: String, lead: String, lines: [FinishLine] = [], address: Binding<String>? = nil, failure: String? = nil,
-        button: String?,
+        button: String?, buttonAlsoSays: [String] = [],
         isMain: Bool = true, isBusy: Bool = false, canAct: Bool = true, id: String, act: @escaping () -> Void,
         others: [SetupChoice] = [],
         @ViewBuilder picture: () -> Picture
     ) {
         self.init(
-            title: title, lead: lead, lines: lines, address: address, failure: failure, button: button, isMain: isMain,
+            title: title, lead: lead, lines: lines, address: address, failure: failure, button: button,
+            buttonAlsoSays: buttonAlsoSays, isMain: isMain,
             isBusy: isBusy, canAct: canAct,
             id: id, act: act, others: others, picture: picture, extra: { EmptyView() })
     }
@@ -437,12 +440,13 @@ private struct FinishWindowPicture: View {
     private enum FinishSample {
         static func stage(
             _ step: FinishStep, _ state: FinishStage.State, hasAsked: Bool = true, isRepair: Bool = false,
-            didNotHold: Bool = false, isOpening: Bool = false, failure: String? = nil, system: ComputerSystem = .mac
+            didNotHold: Bool = false, isOpening: Bool = false, failure: String? = nil, system: ComputerSystem = .mac,
+            use: ScreenUse = .phone
         ) -> some View {
             FinishStageLook(
                 stage: FinishStage(
                     step, state: state, hasAsked: hasAsked, isRepair: isRepair, didNotHold: didNotHold,
-                    system: system),
+                    system: system, use: use),
                 isOpening: isOpening, failure: failure, act: { /* made up */  }
             )
             .padding(Metrics.gutter)
@@ -476,6 +480,12 @@ private struct FinishWindowPicture: View {
     }
     #Preview("Finish: Backup on Windows, dark") {
         FinishSample.stage(.backup, .open, system: .windows).preferredColorScheme(.dark)
+    }
+    #Preview("Finish: text reading on Windows") {
+        ScrollView {
+            FinishSample.stage(.screen, .ask, hasAsked: false, system: .windows, use: .find)
+            FinishSample.stage(.screen, .open, system: .windows, use: .find)
+        }
     }
     #Preview("Finish: a stopped backup") {
         ScrollView {

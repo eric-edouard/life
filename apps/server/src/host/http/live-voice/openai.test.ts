@@ -177,6 +177,13 @@ describe("OpenAI live voice", () => {
     expect(asRecord(audioCfg.input).noise_reduction).toEqual({
       type: "far_field",
     });
+    // A fixed silence starts the voice at each pause inside a sentence.
+    expect(asRecord(audioCfg.input).turn_detection).toEqual({
+      create_response: true,
+      eagerness: "high",
+      interrupt_response: true,
+      type: "semantic_vad",
+    });
     expect(asRecord(audioCfg.input).transcription).toEqual({
       language: "fr",
       model: "gpt-4o-mini-transcribe",

@@ -18,6 +18,8 @@ nonisolated public enum PhoneCopy {
     public static let theRecording = "The recording"
     public static let tryAgain = "Try again"
     public static let olderComputer = "Update Life on your computer to see this here."
+    /// The way on when one side is too old (`OutsideThreadDoor.openUpdates`).
+    public static let openUpdates = "Open Updates"
     public static let backToChat = "Back to chat"
     // Pairing this phone with Life, as each pairing screen says it.
     public static let pairThisPhone = "Pair this phone"
@@ -123,6 +125,9 @@ nonisolated public enum PhoneCopy {
     /// A sign-in fix card's pill: reconnect that network from this phone.
     public static func signInHere(_ device: String) -> String { "Sign in on this \(device)" }
     public static let runFromPhone = "Run this from Life on your phone."
+    public static let unlockFromPhone = "Unlock it from Life on your phone."
+    /// Under a card's Unlock on a phone that doesn't keep the computer's password.
+    public static let setUpUnlock = "Set up Unlock on this iPhone first. You type your computer’s password once."
     /// Continue a multi-step flow.
     public static let continueAction: String = "Continue"
     /// Attachment source: Photos library.

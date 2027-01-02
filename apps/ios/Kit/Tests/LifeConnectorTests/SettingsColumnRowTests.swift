@@ -185,7 +185,7 @@ struct SettingsColumnRowTests {
         #expect(MacSettingsAvailability.isPathAvailable(.area(.pendant)))
         #expect(!MacSettingsAvailability.isPathAvailable(.more(.pendant)))
         #expect(!MacSettingsAvailability.isPathAvailable(.phone(.phoneBackup)))
-        #expect(!MacSettingsAvailability.isPathAvailable(.phone(.permissions)))
+        #expect(MacSettingsAvailability.isPathAvailable(.phone(.permissions)))
         #expect(!MacSettingsAvailability.isPathAvailable(.ownerVoice))
         #expect(MacSettingsAvailability.isPathAvailable(.area(.computer)))
         #expect(MacSettingsAvailability.isPathAvailable(.computerSleep))

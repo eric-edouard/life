@@ -2,12 +2,12 @@
 public enum SetupPage: String, CaseIterable, Hashable, Sendable {
     case awake, backup, past, answers, health, notifications, google, place, pendant, voice
     case recordingPrivacy = "recording_privacy"
-    case logins
+    case logins, unlock
     case chats, plate
 
     /// The pages the phone's own setup drives; computer moments stay read-only status at the end.
     public static let phonePages: [SetupPage] = [
-        .health, .notifications, .place, .pendant, .voice, .recordingPrivacy, .logins,
+        .health, .notifications, .place, .pendant, .voice, .recordingPrivacy, .logins, .unlock,
     ]
 
     /// Whether this page belongs to the phone's setup walk.
@@ -28,6 +28,7 @@ public enum SetupPage: String, CaseIterable, Hashable, Sendable {
         case .voice: "11:30"
         case .recordingPrivacy: "11:45"
         case .logins: "12:10"
+        case .unlock: "12:30"
         case .chats: "13:00"
         case .plate: "18:30"
         }
@@ -49,6 +50,7 @@ public enum SetupPage: String, CaseIterable, Hashable, Sendable {
         case .voice: "Your voice"
         case .recordingPrivacy: "Recording privacy"
         case .logins: "Saved logins"
+        case .unlock: "Unlock"
         case .chats: "Chats"
         case .plate: "Off your plate"
         }
@@ -69,6 +71,7 @@ public enum SetupPage: String, CaseIterable, Hashable, Sendable {
         case .voice: "Life knows your voice from the others."
         case .recordingPrivacy: "Your recording privacy choice is saved."
         case .logins: "Your logins are kept on this phone."
+        case .unlock: "This phone unlocks your computer."
         case .chats: "Replies are drafted, waiting for your OK."
         case .plate: "One thing less to think about."
         }
@@ -89,6 +92,7 @@ public enum SetupPage: String, CaseIterable, Hashable, Sendable {
         case .voice: "Life doesn’t know which voice is yours."
         case .recordingPrivacy: "Everything your pendant hears is kept."
         case .logins: "No logins saved on this phone yet."
+        case .unlock: "This phone can’t unlock your computer yet."
         case .chats: "Life doesn’t see your messages."
         case .plate: "Tell Life what’s going on, whenever you like."
         }

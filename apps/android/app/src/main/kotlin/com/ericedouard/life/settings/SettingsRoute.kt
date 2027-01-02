@@ -30,6 +30,7 @@ import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.answers.NetworkName
 import com.ericedouard.life.cards.CardPage
+import com.ericedouard.life.thread.openFix
 import com.ericedouard.life.cards.CardRow
 import com.ericedouard.life.onboarding.SetupRow
 import com.ericedouard.life.pairing.Half
@@ -51,6 +52,7 @@ import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.small
 import com.ericedouard.life.ui.title
 import com.ericedouard.life.unlock.UnlockPage
+import com.ericedouard.life.unlock.UnlockState
 import com.ericedouard.life.update.HostUpdates
 import com.ericedouard.life.update.UpdateRow
 import com.ericedouard.life.update.updateWords
@@ -163,8 +165,10 @@ private fun Home(app: App) {
             }
             // The rest of what is broken, each opening its fix, and setup left to finish: the thread's one line leads here.
             Column(Modifier.inset, Arrangement.spacedBy(8.dp)) {
-                broken.forEach { CardRow(it, app.store.answers) { app.pages.open(CardPage(it.ref)) } }
-                SetupRow(app.setup)
+                broken.forEach { item ->
+                    CardRow(item, app.store.answers) { item.card?.let(app::openFix) ?: app.pages.open(CardPage(item.ref)) }
+                }
+                SetupRow(app.setup, needsUnlockPassword = app.store.unlockStore.state(view) is UnlockState.NoPassword)
             }
             val marked = needs.alerts.firstOrNull()?.thing
             for (area in SettingsArea.entries) {

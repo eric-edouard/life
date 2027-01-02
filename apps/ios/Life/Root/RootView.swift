@@ -300,8 +300,9 @@ struct RootView: View {
         .onChange(of: fieldOwner) { old, new in
             handleComposerOwnerChange(from: old, to: new)
         }
-        .onChange(of: showsDedicatedOnboarding) { _, shown in
-            if shown { dictations.stop() }
+        .onChange(of: showsDedicatedOnboarding, initial: true) { was, shown in
+            door.isInSetup = shown
+            if shown, !was { dictations.stop() }
         }
         // Back after 5 minutes away, the app is on Life again; sooner, on the tab he left; on a link's or push's tab.
         .onChange(of: scenePhase) { _, phase in
@@ -319,6 +320,10 @@ struct RootView: View {
                 life.uploads.cameBack()
                 showShare()
             }
+        }
+        // Something only the computer can allow first: the sheet shows it, wherever Unlock was tapped.
+        .onChange(of: life.unlock.gate) { _, gate in
+            if PhoneServices.canUnlockComputer, gate != nil { door.open(.computerUnlock, zoom: .system) }
         }
         .onChange(of: activeSurface) { _, surface in
             if scenePhase == .active { life.enterSurface(surface) }
@@ -406,6 +411,16 @@ struct RootView: View {
         // A draft for the chat he is looking at lands on it: no banner says so again.
         .onAppear {
             life.readScreenInFront = { [door, cards] in door.screenInFront(cards: cards) }
+            life.askForUnlockPassword = { [door, unlock = life.unlock] in
+                guard !unlock.isAwaitingPassword else { return false }
+                unlock.isAwaitingPassword = true
+                // However the sheet goes, the door says so, once.
+                await withCheckedContinuation { gone in
+                    door.open(.computerUnlock, zoom: .system) { gone.resume() }
+                }
+                unlock.isAwaitingPassword = false
+                return unlock.hasPassword
+            }
             thread.onLiveVoiceAct = { startLiveVoice(askedIn: $0) }
             // The phone he is looking at hears better than the pendant. Never the Mac app, which would answer too.
             if PhoneServices.takesSpokenLiveVoice {
@@ -1114,6 +1129,8 @@ struct RootView: View {
                     hasAnswer: $0.answer != nil,
                     hasTurn: $0.spoken?.turn != nil,
                     failure: $0.failure)
+                // The notice says his voice wasn't recognized: only where Life said exactly that.
+                && $0.failure == OwnerVoiceRecovery.refusalMessage
         }
         if seenUnverifiedRefusalIDs == nil {
             guard !entries.isEmpty else { return }

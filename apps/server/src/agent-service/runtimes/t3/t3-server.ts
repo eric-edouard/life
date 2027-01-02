@@ -150,7 +150,9 @@ export interface T3Launch {
  *   in the Claude process and would run a kept one on its own clock, outside any turn. Every Claude thread of this server
  *   gets it (T3 takes no per-thread environment); an agent waits with `set_assignment_wake_conditions` instead.
  * - `CLAUDE_ENV_FILE`: what Claude runs in the shell before each command (`AGENT_SHELL_SETUP`); not on Windows, whose
- *   agents already get Git Bash.
+ *   agents already get Git Bash;
+ * - `DEVELOPER_DIR`, on a Mac without Apple's developer tools alone: its `python3` and `git` run Life's, where they would
+ *   open an install window.
  */
 /** Appends `extra` to `basePath` when absent, keeping existing entries and their precedence intact. Pure. */
 function appendFallbackPath(
@@ -178,6 +180,15 @@ const AGENT_SHELL_SETUP_FILE = "agent-shell-setup.sh";
 
 /** Where `uv` and `ffmpeg` are for agents, last on their PATH: the person's own copy, often a fuller one, wins. */
 const FALLBACK_BIN = "fallback-bin";
+
+/** Any of these means the Mac has Apple's developer tools, and its own `python3` and `git` work. */
+const APPLE_DEVELOPER_TOOLS = [
+  "/Library/Developer/CommandLineTools/usr/bin/xcrun",
+  "/var/db/xcode_select_link",
+  "/Applications/Xcode.app",
+];
+/** Life's stand-in for them, in the Mac app alone (`writeDeveloperToolsStandIn`). */
+const DEVELOPER_TOOLS = "developer-tools";
 
 export function t3LaunchOf(
   input: {
@@ -247,6 +258,7 @@ export function t3LaunchOf(
     ":",
     false
   );
+  const developerTools = path.join(files.dir, DEVELOPER_TOOLS);
   return {
     args: [
       files.node,
@@ -310,7 +322,12 @@ export function t3LaunchOf(
             USERPROFILE: agentEnv.USERPROFILE ?? home,
             WINDIR: system,
           }
-        : { CLAUDE_ENV_FILE: path.join(base, AGENT_SHELL_SETUP_FILE) }),
+        : {
+            CLAUDE_ENV_FILE: path.join(base, AGENT_SHELL_SETUP_FILE),
+            ...(hasFile(developerTools) && !APPLE_DEVELOPER_TOOLS.some(hasFile)
+              ? { DEVELOPER_DIR: developerTools }
+              : {}),
+          }),
       T3CODE_LAN: "false",
       T3CODE_TELEMETRY_ENABLED: "false",
       TMPDIR: path.join(base, "tmp"),

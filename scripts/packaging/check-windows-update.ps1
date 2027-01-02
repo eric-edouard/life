@@ -638,6 +638,19 @@ $null = Invoke-Uia -Action 'click-prompt' -TrayPid $trayPid -Target 'UpdateLater
 $null = Invoke-Uia -Action 'wait-prompt-closed' -TrayPid $trayPid -Timeout 30
 if (Test-Path (Join-Path $root "packages/$($newPackage.Name)")) { throw 'Choosing Later on valid feed downloaded a package' }
 
+if ($Mode -eq 'desktop') {
+  # "Download updates ahead": the package comes by itself and nothing installs. The feed then loses it, so the accept
+  # below can only use the one already there.
+  $null = Invoke-Life @('settings', 'set', 'updateDownloads', 'true', '--said', 'rehearsal')
+  $ready = Join-Path $root "packages/$($newPackage.Name)"
+  $wantPackage = (Get-FileHash -LiteralPath $newPackage.FullName).Hash
+  Wait-Until { (Test-Path -LiteralPath $ready) -and (Get-FileHash -LiteralPath $ready -ErrorAction SilentlyContinue).Hash -eq $wantPackage } 180 'the package to be downloaded ahead'
+  Start-Sleep -Seconds 75
+  if ((Get-FileHash -LiteralPath $exe).Hash -ne $oldHash -or !(Test-Gateway)) { throw 'A package downloaded ahead was installed without his choice' }
+  Remove-Item -LiteralPath (Join-Path $good $newPackage.Name)
+  Write-Host 'Downloaded ahead, and nothing installed'
+}
+
 $velopackLog = Join-Path $env:LOCALAPPDATA 'velopack/velopack_LifeApp.log'
 $priorApplies = if (Test-Path -LiteralPath $velopackLog) {
   ([regex]::Matches([string](Get-Content -LiteralPath $velopackLog -Raw), 'Command: Apply')).Count
@@ -647,6 +660,7 @@ $null = Invoke-Uia -Action 'open-tray-item' -TrayPid $trayPid -Target "Update Li
 $null = Assert-PromptShown $trayPid
 $null = Invoke-Uia -Action 'click-prompt' -TrayPid $trayPid -Target 'UpdateNowButton'
 Write-Host 'Accepted valid package via real tray and prompt UI'
+$acceptedAt = Get-Date
 
 Wait-Until { (Test-Path $exe) -and (Get-FileHash -LiteralPath $exe -ErrorAction SilentlyContinue).Hash -eq $newHash } 600 'N+1 to be installed'
 Write-Host 'Update.exe installed N+1'
@@ -680,7 +694,7 @@ $version = (Get-Item -LiteralPath $exe).VersionInfo.FileVersion
 # The version the feed offers, as Bun stamps it on the exe (`--windows-version`).
 $expected = "$offeredVersion.0"
 if ($version -ne $expected) { throw "life.exe reports $version, not $expected" }
-Write-Host "N+1 runs and reports $version"
+Write-Host "N+1 runs and reports $version, $([int]((Get-Date) - $acceptedAt).TotalSeconds) s after the accept"
 
 if ($isRecovery) {
   # The phone reads `updated` once N+1 works. The watch and its way back go on until the journal says so too.

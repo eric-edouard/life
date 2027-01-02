@@ -4,7 +4,7 @@ import { Settings } from "../../core/settings";
 import { SETUP_STEPS } from "../../wire/settings/setup-step-catalog";
 import {
   GOOGLE_UNCHECKED_WHY,
-  googleMissingOf,
+  googleProblemOf,
   integrationHealthOf,
 } from "../integrations/integration-health";
 import { macStepStatusOf } from "../setup/mac-steps";
@@ -83,9 +83,9 @@ test("setup-steps-google: stopped only when an account it had stopped; unread is
   });
   expect(googleStepOf(waiting, [{ valid: false }], false).state).toBe("broken");
   expect(googleStepOf(waiting, [], true).state).toBe("unknown");
-  expect(
-    googleStepOf({ ...waiting, why: GOOGLE_UNCHECKED_WHY }, [], false).state
-  ).toBe("unknown");
+  expect(googleStepOf({ ...waiting, isUnread: true }, [], false).state).toBe(
+    "unknown"
+  );
   expect(googleStepOf({ state: "off" }, [{ valid: false }], false).state).toBe(
     "needed"
   );
@@ -297,19 +297,25 @@ test("setup-steps-how-far-back: done once a day is picked or memory already hold
 test("setup-steps-google-offline: no network says nothing of his sign-in", () => {
   const refused = { address: "a@example.com", valid: false };
   const offline = { ...refused, isUnchecked: true } as const;
-  const why = googleMissingOf([offline], []);
-  expect(why).toBe(GOOGLE_UNCHECKED_WHY);
+  const problem = googleProblemOf([offline], []);
   const health = integrationHealthOf({
     kind: "google",
-    missing: why,
+    ...problem,
     on: true,
     requirements: [],
   });
-  expect(health).toMatchObject({ state: "connecting", word: "not checked" });
+  expect(health).toMatchObject({
+    isUnread: true,
+    state: "connecting",
+    why: GOOGLE_UNCHECKED_WHY,
+    word: "not checked",
+  });
   // Neither the Mac step nor either setup window asks him to sign in again.
   expect(macStepStatusOf(health)).toBe("unknown");
   expect(googleStepOf(health, [offline], false).state).toBe("unknown");
-  expect(googleMissingOf([refused], [])).toContain("Sign in with Google again");
+  expect(googleProblemOf([refused], []).missing).toContain(
+    "Sign in with Google again"
+  );
 });
 
 test("setup-steps-google-mixed: a missing permission beside an account that couldn't be tried is no stop", () => {

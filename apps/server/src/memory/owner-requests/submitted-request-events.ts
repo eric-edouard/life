@@ -197,6 +197,8 @@ export const SendFailed = Sent.omit({ kind: true })
     /** False when the same draft can never go (the file is gone or changed, no chat, the channel is off): his next tap would fail alike. */
     canRetry: z.literal(false).optional(),
     error: z.string().min(1),
+    /** The draft's own sender, only when Google rejected access and nothing went. */
+    googleAddress: z.string().min(1).optional(),
     kind: z.literal("send-failed"),
     /** A bubble run's stop (`sendBubbles`): `sent` of its `of` bubbles went, then `why` stopped the rest. Lines before 9 Dec 2026 have none. */
     stopped: z

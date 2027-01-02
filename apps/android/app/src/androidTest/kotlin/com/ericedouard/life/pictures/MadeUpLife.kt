@@ -34,6 +34,8 @@ import java.util.concurrent.TimeUnit
 class MadeUpLife(
     private val says: Map<String, String> = mapOf("read_life_conversation" to MadeUpDay.thread),
     private val voice: Map<String, String> = emptyMap(),
+    /** What its voice server refuses with a 503, by path. */
+    private val voiceRefuses: Map<String, String> = emptyMap(),
     /** What Life answers to a plain request, by path. */
     private val plain: Map<String, String> = emptyMap(),
     /** The page of his thread before the newest one, given after a while. */
@@ -50,6 +52,8 @@ class MadeUpLife(
     private val liveVoice: ((RecordedRequest) -> MockResponse)? = null,
     /** Optional dynamic MCP tool override returning (text, isError); null falls back to `says` / fixtures. */
     private val onTool: ((tool: String, body: String) -> Pair<String, Boolean>?)? = null,
+    /** The tool it never answers: its call is held until this closes. */
+    private val heldTool: String? = null,
 ) : AutoCloseable {
     /** The arguments of each answer he gave to a card. */
     val answers = CopyOnWriteArrayList<String>()
@@ -83,6 +87,9 @@ class MadeUpLife(
                     return liveVoice?.invoke(request) ?: MockResponse(code = 204)
                 }
                 val voicePath = path.removePrefix("/voice")
+                voiceRefuses[voicePath]?.let {
+                    return MockResponse.Builder().code(503).addHeader("content-type", "application/json").body(it).build()
+                }
                 (voice[voicePath] ?: (voice + plain)[path])?.let {
                     return MockResponse.Builder().addHeader("content-type", "application/json").addHeader("Life-Protocol", "1-1").body(it).build()
                 }
@@ -106,6 +113,7 @@ class MadeUpLife(
                     answers += bodyText
                     onAnswer?.invoke(request)?.let { return it }
                 }
+                if (tool == heldTool) synchronized(newsLock) { while (!isClosed) newsLock.wait() }
                 onTool?.invoke(tool, bodyText)?.let { (customText, isErr) ->
                     val answer = buildJsonObject {
                         put("jsonrpc", "2.0")
@@ -173,7 +181,7 @@ class MadeUpLife(
             )
         }
 
-    val voicePairing: Pairing? get() = if (voice.isEmpty()) null else Pairing("http://127.0.0.1:${server.port}/voice", "made-up-token-0001")
+    val voicePairing: Pairing? get() = if (voice.isEmpty() && voiceRefuses.isEmpty()) null else Pairing("http://127.0.0.1:${server.port}/voice", "made-up-token-0001")
 
     /** The computer goes out of reach. */
     override fun close() {
