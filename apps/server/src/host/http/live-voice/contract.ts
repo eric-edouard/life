@@ -44,6 +44,7 @@ export interface LiveVoiceTimings {
   goodbyeTailMs?: number;
   now?: () => number;
   quietBeforeTickMs?: number;
+  responseHoldMs?: number;
   setupTimeoutMs?: number;
   tickIntervalMs?: number;
   wsBase?: string;
