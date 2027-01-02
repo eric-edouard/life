@@ -451,8 +451,15 @@ export function startStep(
   // A step that ended is left alone: its pid may be another process's by now.
   let isOver = false;
   let owned: Processes = [];
+  const signalOf = (
+    signal: Bun.Subprocess["signalCode"]
+  ): NodeJS.Signals | number | undefined =>
+    typeof signal === "string" || typeof signal === "number"
+      ? signal
+      : undefined;
   const isRunning = (): boolean =>
-    typeof proc.exitCode !== "number" && proc.signalCode === null;
+    typeof proc.exitCode !== "number" &&
+    signalOf(proc.signalCode) === undefined;
   const sample = (isCacheAllowed = false): Processes => {
     const rows = readProcesses(isCacheAllowed);
     if (rows.length === 0) {
@@ -513,11 +520,14 @@ export function startStep(
   });
   // The output's end is under the limit too: a process the step left behind can hold its pipe open for good.
   const ended = Promise.all([proc.exited, ...parts.map((p) => p.drained)]).then(
-    ([code]) => ({
-      code,
-      output: output(),
-      ...(proc.signalCode !== null ? { killed: proc.signalCode } : {}),
-    })
+    ([code]) => {
+      const killed = signalOf(proc.signalCode);
+      return {
+        code,
+        output: output(),
+        ...(killed !== undefined ? { killed } : {}),
+      };
+    }
   );
   const result = Promise.race([ended, stuck]).finally(() => {
     isOver = true;
