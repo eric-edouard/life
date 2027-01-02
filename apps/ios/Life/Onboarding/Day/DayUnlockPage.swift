@@ -22,9 +22,11 @@ struct DayUnlockPage: View {
             if isLit {
                 DayButton(title: "Next") { leave(.next) }
             } else {
-                DayButton(title: "Set up Unlock") { Task { _ = await setUp() } }
+                DayButton(title: "Set up Unlock", act: askForPassword)
                 DayQuiet(title: "Not now") { leave(.later) }
             }
         }
     }
+
+    private func askForPassword() { Task { _ = await setUp() } }
 }
