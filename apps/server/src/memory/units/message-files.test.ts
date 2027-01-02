@@ -52,7 +52,7 @@ const photo = (ref: string, path?: string): SourceFile => ({
   mime: "image/heic",
   name: "IMG_2910.HEIC",
   ref,
-  ...(path ? { path } : {}),
+  ...(typeof path === "string" && path !== "" ? { path } : {}),
 });
 const event = (...files: SourceFile[]): SourceEvent => ({
   at: "2026-10-17T04:01:00.000Z",
@@ -337,7 +337,7 @@ test("arrival: a video, a file with no path, a known ref and an attempted ref ar
       new Set(tried),
       DAY
     );
-  expect(due(known).due[0]?.files?.map((f) => f.ref)).toEqual(["a:new"]);
+  expect(due(known).due[0]?.files.map((f) => f.ref)).toEqual(["a:new"]);
   expect(due(known).atMost).toBe(FILES_ON_ARRIVAL_A_DAY - 1);
   // It gains a path at a later tick: due then.
   expect(
@@ -410,7 +410,7 @@ const lineCount = (ref: string) =>
     .split("\n")
     .filter((l) => l.includes(`"ref":"${ref}"`)).length;
 
-test.skipIf(!Bun.which("sips"))(
+test.skipIf((Bun.which("sips") ?? "") === "")(
   "arrival: one line per ref, whatever later version, offline marks nothing, a second pass makes no call and logs no run, a failed file is tried once",
   async () => {
     const dir = mkdtempSync(join(tmpdir(), "arrival-"));
@@ -501,7 +501,9 @@ test.skipIf(!Bun.which("sips"))(
   }
 );
 
-test.skipIf(!(Bun.which("sips") && Bun.which("textutil")))(
+test.skipIf(
+  !((Bun.which("sips") ?? "") !== "" && (Bun.which("textutil") ?? "") !== "")
+)(
   "arrival: with the day's limit spent a document is still read by code and no image goes to a model",
   async () => {
     const dir = mkdtempSync(join(tmpdir(), "spent-"));
@@ -569,7 +571,13 @@ test("voice-note-duration-before-play: a voice note is heard by lifelog, offline
   const fetch = spyOn(globalThis, "fetch").mockImplementation(((
     input: string | URL | Request
   ) => {
-    const url = new URL(String(input));
+    const url = new URL(
+      typeof input === "string"
+        ? input
+        : input instanceof URL
+          ? input.href
+          : input.url
+    );
     expect(url.pathname).toBe("/voice-notes/transcript");
     expect(url.searchParams.get("at")).toBe("2026-10-17T04:01:00.000Z");
     const key = url.searchParams.get("key") ?? "";
@@ -651,7 +659,11 @@ test("offline, a Gmail file waits for the network: nothing read, nothing marked 
 
 // The valuation of 8 Dec 2026: a 3-page scan whose figures were on pages 2 and 3, of which the model saw only page 1.
 test.skipIf(
-  !(Bun.which("sips") && Bun.which("pdftoppm") && Bun.which("pdfunite"))
+  !(
+    (Bun.which("sips") ?? "") !== "" &&
+    (Bun.which("pdftoppm") ?? "") !== "" &&
+    (Bun.which("pdfunite") ?? "") !== ""
+  )
 )("a scanned PDF shows the model its first pages, as one file", async () => {
   const dir = mkdtempSync(join(tmpdir(), "scan-"));
   const pages = ["p1", "p2", "p3"].map((n) => {

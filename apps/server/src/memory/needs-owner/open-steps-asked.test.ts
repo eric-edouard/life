@@ -114,10 +114,14 @@ test("every open step of his on a matter is asked, or has a recorded ending; an 
       .map((s) => [s.ref, asked.has(v.id)] as const)
   );
   // Each step of his in the book is open and asked, by its matter.
-  expect(his.toSorted()).toEqual(
+  const byRef = (
+    a: readonly [string, boolean],
+    b: readonly [string, boolean]
+  ) => a[0].localeCompare(b[0]);
+  expect(his.toSorted(byRef)).toEqual(
     [reread, missed, quiet, mailer, overNoProof, byStopped]
       .map((o) => [o.id, true] as const)
-      .toSorted()
+      .toSorted(byRef)
   );
   // An owner step, due today or an open list item, is in no card and no count; his own steps never wait on him now.
   expect(checks.every((c) => c.matter !== null)).toBe(true);

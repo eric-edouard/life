@@ -17,7 +17,7 @@ const canonicalOf = (value: unknown): unknown => {
   if (Array.isArray(value)) {
     return value.map(canonicalOf);
   }
-  if (value && typeof value === "object") {
+  if (value !== null && value !== undefined && typeof value === "object") {
     return Object.fromEntries(
       Object.entries(value)
         .filter(([, v]) => v !== undefined)

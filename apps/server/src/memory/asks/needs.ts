@@ -244,7 +244,7 @@ const KINDS: {
   account: {
     about: "a bank account",
     line: (n) =>
-      `${[n.bank, n.number].filter(Boolean).join(" ")}${n.holder ? `, ${n.holder}` : ""}${n.bic ? ` (BIC ${n.bic})` : ""}`,
+      `${[n.bank, n.number].filter(Boolean).join(" ")}${typeof n.holder === "string" && n.holder !== "" ? `, ${n.holder}` : ""}${typeof n.bic === "string" && n.bic !== "" ? ` (BIC ${n.bic})` : ""}`,
     page: briefText("ask-account-page.v2", [], { owner: "{{owner}}" }),
   },
   admin: {
@@ -290,28 +290,36 @@ const KINDS: {
   },
   link: {
     about: "link (url, vendor)",
-    line: (n) => `${n.vendor ? `${n.vendor}: ` : ""}${new URL(n.url).host}`,
+    line: (n) =>
+      `${typeof n.vendor === "string" && n.vendor !== "" ? `${n.vendor}: ` : ""}${new URL(n.url).host}`,
     page: '`{kind: "link", url, vendor?}`: a page he opens by his own tap (a checkout, a login, a form), `https` or `http` only; `vendor` who runs it. His phone shows the page\'s host in full and never opens it by itself. Example: `{"kind":"link","url":"https://pay.example.com/i/123","vendor":"Fibrenet"}`.',
   },
   place: {
     about: "place (name, links)",
-    line: (n) => (n.address ? `${n.name}, ${n.address}` : n.name),
+    line: (n) =>
+      typeof n.address === "string" && n.address !== ""
+        ? `${n.name}, ${n.address}`
+        : n.name,
     page: '`{kind: "place", name, address?, googleMapsUrl?, appleMapsUrl?, boltUrl?}`: where he goes to do the step. `name` as the place is known; `address` only as written somewhere; the links `https` only, each opened by his own tap: Google Maps, Apple Maps, and a Bolt ride there. Never guess one. Example: `{"kind":"place","name":"Chatuchak vehicle office","googleMapsUrl":"https://www.google.com/maps/search/?api=1&query=Chatuchak%20vehicle%20office"}`.',
   },
   signin: {
     about: "sign-in (url)",
     line: (n: Of<"signin">): string =>
-      `Sign in${n.interactive === true ? " to act on" : " to"} ${new URL(n.url).host}${n.account ? ` as ${n.account}` : ""}`,
+      `Sign in${n.interactive === true ? " to act on" : " to"} ${new URL(n.url).host}${typeof n.account === "string" && n.account !== "" ? ` as ${n.account}` : ""}`,
     page: briefText("ask-sign-in-page.v3", [], { owner: "{{owner}}" }),
   },
   qr: {
     about: "QR (source)",
-    line: (n) => `QR code from ${n.source}${n.payload ? `: ${n.payload}` : ""}`,
+    line: (n) =>
+      `QR code from ${n.source}${typeof n.payload === "string" && n.payload !== "" ? `: ${n.payload}` : ""}`,
     page: briefText("ask-qr-page.v3", [], { owner: "{{owner}}" }),
   },
   text: {
     about: "reference or code",
-    line: (n) => (n.label ? `${n.label}: ${n.text}` : n.text),
+    line: (n) =>
+      typeof n.label === "string" && n.label !== ""
+        ? `${n.label}: ${n.text}`
+        : n.text,
     page: '`{kind: "text", text, label?, copy?}`: a fact or message he needs in hand: a payment reference, an invoice number, a code, or text to paste. `label` names it ("Reference"); it carries a copy button by default (`copy: false` only to hide it). Example: `{"kind":"text","label":"Reference","text":"INV-2041"}`.',
   },
 };
@@ -390,7 +398,10 @@ const qrAsksOf = (
   n: Of<"qr">,
   amount?: Of<"amount">
 ): { asks?: string; asksOther?: true } => {
-  const baht = n.payload ? promptPayBahtOf(n.payload) : undefined;
+  const baht =
+    typeof n.payload === "string" && n.payload !== ""
+      ? promptPayBahtOf(n.payload)
+      : undefined;
   if (baht === undefined) {
     return {};
   }
@@ -399,13 +410,16 @@ const qrAsksOf = (
     (amount.currency !== "THB" || Math.abs(amount.value - baht) >= HALF_CENT);
   return {
     asks: amountWordsOf(baht, "THB"),
-    ...(isOther && { asksOther: true }),
+    ...(isOther === true && { asksOther: true }),
   };
 };
 
 /** Whether the code his phone draws (the first `qr` with its `payload`) asks another amount than the card's: Life then looks for no payment. */
 export const isQrAskingOtherOf = (needs: readonly RequestNeed[] = []) => {
-  const qr = needs.find((n): n is Of<"qr"> => n.kind === "qr" && !!n.payload);
+  const qr = needs.find(
+    (n): n is Of<"qr"> =>
+      n.kind === "qr" && typeof n.payload === "string" && n.payload !== ""
+  );
   return qr ? qrAsksOf(qr, amountOf(needs)).asksOther === true : false;
 };
 
@@ -451,7 +465,9 @@ const COMPANY_FORMS = [
 const nameWordsOf = (name: string) => {
   const key = nameKey(name).trim();
   const form = COMPANY_FORMS.find((f) => key === f || key.endsWith(` ${f}`));
-  const words = (form ? key.slice(0, -form.length) : key)
+  const words = (
+    typeof form === "string" && form !== "" ? key.slice(0, -form.length) : key
+  )
     .split(" ")
     .filter(Boolean);
   const from = words.findIndex((w) => !TITLES.has(w));
@@ -508,7 +524,11 @@ export const isToPayee = (
 /** The refs a card's needs name (a QR's message, where a call's number was found): each must open, like its `context`'s links. */
 export const needRefsOf = (needs: readonly RequestNeed[] = []) =>
   needs.flatMap((n) =>
-    (n.kind === "qr" || n.kind === "call") && n.ref ? [n.ref] : []
+    (n.kind === "qr" || n.kind === "call") &&
+    typeof n.ref === "string" &&
+    n.ref !== ""
+      ? [n.ref]
+      : []
   );
 
 /** The card's one `admin` need, if it has one. */

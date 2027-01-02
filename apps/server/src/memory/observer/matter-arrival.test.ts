@@ -109,7 +109,7 @@ describe("runMatterArrival (appointment shell)", () => {
           file: join(dir, "matter-log.jsonl"),
           now: new Date("2026-12-02T10:20:00.000Z"),
           observerAsk: () => Promise.resolve({ actions: [] }),
-          online: async () => true,
+          online: () => Promise.resolve(true),
           seenPath,
         }
       );
@@ -236,7 +236,7 @@ describe("runMatterArrival (appointment shell)", () => {
           file: join(dir, "matter-log.jsonl"),
           now: new Date("2026-12-02T10:20:00.000Z"),
           observerAsk: () => Promise.resolve({ actions: [] }),
-          online: async () => true,
+          online: () => Promise.resolve(true),
           seenPath: join(dir, "matter-seen.json"),
         }
       );
@@ -362,7 +362,7 @@ describe("runMatterArrival (appointment shell)", () => {
           night,
           now: new Date("2026-12-03T05:00:00.000Z"),
           observerAsk: () => Promise.resolve({ actions: [] }),
-          online: async () => true,
+          online: () => Promise.resolve(true),
           seenPath,
         }
       );
@@ -422,7 +422,7 @@ describe("runMatterArrival (appointment shell)", () => {
               },
             ],
           }),
-        online: async () => true,
+        online: () => Promise.resolve(true),
         readers: {
           appointments: () =>
             Promise.resolve(unavailable({ kind: "appointments" })),
@@ -459,7 +459,7 @@ describe("runMatterArrival (appointment shell)", () => {
         observerAsk: () =>
           Promise.reject(new Error("should not observe again")),
         now: new Date("2026-12-02T10:25:00.000Z"),
-        online: async () => true,
+        online: () => Promise.resolve(true),
         seenPath,
       }
     );
@@ -525,7 +525,7 @@ describe("arrival ticks (findings 1, 2, 11a)", () => {
           calls += 1;
           return Promise.resolve({ actions: [] });
         },
-        online: async () => true,
+        online: () => Promise.resolve(true),
         seenPath,
       }
     );
@@ -614,7 +614,7 @@ describe("arrival crashes (finding 2)", () => {
                 ? Promise.reject(new Error("crash mid-pass"))
                 : Promise.resolve({ actions: [] });
             },
-            online: async () => true,
+            online: () => Promise.resolve(true),
             seenPath,
           }
         );
@@ -653,7 +653,7 @@ describe("arrival crashes (finding 2)", () => {
         file: join(tempDir(), "matter-log.jsonl"),
         now: new Date("2026-12-02T12:20:00.000Z"),
         observerAsk: () => Promise.reject(new Error("never screened")),
-        online: async () => true,
+        online: () => Promise.resolve(true),
         seenPath: join(tempDir(), "matter-seen.json"),
       }
     );

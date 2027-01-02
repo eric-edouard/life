@@ -191,7 +191,7 @@ const citedLineOf = (
     return quoted("voice");
   }
   const found = readMessageById({ message: ref, source: channel });
-  if (!found.found || found.kind !== "message") {
+  if (!found.found) {
     return quoted("quote");
   }
   return messageLineOf(found.event, base, people);
@@ -288,9 +288,11 @@ const lineOf = (p: Planned, people: People): ThreadLine => {
         start: p.appointment.start,
         text: p.appointment.title,
       };
-    default:
-      return { at: p.at, day: p.day, kind: p.kind, step: p.ref, text: p.text };
+    case "life":
+    case "todo_item":
+      break;
   }
+  return { at: p.at, day: p.day, kind: p.kind, step: p.ref, text: p.text };
 };
 
 /**

@@ -96,7 +96,7 @@ const openStepsOf = (book: readonly MatterView[]) =>
         kind: s.kind as MatterStepKind,
         ref: s.ref,
         text: s.text,
-        ...(s.when ? { due: s.when } : {}),
+        ...(typeof s.when === "string" && s.when !== "" ? { due: s.when } : {}),
       })),
     ])
   );
@@ -163,13 +163,14 @@ export function defaultObserverReaders(
           req.to ?? today
         );
         const q = req.query?.toLowerCase();
-        const filtered = q
-          ? list.filter((p) =>
-              `${p.merchant} ${p.note ?? ""} ${p.category ?? ""}`
-                .toLowerCase()
-                .includes(q)
-            )
-          : list;
+        const filtered =
+          typeof q === "string" && q !== ""
+            ? list.filter((p) =>
+                `${p.merchant} ${p.note ?? ""} ${p.category ?? ""}`
+                  .toLowerCase()
+                  .includes(q)
+              )
+            : list;
         const sliced = filtered.slice(0, 30).map(sanitizePaymentAccount);
         const fresh: Record<string, FreshRead> = Object.fromEntries(
           sliced.map((p) => [

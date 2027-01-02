@@ -55,10 +55,13 @@ export function readAgentReports(since: Date, before?: Date) {
       return [];
     }
     const quote = ask.instruction.quote.replaceAll("\n", " ");
+    const title = typeof ask.after.title === "string" ? ask.after.title : quote;
+    const outcome =
+      typeof last.after.outcome === "string" ? last.after.outcome : "";
     const event: SourceEvent = {
       at: last.at,
       chat: ask.id,
-      chatName: `${askedAgent(ask)}: ${String(ask.after.title ?? quote).slice(0, 80)}`,
+      chatName: `${askedAgent(ask)}: ${title.slice(0, 80)}`,
       fromMe: false,
       id: `${AGENT_WORD}:${ask.id}`,
       sender: AGENT_WORD,
@@ -66,7 +69,7 @@ export function readAgentReports(since: Date, before?: Date) {
       text: [
         `${askedAgent(ask)} reports it did this task (its own report, not checked by Life; not his words).`,
         `He had asked, ${localTime(ask.instruction.at)}: "${quote.length > ASK_MAX ? `${sliceWellFormedOf(quote, ASK_MAX)}…` : quote}"`,
-        `Outcome: ${String(last.after.outcome ?? "")}`,
+        `Outcome: ${outcome}`,
       ].join("\n"),
     };
     return [{ agent: askedAgent(ask), event }];

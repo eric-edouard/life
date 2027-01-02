@@ -78,7 +78,7 @@ export function readAskPage(id: string) {
     return `${(PAGES.push ?? "").replaceAll("{{owner}}", () => readOwnerName())}\n\n${interruptionLevelLine()}`;
   }
   const page = Object.hasOwn(PAGES, name) ? PAGES[name] : needPageOf(name);
-  return page?.includes("{{owner}}")
+  return page?.includes("{{owner}}") === true
     ? page.replaceAll("{{owner}}", () => readOwnerName())
     : page;
 }

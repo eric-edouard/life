@@ -131,7 +131,9 @@ export function quietSteplessClosuresOf(
     if (
       !isOpenMatter(m) ||
       m.watch ||
-      (m.snoozedUntil && Date.parse(m.snoozedUntil) > now.getTime()) ||
+      (typeof m.snoozedUntil === "string" &&
+        m.snoozedUntil !== "" &&
+        Date.parse(m.snoozedUntil) > now.getTime()) ||
       m.control === "owner" ||
       isProtectedMatter(m)
     ) {
@@ -178,7 +180,9 @@ function lookMarkOf(
 ): MatterEventDraft {
   const nowMs = look.now.getTime();
   const [ahead] = [m.nextLook, m.snoozedUntil]
-    .flatMap((at) => (at && Date.parse(at) > nowMs ? [at] : []))
+    .flatMap((at) =>
+      typeof at === "string" && at !== "" && Date.parse(at) > nowMs ? [at] : []
+    )
     .toSorted((a, b) => Date.parse(b) - Date.parse(a));
   const isJudging =
     m.followedFor === undefined ||
@@ -433,7 +437,8 @@ export async function sweepMatters(opts: {
   }
   const due = opts.only
     ? [...pool.values()].filter(
-        (m) => opts.only?.includes(m.id) && isEligibleForMatterReview(m)
+        (m) =>
+          opts.only?.includes(m.id) === true && isEligibleForMatterReview(m)
       )
     : dueMatters([...pool.values()], {
         cap: opts.cap,
@@ -471,7 +476,9 @@ export async function sweepMatters(opts: {
     closed: new Set(
       applied
         .filter(
-          (m) => m.closed && !rawMatters.find((x) => x.id === m.id)?.closed
+          (m) =>
+            m.closed !== undefined &&
+            rawMatters.find((x) => x.id === m.id)?.closed === undefined
         )
         .map((m) => m.id)
     ).size,

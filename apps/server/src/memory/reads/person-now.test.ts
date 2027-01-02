@@ -52,7 +52,7 @@ const party = (ref: string, name: string) => ({
 });
 const row = (ref: string, level?: PersonRow["level"], at?: string) => ({
   ...party(ref, ref.slice(7)),
-  ...(at ? { lastExchangeAt: at } : {}),
+  ...(typeof at === "string" && at !== "" ? { lastExchangeAt: at } : {}),
   ...(level ? { level } : {}),
   needsYou: false,
 });
@@ -821,7 +821,7 @@ test("an organization's 120 addresses: following `moreReach` and each `next` thr
   const heard: string[] = [];
   let ref: string | undefined = now.moreReach;
   let pages = 0;
-  while (ref) {
+  while (typeof ref === "string" && ref !== "") {
     const page = (await openById(ref, undefined, undefined, readPerson)) as {
       next?: string;
       reach: Reach[];

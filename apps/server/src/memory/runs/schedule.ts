@@ -130,7 +130,7 @@ export const quotaLine = (
   now = clock().getTime(),
   engine = readEngine()
 ) =>
-  `${providerOf(engine).label} quota: ${q ? `${q.used}% used${q.resetsAt ? `, resets ${localTime(q.resetsAt)}` : ""}` : "not read"}${reserved(q, now) ? `: over ${reservePercent()}%, imports and evaluations using this provider wait` : ""}`;
+  `${providerOf(engine).label} quota: ${q ? `${q.used}% used${typeof q.resetsAt === "string" && q.resetsAt !== "" ? `, resets ${localTime(q.resetsAt)}` : ""}` : "not read"}${reserved(q, now) ? `: over ${reservePercent()}%, imports and evaluations using this provider wait` : ""}`;
 
 /** A bench or evaluation can override the workload provider without changing the nightly settings. */
 export async function spareQuota(engine?: Engine) {
@@ -147,7 +147,10 @@ export async function spareQuota(engine?: Engine) {
     throw new Error(quotaLine(q, clock().getTime(), workload));
   }
   // An absent or already reset window permits one unit but cannot establish continuing headroom.
-  return q && (!q.resetsAt || Date.parse(q.resetsAt) > clock().getTime())
+  return q &&
+    (typeof q.resetsAt !== "string" ||
+      q.resetsAt === "" ||
+      Date.parse(q.resetsAt) > clock().getTime())
     ? q
     : undefined;
 }

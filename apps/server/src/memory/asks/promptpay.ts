@@ -11,12 +11,12 @@ function emvFieldsOf(text: string): Map<string, string> | undefined {
   while (rest) {
     const head = rest.slice(0, 4);
     if (!FOUR_DIGITS.test(head)) {
-      return;
+      return undefined;
     }
     const length = Number(head.slice(2));
     const value = rest.slice(4, 4 + length);
     if (value.length !== length) {
-      return;
+      return undefined;
     }
     fields.set(head.slice(0, 2), value);
     rest = rest.slice(4 + length);
@@ -39,9 +39,15 @@ export function promptPayBahtOf(payload: string): number | undefined {
     aidOf("29") === "A000000677010111" || aidOf("30") === "A000000677010112";
   const amount = fields?.get("54");
   if (
-    !(isPromptPay && fields?.get("53") === "764" && amount && BAHT.test(amount))
+    !(
+      isPromptPay &&
+      fields?.get("53") === "764" &&
+      typeof amount === "string" &&
+      amount !== "" &&
+      BAHT.test(amount)
+    )
   ) {
-    return;
+    return undefined;
   }
   const value = Number(amount);
   return value > 0 ? value : undefined;

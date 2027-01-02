@@ -106,7 +106,7 @@ function pageOf(
   const shownOf = (page: readonly string[], end: number) =>
     asData([
       `${p.head}: ${from + 1}–${end} of ${p.total}`,
-      ...(p.note ? [p.note] : []),
+      ...(typeof p.note === "string" && p.note !== "" ? [p.note] : []),
       ...page,
       ...(end < p.total ? [`(more: fetch ${p.id} --from-turn ${end})`] : []),
     ]);
@@ -137,7 +137,7 @@ function pageOf(
 
 /** The import source an id is a conversation of (`<source>:<id>`), if any. */
 const importedSourceOf = (id: string) =>
-  SOURCES.find((s) => s.imported && id.startsWith(`${s.name}:`));
+  SOURCES.find((s) => s.imported === true && id.startsWith(`${s.name}:`));
 
 /**
  * A page of an imported conversation (`<source>:<id>`) whole, from its export copy: every turn of its latest version,
@@ -171,7 +171,7 @@ function wholeConversation(
   let isAskGone = false;
   const turns = whole.messages.filter((m) => {
     // An empty turn of his asks nothing: the reply after it still answers the words before.
-    if (!(m.text || m.tags?.length)) {
+    if (!(m.text || (m.tags?.length ?? 0) > 0)) {
       return false;
     }
     const isOwnDayGone = isDayGone(m.at);
@@ -216,7 +216,9 @@ export async function readFetch(
   open = readStore,
   within: FetchOptions = {}
 ): Promise<string> {
-  const isCut = Boolean(within.at || within.until);
+  const isCut =
+    (within.at !== undefined && within.at !== "") ||
+    (within.until !== undefined && within.until !== "");
   const turn = parseTurnRef(id);
   // A recording or an import of a source he hid from memory opens nothing, by its turn, its id or its unit.
   const imported = importedSourceOf(id);
@@ -236,7 +238,7 @@ export async function readFetch(
     return asData([`(${WITHIN_REFUSED})`]);
   }
   const whole = wholeConversation(id, fromTurn, limit, within.maxChars);
-  if (whole) {
+  if (typeof whole === "string" && whole !== "") {
     return whole;
   }
   const people = await readPeople();
@@ -265,7 +267,7 @@ export async function readFetch(
         open,
         within
       )
-    : await writtenPage(unit, fromTurn, limit, people, within.withMessageRefs);
+    : writtenPage(unit, fromTurn, limit, people, within.withMessageRefs);
   if (read === "hidden") {
     return asData([`(${hiddenRecordWordsOf(id)})`]);
   }
@@ -317,19 +319,19 @@ export async function readFetch(
 
 /** Where an imported unit's whole conversation is. */
 const wholeNoteOf = (unit?: Unit) =>
-  unit && sourceOf(unit.source).imported
+  unit && sourceOf(unit.source).imported === true
     ? `(the whole conversation: fetch ${unit.key})`
     : undefined;
 
 /** A chat or mail unit's lines, re-read from its source, a page of them. */
-async function writtenPage(
+function writtenPage(
   unit: Unit | undefined,
   from: number,
   limit: number,
   people: People,
   withMessageRefs = false
 ) {
-  const all = unit ? ((await unitLines(unit, people))?.lines ?? []) : [];
+  const all = unit ? (unitLines(unit, people)?.lines ?? []) : [];
   const refOf = (id: string) =>
     withMessageRefs &&
     unit !== undefined &&
@@ -357,7 +359,11 @@ async function fetchTurn(
     return asData(["(nothing found)"]);
   }
   const at = await findTurn(id, turn, open);
-  const lead = within.at || within.until ? Number.POSITIVE_INFINITY : LEAD;
+  const lead =
+    (typeof within.at === "string" && within.at !== "") ||
+    (typeof within.until === "string" && within.until !== "")
+      ? Number.POSITIVE_INFINITY
+      : LEAD;
   return at.found
     ? await readFetch(
         at.place.conversation,

@@ -39,7 +39,7 @@ export function readMessageById(ref: { message: string; source: string }) {
 export function messageSenderOf(ref: string) {
   const r = parseRef(ref);
   if ("error" in r || r.kind !== "message") {
-    return;
+    return undefined;
   }
   const found = readMessageById(r);
   return found.found ? speakerOf(r.source, found.event, () => null) : undefined;
@@ -104,15 +104,15 @@ function readStickerEvent(
 ): SourceEvent | undefined {
   const chat = idPartsOfSource(d.name ?? "", id)?.chat;
   const sticker =
-    chat &&
-    d.messaging &&
-    chatMessagesShownOf(
-      d.name ?? "",
-      d.messaging.page(chat, { around: id }, 1),
-      deletionsNow()
-    ).find((m) => m.id === id && m.sticker);
-  if (!(chat && sticker)) {
-    return;
+    typeof chat === "string" && chat !== "" && d.messaging
+      ? chatMessagesShownOf(
+          d.name ?? "",
+          d.messaging.page(chat, { around: id }, 1),
+          deletionsNow()
+        ).find((m) => m.id === id && m.sticker !== null)
+      : undefined;
+  if (!(typeof chat === "string" && chat !== "" && sticker !== undefined)) {
+    return undefined;
   }
   const event = {
     at: sticker.at,

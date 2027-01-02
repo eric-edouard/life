@@ -125,7 +125,9 @@ const readSourceTitleOutcome = (
     ).filter((e) => e.source === source && o.keyOf(source, e.chat) === target);
     return {
       found: matched.length > 0,
-      title: matched.findLast((e) => e.chatName)?.chatName,
+      title: matched.findLast(
+        (e) => typeof e.chatName === "string" && e.chatName !== ""
+      )?.chatName,
     };
   } catch {
     o.failed?.add(source);

@@ -79,7 +79,15 @@ export function drafts(
       const copies = byEpisode.get(m.id);
       const published = copies?.length === 1 ? copies[0]?.published : undefined;
       let when = episodeSpanOf(m, k.units);
-      if (published && !(when.from && when.to)) {
+      if (
+        published &&
+        !(
+          typeof when.from === "string" &&
+          when.from !== "" &&
+          typeof when.to === "string" &&
+          when.to !== ""
+        )
+      ) {
         const prior = episodeSpanOf(m, k.units, published);
         // Both published edges must still fit this episode before either can stand in for missing evidence.
         if (prior.from === published.from && prior.to === published.to) {
@@ -88,7 +96,12 @@ export function drafts(
       }
       const end = episodeRangesOf(when).at(-1)?.to;
       if (
-        !(when.from && when.to) ||
+        !(
+          typeof when.from === "string" &&
+          when.from !== "" &&
+          typeof when.to === "string" &&
+          when.to !== ""
+        ) ||
         end === undefined ||
         end + SETTLE > now.getTime()
       ) {
@@ -122,7 +135,7 @@ export function drafts(
           .toSorted((a, b) => a.start.localeCompare(b.start))
           .map(
             (u) =>
-              `- ${u.date} ${time(u.start)} ${u.source} · ${clip(u.title, 100)}${u.summary ? `: ${clip(u.summary, 200)}` : ""}`
+              `- ${u.date} ${time(u.start)} ${u.source} · ${clip(u.title, 100)}${typeof u.summary === "string" && u.summary !== "" ? `: ${clip(u.summary, 200)}` : ""}`
           ),
       ].join("\n");
       const draft = {
@@ -130,7 +143,9 @@ export function drafts(
         of: m.id,
         place: m.place,
         summary:
-          m.place && !m.title.toLowerCase().includes(m.place.toLowerCase())
+          typeof m.place === "string" &&
+          m.place !== "" &&
+          !m.title.toLowerCase().includes(m.place.toLowerCase())
             ? `${m.title} · ${m.place}`
             : m.title,
         text,
@@ -166,7 +181,7 @@ async function located(
             "Where he was (voice server):",
             ...stays.map(
               (s) =>
-                `- ${time(s.arrivedAt)}–${s.leftAt ? time(s.leftAt) : "…"} ${where(s)} ${googleMapsUrlOf(stayPlaceOf(s)) ?? ""}`
+                `- ${time(s.arrivedAt)}–${typeof s.leftAt === "string" && s.leftAt !== "" ? time(s.leftAt) : "…"} ${where(s)} ${googleMapsUrlOf(stayPlaceOf(s)) ?? ""}`
             ),
           ]
         : []),

@@ -37,7 +37,7 @@ const endingWords = ({ ending: e }: Pick<MatterStepNow, "ending">) => {
   if (e.by === "todo_item") {
     return ` (${e.dropped ? "dropped" : "ticked"} ${on})`;
   }
-  if (e.replacedBy) {
+  if (typeof e.replacedBy === "string" && e.replacedBy !== "") {
     return ` (ended ${on}: replaced by ${e.replacedBy})`;
   }
   const why = e.why === null ? "" : `: "${oneLineOf(e.why, QUOTE_MAX)}"`;
@@ -52,7 +52,7 @@ function lineOf(
 ) {
   const who = (label: string, refs: string[]) =>
     refs.length > 0 ? `; ${label} ${refs.map(nameOf).join(", ")}` : "";
-  return `- ${v.id} ${next.day} ${next.kind}: ${next.text}${next.when ? ` (for ${next.when})` : ""} (${v.name}; ${v.status}${who("owed to", v.owedTo)}${who("waiting on", v.waitingOn)}) "${oneLineOf(next.quote, QUOTE_MAX)}" (${next.ref})`;
+  return `- ${v.id} ${next.day} ${next.kind}: ${next.text}${typeof next.when === "string" && next.when !== "" ? ` (for ${next.when})` : ""} (${v.name}; ${v.status}${who("owed to", v.owedTo)}${who("waiting on", v.waitingOn)}) "${oneLineOf(next.quote, QUOTE_MAX)}" (${next.ref})`;
 }
 
 /**
@@ -74,7 +74,11 @@ export const matterItems = (
     }
     const open = v.openSteps;
     const since = daysBefore(date, OVERDUE_DAYS);
-    const dates = open.flatMap((s) => (s.when ? [s.when] : [])).toSorted();
+    const dates = open
+      .flatMap((s) =>
+        typeof s.when === "string" && s.when !== "" ? [s.when] : []
+      )
+      .toSorted();
     // A date too old to list stays its date (never said again as undated).
     const due = dates.find((d) => d >= since) ?? dates.at(0);
     const people = matterPeopleOf(v);
@@ -82,10 +86,12 @@ export const matterItems = (
       id: v.id,
       important: v.important,
       people,
-      priority: open.find((s) => s.priority)?.priority,
+      priority: open.find(
+        (s) => typeof s.priority === "string" && s.priority !== ""
+      )?.priority,
       projects: v.projects,
-      said: due ? undefined : next.day,
-      urgent: open.some((s) => s.urgent),
+      said: typeof due === "string" && due !== "" ? undefined : next.day,
+      urgent: open.some((s) => s.urgent === true),
       when: due,
     };
     return open.map((s) => ({

@@ -458,7 +458,7 @@ it("a stored GitHub comment is found by its id at its instant, which its archive
     const rows = readGithub(new Date(0), undefined, { archive });
     expect(rows.map((r) => r.id)).toEqual(["github:o/r#1/31"]);
     const comment31 = findMessageIn(github, "github:o/r#1/31");
-    expect(comment31.found && comment31.event?.text).toContain("me too");
+    expect(comment31.found && comment31.event.text).toContain("me too");
     expect(findMessageIn(github, "github:o/removed#1/32").found).toBe(false);
     expect(findMessageIn(github, "github:o/r#1/319").found).toBe(false);
     setSettings({ githubRepos: null });

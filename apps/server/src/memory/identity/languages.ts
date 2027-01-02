@@ -23,7 +23,9 @@ const CODES = new Map(
     String.fromCharCode(97 + Math.floor(i / 26), 97 + (i % 26))
   ).flatMap((code) => {
     const name = NAMES.of(code);
-    return name ? [[name.toLowerCase(), code] as const] : [];
+    return typeof name === "string" && name !== ""
+      ? [[name.toLowerCase(), code] as const]
+      : [];
   })
 );
 

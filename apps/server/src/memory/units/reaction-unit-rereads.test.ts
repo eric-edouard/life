@@ -59,6 +59,7 @@ async function expectReread(
       first.messages.filter((m) => m.reaction)
     );
     expect(again?.unit.hash).toBe(first.unit.hash);
+    return again?.unit.hash;
   } finally {
     source.read = oldRead;
     source.missing = oldMissing;
@@ -80,9 +81,11 @@ test("reaction-unit-reread-imessage: an older target is present under both read 
     [toAppleNs(new Date(Math.floor(clock().getTime() / 1000) * 1000 - 999))]
   );
   db.run("insert into chat_message_join (chat_id, message_id) values (1, 2)");
-  await expectReread("imessage", (since, before) =>
-    readImessage(since, before, { names: new Map(), path })
-  );
+  expect(
+    await expectReread("imessage", (since, before) =>
+      readImessage(since, before, { names: new Map(), path })
+    )
+  ).toBeDefined();
 });
 
 test("reaction-unit-reread-whatsapp: a reaction today on a two-day-old target survives the unit's narrow bounds", async () => {
@@ -151,7 +154,9 @@ test("reaction-unit-reread-bridged: an older target is present under both read w
   );
   const archive = mkdtempSync(join(tmpdir(), "reaction-reread-"));
   copyBridged("line", archive, now, synapse);
-  await expectReread("line", (since, before) =>
-    readBridged(networkNamed("line"), since, before, { archive, synapse })
-  );
+  expect(
+    await expectReread("line", (since, before) =>
+      readBridged(networkNamed("line"), since, before, { archive, synapse })
+    )
+  ).toBeDefined();
 });

@@ -130,7 +130,7 @@ export const convertInstructionsToV2 = async (
       return { changed: 0, lines: 0, note: "no instructions file" };
     }
     const converted = convertedFileOf(before);
-    if (o.dryRun || converted.changed === 0) {
+    if (o.dryRun === true || converted.changed === 0) {
       return {
         changed: converted.changed,
         dryRun: o.dryRun === true,

@@ -156,7 +156,10 @@ test("when the newest guess names a person not known now the key has none, never
 const turn = (n: number, label: string, from?: string) => ({
   from,
   ref: ref(n),
-  speaker: from ? "unknown:Plumber" : `unknown:${label}`,
+  speaker:
+    typeof from === "string" && from !== ""
+      ? "unknown:Plumber"
+      : `unknown:${label}`,
   text: `words ${n}`,
   voice: label,
 });
@@ -328,13 +331,10 @@ test("a voice card asks about the one person the group's sure or likely guesses 
         { jobId: "job-1", speakerLabel: "speaker_2" },
       ],
     } as unknown as NamingQueueItem;
-    const months = async () => ["2026-08", "2026-10"];
+    const months = () => Promise.resolve(["2026-08", "2026-10"]);
     const voiceNames = { "lf-dana": "Dana", "lf-new": "Dana" };
-    const [guessed] = await withVoiceGuesses(
-      [item],
-      folder,
-      months,
-      async () => voiceNames
+    const [guessed] = await withVoiceGuesses([item], folder, months, () =>
+      Promise.resolve(voiceNames)
     );
     // 1-vs-1 likely tie stays conflict (no single person guessed).
     expect(guessed?.consensus).toEqual({ kind: "conflict" });
@@ -342,9 +342,9 @@ test("a voice card asks about the one person the group's sure or likely guesses 
     // Each item keeps the names of its own ids only.
     expect(guessed?.names).toEqual({ "lf-dana": "Dana" });
     // Only the months its recordings can be filed under are read.
-    const [one] = await withVoiceGuesses([item], folder, async () => [
-      "2026-10",
-    ]);
+    const [one] = await withVoiceGuesses([item], folder, () =>
+      Promise.resolve(["2026-10"])
+    );
     expect(one?.guessed).toEqual(["person:dana"]);
     // Majority vote: sure beats likely-only, and >= 2x voice count beats an outlier (never promoted on disagreement).
     expect(
