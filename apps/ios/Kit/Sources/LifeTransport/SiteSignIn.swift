@@ -384,7 +384,9 @@ public enum SiteSignIn {
         }
 
         /// Applies the terminal outcome of the shared `BrowserTurn` step once the sign-in's CAPTCHA finishes.
-        public mutating func finishBrowserTurn(outcome: BrowserTurn.Outcome, why: String?) {
+        public mutating func finishBrowserTurn(
+            outcome: BrowserTurn.Outcome, why: String?, challenge: BrowserTurn.Answer? = nil
+        ) {
             guard step == .captcha else { return }
             isBusy = false
             busyMatchID = nil
@@ -394,7 +396,12 @@ public enum SiteSignIn {
                 onePasswordOtp = nil
                 isDone = true
                 said = nil
+            case .approvalNeeded:
+                approval = challenge?.approval
+                step = approval == nil ? .login : .approval
+                said = nil
             case .codeNeeded:
+                onePasswordOtp = challenge?.onePasswordOtp
                 step = .code
                 said = nil
             case .waiting:

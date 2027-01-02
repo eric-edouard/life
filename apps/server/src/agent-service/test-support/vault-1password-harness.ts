@@ -147,6 +147,7 @@ export const VAULT_VIEWS = [
   matterView("mat_cp1", ["obs_cp1"]),
   matterView("mat_cp2", ["obs_cp2"]),
   matterView("mat_cp3", ["obs_cp3"]),
+  matterView("mat_closed-code", ["obs_closed-code"]),
   matterView("mat_form", ["obs_form"]),
   matterView("mat_1p", ["obs_1p"]),
   matterView("mat_decl1", ["obs_decl1"]),

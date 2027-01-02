@@ -185,6 +185,16 @@ const closeOnePasswordSessions = async (): Promise<void> => {
 /** Whether 1Password was disconnected or connected anew since a sign-in under `generation` began; never for his form's. */
 const isDisconnectedSince = (generation: number | undefined): boolean =>
   generation !== undefined && generation !== onePasswordGeneration();
+
+const requireCurrentSession = (ref: string, held: HeldSession): void => {
+  if (sessions.get(ref) !== held) {
+    throw notDone(
+      isDisconnectedSince(held.connectionGeneration)
+        ? DISCONNECTED
+        : "This sign-in has closed. Start again."
+    );
+  }
+};
 const DISCONNECTED = "1Password was disconnected during sign-in.";
 
 /** Answers card `ref` with its `signsIn` option, the site having shown him signed in, on the version his form showed. */
@@ -374,6 +384,7 @@ const trackWaitingSignIn = (ref: string, held: HeldSession): void => {
       }
       const { approval, outcome, view, why } =
         await held.session.handleCaptcha(action);
+      requireCurrentSession(ref, current);
       if (isDisconnectedSince(held.connectionGeneration)) {
         await closeSignInSession(ref, { signOut: true });
         throw notDone(DISCONNECTED);
@@ -400,7 +411,12 @@ const trackWaitingSignIn = (ref: string, held: HeldSession): void => {
           sessions.set(ref, next);
           trackWaitingSignIn(ref, next);
         }
-        return { outcome, why };
+        return {
+          outcome,
+          why,
+          ...(approval ? { approval } : {}),
+          ...(otpBinding ? { onePasswordOtp: otpBinding } : {}),
+        };
       }
       await closeSignInSession(ref, { signOut: true });
       return { outcome, why };
@@ -650,7 +666,9 @@ const enterCodeByHisWord = ({
           "the card changed since his form showed it: open it again."
         );
       }
+      requireCurrentSession(ref, held);
       const result = await held.session.enterCode(code);
+      requireCurrentSession(ref, held);
       // Checked again after the step, before the card is answered or kept.
       if (isDisconnectedSince(held.connectionGeneration)) {
         await closeSignInSession(ref, { signOut: true });
@@ -766,7 +784,9 @@ const enterOnePasswordCodeByHisWord = (
         throw notDone(DISCONNECTED);
       }
       try {
+        requireCurrentSession(input.ref, held);
         const result = await held.session.enterCode(otp.code);
+        requireCurrentSession(input.ref, held);
         if (isDisconnectedSince(held.connectionGeneration)) {
           await closeSignInSession(input.ref, { signOut: true });
           throw notDone(DISCONNECTED);
@@ -887,7 +907,9 @@ const approveSignInByHisWord = (
           why: "you confirmed this session",
         };
       }
+      requireCurrentSession(input.ref, held);
       const result = await held.session.approveRedirect(pending.targetOrigin);
+      requireCurrentSession(input.ref, held);
       if (isDisconnectedSince(held.connectionGeneration)) {
         await closeSignInSession(input.ref, { signOut: true });
         throw notDone(DISCONNECTED);

@@ -35,7 +35,7 @@ export function codeSaveRoutes() {
         owner,
         bodyLimit({
           maxSize:
-            collection === "items" ? MAX_VAULT_BYTES * 2 + 1024 : 90 * 1024,
+            collection === "items" ? MAX_VAULT_BYTES * 2 + 4096 : 90 * 1024,
           onError: () => text("Too large", 413),
         }),
         async (c) => {

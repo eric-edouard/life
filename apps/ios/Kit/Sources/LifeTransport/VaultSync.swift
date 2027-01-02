@@ -202,7 +202,7 @@ import Observation
         api: any LifeAPI, logins: SavedLogins, cards: SavedCards?, current: () -> PairedLife?,
         entry: String? = nil, action: Action? = nil, useRemembered: Bool = false
     ) async {
-        guard !busy else { return }
+        guard !busy, pendingWrite == nil else { return }
         guard let paired = current(), pairing == nil || paired == pairing else {
             close()
             failure = "Connect to your paired computer and try again."
@@ -562,7 +562,7 @@ import Observation
                     let winningKey = write.nextKey ?? write.key
                     guard active === context, current() == paired, !Task.isCancelled else { return }
                     finishWrite(write, paired: paired)
-                    let updated = try await api.readVaultItems(for: paired.target)
+                    let updated = write.replacement
                     let live = try winningKey.open(updated)
                     context.interactionNotAllowed = true
                     let local = try await Self.readLocal(logins, cards, context) {

@@ -323,7 +323,8 @@ describe("one-attempt owner-approved redirect guard", () => {
   const guard = {
     allowsCaptcha: false,
     approvedGetOrigin: APPROVED,
-    topFrames: new Set(["top"]),
+    mainFrame: "top",
+    topFrames: new Set(["top", "popup"]),
   };
   const req = (
     url: string,
@@ -337,7 +338,13 @@ describe("one-attempt owner-approved redirect guard", () => {
   });
 
   test("allows only a top-level HTTPS GET Document to the exact approved origin", () => {
-    expect(isAllowedOf(req(`${APPROVED}/dashboard`), ORIGIN, guard)).toBe(true);
+    expect(isAllowedOf(req(`${APPROVED}/`), ORIGIN, guard)).toBe(true);
+    expect(isAllowedOf(req(`${APPROVED}/?form=data`), ORIGIN, guard)).toBe(
+      false
+    );
+    expect(
+      isAllowedOf(req(`${APPROVED}/`, { frameId: "popup" }), ORIGIN, guard)
+    ).toBe(false);
     expect(
       isAllowedOf(req(`${APPROVED}/submit`, { method: "POST" }), ORIGIN, guard)
     ).toBe(false);

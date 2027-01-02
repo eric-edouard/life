@@ -26,6 +26,7 @@ import { makeThrowawayProfile } from "../platform/throwaway-profile";
 
 /** Where the browser stands on the card's origin: what it refused to send elsewhere, and the main page's last status. */
 interface Guard {
+  mainFrame?: string;
   /** A CAPTCHA company's widget may load in a frame of the page and answer its own requests. */
   allowsCaptcha: boolean;
   /** The next page load is answered blank by Life (`answerNextPageBlank`). */
@@ -125,7 +126,10 @@ const isCaptchaOf = (
 export const isAllowedOf = (
   request: z.infer<typeof Paused>,
   origin: string,
-  guard: Pick<Guard, "allowsCaptcha" | "approvedGetOrigin" | "topFrames">
+  guard: Pick<
+    Guard,
+    "allowsCaptcha" | "approvedGetOrigin" | "mainFrame" | "topFrames"
+  >
 ): boolean => {
   if (
     request.request.url.startsWith("data:") ||
@@ -144,7 +148,8 @@ export const isAllowedOf = (
     isGetOf(request) &&
     request.resourceType === "Document" &&
     request.frameId !== undefined &&
-    guard.topFrames.has(request.frameId);
+    request.frameId === guard.mainFrame &&
+    request.request.url === `${at}/`;
   return (
     isApprovedTopGet ||
     (at?.startsWith("https://") === true &&
@@ -197,6 +202,8 @@ const noteRequest = (
     if (
       isGet &&
       isTopPage &&
+      request.frameId === guard.mainFrame &&
+      request.redirectedRequestId !== undefined &&
       targetOrigin?.startsWith("https://") === true &&
       guard.blockedHost === undefined
     ) {
@@ -270,6 +277,13 @@ const guardOrigin = async (
     const isAllowed =
       !isFileLeaving(b.guard, paused.data, origin) &&
       isAllowedOf(paused.data, origin, b.guard);
+    if (
+      isAllowed &&
+      paused.data.resourceType === "Document" &&
+      paused.data.frameId === frameId
+    ) {
+      b.guard.approvedGetOrigin = undefined;
+    }
     noteRequest(b.guard, paused.data, isAllowed, origin);
     if (
       isAllowed &&
@@ -308,6 +322,7 @@ const guardOrigin = async (
       b.guard.topFrames.add(created.data.targetInfo.targetId);
     }
   });
+  b.guard.mainFrame = frameId;
   b.guard.topFrames.add(frameId);
   await b.send("Target.setDiscoverTargets", { discover: true });
   await b.send("Network.enable", {}, b.session);

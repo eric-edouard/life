@@ -222,7 +222,8 @@ class SiteSignIns(
         val why = answer.why.replaceFirstChar(Char::uppercase).ifEmpty { "The site didn’t sign you in." }
         return when (answer.outcome) {
             BrowserTurnAnswer.Outcome.SignedIn, BrowserTurnAnswer.Outcome.Solved -> onStep(Step.Login, null).copy(isDone = true)
-            BrowserTurnAnswer.Outcome.CodeNeeded -> onStep(Step.Code, null)
+            BrowserTurnAnswer.Outcome.ApprovalNeeded -> onStep(Step.Approval, null).copy(approval = answer.approval)
+            BrowserTurnAnswer.Outcome.CodeNeeded -> onStep(Step.Code, null).copy(onePasswordOtp = answer.onePasswordOtp)
             BrowserTurnAnswer.Outcome.Waiting -> copy(step = Step.Captcha, said = null, view = answer.view ?: view)
             BrowserTurnAnswer.Outcome.Failed, BrowserTurnAnswer.Outcome.Unknown -> onStep(Step.Login, why)
         }

@@ -195,7 +195,7 @@ internal fun VaultSyncPage(app: App) = PageFrame(app, "Vault sync") { padding ->
                         }
                     }
                 }
-                resetKey != null -> {
+                resetKey != null && pending == null -> {
                     val newKeyText = resetKey!!
                     val expected = resetExpected
                     SettingsHeading("Reset computer Vault")
@@ -250,7 +250,7 @@ internal fun VaultSyncPage(app: App) = PageFrame(app, "Vault sync") { padding ->
                 pending != null -> {
                     val activePending = pending!!
                     SettingsHeading("Unconfirmed update")
-                    Said("The last update didn’t finish confirming. Check status before making another change.")
+                    Said("Keep this screen open and check status. Leaving locks your Vault and clears the keys shown here.")
                     if (activePending.previousKey.vault != activePending.nextKey.vault) {
                         SettingsHeading("Current key")
                         Said(activePending.previousKey.text)

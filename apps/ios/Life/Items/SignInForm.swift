@@ -240,7 +240,7 @@ struct SignInForm: View {
         BrowserTurnStep(
             requestForOwner: requestForOwner, site: site, paired: paired, turn: $browserTurn, life: life,
             onEnded: { outcome, why in
-                flow.finishBrowserTurn(outcome: outcome, why: why)
+                flow.finishBrowserTurn(outcome: outcome, why: why, challenge: browserTurn.challenge)
                 if flow.step == .login { code = "" }
                 focusAgain(after: .captcha)
             }
