@@ -63,11 +63,11 @@ IMMUTABLE_EVIDENCE_FILES = {
 BEHAVIOUR_RENAMES = "scripts/gates/behaviour-renames.json"
 APPROVED_DRIFT_DIR = "scripts/gates/approved-drift/"
 APPROVED_DRIFT_FIELD = re.compile(r'^\s*"(after|before|key|ruling)":')
-
-
 def is_approved_drift(path):
     return path.startswith(APPROVED_DRIFT_DIR) and path.endswith(".json")
-VENDOR_MIN = "apps/voice-server/src/voices/plotly-4.0.0.min.js"
+
+
+VENDOR_MIN = "apps/voice-server/assets/plotly-4.0.0.min.js"
 
 WEB_RELAY_FILES = {
     "apps/web-relay/relay.ts",
@@ -275,7 +275,7 @@ def evidence(path, line, match):
         return "persistent identity"
     if "_" in match[0] or before.endswith("__"):
         return "active"
-    if other_finish(path, line) or path == "apps/voice-server/src/voices/plotly-4.0.0.min.js":
+    if other_finish(path, line) or path == "apps/voice-server/assets/plotly-4.0.0.min.js":
         return "unrelated literal"
     if (before.endswith(('"', "'", "`")) and after.lstrip("\\").startswith(before[-1]) or
             re.search(r"\b(?:tool|call|invoke|nor|refuses?|both)\s+$", before, re.I) and not after.startswith("()") or

@@ -31,9 +31,9 @@ code:
   - apps/voice-server/src/speakers/sample-quality.ts
   - apps/voice-server/src/speakers/upkeep.ts
   - apps/voice-server/src/speakers/voice-linkage.ts
-  - apps/voice-server/src/store/profiles.ts
-  - apps/voice-server/src/store/recognition.ts
-  - apps/voice-server/src/store/samples.ts
+  - apps/voice-server/src/store/people/profiles.ts
+  - apps/voice-server/src/store/people/recognition.ts
+  - apps/voice-server/src/store/people/samples.ts
   - apps/voice-server/src/transcribe/route-turns.ts
   - apps/voice-server/src/transcribe/speech-service.ts
   - apps/voice-server/src/transcribe/turns.ts

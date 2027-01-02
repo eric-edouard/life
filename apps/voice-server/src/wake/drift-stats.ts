@@ -17,7 +17,7 @@ export interface CoverageInterval {
 
 export type WakeDriftState = "collecting" | "drifted" | "healthy" | "no_model";
 
-export function mergeIntervals(
+function mergeIntervals(
   intervals: CoverageInterval[],
   gapMs = MERGE_GAP_MS
 ): CoverageInterval[] {
