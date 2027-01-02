@@ -356,7 +356,9 @@ const integrityOf = (file: string): string => {
 const copyCallers = async (): Promise<string[]> => {
   const files = (
     await Array.fromAsync(new Glob("**/*.ts").scan(`${import.meta.dir}/..`))
-  ).filter((f) => !(f.endsWith(".test.ts") || f === "store/archive.ts"));
+  ).filter(
+    (f) => !(f.endsWith(".test.ts") || f === "store/housekeeping/archive.ts")
+  );
   const texts = await Promise.all(
     files.map((f) => Bun.file(`${import.meta.dir}/../${f}`).text())
   );

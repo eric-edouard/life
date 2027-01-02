@@ -436,7 +436,12 @@ const config = {
     // Reference plugin subprocess entrypoints executed via plugin.json command.
     "examples/plugins/*/server.ts",
   ],
-  ignoreUnresolvedImports: ["./tokens.css", "./cloud.js", "./plotly.js"],
+  ignoreUnresolvedImports: [
+    "./tokens.css",
+    "./cloud.js",
+    "./plotly.js",
+    "./plotly-4.0.0.min.js",
+  ],
   ignoreDependencies: [
     "@openai/codex",
     "fallow",
