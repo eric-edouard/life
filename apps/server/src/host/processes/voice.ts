@@ -665,6 +665,10 @@ export async function removeRetiredVoiceJob(
 export const stopVoiceServer = (): Promise<void> =>
   stopRunning(jobOf("server"));
 
+/** The speech service's job stopped and removed: the next `voiceStart` starts it over. */
+export const stopSpeechService = (): Promise<void> =>
+  stopRunning(jobOf("identity"));
+
 /** Every child's job stopped and removed (nothing on Windows, where no job exists). */
 export async function voiceStop(stop = stopRunning) {
   await removeRetiredVoiceJob(stop);

@@ -8,6 +8,7 @@ import type { SpeechServiceRecord } from "../platform/speech-install";
 import {
   IDENTITY_URL,
   readSpeechRecord,
+  recordInstalling,
   RESTARTS_WITHIN,
   SPEAKER_BYTES,
 } from "../platform/speech-install";
@@ -19,6 +20,7 @@ import {
   isSpeechModelAllowed,
   isVoiceAnswering,
   readVoiceInputs,
+  stopSpeechService,
   voicePathsHere,
   voiceSpeechModeOf,
 } from "./voice";
@@ -148,4 +150,25 @@ export async function readVoiceRecognition(
       () => Promise.resolve(undefined)
     )
   );
+}
+
+/**
+ * His Try again: a speech service that failed is stopped, so the `voiceStart` after it starts its install over instead
+ * of waiting out its pause. One still downloading, or answering, is left alone: nothing is downloaded twice.
+ */
+export async function stopFailedSpeech({
+  home = identityHomeOf(voicePathsHere()),
+  read = () => readVoiceRecognition(),
+  stop = stopSpeechService,
+}: {
+  home?: string;
+  read?: () => Promise<VoiceRecognition | null>;
+  stop?: () => Promise<void>;
+} = {}) {
+  if ((await read())?.state !== "failed") {
+    return;
+  }
+  await stop();
+  // Said before it starts, so a second tap finds it under way.
+  recordInstalling(home, "Preparing local speech…");
 }

@@ -19,6 +19,7 @@ import { hostPlatformFor } from "../platform/host-platform";
 import type { SpeechServiceRecord } from "../platform/speech-install";
 import {
   readSpeechRecord,
+  recordInstallFailed,
   recordInstalling,
   recordStarting,
 } from "../platform/speech-install";
@@ -35,7 +36,12 @@ import {
   VOICE_LAUNCHES,
   voiceRun,
 } from "./voice";
-import { recognitionOfRecord, voiceRecognitionOf } from "./voice-recognition";
+import type { VoiceRecognition } from "./voice-recognition";
+import {
+  recognitionOfRecord,
+  stopFailedSpeech,
+  voiceRecognitionOf,
+} from "./voice-recognition";
 
 const withHome = async (run: (home: string) => Promise<void> | void) => {
   const home = mkdtempSync(join(tmpdir(), "recognition-"));
@@ -333,4 +339,47 @@ test("speech-models-consent: fresh Mac requires consent, existing installed Mac 
   } finally {
     rmSync(support, { force: true, recursive: true });
   }
+});
+
+test("Try again starts a failed speech service over once, and leaves every other one alone", async () => {
+  await withHome(async (home) => {
+    let stops = 0;
+    const tap = (read: () => Promise<VoiceRecognition | null>) =>
+      stopFailedSpeech({
+        home,
+        read,
+        stop: async () => {
+          stops += 1;
+        },
+      });
+    const others: (VoiceRecognition | null)[] = [
+      null,
+      { state: "off" },
+      { state: "ready" },
+      { line: "Downloading", state: "downloading" },
+      {
+        downloadBytes: 1,
+        mode: "full",
+        requiredFreeGb: 6,
+        state: "needs_consent",
+      },
+    ];
+    for (const other of others) {
+      await tap(async () => other);
+    }
+    expect(stops).toBe(0);
+    expect(readSpeechRecord(home)).toBeUndefined();
+
+    recordInstallFailed(home, "The speech download didn’t finish.");
+    const now = async () =>
+      recognitionOfRecord(readSpeechRecord(home), Date.now());
+    await tap(now);
+    // The second tap finds it under way.
+    await tap(now);
+    expect(stops).toBe(1);
+    expect(readSpeechRecord(home)).toMatchObject({
+      failures: 1,
+      state: "installing",
+    });
+  });
 });

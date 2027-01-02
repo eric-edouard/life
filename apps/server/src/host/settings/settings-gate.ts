@@ -71,6 +71,7 @@ import {
   retryEmbedderModelDownload,
 } from "../processes/embedder-model";
 import { hasVoiceJobs, voiceStart } from "../processes/voice";
+import { stopFailedSpeech } from "../processes/voice-recognition";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
 import { clearDisplayProbes } from "./display-probes";
 import type { IsolatedPreflightSnapshot } from "./isolated-access-preflight";
@@ -488,6 +489,13 @@ async function syncVoiceAfterSettings(
       keys.has("voice.speechModelsConsent")) &&
     hasVoiceJobs()
   ) {
+    // A yes given again is his Try again: the same launch would otherwise be kept as it is.
+    if (
+      keys.has("voice.speechModelsConsent") &&
+      saved.voice?.speechModelsConsent === true
+    ) {
+      await stopFailedSpeech();
+    }
     const states = await voiceStart();
     if (states.server === "restarted") {
       await reconcileVoiceSwitches(saved, { tries: 5, waitMs: SECOND });

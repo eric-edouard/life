@@ -39,6 +39,7 @@ import { hostPlatform } from "../platform/host-platform";
 import * as neverSleep from "../platform/never-sleep";
 import * as unlockMac from "../platform/unlock-mac";
 import * as voice from "../processes/voice";
+import * as recognition from "../processes/voice-recognition";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
 import { readSettingsView } from "../setup/settings-view";
 import { clearDisplayProbes } from "./display-probes";
@@ -690,6 +691,40 @@ test("settings-backup-restarts-voice: pausing the backup and taking it up again 
     started.mockRestore();
     jobs.mockRestore();
     writeSettings(SETTINGS, before);
+  }
+});
+
+test("settings-speech-try-again: his yes given again starts a failed speech service over, before voice starts; his no doesn't", async (): Promise<void> => {
+  const order: string[] = [];
+  const started = spyOn(voice, "voiceStart").mockImplementation(async () => {
+    order.push("start");
+    return {};
+  });
+  const stopped = spyOn(recognition, "stopFailedSpeech").mockImplementation(
+    async () => {
+      order.push("stop failed");
+    }
+  );
+  const jobs = spyOn(voice, "hasVoiceJobs").mockReturnValue(true);
+  try {
+    const save = (value: boolean) =>
+      changeSetting(
+        [{ key: "voice.speechModelsConsent", value }],
+        "test",
+        "tap",
+        { by: "tap" }
+      );
+    await save(true);
+    order.length = 0;
+    await save(true);
+    expect(order).toEqual(["stop failed", "start"]);
+    order.length = 0;
+    await save(false);
+    expect(order).toEqual(["start"]);
+  } finally {
+    started.mockRestore();
+    stopped.mockRestore();
+    jobs.mockRestore();
   }
 });
 
