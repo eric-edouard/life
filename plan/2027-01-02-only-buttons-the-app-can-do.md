@@ -34,7 +34,7 @@ Also: the encryption offer waits until the move has the room it needs.
    and other clients read the card whole. An option the app can't carry out is left out, `recommended` with it, and the
    card's `context` opens with one line:
    - the app is too old: "Update Life on this phone first." (or "Mac") and a link to Updates.
-   - only the phone may do it (`runsAdmin`, `showsComputer`, `unlocksHost`) and this is the Mac app: "Do this from Life
+   - only the phone may do it (`open_encryption`, `runsAdmin`, `showsComputer`, `unlocksHost`) and this is the Mac app: "Do this from Life
      on your phone."
    Everything else stays, "Not now" included. `cardVersion` is the stored card's, so the other answers still work.
 3. **Before the read's `version`**, so an app that updates gets the whole card at its next read, never "unchanged".
@@ -49,7 +49,8 @@ Also: the encryption offer waits until the move has the room it needs.
 7. **"Not now" is a button when there is no Later.** The apps hide a put-off option because Later stands in for it. A card
    with no return time has no Later, so the computer leaves the put-off role out and the button shows. Found on the old app:
    without Encrypt the card had nothing to tap.
-8. No stored data changes. No setting, no new screen.
+8. **A notification never offers an app act.** Both apps leave it to the card; the encryption offer was the one missed.
+9. No stored data changes. No setting, no new screen.
 
 Skipped: reading builds from the voice server's heartbeats, a per-act minimum version, a new card kind for "update".
 

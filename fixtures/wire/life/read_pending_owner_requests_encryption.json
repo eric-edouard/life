@@ -1,0 +1,71 @@
+{
+  "requestsForOwner": [
+    {
+      "said": null,
+      "since": null,
+      "about": [],
+      "agent": null,
+      "asker": "life",
+      "at": "2026-11-18T10:00:00.000Z",
+      "blockedBy": null,
+      "cardVersion": "0000000000000001",
+      "clips": [],
+      "context": "Life’s files on this computer can be read by anyone who copies them.\n\nApprove once with your computer’s password. Life stops while it encrypts.",
+      "deadline": "2026-11-18T10:00:00.000Z",
+      "draft": null,
+      "goal": null,
+      "group": "agent question",
+      "isPlan": false,
+      "kind": "agent question",
+      "likelyPeople": [],
+      "links": [],
+      "onMatters": [],
+      "onSilence": null,
+      "ask": "Encrypt Life’s files",
+      "changed": null,
+      "doneSeen": null,
+      "doneSeenBy": "tap",
+      "edits": null,
+      "gathered": null,
+      "needs": [],
+      "notSent": null,
+      "options": [
+        {
+          "id": "open_encryption",
+          "label": "Encrypt",
+          "takes": null
+        },
+        {
+          "icon": "no",
+          "id": "decline",
+          "label": "Not now",
+          "takes": null
+        }
+      ],
+      "plan": null,
+      "recommended": "open_encryption",
+      "replaces": null,
+      "revised": null,
+      "revision": null,
+      "visual": null,
+      "question": "Encrypt Life’s files?",
+      "ref": "dec_000000000001",
+      "ridesOn": {
+        "matterIds": [],
+        "matters": 0,
+        "observations": 0,
+        "pages": 0
+      },
+      "subject": null,
+      "title": "Encrypt Life’s files",
+      "lifeLinks": [],
+      "matter": null,
+      "confirm": [],
+      "networkIdentity": null,
+      "contactsCard": null,
+      "isWaitingOnOwner": true,
+      "pushId": "0000000000000002",
+      "deepLink": "life://open?kind=requestForOwner&ref=dec_000000000001"
+    }
+  ]
+}
