@@ -313,7 +313,7 @@ export function createSetupHandlers(rawCtx) {
 
   /** @param {boolean} wanted */
   function saveReporting(wanted) {
-    if (S.reportSaving) return;
+    if (S.reportSaving === true) return;
     S.reportWanted = wanted;
     S.reportFailed = false;
     if (!wanted) void writeReporting(false);
@@ -323,7 +323,7 @@ export function createSetupHandlers(rawCtx) {
   // This bounded write belongs to setup, not the page Start is leaving.
   /** @param {boolean} on */
   async function writeReporting(on) {
-    if (S.reportSaving) return;
+    if (S.reportSaving === true) return;
     stopQueuedReports();
     S.reportSaving = true;
     draw();
@@ -437,7 +437,7 @@ export function createSetupHandlers(rawCtx) {
   }
 
   function startComputer() {
-    if (!S.reportSaving && !S.reportFailed) {
+    if (S.reportSaving !== true && S.reportFailed !== true) {
       if (S.reportWanted === true) void writeReporting(true);
       else if (S.reportWanted !== false && Boolean(S.settings.reporting?.setup))
         reportStep("computer", true);

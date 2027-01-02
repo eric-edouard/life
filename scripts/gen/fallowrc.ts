@@ -28,6 +28,9 @@ const AGENT_SERVICE_WITH_ASSIGNMENTS: string[] = [
   ...AGENT_SERVICE_WITH_OWNER_REQUESTS,
   "agent-service-assignments",
 ];
+const WEB_RELAY_WIRE_HOSTS = new Set(
+  words("host-backups host-connector host-http host-windows host-tests")
+);
 // The only boundary definition. Regenerate with bun scripts/gen/fallowrc.ts.
 const zones: Zone[] = [
   [
@@ -61,7 +64,8 @@ apps/server/src/core/sqlite.ts apps/server/src/core/trace.ts apps/server/src/cor
   ],
   ["wire", words("apps/server/src/wire/**"), words("core-pure core-clock")],
   ["push-relay", words("apps/push-relay/**"), words("")],
-  ["web-relay", words("apps/web-relay/**"), words("")],
+  ["web-relay-wire", words("apps/web-relay/wire.ts"), words("")],
+  ["web-relay", words("apps/web-relay/**"), words("web-relay-wire")],
   // The voice server's one door into models/ (the owner's decision of 22 Dec 2026).
   [
     "voice-model-call",
@@ -149,7 +153,11 @@ apps/server/src/core/sqlite.ts apps/server/src/core/trace.ts apps/server/src/cor
       ),
     ],
   ],
-  ...hostZones(),
+  ...hostZones().map(([name, patterns, allow]): Zone => [
+    name,
+    patterns,
+    WEB_RELAY_WIRE_HOSTS.has(name) ? [...allow, "web-relay-wire"] : allow,
+  ]),
   [
     "agent-service-tests",
     words(

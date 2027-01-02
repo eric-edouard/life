@@ -48,7 +48,7 @@ const TOOL_DESCRIPTIONS_IN_CODE: Record<string, number> = {
   "apps/server/src/host/http/tools/event-tools.ts": 2,
   "apps/server/src/host/http/tools/life-status-tools.ts": 1,
   "apps/server/src/host/http/tools/matter-tools.ts": 2,
-  "apps/server/src/host/http/tools/memory-read-tools.ts": 1,
+  "apps/server/src/host/http/tools/memory-fetch-helpers.ts": 1,
   "apps/server/src/host/http/tools/setting-tools.ts": 2,
 };
 const IS_TOOL_FILE =

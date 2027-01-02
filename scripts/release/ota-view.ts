@@ -401,14 +401,16 @@ export {
   agoOf,
   buildLabelOf,
   changesSinceOf,
+  isPhoneStale,
+  oldestPhoneOf,
+  phoneByModelOf,
+  phoneNameOf,
+} from "./ota-view-state";
+export {
   detectPhoneModelOf,
   EMBEDDED_SCRIPT,
   improvementsOf,
   installViewOf,
-  isPhoneStale,
   makingViewOf,
-  oldestPhoneOf,
-  phoneByModelOf,
-  phoneNameOf,
   phoneRowsOf,
 };

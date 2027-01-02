@@ -71,14 +71,12 @@ export {
  */
 
 export const E164 = /^\+\d{6,15}$/;
-/** @param {unknown} raw */
+/** @param {string | null | undefined} raw */
 export const cleanPhone = (raw) =>
-  String(raw ?? "")
-    .trim()
-    .replaceAll(/[\s().-]+/g, "");
-/** @param {unknown} raw */
+  (raw ?? "").trim().replaceAll(/[\s().-]+/g, "");
+/** @param {string | null | undefined} raw */
 export const invalidPhone = (raw) =>
-  String(raw ?? "").trim() !== "" && !E164.test(cleanPhone(raw));
+  (raw ?? "").trim() !== "" && !E164.test(cleanPhone(raw));
 
 /** The helper still holds a key he hasn't saved, and this page hasn't read it yet: the backup is never "ready" until he saves it.
  * @param {unknown} raw */

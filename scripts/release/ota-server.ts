@@ -12,7 +12,7 @@ import {
   webManifestOf,
 } from "./ota-page";
 import { isPushSubscription } from "./ota-push";
-import type { OtaBuild, OtaPush, PushSend } from "./ota-server-push";
+import type { OtaPush } from "./ota-server-push";
 import { otaPushOf, readJson, sendPush } from "./ota-server-push";
 import type {
   HostCompatibility,
@@ -689,5 +689,7 @@ if (import.meta.main) {
   setInterval(announce, TIMINGS_MS.announceEvery);
 }
 
-export type { OtaBuild, OtaConfig, OtaEvent, OtaStatus, PushSend };
-export { cachedHostReaderOf, otaHandlerOf, otaPushOf, statusOf };
+export type { OtaConfig, OtaEvent, OtaStatus };
+export type { OtaBuild, PushSend } from "./ota-server-push";
+export { otaPushOf } from "./ota-server-push";
+export { cachedHostReaderOf, otaHandlerOf, statusOf };

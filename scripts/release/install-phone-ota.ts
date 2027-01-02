@@ -20,6 +20,16 @@ import project from "../../apps/ios/project.yml";
 import { inHeavyLane } from "../gates/heavy-lane";
 import { parseScriptArgs, timedStep } from "../shared/script-cli";
 import { archive as archiveDsyms } from "./dsyms";
+import {
+  APP,
+  exportOptionsPlist,
+  otaInstallLink,
+  otaManifestPlist,
+  otaTargetsOf,
+  parseChanges,
+  parseOtaTarget,
+  publishOtaFeed,
+} from "./install-phone-ota-plists";
 import { retainPhoneBuilds } from "./ota-feeds";
 import {
   hostReaderOf,
@@ -75,17 +85,6 @@ const WAIT_EXIT = 75;
 const CONTENT_LENGTH = /^content-length:[ \t]*(?<bytes>\d+)[ \t]*$/imu;
 const HTTP_OK = "\n200";
 
-import {
-  APP,
-  exportOptionsPlist,
-  otaInstallLink,
-  otaManifestPlist,
-  otaTargetsOf,
-  parseChanges,
-  parseOtaTarget,
-  publishOtaFeed,
-} from "./install-phone-ota-plists";
-
 export {
   exportOptionsPlist,
   otaInstallLink,
@@ -94,7 +93,7 @@ export {
   parseChanges,
   parseOtaTarget,
   publishOtaFeed,
-};
+} from "./install-phone-ota-plists";
 
 async function waitHealthy(
   check: () => Promise<boolean>,

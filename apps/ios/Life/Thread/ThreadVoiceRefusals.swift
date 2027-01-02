@@ -21,7 +21,8 @@ extension ThreadView {
 
     /// What `turn`'s answer takes: its questions, whatever was said since; anything else on the latest turn alone.
     func blockActions(
-        of turn: ThreadTimeline.Turn, at index: Int, in timeline: ThreadTimeline, isLatest: Bool
+        of turn: ThreadTimeline.Turn, at index: Int, in timeline: ThreadTimeline, isLatest: Bool,
+        keepAboveField: @escaping (CGRect) -> Void
     ) -> BlockActions {
         var actions = isLatest ? self.actions : BlockActions()
         let questions = thread.questions(in: turn.entry)
@@ -79,7 +80,7 @@ extension ThreadView {
     }
 
     /// Scrolls up only as far as a question's end needs to clear the field, and never past its start.
-    func keepAboveField(_ question: CGRect) {
+    func keepAboveField(_ question: CGRect, place: ThreadPlace, position: Binding<ScrollPosition>) {
         place.question = question
         let inset = catalog.number("thread.gutter")
         let (top, bottom) = (question.minY + inset, question.maxY + inset + Metrics.Spacing.s)
@@ -87,7 +88,7 @@ extension ThreadView {
         guard place.viewportHeight > 0, by > 0 else { return }
         let target = place.top + by
         place.isPlacedByHim = false
-        Motion.animate { position.scrollTo(y: target) }
+        Motion.animate { position.wrappedValue.scrollTo(y: target) }
     }
 
     /// A quiet line naming a day.
@@ -117,7 +118,8 @@ extension ThreadView {
         isLastOwnerBubble: Bool = false,
         onUnreadAnswerStart: ((CGFloat) -> Void)? = nil,
         previousHadResponse: Bool = true,
-        standaloneVolume: [String: ThreadRequestVolume.Entry] = [:]
+        standaloneVolume: [String: ThreadRequestVolume.Entry] = [:],
+        confirmedVoiceTurns: Set<OwnerVoiceTurnKey>
     ) -> some View {
         switch line {
         case .turn(let turn, let day, let isDayApart, _):
@@ -143,7 +145,7 @@ extension ThreadView {
                     isLastOwnerBubble: isLastOwnerBubble,
                     tracksUnreadAnswerStart: onUnreadAnswerStart != nil,
                     hasResponse: hasResponse,
-                    isVoiceConfirmed: isVoiceConfirmed(for: turn.entry),
+                    isVoiceConfirmed: isVoiceConfirmed(for: turn.entry, confirmedVoiceTurns: confirmedVoiceTurns),
                     canStop: isAcceptedVoice && thread.canStop(entryID: turn.entry.id),
                     isStopping: thread.isStopping(turn.entry.id),
                     questions: questions, hasReplyDirectlyBelow: replyDirectlyBelow,
@@ -184,14 +186,14 @@ extension ThreadView {
             && !onboarding.pendantPlace.isElsewhere
     }
 
-    private struct VisualMeasure: Equatable {
+    struct VisualMeasure: Equatable {
         let answers: Int
         let width: CGFloat
         let textSize: DynamicTypeSize
         let isActive: Bool
     }
 
-    var visualMeasure: VisualMeasure {
+    func visualMeasure(columnWidth: CGFloat) -> VisualMeasure {
         // The task only needs a count. Materialize the answers and their rich blocks after
         // the column settles, not for each layout of the composer.
         let count = (thread.entries + thread.lateReplies).count { $0.answer != nil }
@@ -240,7 +242,7 @@ extension ThreadView {
         thread.isStopping(entry.id) && entry.spoken == nil && entry.wakeStart == nil
     }
 
-    private var refusedVoiceTurns: [OwnerVoiceTurnInput] {
+    private func refusedVoiceTurns(confirmedVoiceTurns: Set<OwnerVoiceTurnKey>) -> [OwnerVoiceTurnInput] {
         let pairing = sync.pairedServerID
         return thread.entries.compactMap { entry in
             guard let turn = entry.spoken?.turn,
@@ -263,40 +265,48 @@ extension ThreadView {
         }
     }
 
-    var voiceCandidateBatchID: String {
-        let turns = refusedVoiceTurns.map { "\($0.jobId)#\($0.turnIndex)" }.joined(separator: ",")
+    func voiceCandidateBatchID(confirmedVoiceTurns: Set<OwnerVoiceTurnKey>) -> String {
+        let turns = refusedVoiceTurns(confirmedVoiceTurns: confirmedVoiceTurns)
+            .map { "\($0.jobId)#\($0.turnIndex)" }.joined(separator: ",")
         let isOnline = sync.path.network != .none && !life.isOutOfReach
         let isVoiceHealthy = !sync.pull.hasFailed
         return "\(sync.pairedServerID ?? ""):\(isOnline):\(isVoiceHealthy):\(scenePhase == .active):\(turns)"
     }
 
-    func resolveRefusedVoiceCandidates() {
+    func resolveRefusedVoiceCandidates(
+        voiceCandidates: OwnerVoiceCandidateBatcher, confirmedVoiceTurns: Set<OwnerVoiceTurnKey>
+    ) {
+        let turns = refusedVoiceTurns(confirmedVoiceTurns: confirmedVoiceTurns)
         guard sync.path.network != .none,
             !life.isOutOfReach,
             let pairing = sync.pairedServerID,
             let client = sync.client,
-            !refusedVoiceTurns.isEmpty
+            !turns.isEmpty
         else { return }
-        voiceCandidates.resolve(pairing: pairing, turns: refusedVoiceTurns) { turns in
+        voiceCandidates.resolve(pairing: pairing, turns: turns) { turns in
             try await client.ownerVoiceExactCandidates(turns: turns)
         }
     }
 
-    func candidate(for entry: ThreadEntry) -> OwnerVoiceCandidate? {
+    func candidate(for entry: ThreadEntry, voiceCandidates: OwnerVoiceCandidateBatcher) -> OwnerVoiceCandidate? {
         guard let pairing = sync.pairedServerID, let turn = entry.spoken?.turn else { return nil }
         return voiceCandidates.candidate(pairing: pairing, jobId: turn.jobId, turnIndex: turn.turnIndex)
     }
 
-    func isVoiceConfirmed(for entry: ThreadEntry) -> Bool {
+    func isVoiceConfirmed(for entry: ThreadEntry, confirmedVoiceTurns: Set<OwnerVoiceTurnKey>) -> Bool {
         guard let pairing = sync.pairedServerID, let turn = entry.spoken?.turn else { return false }
         return confirmedVoiceTurns.contains(
             OwnerVoiceTurnKey(pairing: pairing, jobId: turn.jobId, turnIndex: turn.turnIndex))
     }
 
-    func finishVoiceConfirm(for entry: ThreadEntry, outcome: OwnerVoiceRecovery.ConfirmState) {
+    func finishVoiceConfirm(
+        for entry: ThreadEntry, outcome: OwnerVoiceRecovery.ConfirmState,
+        voiceCandidates: OwnerVoiceCandidateBatcher,
+        confirmedVoiceTurns: Binding<Set<OwnerVoiceTurnKey>>
+    ) {
         guard let pairing = sync.pairedServerID, let turn = entry.spoken?.turn else { return }
         if outcome == .added {
-            confirmedVoiceTurns.insert(
+            confirmedVoiceTurns.wrappedValue.insert(
                 OwnerVoiceTurnKey(pairing: pairing, jobId: turn.jobId, turnIndex: turn.turnIndex))
         }
         voiceCandidates.invalidate(pairing: pairing, jobId: turn.jobId, turnIndex: turn.turnIndex)
@@ -311,7 +321,7 @@ extension ThreadView {
         thread.drawAgain()
     }
 
-    func measureVisuals() async {
+    func measureVisuals(columnWidth: CGFloat) async {
         guard columnWidth > 0, scenePhase == .active else { return }
         // A fold passes through many widths; only the one it settles on is measured.
         let settles: Duration = .milliseconds(250)
@@ -341,12 +351,15 @@ extension ThreadView {
     var isInFront: Bool { scenePhase == .active && isTopLayer }
 
     /// Says where the unread words start: above or below him, for the pill, or on the screen, where he reads them.
-    func followUnread(_ unread: ThreadTimeline.Unread?, firstDrawn: Int) {
+    func followUnread(
+        _ unread: ThreadTimeline.Unread?, firstDrawn: Int,
+        place: ThreadPlace, unreadOnScreen: Binding<UUID?>
+    ) {
         let isAbove = unread.map { $0.index < firstDrawn || place.isAbove($0.first) == true } ?? false
         let above = isAbove ? unread : nil
         if thread.unreadAbove != above { thread.unreadAbove = above }
         let seen = unread.flatMap { place.isOnScreen($0.first) ? $0.first : nil }
-        if unreadOnScreen != seen { unreadOnScreen = seen }
+        if unreadOnScreen.wrappedValue != seen { unreadOnScreen.wrappedValue = seen }
         let below = isAbove || seen != nil ? nil : unread
         if thread.unreadBelow != below { thread.unreadBelow = below }
     }
@@ -359,7 +372,9 @@ extension ThreadView {
         thread.hasRead(through: at)
     }
 
-    func scrollToSentBottom(_ id: UUID, token: UUID) {
+    func scrollToSentBottom(
+        _ id: UUID, token: UUID, place: ThreadPlace, sentLaunch: SentBubbleLaunch, position: Binding<ScrollPosition>
+    ) {
         Task { @MainActor in
             await Task.yield()
             guard thread.scroll.jump?.token == token else { return }
@@ -373,15 +388,18 @@ extension ThreadView {
                 // It comes to rest `sentEndInset` under the top: what the scroll does not travel, the bubble does.
                 let scrolled = target - (scroll.contentOffset.y + scroll.adjustedContentInset.top)
                 sentLaunch.go(id, from: visible - sentEndInset - scrolled)
-                Motion.animate(Motion.standard) { position.scrollTo(y: target) }
+                Motion.animate(Motion.standard) { position.wrappedValue.scrollTo(y: target) }
             } else {
-                Motion.animate(Motion.standard) { position.scrollTo(edge: .bottom) }
+                Motion.animate(Motion.standard) { position.wrappedValue.scrollTo(edge: .bottom) }
             }
             thread.scroll.clear(token)
         }
     }
 
-    func jumpToEntry(_ id: UUID, anchor: UnitPoint, token: UUID) {
+    func jumpToEntry(
+        _ id: UUID, anchor: UnitPoint, token: UUID,
+        scrollState: Binding<ThreadScrollState>, position: Binding<ScrollPosition>
+    ) {
         let revealDelay: Duration = .milliseconds(80)
         Task {
             // A row that just entered the tree needs a beat before a scroll can land on it.
@@ -393,9 +411,9 @@ extension ThreadView {
             // He sent something, went elsewhere or scrolled meanwhile.
             guard thread.scroll.jump?.token == token else { return }
             // Only now does he leave where he was: the turns drawn for this jump moved nothing on the screen.
-            scrollState.applyJump(.entry(id))
-            thread.keepsBottomOnGrowth = scrollState.anchorsBottomOnSizeChanges
-            Motion.animate(Motion.standard) { position.scrollTo(id: id, anchor: anchor) }
+            scrollState.wrappedValue.applyJump(.entry(id))
+            thread.keepsBottomOnGrowth = scrollState.wrappedValue.anchorsBottomOnSizeChanges
+            Motion.animate(Motion.standard) { position.wrappedValue.scrollTo(id: id, anchor: anchor) }
             thread.scroll.clear(token)
         }
     }

@@ -12,12 +12,14 @@ extension RootView {
     static var showsDetailBesideRoot: Bool { true }
     static func shellLayout(width _: UserInterfaceSizeClass?, rail _: HorizontalEdge?) -> PhoneLayout { .desktop }
 
-    func authenticated<Phone: View>(@ViewBuilder phone: () -> Phone) -> some View {
+    func authenticated<Phone: View>(state: RootViewState, @ViewBuilder phone: () -> Phone) -> some View {
         MacShell(
             pairing: life.pairedLife, refresh: life.refreshIntegrations,
             root: { tab(for: $0) },
             detail: { page in
-                lifeEnvironment(DesktopPage(page: page, life: life, bottomBar: { bottomBar(under: $0, review: $1) }))
+                lifeEnvironment(
+                    DesktopPage(page: page, life: life, bottomBar: { bottomBar(under: $0, review: $1) }),
+                    state: state)
             })
     }
 

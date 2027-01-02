@@ -83,12 +83,12 @@ function commitRoleRuntimeSetting(
   blocked: string | undefined
 ) {
   const { db } = agentService;
-  const done = db.transaction(() => {
+  const done = runAgentServiceTransaction(db, () => {
     upsertRoleRuntimeSeen(db, role, wantKey, now());
     return switchTo === undefined
       ? null
       : switchBySetting(agentService, role, switchTo, blocked);
-  })();
+  });
   if (done) {
     logSettingSwitch(done);
   }

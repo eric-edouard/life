@@ -1,32 +1,54 @@
-import type { PushLevel } from "@life/push-relay/push";
+import type { Push, PushLevel } from "@life/push-relay/push";
 
 import { DAY, MIN } from "../../core/clock";
+import type { GroupNotifications } from "../../core/settings-schema";
 import type { SourceName } from "../../core/source-name";
 import type { Deletions } from "../../memory/corrections/deletions";
 import { chatRefOf } from "../../memory/refs/refs";
 import { notifyChatRemovals } from "../../phone-push/voice-server-push";
 import type { ChatMarksFile } from "../../records/chat-mark";
+import type { MessagingReads } from "../../sources/shared/chat-contract";
 import type { ChatCursor, ChatSummary } from "../../wire/chat-message";
 import { chatFiltersOf } from "./chat-filter-change";
+import type { readFilterReadings } from "./chat-filters";
 import { filteringOf } from "./chat-filters";
+import type { ChatPeople } from "./chat-fold";
 import { unreadOf } from "./chat-fold";
 import { personOfChat } from "./chat-list";
 import { chatOf, isPast, messageNotifyOf } from "./chat-marks";
 import { hiddenSubjectsOf, isChatHidden } from "./hidden-in-life";
-import type {
-  MessageNotifyDeps,
-  MessageNotifySource,
-  SeenChatMessages,
-} from "./message-notify";
 import { isNetworkMutedAt } from "./message-notify-decision";
+
+export interface NotifyDismissSource {
+  messaging: MessagingReads;
+  name: SourceName;
+}
+
+export interface NotifyDismissState {
+  active: Record<string, { at: string; pushId: string }>;
+  notified: Record<string, ChatCursor>;
+}
+
+export interface NotifyDismissDeps {
+  deletions: () => Deletions;
+  groupDefault: () => GroupNotifications;
+  isNetworkEnabled: (source: SourceName) => boolean;
+  marks: (now: Date) => ChatMarksFile;
+  now: () => Date;
+  people: () => Promise<ChatPeople>;
+  push: (push: Push) => Promise<boolean>;
+  readFilterReadings: () => ReturnType<typeof readFilterReadings>;
+  readThrough: () => Record<string, ChatCursor>;
+  sources: () => readonly NotifyDismissSource[];
+}
 
 /** Active chat pushIds older than 7 days drop out of dismissal tracking cleanly. */
 const ACTIVE_FORGET_MS = 7 * DAY;
 const CATCH_UP_MS = 5 * MIN;
 
 export function buildNotifyFilterCaught(
-  deps: Pick<MessageNotifyDeps, "readFilterReadings">,
-  sources: readonly MessageNotifySource[],
+  deps: Pick<NotifyDismissDeps, "readFilterReadings">,
+  sources: readonly NotifyDismissSource[],
   summariesBySource: Map<SourceName, ChatSummary[]>,
   marks: ChatMarksFile,
   deletions: Deletions,
@@ -71,13 +93,13 @@ export async function checkNotifyDismissals({
   state,
 }: {
   clearPending: (chatRef: string) => void;
-  deps: MessageNotifyDeps;
+  deps: NotifyDismissDeps;
   pendingPush: ReadonlyMap<
     string,
     { cursor: ChatCursor; level: PushLevel; pushId: string }
   >;
   persist: () => void;
-  state: SeenChatMessages;
+  state: NotifyDismissState;
 }): Promise<string[]> {
   const activeEntries = Object.entries(state.active);
   const pendingRefs = [...pendingPush.keys()];

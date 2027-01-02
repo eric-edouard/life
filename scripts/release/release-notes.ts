@@ -2,24 +2,14 @@
 // A fresh changelog agent drafts notes from public changes; the owner's release-tags approval admits the signing job.
 import { gitOut } from "../../apps/server/src/core/git";
 import { parseScriptArgs } from "../shared/script-cli";
-import type {
-  ReadPrTitles,
-  ReleaseRangeInfo,
-  ReleaseWorkflowRun,
-  RemoteTagDetails,
-  RemoteTagLookup,
-} from "./release-notes-github";
+import type { ReleaseRangeInfo } from "./release-notes-github";
 import {
   compare,
   formatChangesDocument,
   gatherChanges,
   isPatchTag,
   numericTag,
-  readPrTitlesFromGitHub,
   readPublished,
-  readReleaseRunFromGitHub,
-  readRemoteTagDetailsIn,
-  readRemoteTagIn,
 } from "./release-notes-github";
 import type { ReleaseSide } from "./release-only";
 import { onlySideOf, shipsLinesOf } from "./release-only";
@@ -429,20 +419,22 @@ export type {
   ReleaseWorkflowRun,
   RemoteTagDetails,
   RemoteTagLookup,
-};
+} from "./release-notes-github";
 export {
   formatChangesDocument,
-  formatSpeculativeTagMessage,
-  formatTagMessage,
   gatherChanges,
-  lastReleaseOf,
-  nextMinorOf,
-  rcTagOf,
   readPrTitlesFromGitHub,
   readPublished,
   readReleaseRunFromGitHub,
   readRemoteTagDetailsIn,
   readRemoteTagIn,
+} from "./release-notes-github";
+export {
+  formatSpeculativeTagMessage,
+  formatTagMessage,
+  lastReleaseOf,
+  nextMinorOf,
+  rcTagOf,
   readTagMessage,
   releaseRange,
   speculativeRange,

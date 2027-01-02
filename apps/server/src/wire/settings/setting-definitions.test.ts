@@ -101,7 +101,7 @@ test("setting labels match between iPhone/Mac and Android for every shared Setti
 test("unlock action button uses one word ('Unlock') on iPhone/Mac and Android sheets", () => {
   const repoRoot = join(import.meta.dir, "../../../../..");
   const iosSheet = readFileSync(
-    join(repoRoot, "apps/ios/Life/Settings/Areas/UnlockSheet.swift"),
+    join(repoRoot, "apps/ios/Life/Settings/Areas/Computer/UnlockSheet.swift"),
     "utf8"
   );
   const androidSheet = readFileSync(

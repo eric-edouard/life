@@ -11,10 +11,7 @@ import {
   withScratchDir,
 } from "../shared/script-cli";
 import type {
-  SpeculativeAsset,
-  SpeculativeManifest,
   SpeculativeRunInfo,
-  PlatformSource,
   ResolveResult,
   ResolveExpected,
   ResolveIo,
@@ -601,13 +598,12 @@ export type {
   SpeculativeAsset,
   SpeculativeManifest,
   SpeculativeRunInfo,
-};
+} from "./speculative-manifest-verify";
 export {
   androidArtifactName,
   buildSpeculativeManifest,
   parseSpeculativeManifest,
   RELEASE_WORKFLOW_PATH,
-  resolveSpeculativeReuse,
   sha256File,
-  verifyDownloadedReuse,
-};
+} from "./speculative-manifest-verify";
+export { resolveSpeculativeReuse, verifyDownloadedReuse };

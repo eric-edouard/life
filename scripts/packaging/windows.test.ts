@@ -276,8 +276,14 @@ test("the Windows speech package contains the offline check and locked software 
     const at = join(root, "resources", "identity");
     expect((await readdir(at)).sort()).toEqual([
       "app.py",
+      "audio.py",
+      "check.py",
+      "dictation.py",
       "fixtures",
+      "models.py",
       "pyproject.toml",
+      "scheduler.py",
+      "server.py",
       "uv.lock",
       "version.json",
     ]);

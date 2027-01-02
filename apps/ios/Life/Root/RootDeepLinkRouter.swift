@@ -15,6 +15,39 @@ import Sharing
 import SwiftUI
 import UIKit
 
+@MainActor @Observable final class RootViewState {
+    /// What is open over the thread: only `OutsideThread`'s cases.
+    let door = OutsideThreadDoor()
+    let links = RootLinks()
+    /// Life's thread's dictation and its pages' (never shared with chats).
+    let dictations = LifeDictations()
+    /// The address tapped in a chat, while he picks its maps app.
+    var addressToOpen: String?
+    /// A password field on a page has focus (`SecretFieldFocused`): no Ask Life field.
+    var isTypingSecret = false
+    var text = ""
+    /// Photos and files picked for his next ask (sent with it once Life takes files).
+    var attachments: [AskAttachment] = []
+    /// "Talk to Life" opened the app: the main field starts listening once, and takes it back.
+    var startsTalking = false
+    /// The software keyboard is up (the field's, the search's or a composer's): the compact tabs give it the room.
+    var isKeyboardUp = false
+    /// Whether the setup interview is asking for his words in the thread.
+    var isInterviewShown = false
+    /// Bounded post-answer refresh task waiting for T3's ephemeral prompt suggestion (2 s and 6 s).
+    var suggestionFollowUpTask: Task<Void, Never>?
+    /// Empty unverified spoken refusals already seen (seeded on first load so historical refusals never resurface).
+    var seenUnverifiedRefusalIDs: Set<UUID>?
+    /// Timestamp watermark of the initial thread load so loading earlier history never resurfaces old refusals.
+    var voiceRefusalBaselineAt: Date?
+    /// Latest newly-arrived unverified spoken refusal surfaced in the composer instead of a ghost thread row.
+    var voiceRefusalNoticeID: UUID?
+    /// Whether the main session pill is expanded in place.
+    var isSessionPillExpanded = false
+    /// Active setup-line notice, observed without mounting a zero-height top `safeAreaBar`.
+    var setupLine: SetupLine?
+}
+
 extension RootView {
     static func surface(of page: OutsideThread) -> String {
         switch page {
@@ -48,8 +81,8 @@ extension RootView {
     /// Past the motion of what comes over a request.
     static let lookedAway = Duration.milliseconds(600)
     /// A draft his own message replaced keeps its place while he looks, then settles out of sight.
-    func noteLooking() async {
-        let isLooking = door.isRequestInFront && scenePhase != .background
+    func noteLooking(state: RootViewState) async {
+        let isLooking = state.door.isRequestInFront && scenePhase != .background
         if !isLooking, scenePhase != .background {
             do { try await Task.sleep(for: Self.lookedAway) } catch { return }
         }
@@ -57,9 +90,9 @@ extension RootView {
     }
 
     /// An address tapped in a chat: at once in the one maps app here, else he picks.
-    func openInMaps(_ address: String) {
+    func openInMaps(_ address: String, state: RootViewState) {
         let apps = mapsApps
-        if apps.count == 1, let only = apps.first { openInMaps(only, address) } else { addressToOpen = address }
+        if apps.count == 1, let only = apps.first { openInMaps(only, address) } else { state.addressToOpen = address }
     }
 
     func openInMaps(_ app: MapsApp, _ address: String) {
@@ -70,16 +103,16 @@ extension RootView {
     /// Routes system `TabView` taps (e.g. Duo vertical rail) through the same tab-switch and root-pop behavior as
     /// `CompactTabs`, doing nothing when already at a tab's root.
 
-    var draftFileOpening: DraftFileOpening {
+    func draftFileOpening(state: RootViewState) -> DraftFileOpening {
         DraftFileOpening(
             open: { card, index, name, zoomFrom in
-                door.open(
+                state.door.open(
                     .file(FilePresentation(name: name, source: .card(card, index: index))),
                     zoom: .of(zoomFrom))
             },
             namespace: pageZoom,
             openChat: { token, name, zoomFrom in
-                door.open(.file(FilePresentation(name: name, source: .chat(token))), zoom: .of(zoomFrom))
+                state.door.open(.file(FilePresentation(name: name, source: .chat(token))), zoom: .of(zoomFrom))
             },
             openPhotos: { card, items, initialIndex, zoomFrom in
                 let fileItems = items.map { item in
@@ -89,7 +122,7 @@ extension RootView {
                         preview: Thumbnails.image("\(card)/\(item.index)")
                     )
                 }
-                door.open(
+                state.door.open(
                     .file(FilePresentation(items: fileItems, initialIndex: initialIndex)),
                     zoom: .of(zoomFrom))
             }
@@ -97,27 +130,33 @@ extension RootView {
     }
 
     /// On Life's stack, so the thread and every page pushed on it take them.
-    func lifeEnvironment(_ stack: some View) -> some View {
+    func lifeEnvironment(_ stack: some View, state: RootViewState) -> some View {
         stack
-            .modifier(ProvideFillAsk(actions: FillAsk(fill: fillAsk, reply: replyToAnswer, answer: answerInOwnWords)))
+            .modifier(
+                ProvideFillAsk(
+                    actions: FillAsk(
+                        fill: { fillAsk($0, state: state) },
+                        reply: { await replyToAnswer($0, with: $1, state: state) },
+                        answer: { answerInOwnWords($0, $1, state: state) }))
+            )
             .environment(\.messageTranslationOwner, messaging.list.read.value?.owner)
             .selectionMenu { words in
                 [
                     UIAction(title: "Ask Life about this") { _ in
-                        fillAsk("> " + words.replacingOccurrences(of: "\n", with: "\n> ") + "\n\n")
+                        fillAsk("> " + words.replacingOccurrences(of: "\n", with: "\n> ") + "\n\n", state: state)
                     }
                 ]
             }
     }
 
-    var visibleSetupLine: SetupLine? {
-        door.isRootVisible(.life) ? setupLine : nil
+    func visibleSetupLine(state: RootViewState) -> SetupLine? {
+        state.door.isRootVisible(.life) ? state.setupLine : nil
     }
 
-    var screenInFront: MainSessionScreen { door.screenInFront(cards: cards) }
+    func screenInFront(state: RootViewState) -> MainSessionScreen { state.door.screenInFront(cards: cards) }
 
-    var activeOverlayContext: OverlayContext? {
-        guard let top = door.topField else { return nil }
+    func activeOverlayContext(state: RootViewState) -> OverlayContext? {
+        guard let top = state.door.topField else { return nil }
         let isAccessibility = dynamicTypeSize.isAccessibilitySize
         let shortAsk = PhoneCopy.askLifeShort
         switch top {
@@ -188,12 +227,12 @@ extension RootView {
         }
     }
 
-    var fieldOwner: ComposerOwner {
-        ComposerOwner.current(door: door, cards: cards, matters: matters, people: person)
+    func fieldOwner(state: RootViewState) -> ComposerOwner {
+        ComposerOwner.current(door: state.door, cards: cards, matters: matters, people: person)
     }
-    var isResolvingOverlay: Bool { !fieldOwner.canSend }
-    var isLifeComposerVisible: Bool {
-        !showsDedicatedOnboarding && !isTypingSecret && door.hasLifeComposer
+    func isResolvingOverlay(state: RootViewState) -> Bool { !fieldOwner(state: state).canSend }
+    func isLifeComposerVisible(state: RootViewState) -> Bool {
+        !showsDedicatedOnboarding && !state.isTypingSecret && state.door.hasLifeComposer
     }
 
     /// The Life tab's bottom bar, on the thread or under `page`: the field, the compact tabs under it. Behind both,
@@ -207,49 +246,49 @@ extension RootView {
     }
 
     /// Sends pending draft hand-backs, queued card answers, and offline typed asks once Life is reachable again.
-    func flushOnReconnect() async {
+    func flushOnReconnect(state: RootViewState) async {
         Task { [life] in await life.sendLiveActivityTokens() }
         await life.flushQueued()
-        await thread.sendWaiting(screen: screenInFront)
+        await thread.sendWaiting(screen: screenInFront(state: state))
     }
 
     /// Opens any `life:` ref in its full-screen view (Matter, Person profile, or Ask). External deep links pass
 
-    func openScreen(_ screen: ScreenLink, isInApp: Bool = false) {
+    func openScreen(_ screen: ScreenLink, isInApp: Bool = false, state: RootViewState) {
         dismissKeyboard()
         // Tapped in the app, it opens over where he is, and Back returns there.
         func show(_ page: OutsideThread) {
-            if isInApp { door.open(page, zoom: .system) } else { door.replace(with: page) }
+            if isInApp { state.door.open(page, zoom: .system) } else { state.door.replace(with: page) }
         }
         switch screen {
         case .thread:
             toThread(animated: false)
             thread.scroll.go(.bottom)
-        case .share: showShare()
+        case .share: showShare(state: state)
         case .talk:
             // Onboarding has no field; a draft being edited or a name being typed keeps its own.
             guard !showsDedicatedOnboarding, cards.draftEdit() == nil, cards.naming == nil else { return }
             toThread(animated: false)
             thread.scroll.go(.bottom)
-            startsTalking = isInApp
+            state.startsTalking = isInApp
         case .pendant:
             show(.pendant)
         case .pendantPair:
             guard !showsDedicatedOnboarding else { return }
             show(.pendant)
             // Pairing starts as it opens: a link from another app or a web page stops one tap before.
-            if isInApp { door.open(.pendantPair, zoom: .system) }
+            if isInApp { state.door.open(.pendantPair, zoom: .system) }
         case .pendantLight:
             guard !showsDedicatedOnboarding else { return }
             show(.pendant)
-            door.open(.pendantLightGuide, zoom: .system)
+            state.door.open(.pendantLightGuide, zoom: .system)
         case .voices:
             show(.ask(.voices()))
         case .agentWork:
             guard !showsDedicatedOnboarding else { return }
             toThread(animated: false)
             // Out of reach, the desktop hides the pill behind its own notice: it never opens later by itself.
-            isSessionPillExpanded = isSessionPillVisible
+            state.isSessionPillExpanded = isSessionPillVisible
         case .computerScreen:
             guard !showsDedicatedOnboarding else { return }
             // His hands are on the computer as it opens: a link from outside stops at the page with its button.
@@ -257,11 +296,11 @@ extension RootView {
         case .messaging:
             // Onboarding draws no tab bar and keeps Life the tab (spec §10.1): the link opens nothing under it.
             guard !showsDedicatedOnboarding else { return }
-            door.closeAll(in: .messaging, animated: false)
+            state.door.closeAll(in: .messaging, animated: false)
         case .settings(nil):
             show(.settings(nil))
         case .settings(let key?):
-            door.replace(with: .settings(SettingsPlace(key)))
+            state.door.replace(with: .settings(SettingsPlace(key)))
         case .entry(let id):
             // A "Hey Life" ask's answer or end, as a tapped thread notification opens it.
             toThread(animated: false)
@@ -274,15 +313,15 @@ extension RootView {
     /// (`AskField.takeShares`). A draft being edited or a name being typed keeps its page, on whichever tab and under
     /// whatever page it is, and the share waits for it.
 
-    func reconnected() { Task { await flushOnReconnect() } }
+    func reconnected(state: RootViewState) { Task { await flushOnReconnect(state: state) } }
 
     func refreshItems() { Task { await life.refreshItems() } }
 
     /// Opens the pairing scanner directly (zero Settings hunt, zero unpairing) when moving to a new computer.
-    func openHostMoveScanner(autoScan: Bool) {
+    func openHostMoveScanner(autoScan: Bool, state: RootViewState) {
         dismissKeyboard()
         life.autoStartPairingScanner = autoScan
-        door.open(.settings(.phone(.pair)), zoom: .system)
+        state.door.open(.settings(.phone(.pair)), zoom: .system)
     }
 
 }

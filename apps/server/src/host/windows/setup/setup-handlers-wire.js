@@ -21,9 +21,29 @@ const TAP_SELECTOR =
 
 /**
  * @typedef {import("./setup-state.js").SetupPageState} SetupPageState
+ * @typedef {import("./setup-handlers.js").SetupHandlersCtx} SetupHandlersCtx
+ * @typedef {{
+ *   S: SetupPageState,
+ *   actions: SetupHandlersCtx["actions"],
+ *   answer: () => string | null,
+ *   busy: SetupHandlersCtx["busy"],
+ *   closePage: () => void,
+ *   computerScreen: SetupHandlersCtx["computerScreen"],
+ *   draw: () => void,
+ *   finish: () => void,
+ *   go: (by: number) => void,
+ *   move: SetupHandlersCtx["move"],
+ *   readAgents: (isPoll?: boolean) => Promise<void>,
+ *   readState: (quick?: boolean) => Promise<void>,
+ *   saveReporting: (wanted: boolean) => Promise<void>,
+ *   startComputer: () => Promise<void>,
+ *   startVoice: () => Promise<void>,
+ *   tap: (el: HTMLElement) => void,
+ *   waitForDiscovery: () => Promise<void> | undefined
+ * }} SetupHandlersWireCtx
  */
 
-/** @param {any} ctx */
+/** @param {SetupHandlersWireCtx} ctx */
 export function createWireAndAnswerHandlers(ctx) {
   const {
     S,
@@ -220,7 +240,7 @@ export function createWireAndAnswerHandlers(ctx) {
     const setupReport = body.querySelector("[data-setup-report]");
     if (setupReport !== null) {
       setupReport.onchange = () => {
-        saveReporting(setupReport.checked);
+        void saveReporting(setupReport.checked);
       };
     }
     /** @type {HTMLInputElement | null} */
@@ -363,7 +383,7 @@ export function createWireAndAnswerHandlers(ctx) {
         !S.done &&
         !isAnswerOff()
       ) {
-        startComputer();
+        void startComputer();
       }
     },
     computer_screen: () => ctx.computerScreen.answered(),

@@ -61,48 +61,19 @@ struct RootView: View {
     @Environment(\.isEveryAppInstalled) var isEveryAppInstalled
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.dynamicTypeSize) var dynamicTypeSize
-    /// What is open over the thread: only `OutsideThread`'s cases.
-    @State var door = OutsideThreadDoor()
+    @State private var state = RootViewState()
     @Namespace var pageZoom
-    @State var links = RootLinks()
-    /// The address tapped in a chat, while he picks its maps app.
-    @State var addressToOpen: String?
-    /// A password field on a page has focus (`SecretFieldFocused`): no Ask Life field.
-    @State var isTypingSecret = false
-    @State var text = ""
-    /// Photos and files picked for his next ask (sent with it once Life takes files).
-    @State var attachments: [AskAttachment] = []
-    /// "Talk to Life" opened the app: the main field starts listening once, and takes it back.
-    @State var startsTalking = false
-    /// Life's thread's dictation and its pages' (never shared with chats).
-    @State var dictations = LifeDictations()
     @FocusState var isAsking: Bool
     @State private var chatInteraction = ChatInteraction.defaultValue
     private var isComposerFocused: Bool { isAsking || chatInteraction == .typing }
-    /// The software keyboard is up (the field's, the search's or a composer's): the compact tabs give it the room.
-    @State var isKeyboardUp = false
     /// The field focused with no software keyboard come up for it (a hardware keyboard, dictation).
     @State private var isFocusedWithoutKeyboard = false
     /// The home indicator's room, the keyboard's never in it.
     @State private var homeIndicatorRoom: CGFloat = 0
-    /// Whether the setup interview is asking for his words in the thread.
-    @State var isInterviewShown = false
-    /// Bounded post-answer refresh task waiting for T3's ephemeral prompt suggestion (2 s and 6 s).
-    @State var suggestionFollowUpTask: Task<Void, Never>?
-    /// Empty unverified spoken refusals already seen (seeded on first load so historical refusals never resurface).
-    @State var seenUnverifiedRefusalIDs: Set<UUID>? = nil
-    /// Timestamp watermark of the initial thread load so loading earlier history never resurfaces old refusals.
-    @State var voiceRefusalBaselineAt: Date? = nil
-    /// Latest newly-arrived unverified spoken refusal surfaced in the composer instead of a ghost thread row.
-    @State var voiceRefusalNoticeID: UUID? = nil
     /// The native controls stay put while the navigation title can move with the scroll.
     @State private var settingsCenterY: CGFloat?
     /// Where the Life tab starts under the screen's top.
     @State private var lifeTabTop: CGFloat = 0
-    /// Whether the main session pill is expanded in place.
-    @State var isSessionPillExpanded = false
-    /// Active setup-line notice, observed without mounting a zero-height top `safeAreaBar`.
-    @State var setupLine: SetupLine?
     /// Mac sidebar width reported by `MacShell` so `ToastHost` centres over content.
     @State private var toastLeadingInset: CGFloat = 0
 
@@ -122,11 +93,11 @@ struct RootView: View {
         if showsDedicatedOnboarding {
             return life.isPaired ? "onboarding" : "pairing"
         }
-        if let modal = door.modals.last?.what {
+        if let modal = state.door.modals.last?.what {
             return Self.surface(of: modal)
         }
-        if let top = door.path(of: door.selectedTab).last?.what { return Self.surface(of: top) }
-        switch door.selectedTab {
+        if let top = state.door.path(of: state.door.selectedTab).last?.what { return Self.surface(of: top) }
+        switch state.door.selectedTab {
         case .life: return "ask_life"
         case .messaging: return "chat_list"
         case .search: return "other"
@@ -149,10 +120,10 @@ struct RootView: View {
                 OnboardingFlowView()
                     .transition(.opacity)
             } else {
-                authenticated {
+                authenticated(state: state) {
                     Group {
                         if isTabBarAtBottom {
-                            TabStack(selection: door.selectedTab) { tab(for: $0) }
+                            TabStack(selection: state.door.selectedTab) { tab(for: $0) }
                         } else {
                             // The system's own bar, on the Duo's vertical rail.
                             TabView(selection: tabSelection) {
@@ -170,7 +141,7 @@ struct RootView: View {
                                     tab(for: .messaging)
                                         .toolbarVisibility(systemTabBar, for: .tabBar)
                                 } label: {
-                                    let isOn: Bool = door.selectedTab == .messaging
+                                    let isOn: Bool = state.door.selectedTab == .messaging
                                     Label(GlanceCopy.messaging, image: isOn ? "tab.messaging" : "tab.messaging.outline")
                                 }
                                 .badge(messaging.list.unreadChats ?? 0)
@@ -180,7 +151,7 @@ struct RootView: View {
                                     tab(for: .search)
                                         .toolbarVisibility(systemTabBar, for: .tabBar)
                                 } label: {
-                                    let isOn: Bool = door.selectedTab == .search
+                                    let isOn: Bool = state.door.selectedTab == .search
                                     Label(GlanceCopy.search, image: isOn ? "tab.search" : "tab.search.outline")
                                 }
                                 .accessibilityIdentifier(AID.searchTab)
@@ -214,12 +185,12 @@ struct RootView: View {
                         // Turning the Duo posts a show notice for a keyboard of no height, ending under the screen: not up.
                         let end = notice.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
                         let screen = (notice.object as? UIScreen)?.bounds
-                        isKeyboardUp = end.map { KeyboardNotice.isOnScreen(end: $0, screen: screen) } ?? true
+                        state.isKeyboardUp = end.map { KeyboardNotice.isOnScreen(end: $0, screen: screen) } ?? true
                     }
                     .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) {
                         _ in
                         guard scenePhase == .active else { return }
-                        isKeyboardUp = false
+                        state.isKeyboardUp = false
                     }
                     // The field focused and no software keyboard came (a hardware keyboard, dictation): hidden all the same.
                     .task(id: isComposerFocused) { await observeHardwareKeyboard() }
@@ -227,15 +198,15 @@ struct RootView: View {
                 // Every toast, over every tab and every page pushed on them, floating at the top over whatever is there
                 // (the owner's rulings, 17 Dec 2026). Life out of reach is the first to post one.
                 .onPreferenceChange(ToastLeadingInsetKey.self) { toastLeadingInset = $0 }
-                .overlay(alignment: .top) { ToastHost(setupLine: visibleSetupLine) }
+                .overlay(alignment: .top) { ToastHost(setupLine: visibleSetupLine(state: state)) }
                 // His dictation for Life, going on while he is away from its field: never over the thread.
                 .overlay(alignment: .bottom) {
-                    DictationBar(dictations: dictations, isAway: isAwayFromLife) { toThread() }
+                    DictationBar(dictations: state.dictations, isAway: isAwayFromLife) { toThread() }
                 }
-                .environment(dictations)
-                .environment(\.dictationBarRoom, isAwayFromLife && dictations.hasBar ? DictationBar.room : 0)
+                .environment(state.dictations)
+                .environment(\.dictationBarRoom, isAwayFromLife && state.dictations.hasBar ? DictationBar.room : 0)
                 .environment(\.toastLeadingInset, toastLeadingInset)
-                .environment(\.isToastHostCovered, !door.modals.isEmpty)
+                .environment(\.isToastHostCovered, !state.door.modals.isEmpty)
                 .connectionToast()
                 .spokenListeningToast()
                 .transition(.opacity)
@@ -245,57 +216,63 @@ struct RootView: View {
         }
         .motion(Motion.onboardingStep, value: showsDedicatedOnboarding)
         .onPreferenceChange(ChatInteraction.self) { chatInteraction = $0 }
-        .onPreferenceChange(SecretFieldFocused.self) { typing in Motion.animate { isTypingSecret = typing } }
+        .onPreferenceChange(SecretFieldFocused.self) { typing in Motion.animate { state.isTypingSecret = typing } }
         // Dismiss when the page changes unless Search stays beside the preview.
-        .onChange(of: door.shown.count) {
-            if !door.keepsSearchFocus {
+        .onChange(of: state.door.shown.count) {
+            if !state.door.keepsSearchFocus {
                 dismissKeyboard()
             }
         }
         // Nor over the other tab: a focused Life field never keeps it up over the chat list.
-        .onChange(of: door.selectedTab) { old, _ in
+        .onChange(of: state.door.selectedTab) { old, _ in
             dismissKeyboard()
             if let edit = cards.draftEdit(), edit.isAnsweringCard { cards.setAsideDraftEdit(edit.ref) }
             if old == .life { thread.closeReopenedQuestions() }
         }
         // A dictation goes on wherever he goes. Only a Send for a page he left waits for him, in its field.
-        .onChange(of: isLifeComposerVisible) { _, visible in
-            if !visible, fieldOwner != .thread || activeDraftEdit != nil { dictationRun.dictation.disarmSend() }
+        .onChange(of: isLifeComposerVisible(state: state)) { _, visible in
+            if !visible, fieldOwner(state: state) != .thread || activeDraftEdit(state: state) != nil {
+                dictationRun(state: state).dictation.disarmSend()
+            }
         }
-        .onChange(of: dictations.thread.dictation.landed) { _, landed in landAside(landed, of: dictations.thread) }
-        .onChange(of: dictations.page.dictation.landed) { _, landed in landAside(landed, of: dictations.page) }
-        .onChange(of: dictations.thread.dictation.problem) { _, problem in
+        .onChange(of: state.dictations.thread.dictation.landed) { _, landed in
+            landAside(landed, of: state.dictations.thread, state: state)
+        }
+        .onChange(of: state.dictations.page.dictation.landed) { _, landed in
+            landAside(landed, of: state.dictations.page, state: state)
+        }
+        .onChange(of: state.dictations.thread.dictation.problem) { _, problem in
             // Unsure words landed: the bar says where.
             guard isAwayFromLife, let problem, problem != .unsure,
-                dictations.thread.dictation.recoveryTarget == ComposerOwner.thread.recoveryTargetKey
+                state.dictations.thread.dictation.recoveryTarget == ComposerOwner.thread.recoveryTargetKey
             else { return }
-            dictations.ending = .failed(problem.title)
+            state.dictations.ending = .failed(problem.title)
         }
-        .onChange(of: isAwayFromLife) { if !isAwayFromLife { dictations.ending = nil } }
-        .onChange(of: dictations.threadRecordsSince) { _, since in
+        .onChange(of: isAwayFromLife) { if !isAwayFromLife { state.dictations.ending = nil } }
+        .onChange(of: state.dictations.threadRecordsSince) { _, since in
             life.dictationChanged?(since, scenePhase != .active)
         }
-        .onChange(of: fieldOwner) { old, new in
-            handleComposerOwnerChange(from: old, to: new)
+        .onChange(of: fieldOwner(state: state)) { old, new in
+            handleComposerOwnerChange(from: old, to: new, state: state)
         }
         .onChange(of: showsDedicatedOnboarding) { _, shown in
-            if shown { dictations.stop() }
+            if shown { state.dictations.stop() }
         }
         // Back after 5 minutes away, the app is on Life again; sooner, on the tab he left; on a link's or push's tab.
         .onChange(of: scenePhase) { _, phase in
-            life.dictationChanged?(dictations.threadRecordsSince, phase != .active)
+            life.dictationChanged?(state.dictations.threadRecordsSince, phase != .active)
             if phase == .background {
                 life.leaveCurrentSurface()
                 life.endSession()
-                door.wentAway(at: life.now())
+                state.door.wentAway(at: life.now())
                 thread.wentToBackground()
                 thread.closeReopenedQuestions()
                 life.uploads.left()
-                life.resetHiddenStateForBackground(door: door)
+                life.resetHiddenStateForBackground(door: state.door)
             } else if phase == .active {
-                door.cameBack(at: life.now())
+                state.door.cameBack(at: life.now())
                 life.uploads.cameBack()
-                showShare()
+                showShare(state: state)
             }
         }
         .onChange(of: activeSurface) { _, surface in
@@ -305,59 +282,59 @@ struct RootView: View {
         .onChange(of: cards.draftEdit()) { old, edit in
             if edit != nil {
                 // One Life did not take opens again even where he has left its page: no keyboard for it there.
-                if activeDraftEdit != nil { isAsking = true }
+                if activeDraftEdit(state: state) != nil { isAsking = true }
             } else if old != nil {
                 isAsking = false
             }
         }
-        .onChange(of: door.fieldPages.map(\.id)) {
+        .onChange(of: state.door.fieldPages.map(\.id)) {
             // Only actual push/dismiss clears naming, opened asks, or unmounted draft edits; tab switches keep them.
-            let mountedIDs = Set(door.fieldPages.compactMap(\.what.askID))
-            let mountedRefs = Set(door.fieldPages.compactMap { askRef(of: $0.what) })
+            let mountedIDs = Set(state.door.fieldPages.compactMap(\.what.askID))
+            let mountedRefs = Set(state.door.fieldPages.compactMap { askRef(of: $0.what) })
             cards.reconcileMountedAskPages(mountedIDs: mountedIDs, mountedRefs: mountedRefs)
         }
         .environment(\.designCatalog, designs.value ?? .builtIn)
-        .environment(\.draftFileOpening, links.draftFiles { draftFileOpening })
+        .environment(\.draftFileOpening, state.links.draftFiles { draftFileOpening(state: state) })
         .environment(\.pageZoom, pageZoom)
-        .outsideThreadDoor(door)
+        .outsideThreadDoor(state.door)
         // Around the door, so its sheets and covers read it too: their Close is the system's on that rail.
         .environment(\.hasTrailingSideBar, sideBar == .trailing)
         .catalystModalEnvironment(
             designCatalog: designs.value ?? .builtIn,
-            draftFileOpening: links.draftFiles { draftFileOpening },
+            draftFileOpening: state.links.draftFiles { draftFileOpening(state: state) },
             pageZoom: pageZoom
         )
         .modifier(
             ThreadObserver(
-                thread: thread, life: life, attachments: $attachments,
-                onAnswer: answerLanded,
-                onEntriesChanged: reconcileVoiceRefusalNotice,
+                thread: thread, life: life, attachments: Bindable(state).attachments,
+                onAnswer: { answerLanded(state: state) },
+                onEntriesChanged: { reconcileVoiceRefusalNotice(state: state) },
                 onBubbleChanged: {
-                    if thread.heyLifeBubble != nil { voiceRefusalNoticeID = nil }
+                    if thread.heyLifeBubble != nil { state.voiceRefusalNoticeID = nil }
                 }
             )
         )
         .environment(\.phoneLayout, phoneLayout)
-        .environment(\.softwareKeyboardUp, isKeyboardUp)
+        .environment(\.softwareKeyboardUp, state.isKeyboardUp)
         .preferredColorScheme(appearance.scheme)
         .task(id: scenePhase == .active) {
             guard scenePhase == .active else { return }
             life.beginSession()
             life.enterSurface(activeSurface)
             sync.becameActive()
-            if life.isPaired { await messaging.readListFirst(on: door.selectedTab) }
+            if life.isPaired { await messaging.readListFirst(on: state.door.selectedTab) }
             await life.refreshOnForeground()
             // Asked by the pendant while the app was away, and read before it came forward.
             if let ask = thread.spokenLiveVoiceAsk { thread.onSpokenLiveVoiceAsk?(ask) }
-            await flushOnReconnect()
+            await flushOnReconnect(state: state)
             await thread.keepWarm()
             // On its own: Life's first message never waits for it, nor it for Life.
             proveWebAddress()
             await thread.opened(
                 field: ComposerRest(
-                    text: text, isFocused: isAsking,
+                    text: state.text, isFocused: isAsking,
                     isDictating: sync.isDictating || thread.heyLifeBubble != nil,
-                    hasAttachments: !attachments.isEmpty))
+                    hasAttachments: !state.attachments.isEmpty))
         }
         // A new card's push reads the asks again; a tapped notification opens the full-screen Ask directly with zero
         // flash of chat and zero keyboard autofocus.
@@ -377,32 +354,32 @@ struct RootView: View {
         .onChange(
             of: MessagingFront(
                 visibility: life.isPaired ? visibility : .offScreen,
-                tab: door.selectedTab), initial: true
+                tab: state.door.selectedTab), initial: true
         ) {
             _, front in messaging.follow(front.visibility, tab: front.tab)
         }
         // A draft for the chat he is looking at lands on it: no banner says so again.
-        .onAppear { configureOnAppear() }
-        .modifier(RootLifecycle(root: self))
+        .onAppear { configureOnAppear(state: state) }
+        .modifier(RootLifecycle(root: self, state: state))
     }
 
     private var tabSelection: Binding<AppTab> {
         Binding(
-            get: { door.selectedTab },
+            get: { state.door.selectedTab },
             set: { tab in
-                door.selectOrReselect(tab)
+                state.door.selectOrReselect(tab)
             }
         )
     }
 
     /// The Life tab: the thread at the root of its `NavigationStack`, Asks, Matters, Profiles and files pushed on it.
     private var lifeTab: some View {
-        lifeEnvironment(lifeStack)
+        lifeEnvironment(lifeStack, state: state)
             .modifier(
                 MainSessionPillHost(
                     settingsCenterY: sideBar == nil ? settingsCenterY : nil,
                     isVisible: isSessionPillVisible,
-                    isExpanded: $isSessionPillExpanded
+                    isExpanded: Bindable(state).isSessionPillExpanded
                 )
             )
             .onGeometryChange(for: CGFloat.self) {
@@ -419,7 +396,7 @@ struct RootView: View {
     }
 
     var isSessionPillVisible: Bool {
-        door.isRootVisible(.life) && !showsDedicatedOnboarding && !(phoneLayout == .desktop && life.isOutOfReach)
+        state.door.isRootVisible(.life) && !showsDedicatedOnboarding && !(phoneLayout == .desktop && life.isOutOfReach)
     }
 
     /// What stands between the pill and the words resting under it: on the rail, as much as between the screen's top and
@@ -434,12 +411,13 @@ struct RootView: View {
     }
 
     private var phoneLifeStack: some View {
-        PageRouter(path: Bindable(door).lifePath.rootStack) {
+        PageRouter(path: Bindable(state.door).lifePath.rootStack) {
             lifeContent
                 .navigationBarTitleDisplayMode(.inline)
                 .stationaryNavigationBar()
                 .modifier(
-                    PhoneControls(scope: Self.lifeScope, isRailOnly: isSessionPillExpanded, centerY: $settingsCenterY)
+                    PhoneControls(
+                        scope: Self.lifeScope, isRailOnly: state.isSessionPillExpanded, centerY: $settingsCenterY)
                 )
                 .toolbar {
                     if sideBar != nil {
@@ -457,11 +435,11 @@ struct RootView: View {
                     // Each page takes the bar itself: a bar on the stack doesn't inset the pages' scrolls.
                     // Field pages keep AskField (without bottom tabs when `hidesTabs` is true).
                     if page.what.isFieldPage {
-                        OverlayPage(door: door, page: page)
+                        OverlayPage(door: state.door, page: page)
                             .modifier(BarWithTranslationReview { bottomBar(under: page, review: $0) })
-                            .environment(\.isTopLayer, door.isTopLayer(page.id, in: page.tab))
+                            .environment(\.isTopLayer, state.door.isTopLayer(page.id, in: page.tab))
                     } else {
-                        OverlayPage(door: door, page: page)
+                        OverlayPage(door: state.door, page: page)
                     }
                 }
         }
@@ -469,11 +447,11 @@ struct RootView: View {
 
     private var lifeContent: some View {
         ZStack(alignment: .bottom) {
-            ThreadView(thread: thread, isInterviewShown: $isInterviewShown, topRoom: roomUnderPill)
+            ThreadView(thread: thread, isInterviewShown: Bindable(state).isInterviewShown, topRoom: roomUnderPill)
                 .equatable()
                 .id(parties.generation.current)
                 .toastsUnderHeader()
-                .environment(\.isTopLayer, door.isRootVisible(.life))
+                .environment(\.isTopLayer, state.door.isRootVisible(.life))
                 .environment(\.isInThread, true)
             BottomTabBlurOverlay(layer: AppTab.life.rawValue)
             ThreadJumpButton()
@@ -483,14 +461,14 @@ struct RootView: View {
             OnboardingAmbientGlow()
         }
         .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar() }
-        .modifier(SetupLineObserver(shown: $setupLine))
+        .modifier(SetupLineObserver(shown: Bindable(state).setupLine))
     }
 
     /// Drafts open the same viewer from either navigation stack.
     func bottomBar(
         under page: OutsideThreadDoor.Shown? = nil, review: Binding<TranslationReview?> = .constant(nil)
     ) -> some View {
-        let hasComposer = !isTypingSecret && (page?.what.isFieldPage ?? true)
+        let hasComposer = !state.isTypingSecret && (page?.what.isFieldPage ?? true)
         return VStack(spacing: Metrics.Spacing.zero) {
             // A file, artifact, Pendant, or Settings screen fills its page: nothing to ask there.
             if hasComposer {
@@ -500,35 +478,39 @@ struct RootView: View {
                 {
                     ChatComposer(target: chat, review: review, ask: ask).id(chat)
                 } else {
-                    askField(under: page)
+                    askField(under: page, state: state)
                 }
             }
             CompactTabsSlot(layer: page?.id.uuidString ?? AppTab.life.rawValue)
         }
         .environment(
             \.isTopLayer,
-            page.map { door.isTopLayer($0.id, in: $0.tab) } ?? door.isRootVisible(.life)
+            page.map { state.door.isTopLayer($0.id, in: $0.tab) } ?? state.door.isRootVisible(.life)
         )
         // Transparent top breathing room extends iOS 26's native `.soft` scroll edge blur higher above the composer.
         .padding(.top, hasComposer ? Metrics.Spacing.l : Metrics.Spacing.zero)
     }
 
     func sendAside(_ words: String, of run: FieldDictationRun) -> Bool {
-        let picked = dictations.held?.attachments ?? attachments
+        let picked = state.dictations.held?.attachments ?? state.attachments
         let files = picked.compactMap(\.sent)
         guard files.count == picked.count, !hostMove.isMoving, thread.replyTarget == nil, thread.changedReminder == nil,
-            thread.ask(words, files: files, screen: screenInFront, input: .dictated) != nil
+            thread.ask(words, files: files, screen: screenInFront(state: state), input: .dictated) != nil
         else { return false }
         run.clearDictated()
-        if dictations.held == nil { (text, attachments) = ("", []) } else { dictations.held = .init() }
+        if state.dictations.held == nil {
+            (state.text, state.attachments) = ("", [])
+        } else {
+            state.dictations.held = .init()
+        }
         return true
     }
 
-    var isAwayFromLife: Bool { !door.isRootVisible(.life) }
+    var isAwayFromLife: Bool { !state.door.isRootVisible(.life) }
 
     /// Back to the thread on Life, nothing open over it.
     func toThread(animated: Bool = true) {
-        door.closeAll(in: .life, animated: animated)
+        state.door.closeAll(in: .life, animated: animated)
     }
 
     /// `replaceAll: true` so any open modal or stale overlay clears immediately with zero flash of the chat thread.
@@ -539,7 +521,7 @@ struct RootView: View {
         dismissKeyboard()
         if let request = cards.ask(ref)?.requestForOwner, request.isBrokenSetup {
             if replaceAll { toThread(animated: false) }
-            door.openFix(of: request, zoom: .system)
+            state.door.openFix(of: request, zoom: .system)
             return
         }
         let destination: OutsideThread
@@ -547,9 +529,9 @@ struct RootView: View {
         case .artifact:
             guard let parsed = ArtifactRef(parsing: ref) else { return }
             if replaceAll {
-                door.replace(with: .artifact(ArtifactPresentation(ref: parsed, title: name)))
+                state.door.replace(with: .artifact(ArtifactPresentation(ref: parsed, title: name)))
             } else {
-                door.open(.artifact(ArtifactPresentation(ref: parsed, title: name)), zoom: .system)
+                state.door.open(.artifact(ArtifactPresentation(ref: parsed, title: name)), zoom: .system)
             }
             return
         case .matter:
@@ -583,7 +565,7 @@ struct RootView: View {
             guard !showsDedicatedOnboarding, let target = ChatPageTarget(ref) else { return }
             destination = .chatPage(ChatPagePresentation(target: target, name: name))
         }
-        if replaceAll { door.replace(with: destination) } else { door.open(destination, zoom: .system) }
+        if replaceAll { state.door.replace(with: destination) } else { state.door.open(destination, zoom: .system) }
     }
 
     /// Opens a top-level destination named by a `life://open?screen=<screen>` deep link directly with zero flash.
@@ -591,8 +573,9 @@ struct RootView: View {
     var phoneLayout: PhoneLayout { Self.shellLayout(width: sizeClass, rail: sideBar) }
     private var areCompactTabsShown: Bool {
         chatInteraction != .reviewing
-            && door.tabsShown(
-                isTabBarAtBottom: isTabBarAtBottom, isKeyboardUp: isKeyboardUp, isFieldFocused: isFocusedWithoutKeyboard
+            && state.door.tabsShown(
+                isTabBarAtBottom: isTabBarAtBottom, isKeyboardUp: state.isKeyboardUp,
+                isFieldFocused: isFocusedWithoutKeyboard
             ) == .compact
     }
     /// Hidden where Life's compact tabs stand in for it (read on each tab's content, not on the tab view).
@@ -610,7 +593,7 @@ struct RootView: View {
         } catch {
             return
         }
-        guard scenePhase == .active, !isKeyboardUp else { return }
+        guard scenePhase == .active, !state.isKeyboardUp else { return }
         isFocusedWithoutKeyboard = true
     }
 
@@ -632,7 +615,7 @@ struct RootView: View {
             dismissKeyboard()
             toThread()
             life.pairOffer = offer
-            if life.isPaired { door.open(.settings(.phone(.pair)), zoom: .system) }
+            if life.isPaired { state.door.open(.settings(.phone(.pair)), zoom: .system) }
         case let .open(ref, origin, client, kind):
             guard life.isPaired else { return }
             if !PairingStamp(life: origin, client: client).isMismatched(life.pairedLife) {
@@ -640,21 +623,21 @@ struct RootView: View {
             }
         case let .screen(screen):
             guard life.isPaired else { return }
-            if isInApp, !showsDedicatedOnboarding, door.modals.isEmpty, case .settings(let key?) = screen {
-                door.openPage(SettingsPlace(key), in: settings.value, zoom: .system)
+            if isInApp, !showsDedicatedOnboarding, state.door.modals.isEmpty, case .settings(let key?) = screen {
+                state.door.openPage(SettingsPlace(key), in: settings.value, zoom: .system)
             } else {
-                openScreen(screen, isInApp: isInApp || (isTalkTap && screen == .talk))
+                openScreen(screen, isInApp: isInApp || (isTalkTap && screen == .talk), state: state)
             }
         case .ignore: break
         }
     }
 
     func closeRootOverlays() {
-        door.closeOverlays()
+        state.door.closeOverlays()
     }
 
     func openNotificationCard(pushId: String, card: RequestForOwner?, origin: String?, client: String?) {
-        door.replace(with: .ask(.notification(pushId: pushId, kept: card, origin: origin, client: client)))
+        state.door.replace(with: .ask(.notification(pushId: pushId, kept: card, origin: origin, client: client)))
     }
 }
 

@@ -75,6 +75,17 @@ import {
 import { answerWithin, MENU_READ_MS, supervisorOf } from "./supervisor-loop";
 import type { TrayFailure, TrayMenu, TrayUpdate } from "./tray";
 import { trayMenuOf, trayMessageOf, withFailures } from "./tray";
+import trayBrokenIcon from "./tray-broken.ico" with { type: "file" };
+import trayIcon from "./tray.ico" with { type: "file" };
+import trayScript from "./tray.ps1" with { type: "file" };
+import { updateLoopOf } from "./update";
+import {
+  isRecoveryRunning,
+  outcome as updateOutcome,
+  reportHelpers,
+  resumeRecovery,
+  windowsVersion,
+} from "./windows-recovery";
 
 export {
   activateExistingSupervisor,
@@ -91,17 +102,6 @@ export {
   trayWriterOf,
   withEncryptingRow,
 } from "./supervise-startup";
-import trayBrokenIcon from "./tray-broken.ico" with { type: "file" };
-import trayIcon from "./tray.ico" with { type: "file" };
-import trayScript from "./tray.ps1" with { type: "file" };
-import { updateLoopOf } from "./update";
-import {
-  isRecoveryRunning,
-  outcome as updateOutcome,
-  reportHelpers,
-  resumeRecovery,
-  windowsVersion,
-} from "./windows-recovery";
 
 // The Windows supervisor: `life.exe` with no command. It keeps the helper commands `life app` names running as its own
 // children (its Mac twin is Life.app's Supervisor.swift), runs the nightly on its interval, and shows the tray

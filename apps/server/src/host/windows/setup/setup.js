@@ -362,9 +362,12 @@ let drawnSources = [];
 let enterTimer = 0;
 
 /** Draws `html` into `body`. A new step replaces everything and plays its entrance once; a redraw of the same step
- * replaces only the blocks whose markup changed, so nothing else flickers, replays or loses focus. */
+ * replaces only the blocks whose markup changed, so nothing else flickers, replays or loses focus.
+ * @param {HTMLElement} body
+ * @param {string} html
+ * @param {boolean} [entering] */
 function patch(body, html, entering) {
-  const root = /** @type {HTMLElement} */ (body);
+  const root = body;
   const active =
     entering !== true &&
     document.activeElement instanceof HTMLElement &&
@@ -450,9 +453,12 @@ function snapshot() {
 }
 
 const isBusyNow = () => Boolean(/** @type {{ busy?: unknown }} */ (S).busy);
+/** @param {Record<string, unknown>} ask
+ * @param {boolean} [isRead] */
 function providersAsk(ask, isRead = false) {
   return boot.providersAsk(ask, isRead);
 }
+/** @param {{ instanceId: string, step: import("./setup-agents.js").AgentStep, startedAt?: number, delayed?: boolean } | undefined} flow */
 function setSignIn(flow) {
   boot.setSignIn(flow);
 }
@@ -481,9 +487,11 @@ async function readAgents(isPoll = false) {
   }
 }
 
+/** @param {{ code: number, out: string }} computer
+ * @param {string} drawnMark */
 function applyComputerProbe(computer, drawnMark) {
   if (S.unloading === true) {
-    return;
+    return false;
   }
   S.markSvg = drawnMark;
   S.computer = computer.code === 0 ? (json(computer.out) ?? false) : false;
@@ -522,6 +530,9 @@ const drawer = createSetupDrawer({
 function draw() {
   drawer.draw();
 }
+/** @param {string} label
+ * @param {(signal?: AbortSignal) => Promise<void>} run
+ * @param {boolean} [cancellable] */
 function busy(label, run, cancellable = false) {
   return drawer.busy(label, run, cancellable);
 }
@@ -531,6 +542,7 @@ function syncContact() {
 function leaveKey() {
   boot.leaveKey();
 }
+/** @param {() => void} otherwise */
 function offerVoiceOr(otherwise) {
   return boot.offerVoiceOr(otherwise);
 }

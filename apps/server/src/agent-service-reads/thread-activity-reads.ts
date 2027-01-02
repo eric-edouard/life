@@ -10,7 +10,6 @@ import { AGENT_SERVICE_RUN } from "./agent-service-read";
 import { hasTable } from "./agent-service-shape";
 import type { HandedKind } from "./agent-service-turn-reads";
 import { HANDED_END, HANDED_END_JOINS } from "./agent-service-turn-reads";
-import type { ThreadEntryRow } from "./thread-reads";
 
 /** The cards an entry's acts name. */
 const CardActs = z.array(z.object({ requestForOwner: z.string().optional() }));
@@ -167,9 +166,14 @@ export const entriesOfCards = (
   const wanted = new Set(cards);
   const rows = db
     .query<
-      Pick<ThreadEntryRow, "acts" | "asked_at" | "id" | "refs" | "words"> & {
+      {
+        acts: string;
+        asked_at: string;
         deleted_at: string | null;
+        id: number;
+        refs: string;
         turn_id: number | null;
+        words: string | null;
       },
       [string]
     >(
@@ -216,7 +220,7 @@ export const entriesOfCards = (
 /** His words handed to assignment `id`, oldest first, each entry once: what its work was asked for. */
 export const handedWordsOfAssignment = (db: Database, id: string) =>
   db
-    .query<Pick<ThreadEntryRow, "id" | "refs" | "words">, [string]>(
+    .query<{ id: number; refs: string; words: string | null }, [string]>(
       "select e.id, e.refs, e.words from thread_entry e where e.id in (select entry_id from handed_work where assignment_id = ?) and e.deleted_at is null and e.words is not null order by e.id"
     )
     .all(id);

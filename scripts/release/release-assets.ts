@@ -22,7 +22,6 @@ import {
   fullOf,
   hashFile,
   hashMatches,
-  isMacDelta,
   isPosInt,
   isRec,
   isSafeName,
@@ -50,7 +49,10 @@ import {
 } from "./release-assets-verify";
 import { isSignedBy, sparklePublicKey } from "./sparkle-signature";
 
-export { expectedPlatformArtifactFiles, isMacDelta };
+export {
+  expectedPlatformArtifactFiles,
+  isMacDelta,
+} from "./release-assets-verify";
 
 // Selective desktop release asset naming and carry-forward.
 // Zero external deps (publish runs without `bun install`); uses `gh` alone (no new hosts).

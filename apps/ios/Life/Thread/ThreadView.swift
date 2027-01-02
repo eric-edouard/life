@@ -22,16 +22,16 @@ struct ThreadView: View, Equatable {
     @Binding var isInterviewShown: Bool
     /// Kept clear under the session pill: a sent bubble pinned at the top rests this far below it.
     var topRoom: CGFloat = 0
-    @State var position = ScrollPosition(idType: UUID.self)
-    @State var scrollState = ThreadScrollState()
+    @State private var position = ScrollPosition(idType: UUID.self)
+    @State private var scrollState = ThreadScrollState()
     @State private var isAnchoringViewportShrink = false
-    @State var place = ThreadPlace()
+    @State private var place = ThreadPlace()
     nonisolated private static let space = "thread"
     var sentBubbleID: UUID? {
         guard case .sent(let id) = thread.scroll.jump?.target else { return nil }
         return id
     }
-    @State var sentLaunch = SentBubbleLaunch()
+    @State private var sentLaunch = SentBubbleLaunch()
     @State private var answerRoom = AnswerRoomViewport()
     @ScaledMetric(relativeTo: .body) var sentEndInset = Metrics.sentEndInset
     /// The thread's height with what lies under its bars, which the composer's size never changes.
@@ -49,11 +49,11 @@ struct ThreadView: View, Equatable {
     /// if the user actually nears the top edge of drawn content.
     private static let screensMoving = 1
     /// The column an answer fills, which its visuals are measured at.
-    @State var columnWidth: CGFloat = 0
+    @State private var columnWidth: CGFloat = 0
     /// Single batched candidate resolver for every voice-refused spoken entry in this thread.
-    @State var voiceCandidates = OwnerVoiceCandidateBatcher()
+    @State private var voiceCandidates = OwnerVoiceCandidateBatcher()
     /// Refused turns confirmed in this view so the success line stays visible after cache invalidation.
-    @State var confirmedVoiceTurns: Set<OwnerVoiceTurnKey> = []
+    @State private var confirmedVoiceTurns: Set<OwnerVoiceTurnKey> = []
     @Environment(\.designCatalog) var catalog
     @Environment(\.hasTrailingSideBar) private var hasTrailingSideBar
     @Environment(\.readingWidth) private var readingWidth
@@ -63,7 +63,7 @@ struct ThreadView: View, Equatable {
     @Environment(\.isTopLayer) var isTopLayer
     /// Since when he sees the thread, and the unread line whose start is on the screen.
     @State private var inFrontSince: Date?
-    @State var unreadOnScreen: UUID?
+    @State private var unreadOnScreen: UUID?
     @Environment(LifeStore.self) var life
     @Environment(ThreadRequests.self) var cards
     @Environment(SyncStore.self) var sync
@@ -93,7 +93,9 @@ struct ThreadView: View, Equatable {
         suppressesWorkingLine: Bool, hasResponse: Bool
     ) -> some View {
         let entry = turn.entry
-        let actions = blockActions(of: turn, at: index, in: timeline, isLatest: isLatest)
+        let actions = blockActions(
+            of: turn, at: index, in: timeline, isLatest: isLatest,
+            keepAboveField: { keepAboveField($0, place: place, position: $position) })
         let isPress = entry.pressId != nil && !turn.isLateReply
         let isPausedPress = entry.isPendantPaused == true && !turn.isLateReply
         let showsPendingPausedSentence =
@@ -150,10 +152,12 @@ struct ThreadView: View, Equatable {
                     actions: actions,
                     suppressesWorkingLine: suppressesWorkingLine,
                     isStopping: saysStopping(entry),
-                    voiceCandidate: candidate(for: entry),
-                    isVoiceConfirmed: isVoiceConfirmed(for: entry),
+                    voiceCandidate: candidate(for: entry, voiceCandidates: voiceCandidates),
+                    isVoiceConfirmed: isVoiceConfirmed(for: entry, confirmedVoiceTurns: confirmedVoiceTurns),
                     onVoiceConfirmFinished: { outcome in
-                        finishVoiceConfirm(for: entry, outcome: outcome)
+                        finishVoiceConfirm(
+                            for: entry, outcome: outcome, voiceCandidates: voiceCandidates,
+                            confirmedVoiceTurns: $confirmedVoiceTurns)
                     }
                 )
                 .background {
@@ -343,17 +347,21 @@ struct ThreadView: View, Equatable {
                             onUnreadAnswerStart: item.turnID == unread?.first
                                 ? { y in
                                     place.answerStartsAt(item.turnID, y: y)
-                                    followUnread(unread, firstDrawn: first)
+                                    followUnread(
+                                        unread, firstDrawn: first, place: place, unreadOnScreen: $unreadOnScreen)
                                 } : nil,
                             previousHadResponse: prevHasResponse,
-                            standaloneVolume: standaloneVolume
+                            standaloneVolume: standaloneVolume,
+                            confirmedVoiceTurns: confirmedVoiceTurns
                         )
                         .id(item.turnID)
                         .onGeometryChange(for: CGRect.self) {
                             $0.frame(in: .named(Self.space))
                         } action: { frame in
                             place.placed(item.turnID, at: frame)
-                            if item.turnID == unread?.first { followUnread(unread, firstDrawn: first) }
+                            if item.turnID == unread?.first {
+                                followUnread(unread, firstDrawn: first, place: place, unreadOnScreen: $unreadOnScreen)
+                            }
                             if case .request = item {
                                 let hidePills = place.hasOpenCardAnswersInBottomStrip()
                                 if thread.hidesFloatingPills != hidePills { thread.hidesFloatingPills = hidePills }
@@ -523,7 +531,7 @@ struct ThreadView: View, Equatable {
             }
             if thread.isAtBottom != metrics.isAtBottom { thread.isAtBottom = metrics.isAtBottom }
             if thread.replyTarget?.question != nil, metrics.viewportHeight < before.viewportHeight {
-                keepAboveField(place.question)
+                keepAboveField(place.question, place: place, position: $position)
             }
             if thread.showsScrollToBottom != metrics.isScrolledFarUp {
                 thread.showsScrollToBottom = metrics.isScrolledFarUp
@@ -545,7 +553,7 @@ struct ThreadView: View, Equatable {
             if thread.hidesFloatingPills != metrics.hidesFloatingPills {
                 thread.hidesFloatingPills = metrics.hidesFloatingPills
             }
-            followUnread(unread, firstDrawn: first)
+            followUnread(unread, firstDrawn: first, place: place, unreadOnScreen: $unreadOnScreen)
             showEarlierIfNeeded(lines, before: first)
         }
         .onScrollPhaseChange { _, phase in
@@ -624,7 +632,7 @@ struct ThreadView: View, Equatable {
             if let lifeLastSpokeAt, thread.readThrough == nil || comesInLive {
                 thread.hasRead(through: lifeLastSpokeAt)
             }
-            followUnread(unread, firstDrawn: first)
+            followUnread(unread, firstDrawn: first, place: place, unreadOnScreen: $unreadOnScreen)
         }
         .task(id: UnreadInView(line: unreadOnScreen, isInFront: isInFront, isWhole: thread.holdsAllUnread)) {
             guard isInFront, unreadOnScreen != nil, let lifeLastSpokeAt else { return }
@@ -646,13 +654,16 @@ struct ThreadView: View, Equatable {
             case .sent(let id):
                 if place.viewportHeight > 0 { answerRoom.height = place.viewportHeight }
                 door?.interviewAsks = 0
-                scrollToSentBottom(id, token: jump.token)
+                scrollToSentBottom(
+                    id, token: jump.token, place: place, sentLaunch: sentLaunch, position: $position)
             case .entry(let entry), .unread(let entry):
                 let id = timeline.turnID(of: entry)
                 if let target = lines[..<first].firstIndex(where: { $0.turnID == id }) {
                     firstDrawnTurn = lines[max(0, target - Self.drawnTurns)].turnID
                 }
-                jumpToEntry(id, anchor: jump.target == .unread(entry) ? .top : .center, token: jump.token)
+                jumpToEntry(
+                    id, anchor: jump.target == .unread(entry) ? .top : .center, token: jump.token,
+                    scrollState: $scrollState, position: $position)
             case .hold:
                 break
             }
@@ -660,18 +671,20 @@ struct ThreadView: View, Equatable {
         // Felt only with the thread in front of him.
         .haptic(.impact(weight: .light), trigger: thread.answersBegun) { _, _ in thread.isOnMainThread }
         .haptic(.error, trigger: thread.asksFailed) { _, _ in thread.isOnMainThread }
-        .task(id: voiceCandidateBatchID) {
-            resolveRefusedVoiceCandidates()
+        .task(id: voiceCandidateBatchID(confirmedVoiceTurns: confirmedVoiceTurns)) {
+            resolveRefusedVoiceCandidates(
+                voiceCandidates: voiceCandidates, confirmedVoiceTurns: confirmedVoiceTurns)
         }
         .onAppear {
             cards.readRowsInView = { [place, thread] in place.inView.map { ($0, thread.entry(id: $0)) } }
-            resolveRefusedVoiceCandidates()
+            resolveRefusedVoiceCandidates(
+                voiceCandidates: voiceCandidates, confirmedVoiceTurns: confirmedVoiceTurns)
         }
         .task(id: thread.nextRedraw(calendar: calendar)) {
             await waitForRingEnd()
         }
-        .task(id: visualMeasure) {
-            await measureVisuals()
+        .task(id: visualMeasure(columnWidth: columnWidth)) {
+            await measureVisuals(columnWidth: columnWidth)
         }
         .task(id: first) {
             guard first > 0 else { return }

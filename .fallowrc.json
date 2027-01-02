@@ -113,6 +113,10 @@
         "patterns": ["apps/push-relay/**"]
       },
       {
+        "name": "web-relay-wire",
+        "patterns": ["apps/web-relay/wire.ts"]
+      },
+      {
         "name": "web-relay",
         "patterns": ["apps/web-relay/**"]
       },
@@ -595,8 +599,12 @@
         "allow": []
       },
       {
-        "from": "web-relay",
+        "from": "web-relay-wire",
         "allow": []
+      },
+      {
+        "from": "web-relay",
+        "allow": ["web-relay-wire"]
       },
       {
         "from": "voice-model-call",
@@ -1629,7 +1637,8 @@
           "host-http",
           "host-windows",
           "host-entry",
-          "plugins"
+          "plugins",
+          "web-relay-wire"
         ]
       },
       {
@@ -1894,7 +1903,8 @@
           "push-relay",
           "host-platform",
           "host-health",
-          "host-open-requests"
+          "host-open-requests",
+          "web-relay-wire"
         ]
       },
       {
@@ -3020,7 +3030,8 @@
           "host-owner-requests",
           "host-life-thread",
           "host-watcher",
-          "host-design"
+          "host-design",
+          "web-relay-wire"
         ]
       },
       {
@@ -3304,7 +3315,8 @@
           "host-design",
           "host-backups",
           "host-status",
-          "host-night"
+          "host-night",
+          "web-relay-wire"
         ]
       },
       {
@@ -3376,7 +3388,8 @@
           "host-backups",
           "host-status",
           "host-night",
-          "host-http"
+          "host-http",
+          "web-relay-wire"
         ]
       },
       {

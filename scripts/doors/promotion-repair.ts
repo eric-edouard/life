@@ -16,6 +16,13 @@ import { clock } from "@life/server/src/core/clock";
 import type { PickFailure } from "./promotion-candidate";
 import { firstFixedSnapshot, heldCasesRecheckOf } from "./promotion-candidate";
 import type { Io } from "./promotion-io";
+import {
+  HEX_SHA,
+  LOG_LIMIT,
+  MAX_WORKERS,
+  repairHistoryPathOf,
+  repairingStateOf,
+} from "./promotion-repair-report";
 import type { JobRecord } from "./promotion-run";
 import {
   cancelRun,
@@ -55,15 +62,6 @@ const MAX_LAUNCHES = 3;
 const CLAIM_MINUTES = 10;
 const CLAIM_MS: number = CLAIM_MINUTES * MINUTE;
 const RUN_STILL_RUNNING = "run still running";
-import {
-  HEX_SHA,
-  LOG_LIMIT,
-  MAX_WORKERS,
-  REPAIR_CAUSE_PREFIX,
-  repairHistoryPathOf,
-  repairingStateOf,
-  reportRepair,
-} from "./promotion-repair-report";
 
 type FailureKind = "check" | "infra";
 
@@ -644,14 +642,13 @@ const claimRepair = async (
 };
 
 export type { FailureKind };
+export { REPAIR_CAUSE_PREFIX, reportRepair } from "./promotion-repair-report";
 export {
   claimRepair,
   deleteBranch,
   escalate,
   failCandidate,
   failPickConflict,
-  REPAIR_CAUSE_PREFIX,
   RUN_STILL_RUNNING,
-  reportRepair,
   stepRepair,
 };

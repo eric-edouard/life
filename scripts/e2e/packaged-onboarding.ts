@@ -8,13 +8,12 @@ import { realTime } from "../../apps/server/src/core/clock";
 import { execSyncResult, parseScriptArgs } from "../shared/script-cli";
 import { createCleanEnv } from "./clean-env";
 import {
-  assertNoBundledToolShadow,
   runHelper,
   runSyntheticProviderChecks,
 } from "./packaged-onboarding-synthetic";
 import { pairPhone, readGateway } from "./pair-fixture";
 
-export { assertNoBundledToolShadow };
+export { assertNoBundledToolShadow } from "./packaged-onboarding-synthetic";
 
 // Clean-machine packaged onboarding verifier for both macOS (`Contents/Helpers/life`) and Windows (`life.exe`).
 // Strictly separates:

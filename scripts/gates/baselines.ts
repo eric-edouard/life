@@ -20,10 +20,8 @@ import {
   isZoneSplit,
   JSON_TABLES,
   newZoneOriginsOf,
-  NOT_RATCHETS,
   renamedControlViewsOf,
   risesOf,
-  SWIFT_AST_BASELINE,
   tableOf,
   UNAUDITED,
   withoutNewSwiftRules,
@@ -53,7 +51,7 @@ export {
   tableOf,
   UNAUDITED,
   withoutNewSwiftRules,
-};
+} from "./baselines-tables";
 
 const LINE_CAPS = "scripts/gates/line-caps.json";
 const RETIRING = "scripts/gates/retiring.json";

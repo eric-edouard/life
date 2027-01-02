@@ -15,7 +15,9 @@ import SwiftUI
 import UIKit
 
 extension RootView {
-    func configureOnAppear() {
+    func configureOnAppear(state: RootViewState) {
+        let door = state.door
+        let dictations = state.dictations
         life.readScreenInFront = { [door, cards] in door.screenInFront(cards: cards) }
         thread.onLiveVoiceAct = { startLiveVoice(askedIn: $0) }
         // The phone he is looking at hears better than the pendant. Never the Mac app, which would answer too.
@@ -80,18 +82,18 @@ extension RootView {
                 isSpokenListeningToastShown: toasts.stack.holds(.spokenListening)
             )
         }
-        wireForegroundNotifier()
+        wireForegroundNotifier(state: state)
     }
 
-    func applyRootLifecycle<Content: View>(_ content: Content) -> some View {
+    func applyRootLifecycle<Content: View>(_ content: Content, state: RootViewState) -> some View {
         content
             // Suppress thread/Hey Life notification banners & post-send continuations while on the main Life thread.
-            .onChange(of: visibility.isOnMainThread(isTopLayer: door.isRootVisible(.life)), initial: true) {
+            .onChange(of: visibility.isOnMainThread(isTopLayer: state.door.isRootVisible(.life)), initial: true) {
                 _, onThread in
                 capture.notifier.isOnMainThread = onThread
                 thread.isOnMainThread = onThread
             }
-            .task(id: door.isRequestInFront && scenePhase != .background) { await noteLooking() }
+            .task(id: state.door.isRequestInFront && scenePhase != .background) { await noteLooking(state: state) }
             // His "Hey Life" ask as soon as Life hears it, then its steps, whatever became of its bubble.
             .task(id: visibility.isOnScreen && life.isPaired) {
                 guard visibility.isOnScreen, life.isPaired else { return }
@@ -110,42 +112,42 @@ extension RootView {
             // the last one.
             .onChange(of: cards.pairing) {
                 toasts.clearNotifications()
-                text = ""
+                state.text = ""
                 isAsking = false
-                attachments = []
-                dictations.pairingChanged()
+                state.attachments = []
+                state.dictations.pairingChanged()
                 dismissKeyboard()
-                door.closeAll(animated: false)
+                state.door.closeAll(animated: false)
             }
             // The field's words go with the page they were for (`AskField`), and so does the answer they reply to.
-            .onChange(of: door.topField == nil) { (thread.replyTarget, thread.changedReminder) = (nil, nil) }
-            .onChange(of: changedReminder) { _, changed in
+            .onChange(of: state.door.topField == nil) { (thread.replyTarget, thread.changedReminder) = (nil, nil) }
+            .onChange(of: changedReminder(state: state)) { _, changed in
                 if changed != nil {
                     isAsking = true
-                } else if door.topField == nil, text.isEmpty, thread.replyTarget == nil {
+                } else if state.door.topField == nil, state.text.isEmpty, thread.replyTarget == nil {
                     isAsking = false
                 }
             }
             // The keyboard put away with nothing written leaves the change.
             .onChange(of: isAsking) {
-                if !isAsking, text.isEmpty { Motion.animate { thread.changedReminder = nil } }
+                if !isAsking, state.text.isEmpty { Motion.animate { thread.changedReminder = nil } }
             }
             .onChange(of: capture.routeToOpen, initial: true) {
                 guard let route = capture.routeToOpen else { return }
                 capture.routeToOpen = nil
-                handleNotificationRoute(route)
+                handleNotificationRoute(route, state: state)
             }
             .onChange(of: scenePhase == .active && life.hasPath, initial: true) { _, available in
                 thread.canReconnect = available
             }
             .onChange(of: life.hasPath) {
                 life.noteReach()
-                if life.hasPath, scenePhase == .active { reconnected() }
+                if life.hasPath, scenePhase == .active { reconnected(state: state) }
                 if life.hasPath, visibility.isOnScreen, life.isOutOfReach { refreshItems() }
             }
             .onChange(of: life.isOutOfReach) {
                 guard !life.isOutOfReach else { return }
-                reconnected()
+                reconnected(state: state)
                 // The thread's first read failed meanwhile and nothing else repeats it.
                 if cards.read.value == nil { refreshItems() }
             }
@@ -153,7 +155,7 @@ extension RootView {
             // `life://pair?...` opens Pair inside Settings when already paired, else first-run onboarding;
             // `life://open?ref=...` or `life://open?screen=...` replaces any open modal/overlay directly with zero flash.
             .onOpenURL { openAppURL($0) }
-            .onLoginTransfer { door.openLoginImport(.transfer($0)) }
+            .onLoginTransfer { state.door.openLoginImport(.transfer($0)) }
             #if DEBUG
                 .onChange(of: scenePhase == .active, initial: true) { _, isActive in
                     if isActive, let link = E2E.takeOpenURL() { openAppURL(link) }
@@ -162,18 +164,20 @@ extension RootView {
             // A `life:` link in Life's words (`life-open:`, made by `[Inline].styled`) or an in-app `life://` URL opens here.
             .environment(
                 \.openURL,
-                links.openURL { url in
+                state.links.openURL { url in
                     if url.scheme == "life" {
                         openAppURL(url, isInApp: true)
                         return .handled
                     }
                     if let address = MapsApp.address(in: url) {
-                        openInMaps(address)
+                        openInMaps(address, state: state)
                         return .handled
                     }
                     guard let ref = URL.lifeRef(url) else { return .systemAction }
                     let activeAskRef: String? =
-                        if case .ask(let presentation) = door.topField { cards.openedAsk(for: presentation.id) } else {
+                        if case .ask(let presentation) = state.door.topField {
+                            cards.openedAsk(for: presentation.id)
+                        } else {
                             nil
                         }
                     let kind: String? = activeAskRef.flatMap {
@@ -183,12 +187,13 @@ extension RootView {
                     return .handled
                 }
             )
-            .mapsMenu($addressToOpen, opens: mapsApps, open: openInMaps)
+            .mapsMenu(Bindable(state).addressToOpen, opens: mapsApps, open: openInMaps)
             .font(.body15)
             .tint(Palette.fg)
     }
 
-    private func wireForegroundNotifier() {
+    private func wireForegroundNotifier(state: RootViewState) {
+        let door = state.door
         capture.notifier.isChatRefVisible = { [door, messaging] chatRef in
             guard UIApplication.shared.applicationState == .active else { return false }
             if door.isRootVisible(.messaging) { return true }
@@ -225,7 +230,8 @@ extension RootView {
         }
     }
 
-    private func handleNotificationRoute(_ route: NotificationRoute) {
+    private func handleNotificationRoute(_ route: NotificationRoute, state: RootViewState) {
+        let door = state.door
         if case .chatMessagesRemoved = route {} else { onboarding.isAgain = false }
         dismissKeyboard()
         switch route {
@@ -280,7 +286,7 @@ extension RootView {
             if let paired = life.pairedLife {
                 hostMove.markMoving(for: paired.target)
             }
-            openHostMoveScanner(autoScan: true)
+            openHostMoveScanner(autoScan: true, state: state)
         case let .thread(pushId, entryId, origin, client):
             let trustedEntryId: Int? =
                 PairingStamp(life: origin, client: client).isMismatched(life.pairedLife) ? nil : entryId
@@ -296,8 +302,10 @@ extension RootView {
         }
     }
 
-    func threadLiveVoice(isNaming: Bool, isEditingDraft: Bool) -> ComposerLiveVoice? {
-        guard fieldOwner == .thread, !isNaming, !isEditingDraft, life.liveVoiceInfo != nil else { return nil }
+    func threadLiveVoice(isNaming: Bool, isEditingDraft: Bool, state: RootViewState) -> ComposerLiveVoice? {
+        guard fieldOwner(state: state) == .thread, !isNaming, !isEditingDraft, life.liveVoiceInfo != nil else {
+            return nil
+        }
         return ComposerLiveVoice(
             isAvailable: true,
             isActive: talk.isOpen,
@@ -335,9 +343,9 @@ extension RootView {
         }
     }
 
-    func answerLanded() {
-        suggestionFollowUpTask?.cancel()
-        suggestionFollowUpTask = Task {
+    func answerLanded(state: RootViewState) {
+        state.suggestionFollowUpTask?.cancel()
+        state.suggestionFollowUpTask = Task {
             async let design: Void = life.refreshDesignCatalog()
             async let asks: Void = life.refreshItems()
             // An answer may have handed work on: a worker's turn starts, and the session pill shows it.
@@ -345,11 +353,13 @@ extension RootView {
             _ = await (design, asks, work)
             // T3 samples prompt suggestions asynchronously after turn completion (5 s server bound).
             for delay in Self.promptSuggestionRecheckDelays {
-                guard !Task.isCancelled, thread.offeredPromptSuggestion == nil, !thread.isWorking, text.isEmpty else {
+                guard !Task.isCancelled, thread.offeredPromptSuggestion == nil, !thread.isWorking, state.text.isEmpty
+                else {
                     return
                 }
                 do { try await Task.sleep(for: delay) } catch { return }
-                guard !Task.isCancelled, thread.offeredPromptSuggestion == nil, !thread.isWorking, text.isEmpty else {
+                guard !Task.isCancelled, thread.offeredPromptSuggestion == nil, !thread.isWorking, state.text.isEmpty
+                else {
                     return
                 }
                 await life.refreshItems()
@@ -363,5 +373,6 @@ extension RootView {
 
 struct RootLifecycle: ViewModifier {
     let root: RootView
-    func body(content: Content) -> some View { root.applyRootLifecycle(content) }
+    let state: RootViewState
+    func body(content: Content) -> some View { root.applyRootLifecycle(content, state: state) }
 }

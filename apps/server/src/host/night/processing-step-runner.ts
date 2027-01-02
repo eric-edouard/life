@@ -127,6 +127,13 @@ export type NightOutcomes = {
   [K in ProcessingStepName]?: NightOutcome<ProcessingStepResults[K]>;
 };
 
+const hasFailedCount = (
+  value: ProcessingStepResults[ProcessingStepName]
+): value is Extract<
+  ProcessingStepResults[ProcessingStepName],
+  { failed: number }
+> => "failed" in value && typeof value.failed === "number";
+
 export async function runNightStep(
   step: ProcessingStep,
   tracker: NightStepTracker,
@@ -140,9 +147,7 @@ export async function runNightStep(
     const result = await (step.metered
       ? tracker.step(label, async () => {
           const out = await step.run(ctx);
-          return "failed" in out && typeof out.failed === "number"
-            ? out
-            : { failed: 0 };
+          return hasFailedCount(out) ? out : { failed: 0 };
         })
       : step.run(ctx));
     return {

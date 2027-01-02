@@ -28,8 +28,6 @@ import {
   ghJson,
   needsStaticGate,
   staticRunVerdictOf,
-  isShaStaticRedOf,
-  checkStaticCheckForMerge,
   classifyStaticRun,
 } from "./static-gate-verdict";
 
@@ -46,7 +44,7 @@ export {
   isShaStaticRedOf,
   needsStaticGate,
   staticRunVerdictOf,
-};
+} from "./static-gate-verdict";
 
 const runUrlOf = (run: StaticGateRun, repository: string): string =>
   run.html_url ??

@@ -26,7 +26,6 @@ import { writeMeasuredSettings } from "../evals/measured-copy";
 import type { ScanFinding } from "../gates/scrub-check";
 import { scanDirectory } from "../gates/scrub-check";
 import { parseScriptArgs } from "../shared/script-cli";
-import type { ReplacementRule, ReplacementTable } from "./anonymize-scrub";
 import {
   applyDeterministicScrub,
   buildReplacementTable,
@@ -35,8 +34,11 @@ import {
   TEXT_EXTENSIONS,
 } from "./anonymize-scrub";
 
-export type { ReplacementRule, ReplacementTable };
-export { applyDeterministicScrub, buildReplacementTable };
+export type { ReplacementRule, ReplacementTable } from "./anonymize-scrub";
+export {
+  applyDeterministicScrub,
+  buildReplacementTable,
+} from "./anonymize-scrub";
 
 const DROPPED_DIRS = new Set([".git", "histories", "read-replies"]);
 const WINDOWED_DIRS = new Set(["units", "episodes", "observations"]);

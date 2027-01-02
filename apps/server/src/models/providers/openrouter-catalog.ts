@@ -439,7 +439,8 @@ const openRouterCatalogList = (
   );
 
 export { retentionLabel } from "./openrouter-catalog-tiers";
-export type { OpenRouterCatalogModel, OpenRouterCatalogSnapshot };
+export type { OpenRouterCatalogSnapshot } from "./openrouter-catalog-parse";
+export type { OpenRouterCatalogModel } from "./openrouter-catalog-tiers";
 export {
   cachedOpenRouterCatalog,
   ensureModelEndpoints,

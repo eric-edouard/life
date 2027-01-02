@@ -45,7 +45,6 @@ import type {
   ReleaseWorkflowRun,
   RemoteTagDetails,
   RemoteTagLookup,
-  SpeculativeStartResult,
   StartResult,
 } from "./release-cut-types";
 import {
@@ -409,12 +408,17 @@ if (import.meta.main) {
   }
 }
 
-export type { ReleaseIo, SpeculativeStartResult, StartResult };
 export {
-  completeRelease,
-  completeSpeculativeRelease,
   resumePromotionIfPublished,
   scrubReleaseText,
-  startRelease,
+} from "./release-cut-helpers";
+export {
+  completeSpeculativeRelease,
   startSpeculativeRelease,
-};
+} from "./release-cut-speculative";
+export type {
+  ReleaseIo,
+  SpeculativeStartResult,
+  StartResult,
+} from "./release-cut-types";
+export { completeRelease, startRelease };

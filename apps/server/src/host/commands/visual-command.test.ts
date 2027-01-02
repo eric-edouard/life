@@ -14,7 +14,7 @@ import {
 const SWIFT = readFileSync(
   join(
     import.meta.dir,
-    "../../../../ios/Kit/Sources/LifeNavigation/Navigation/RichVisualWebKit.swift"
+    "../../../../ios/Kit/Sources/LifeWebPreview/RichVisualWebKit.swift"
   ),
   "utf8"
 );
@@ -117,6 +117,7 @@ test.skipIf(process.platform !== "darwin")(
     // A plugin he switched on: any other start reads it, and logs that it is broken.
     const source = inTemp();
     const manifest = {
+      capabilities: ["tools"],
       command: ["bun", "none.mjs"],
       id: "card-look",
       name: "Look",

@@ -1,7 +1,7 @@
 import type { ModelSelection } from "../../../core/model-selection";
 import { settings } from "../../../core/settings";
 import type { Agent, RunEnd, Usage } from "../../contracts/contract";
-import type { T3TurnContext } from "./t3-turn";
+import type { T3Client } from "./t3-client";
 import {
   createSuggestionWaiter,
   mergedTurnEndOf,
@@ -9,12 +9,32 @@ import {
 } from "./t3-turn-lifecycle";
 import type { createMainSessionStatusTracker } from "./t3-turn-status";
 
+export interface T3TurnFinishContext {
+  deps: {
+    holdRecipients: (
+      threadId: string,
+      recipients: readonly string[] | null | undefined
+    ) => boolean | undefined;
+    promptSuggestionWaitMs?: number;
+    quietReadLimitMs?: number;
+  };
+  dirtyThreads: Set<string>;
+  lastKnownRuns: Map<string, string>;
+  observed: (what: string) => (error: unknown) => void;
+  r: { client: T3Client };
+  stopLeftTasks: (client: T3Client, threadId: string) => Promise<boolean>;
+  suggestionAborts: Map<string, () => void>;
+  unconfirmed: Map<string, string>;
+  unload: (client: T3Client, threadId: string) => Promise<boolean>;
+  unloading: Map<string, Promise<void>>;
+}
+
 export interface T3TurnFinishInput {
   access: unknown;
   agent: Agent;
   cleanup: () => Promise<void>;
   completedRunId: string | undefined;
-  ctx: T3TurnContext;
+  ctx: T3TurnFinishContext;
   doneUsages: Usage[];
   end: RunEnd;
   ended: PromiseWithResolvers<RunEnd>;

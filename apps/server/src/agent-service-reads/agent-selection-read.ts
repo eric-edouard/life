@@ -7,7 +7,13 @@ import { settings } from "../core/settings";
 import { scopeSelectionOf } from "../memory/matters/matter-scope";
 import type { AgentChange } from "../records/registered-agent";
 import { builtInOf, withReasoningOf } from "./agent-choices";
-import type { AgentRow } from "./agent-service-read";
+
+type AgentSelectionRow = {
+  model: string | null;
+  options: string | null;
+  role: AgentRole | null;
+  runtime: string;
+};
 
 /** A built-in default as a setting reads (`model`, not the constant's `modelId`). */
 const selectionOfBuiltIn = (b: ReturnType<typeof builtInOf>) =>
@@ -109,7 +115,7 @@ export const runtimeOf = (
 
 /** What agent `a` runs on for work in `scope` (`selectionOf`): its instance, its own model and options, else what its scope's choice, its role's or the default setting names on that instance, else his `instanceDefaults` for it, else his built-in default, else the instance's default. */
 export function agentSelectionOf(
-  a: Pick<AgentRow, "model" | "options" | "role" | "runtime">,
+  a: AgentSelectionRow,
   scope?: readonly string[]
 ): AgentSelection {
   return selectionOf({
@@ -132,7 +138,7 @@ const MAIN_REASONING = "medium";
  */
 export function isActiveMainHandOver(
   db: Database,
-  agent: Pick<AgentRow, "id" | "runtime">,
+  agent: { id: string; runtime: string },
   desired: AgentSelection | undefined = selectionOf({ role: "main" })
 ): boolean {
   const desiredKey = desired ? selectionKeyOf(desired) : "none";
@@ -153,7 +159,7 @@ export function isActiveMainHandOver(
  * default `medium` reasoning when nothing he set names one and T3 offers it (case main-session-quick). Shown as it runs.
  */
 export function runSelectionOf(
-  a: Pick<AgentRow, "model" | "options" | "role" | "runtime">,
+  a: AgentSelectionRow,
   scope?: readonly string[],
   standing?: { db: Database; id: string }
 ): AgentSelection {
@@ -183,7 +189,5 @@ export function runSelectionOf(
 }
 
 /** What a turn of agent `a` on work in `scope` runs on, as the price table names it (`core/prices.ts`): `<instance>:<model>`, `default` for the instance's own. */
-export const turnModelOf = (
-  a: Pick<AgentRow, "model" | "options" | "role" | "runtime">,
-  scope?: readonly string[]
-) => `${a.runtime}:${agentSelectionOf(a, scope).model ?? "default"}`;
+export const turnModelOf = (a: AgentSelectionRow, scope?: readonly string[]) =>
+  `${a.runtime}:${agentSelectionOf(a, scope).model ?? "default"}`;

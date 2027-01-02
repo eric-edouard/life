@@ -605,10 +605,12 @@ export type {
 } from "./testflight-verify";
 export { verifyReleaseTag } from "./testflight-verify";
 export {
+  realDeliveryIo,
+  runExternalDelivery,
+} from "./testflight-delivery-external";
+export {
   enqueuePilotsDelivery,
   needsTestFlightWorker,
-  realDeliveryIo,
   retryFailedDelivery,
-  runExternalDelivery,
   runTestFlightDelivery,
 };

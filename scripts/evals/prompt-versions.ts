@@ -8,38 +8,31 @@ import { askOnce, llmFor } from "@life/server/src/models/llm";
 import { z } from "zod";
 
 import { parseScriptArgs } from "../shared/script-cli";
-import type {
-  CaseCall,
-  LiveReceipt,
-  PromptVersion,
-} from "./prompt-versions-receipts";
+import type { CaseCall, PromptVersion } from "./prompt-versions-receipts";
 import {
   CASE_OWNER,
   CaseCallSchema,
   casePasses,
   comparableSystemOf,
-  jsonDigest,
   MD_END,
   outputOf,
   portableSystemOf,
   primaryRouteProblemOf,
   readCode,
-  readPromptVersions,
-  receiptCodeDigest,
-  receiptCodeFilesOf,
-  receiptProblemsOf,
   resultOf,
   stageOf,
-  SUITES,
   VERSIONED,
-  versionProblemsOf,
 } from "./prompt-versions-receipts";
 import { readStageSystem, STAGES } from "./stage-systems";
 import type { StageCase } from "./stage-systems";
 
 export { readStageSystem, STAGES } from "./stage-systems";
 export type { StageCase, StageFixture } from "./stage-systems";
-export type { CaseCall, LiveReceipt, PromptVersion };
+export type {
+  CaseCall,
+  LiveReceipt,
+  PromptVersion,
+} from "./prompt-versions-receipts";
 export {
   casePasses,
   jsonDigest,
@@ -53,7 +46,7 @@ export {
   stageOf,
   SUITES,
   versionProblemsOf,
-};
+} from "./prompt-versions-receipts";
 
 /** The words the model sent in this run (`askOnce` keeps each route's answer beside its input). */
 const sentTextIn = async (dir: string): Promise<string> => {

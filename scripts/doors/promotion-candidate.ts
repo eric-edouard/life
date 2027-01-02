@@ -12,21 +12,17 @@ import {
   PICK_HUNKS_TRAILER,
   REGULAR_FILE_MODES,
   HUNK_DIFF_ARGS,
-  compareUtf8,
   isValidPickPath,
   isValidHunkPickPath,
   canonicalPickPaths,
   canonicalPickHunks,
   formatPickHunks,
-  parsePickPaths,
-  parsePickHunks,
   spliceSelectedHunks,
   dropPickedRef,
   firstFixedSnapshot,
   firstParentLineOf,
   fixesOf,
   gitRaw,
-  heldCaseFixesOf,
   PICKED_REF,
 } from "./promotion-candidate-hunks";
 import type { Io } from "./promotion-io";
@@ -656,7 +652,6 @@ export {
   firstFixedSnapshot,
   formatPickHunks,
   heldCaseFixesOf,
-  heldCasesRecheckOf,
   HUNK_DIFF_ARGS,
   isValidHunkPickPath,
   isValidPickPath,
@@ -666,9 +661,9 @@ export {
   PICK_PATHS_TRAILER,
   PICK_TRAILER,
   PICKED_REF,
-  pinCandidate,
-  promotionRecheckOf,
-  pushCandidate,
+  fixesOf,
+  firstParentLineOf,
   REGULAR_FILE_MODES,
   spliceSelectedHunks,
-};
+} from "./promotion-candidate-hunks";
+export { heldCasesRecheckOf, pinCandidate, promotionRecheckOf, pushCandidate };

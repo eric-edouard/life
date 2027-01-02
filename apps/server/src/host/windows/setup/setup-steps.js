@@ -102,7 +102,24 @@ export function stepAnswerOf(id, ctx) {
  * @typedef {import("./setup-steps-helpers.js").Flow} Flow
  */
 
-/** Builds each setup step's HTML renderer from shared state `S` and host helpers. */
+/** Builds each setup step's HTML renderer from shared state `S` and host helpers.
+ * @param {{
+ *   AI_PICKS?: unknown,
+ *   LANGS: string[],
+ *   S?: import("./setup-state.js").SetupPageState,
+ *   aiIntegration?: () => { howFarBack?: unknown, name?: string, problem?: string, state?: string } | undefined,
+ *   aiPicks?: () => unknown,
+ *   computerScreenPage: () => string,
+ *   hasEnabledSources: () => boolean,
+ *   integrationWithId?: (id: string) => { holds?: string, state?: string } | undefined,
+ *   messagingPage: () => string,
+ *   phoneOriginProblem: () => string,
+ *   picked: () => { from?: string } | undefined,
+ *   provider: () => string,
+ *   sources: () => unknown[],
+ *   state?: import("./setup-state.js").SetupPageState,
+ *   voicePage: () => string
+ * }} ctx */
 export function createStepsUI(ctx) {
   const {
     AI_PICKS,
@@ -295,7 +312,7 @@ export function createStepsUI(ctx) {
           ? "Checking your backup folder."
           : isUnreachable
             ? "Backup is configured, but Life can’t verify it right now."
-            : backupInt?.state === "working" && backupInt?.holds
+            : backupInt?.state === "working" && backupInt.holds
               ? `Encrypted backup is verified (${backupInt.holds}). Copies run while this PC is awake.`
               : "Encrypted backup is verified and ready. Copies run while this PC is awake.";
         return `${mark()}<h2 class="q">Life already keeps a copy</h2><p class="lead">${esc(statusLead)}</p>${isUnreachable ? whyLine(`Life can’t open it right now. Check that ${settings.backup?.repository ?? "its folder"} is still there.`) : ""}`;

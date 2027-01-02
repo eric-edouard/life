@@ -330,7 +330,7 @@ function drawNow() {
                   ),
                 ]
               : []),
-            ...("showLife" in said && said.showLife === true
+            ...("showLife" in said
               ? [
                   h(
                     "button",

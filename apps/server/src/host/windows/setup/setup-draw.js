@@ -28,8 +28,79 @@ const escHtml = (text) =>
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;");
 
+/**
+ * @typedef {import("./setup-state.js").SetupPageState} SetupPageState
+ * @typedef {{
+ *   LOST_STATUS_HTML: string,
+ *   S: SetupPageState,
+ *   STEPS_UI: Record<string, () => string>,
+ *   answer: () => string | null,
+ *   computerScreen: {
+ *     ask: (ask: string) => Promise<void>,
+ *     back: () => boolean,
+ *     enter: () => Promise<void>,
+ *     notNow: () => Promise<void>,
+ *     render: () => void,
+ *     sync: () => void,
+ *     wire: () => void
+ *   },
+ *   getActions: () => {
+ *     enterAddress: () => void,
+ *     maybeAutoShowCode: () => void,
+ *     readBackupCheck: () => Promise<void>,
+ *     readFolders: () => Promise<void>,
+ *     readFrom: () => Promise<void>,
+ *     readVoiceKey: () => Promise<void>,
+ *     readWebStatus: () => Promise<void>,
+ *     showActivityQr: () => void,
+ *     showCode: () => Promise<void>,
+ *     showQr: () => void,
+ *     startBackup: () => Promise<void>,
+ *     syncActivityScan: (step: string) => void,
+ *     syncAddressPoll: () => void
+ *   },
+ *   getHandlers: () => {
+ *     answered: () => void,
+ *     fillProgress: () => void,
+ *     readAgentSignIn: () => Promise<void>,
+ *     tick: () => void,
+ *     wire: () => void
+ *   },
+ *   loadAccounts: () => Promise<void>,
+ *   messaging: {
+ *     refill: (body: HTMLElement) => void,
+ *     stop: () => void,
+ *     tap: (button: Element) => boolean,
+ *     wire: () => void
+ *   },
+ *   move: {
+ *     discover: (extraFolder?: string, opts?: { silent?: boolean }) => Promise<void>,
+ *     stop: () => void,
+ *     syncPoll: () => void,
+ *     wire: () => void
+ *   },
+ *   patch: (host: HTMLElement, next: string, entering?: boolean) => void,
+ *   quietStep: (id?: string) => { answers: () => { isOff?: boolean, skip: string | null } } | undefined,
+ *   readAgents: (isPoll?: boolean) => Promise<void>,
+ *   readState: (quick?: boolean) => Promise<void>,
+ *   shownStep: () => string,
+ *   snapshot: () => string,
+ *   voice: {
+ *     enter: () => void,
+ *     render: () => void,
+ *     stop: () => void,
+ *     sync: () => void,
+ *     tap: (button: Element) => boolean,
+ *     wire: () => void
+ *   },
+ *   whatsapp: {
+ *     wire: (body: HTMLElement) => void
+ *   }
+ * }} SetupDrawerCtx
+ */
+
 /** Creates the setup page drawer (`draw`, `busy`, `syncContact`, `getDrawnStep`, `getWelcomeDiscovery`).
- * @param {any} ctx */
+ * @param {SetupDrawerCtx} ctx */
 export function createSetupDrawer(ctx) {
   const {
     LOST_STATUS_HTML,
@@ -287,7 +358,9 @@ export function createSetupDrawer(ctx) {
   }
 
   /** An answer that runs a command: the foot says what is running and for how long, the answer can't be pressed twice,
-   * and a command that waits on him elsewhere (a browser sign-in) can be cancelled. */
+   * and a command that waits on him elsewhere (a browser sign-in) can be cancelled.
+   * @param {string} label
+   * @param {(signal?: AbortSignal) => Promise<void>} run */
   async function busy(label, run, cancellable = false) {
     if (S.busy) {
       return;
@@ -306,6 +379,7 @@ export function createSetupDrawer(ctx) {
     }
   }
 
+  /** @param {{ finish: () => void, go: (by: number) => void }} handlers */
   function wireDocumentClicks({ finish, go }) {
     document.addEventListener("click", (event) => {
       const button =

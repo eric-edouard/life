@@ -82,7 +82,6 @@ import {
   summaryWorkIn,
 } from "./processing-step-context";
 import type {
-  NightOutcome,
   NightOutcomes,
   NightStepTracker,
   ProcessingStep,
@@ -638,7 +637,11 @@ const runDayProcessing = (
   ctx: NightProcessingContext & Required<Pick<NightProcessingContext, "window">>
 ) => runDayProcessingWith(processingStepOf, steps, ctx);
 
-export type { NightOutcome, ProcessingStep, ProcessingStepName };
+export type {
+  NightOutcome,
+  ProcessingStep,
+  ProcessingStepName,
+} from "./processing-step-runner";
 
 export type { ProcessingStepOptions } from "./processing-step-context";
 export { stepContext } from "./processing-step-context";

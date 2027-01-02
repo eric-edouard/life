@@ -36,9 +36,9 @@ extension RootView {
 
     /// The active draft edit when its Ask or matter page is on top, or when editing a live draft inline on the Life
     /// thread root; an edit under another page never hijacks Life's chat field.
-    var activeDraftEdit: DraftEdit? {
-        guard !isFieldHeldByPendant else { return nil }
-        return Self.activeDraftEdit(door: door, cards: cards, matters: matters, life: life)
+    func activeDraftEdit(state: RootViewState) -> DraftEdit? {
+        guard !isFieldHeldByPendant(state: state) else { return nil }
+        return Self.activeDraftEdit(door: state.door, cards: cards, matters: matters, life: life)
     }
 
     @MainActor static func activeDraftEdit(
@@ -70,38 +70,43 @@ extension RootView {
         return edit
     }
 
-    private var activeNamingRef: String? {
-        guard let naming = cards.naming, let top = door.topField,
-            askRef(of: top, fallbackAskPages: door.askPages) == naming
+    private func activeNamingRef(state: RootViewState) -> String? {
+        guard let naming = cards.naming, let top = state.door.topField,
+            askRef(of: top, fallbackAskPages: state.door.askPages) == naming
         else { return nil }
         return naming
     }
 
     /// The field of what he sees: the thread's run is the pages' too, unless a dictation of the thread's goes on.
-    var dictationRun: FieldDictationRun { dictationRun(of: fieldOwner) }
+    func dictationRun(state: RootViewState) -> FieldDictationRun {
+        dictationRun(of: fieldOwner(state: state), state: state)
+    }
 
-    func dictationRun(of owner: ComposerOwner) -> FieldDictationRun {
-        owner == .thread || (!dictations.isThreadKept && owner.continuesComposer(into: .thread))
-            ? dictations.thread : dictations.page
+    func dictationRun(of owner: ComposerOwner, state: RootViewState) -> FieldDictationRun {
+        owner == .thread || (!state.dictations.isThreadKept && owner.continuesComposer(into: .thread))
+            ? state.dictations.thread : state.dictations.page
     }
 
     @ViewBuilder
-    func askField(under page: OutsideThreadDoor.Shown?) -> some View {
+    func askField(under page: OutsideThreadDoor.Shown?, state: RootViewState) -> some View {
+        let bindable = Bindable(state)
+        let currentFieldOwner = fieldOwner(state: state)
         if hostMove.isMoving {
             HostMovePausedBar(
-                onConnect: { openHostMoveScanner(autoScan: true) },
-                onManualCode: { openHostMoveScanner(autoScan: false) }
+                onConnect: { openHostMoveScanner(autoScan: true, state: state) },
+                onManualCode: { openHostMoveScanner(autoScan: false, state: state) }
             )
-            .composerBarInsets(sideBar: sideBar, isKeyboardUp: isKeyboardUp)
+            .composerBarInsets(sideBar: sideBar, isKeyboardUp: state.isKeyboardUp)
         } else {
             // While naming or editing a draft on the active tab's top page, the field binds directly to `ThreadRequests`'s
             // own state (`namingWords` / `draftEditWords`) so the visible text has one owner until accepted or cancelled.
             // Under a page, the thread's field stays as he left it while its dictation goes on.
             let isKept =
-                page == nil && fieldOwner != .thread && dictations.isThreadKept && !door.isRootVisible(.life)
-            let isNaming = !isKept && activeNamingRef != nil
-            let edit = isKept ? nil : activeDraftEdit
-            let owner = isKept ? .thread : fieldOwner
+                page == nil && currentFieldOwner != .thread && state.dictations.isThreadKept
+                && !state.door.isRootVisible(.life)
+            let isNaming = !isKept && activeNamingRef(state: state) != nil
+            let edit = isKept ? nil : activeDraftEdit(state: state)
+            let owner = isKept ? .thread : currentFieldOwner
             let isEditingDraft = edit != nil
             let fieldText: Binding<String> =
                 if isNaming {
@@ -109,38 +114,44 @@ extension RootView {
                 } else if isEditingDraft {
                     Binding(get: { cards.draftEditWords() }, set: { cards.setDraftEditWords($0) })
                 } else if isKept {
-                    Binding(get: { dictations.held?.text ?? text }, set: { dictations.held?.text = $0 })
+                    Binding(
+                        get: { state.dictations.held?.text ?? state.text }, set: { state.dictations.held?.text = $0 })
                 } else {
-                    $text
+                    bindable.text
                 }
+            let currentChangedReminder = changedReminder(state: state)
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-                if let changedReminder, changedReminder.asks == .change {
-                    ReminderChanges(reminder: changedReminder.reminder) { send($0, owner: owner, edit: edit) }
-                        .disabled(!text.isEmpty)
-                        .appears(Motion.fade)
+                if let currentChangedReminder, currentChangedReminder.asks == .change {
+                    ReminderChanges(reminder: currentChangedReminder.reminder) {
+                        send($0, owner: owner, edit: edit, state: state)
+                    }
+                    .disabled(!state.text.isEmpty)
+                    .appears(Motion.fade)
                 }
                 AskField(
                     owner: owner,
                     text: fieldText,
                     attachments: isKept
                         ? Binding(
-                            get: { dictations.held?.attachments ?? attachments },
-                            set: { dictations.held?.attachments = $0 }) : $attachments,
+                            get: { state.dictations.held?.attachments ?? state.attachments },
+                            set: { state.dictations.held?.attachments = $0 }) : bindable.attachments,
                     look: edit.flatMap { cards.askOnAMatter($0.ref)?.requestForOwner?.draft }
                         .flatMap { $0.isMail ? nil : .of($0.channel) },
                     canAttach: !isNaming,
-                    canTakeShares: door.isTopLayer(nil, in: .life), startsTalking: startsTalking ? $startsTalking : nil,
+                    canTakeShares: state.door.isTopLayer(nil, in: .life),
+                    startsTalking: state.startsTalking ? bindable.startsTalking : nil,
                     // Only show Stop on the main Life thread; Request/Matter/Profile overlays always show Send (and steer).
-                    isWorking: fieldOwner == .thread && thread.canStop && !isNaming,
+                    isWorking: currentFieldOwner == .thread && thread.canStop && !isNaming,
                     isFocused: $isAsking,
                     contextPrompt: isNaming
                         ? "Type or say their name"
-                        : changedReminder?.asks.prompt ?? (isKept ? nil : activeOverlayContext?.prompt)
-                            ?? (isAnsweringQuestion ? "Your answer" : nil),
-                    spokenPrompt: isNaming ? nil : changedReminder?.spokenPrompt,
+                        : currentChangedReminder?.asks.prompt
+                            ?? (isKept ? nil : activeOverlayContext(state: state)?.prompt)
+                                ?? (isAnsweringQuestion(state: state) ? "Your answer" : nil),
+                    spokenPrompt: isNaming ? nil : currentChangedReminder?.spokenPrompt,
                     promptSuggestion: thread.offeredPromptSuggestion,
-                    pendant: pendantComposer,
-                    pendantNotice: edit == nil ? pendantNotice : nil,
+                    pendant: pendantComposer(state: state),
+                    pendantNotice: edit == nil ? pendantNotice(state: state) : nil,
                     draftEdit: edit,
                     send: isNaming
                         ? { _, _ in
@@ -149,49 +160,53 @@ extension RootView {
                                 #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
                             let target = life.pairedLife
                             Task { await life.nameTyped(for: target) }
-                        } : { send($0, owner: owner, edit: edit, input: $1) },
-                    onQueue: fieldOwner == .thread && thread.canStop && !isNaming && !isEditingDraft
-                        && !isAnsweringQuestion
-                        ? { queueSend($0, input: $1) } : nil,
+                        } : { send($0, owner: owner, edit: edit, input: $1, state: state) },
+                    onQueue: currentFieldOwner == .thread && thread.canStop && !isNaming && !isEditingDraft
+                        && !isAnsweringQuestion(state: state)
+                        ? { queueSend($0, input: $1, state: state) } : nil,
                     stop: { Task { await thread.stop() } },
                     cancelDraftEdit: cancelDraftEdit,
-                    messageTarget: replyBar,
+                    messageTarget: replyBar(state: state),
                     cancelMessageTarget: {
                         Motion.animate { thread.replyTarget = nil }
                     },
-                    liveVoice: threadLiveVoice(isNaming: isNaming, isEditingDraft: isEditingDraft),
-                    liveVoiceSession: fieldOwner == .thread ? talk : nil,
+                    liveVoice: threadLiveVoice(isNaming: isNaming, isEditingDraft: isEditingDraft, state: state),
+                    liveVoiceSession: currentFieldOwner == .thread ? talk : nil,
                     pickQuickEdit: { label in
                         cards.setDraftEditWords(label)
-                        send(label, owner: owner, edit: edit)
+                        send(label, owner: owner, edit: edit, state: state)
                     },
-                    dictationRun: isKept ? dictations.thread : dictationRun
+                    dictationRun: isKept ? state.dictations.thread : dictationRun(state: state)
                 )
             }
-            .composerBarInsets(sideBar: sideBar, isKeyboardUp: isKeyboardUp)
+            .composerBarInsets(sideBar: sideBar, isKeyboardUp: state.isKeyboardUp)
         }
     }
 
     /// A pendant ask holds the thread's field; words he typed keep it (`AskComposer.isPendantActive`).
-    private var isFieldHeldByPendant: Bool { pendantComposer != nil && text.isEmpty }
+    private func isFieldHeldByPendant(state: RootViewState) -> Bool {
+        pendantComposer(state: state) != nil && state.text.isEmpty
+    }
 
     /// The answer he replies to, over the thread's field alone; a pendant ask in that field is not the reply.
-    private var replyBar: FieldBar.Kind? {
-        guard door.topField == nil, !isFieldHeldByPendant, let target = thread.replyTarget else { return nil }
+    private func replyBar(state: RootViewState) -> FieldBar.Kind? {
+        guard state.door.topField == nil, !isFieldHeldByPendant(state: state), let target = thread.replyTarget else {
+            return nil
+        }
         return target.question == nil ? .replying(to: "Life", quote: target.quote) : .answering(question: target.quote)
     }
 
-    private var isAnsweringQuestion: Bool {
-        if case .answering = replyBar { true } else { false }
+    private func isAnsweringQuestion(state: RootViewState) -> Bool {
+        if case .answering = replyBar(state: state) { true } else { false }
     }
 
     /// The reminder his next words are about, in the thread's field alone.
-    var changedReminder: LifeThread.ChangedReminder? {
-        door.topField == nil && !isFieldHeldByPendant ? thread.changedReminder : nil
+    func changedReminder(state: RootViewState) -> LifeThread.ChangedReminder? {
+        state.door.topField == nil && !isFieldHeldByPendant(state: state) ? thread.changedReminder : nil
     }
 
-    private var pendantComposer: PendantComposer? {
-        guard door.topField == nil, let ask = thread.heyLifeBubble, ask.sent == nil else { return nil }
+    private func pendantComposer(state: RootViewState) -> PendantComposer? {
+        guard state.door.topField == nil, let ask = thread.heyLifeBubble, ask.sent == nil else { return nil }
         switch ask.phase {
         case .listening, .transcribing:
             return PendantComposer(
@@ -205,8 +220,8 @@ extension RootView {
         }
     }
 
-    private var pendantNotice: PendantNotice? {
-        guard door.topField == nil else { return nil }
+    private func pendantNotice(state: RootViewState) -> PendantNotice? {
+        guard state.door.topField == nil else { return nil }
         if let ask = thread.heyLifeBubble, case .ended(let end) = ask.phase {
             let shown = HeyLifePresentation(ask)
             let (tone, title, subtitle): (PendantNotice.Tone, String, String) =
@@ -244,7 +259,7 @@ extension RootView {
                 dismiss: { thread.cancelHeyLife(ask: ask.id) }
             )
         }
-        if let noticeID = voiceRefusalNoticeID {
+        if let noticeID = state.voiceRefusalNoticeID {
             return PendantNotice(
                 id: noticeID,
                 tone: .info,
@@ -252,13 +267,13 @@ extension RootView {
                 subtitle: "Say Hey Life to try again.",
                 actionLabel: nil,
                 action: nil,
-                dismiss: { voiceRefusalNoticeID = nil }
+                dismiss: { state.voiceRefusalNoticeID = nil }
             )
         }
         return nil
     }
 
-    func reconcileVoiceRefusalNotice() {
+    func reconcileVoiceRefusalNotice(state: RootViewState) {
         let entries = thread.entries
         let refusals = entries.filter {
             $0.words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -268,14 +283,14 @@ extension RootView {
                     hasTurn: $0.spoken?.turn != nil,
                     failure: $0.failure)
         }
-        if seenUnverifiedRefusalIDs == nil {
+        if state.seenUnverifiedRefusalIDs == nil {
             guard !entries.isEmpty else { return }
-            seenUnverifiedRefusalIDs = Set(refusals.map(\.id))
-            voiceRefusalBaselineAt = entries.map(\.at).max()
+            state.seenUnverifiedRefusalIDs = Set(refusals.map(\.id))
+            state.voiceRefusalBaselineAt = entries.map(\.at).max()
             return
         }
-        var seen = seenUnverifiedRefusalIDs ?? []
-        let baseline = voiceRefusalBaselineAt ?? .distantPast
+        var seen = state.seenUnverifiedRefusalIDs ?? []
+        let baseline = state.voiceRefusalBaselineAt ?? .distantPast
         var newestRefusal: UUID?
         for entry in refusals where !seen.contains(entry.id) {
             seen.insert(entry.id)
@@ -283,25 +298,25 @@ extension RootView {
                 newestRefusal = entry.id
             }
         }
-        seenUnverifiedRefusalIDs = seen
+        state.seenUnverifiedRefusalIDs = seen
         if let newestRefusal {
-            voiceRefusalNoticeID = newestRefusal
+            state.voiceRefusalNoticeID = newestRefusal
         } else if let last = entries.last, !refusals.contains(where: { $0.id == last.id }) {
             // A real new ask or reply clears any previous voice-not-recognized composer notice.
-            voiceRefusalNoticeID = nil
+            state.voiceRefusalNoticeID = nil
         }
     }
 
     /// Puts `words` in the field to send or change, and focuses it.
-    func fillAsk(_ words: String) {
+    func fillAsk(_ words: String, state: RootViewState) {
         // Asked from a page without the field (a chat over search): it is on the thread.
-        if !door.hasLifeComposer { closeRootOverlays() }
-        text = words
+        if !state.door.hasLifeComposer { closeRootOverlays() }
+        state.text = words
         isAsking = true
     }
 
     func replyToAnswer(
-        _ entry: ThreadEntry, with picture: (@MainActor () async throws -> AskAttachment)?
+        _ entry: ThreadEntry, with picture: (@MainActor () async throws -> AskAttachment)?, state: RootViewState
     ) async {
         if let picture {
             // It is made after his tap: an earlier pairing's never goes to the new computer.
@@ -309,7 +324,7 @@ extension RootView {
             do {
                 let photo = try await picture()
                 guard pairing == cards.pairing else { return }
-                attachments.append(photo)
+                state.attachments.append(photo)
                 life.upload(photo, for: target, isChat: false, chat: nil)
             } catch {
                 toasts.post(.noPicture(error), about: .notice("visualPicture"), stay: .seconds(5))
@@ -324,10 +339,10 @@ extension RootView {
             thread.replyTarget = .init(entry: entry, quote: words.isEmpty ? "Life’s answer" : words)
         }
         // His pendant holds the field: the bar shows once it lets go, and the keyboard would rise over nothing.
-        if !isFieldHeldByPendant { isAsking = true }
+        if !isFieldHeldByPendant(state: state) { isAsking = true }
     }
 
-    func answerInOwnWords(_ entry: ThreadEntry, _ question: Int) {
+    func answerInOwnWords(_ entry: ThreadEntry, _ question: Int, state: RootViewState) {
         Motion.animate {
             thread.replyTarget = .init(
                 entry: entry,
@@ -335,7 +350,7 @@ extension RootView {
                     ?? "Life’s question",
                 question: question)
         }
-        if !isFieldHeldByPendant { isAsking = true }
+        if !isFieldHeldByPendant(state: state) { isAsking = true }
     }
 
     func dismissKeyboard() {
@@ -347,38 +362,38 @@ extension RootView {
     /// Lives on `RootView` (never gated on `isTopLayer` inside an individual `AskField`) so opening or closing a
     /// pushed page always clears draft text, attachments/uploads and active or writing dictation exactly once. A
     /// dictation begun in the thread goes on instead, its words and files held for the way back.
-    func handleComposerOwnerChange(from old: ComposerOwner, to new: ComposerOwner) {
-        if old == .thread, new != .thread, dictations.isThreadKept {
-            dictations.held = .init(text: text, attachments: attachments)
-            (text, attachments) = ("", [])
+    func handleComposerOwnerChange(from old: ComposerOwner, to new: ComposerOwner, state: RootViewState) {
+        if old == .thread, new != .thread, state.dictations.isThreadKept {
+            state.dictations.held = .init(text: state.text, attachments: state.attachments)
+            (state.text, state.attachments) = ("", [])
             return
         }
-        let dictationRun = dictationRun(of: old)
+        let dictationRun = dictationRun(of: old, state: state)
         if old.disarmsPendingSend(into: new) {
             dictationRun.dictation.disarmSend()
         }
         let continues = old.continuesComposer(into: new)
-        if new == .thread, let held = dictations.held {
+        if new == .thread, let held = state.dictations.held {
             if continues {
                 // The thread has a dictation of its own: the page's words join it there once written.
                 dictationRun.dictation.pause()
             } else {
-                attachments.forEach { life.uploads.remove($0.upload) }
+                state.attachments.forEach { life.uploads.remove($0.upload) }
                 dictationRun.suspend(clearProblem: true)
             }
-            text = [held.text, continues ? text : ""].filter { !$0.isEmpty }.joined(separator: " ")
-            attachments = held.attachments + (continues ? attachments : [])
-            dictations.held = nil
+            state.text = [held.text, continues ? state.text : ""].filter { !$0.isEmpty }.joined(separator: " ")
+            state.attachments = held.attachments + (continues ? state.attachments : [])
+            state.dictations.held = nil
             return
         }
         guard !continues else { return }
         let hadState =
-            activeDraftEdit != nil || !text.isEmpty || !attachments.isEmpty
+            activeDraftEdit(state: state) != nil || !state.text.isEmpty || !state.attachments.isEmpty
             || dictationRun.dictation.phase != .rest
-        if activeDraftEdit == nil, !text.isEmpty { text = "" }
-        if !attachments.isEmpty {
-            attachments.forEach { life.uploads.remove($0.upload) }
-            attachments = []
+        if activeDraftEdit(state: state) == nil, !state.text.isEmpty { state.text = "" }
+        if !state.attachments.isEmpty {
+            state.attachments.forEach { life.uploads.remove($0.upload) }
+            state.attachments = []
         }
         if hadState {
             dictationRun.suspend(clearProblem: true)
@@ -387,28 +402,29 @@ extension RootView {
 
     /// The words of a dictation whose field he left, into the thread's, or sent when he had tapped Send. A dictation
     /// for a draft or a page waits for that field (`Dictating`).
-    func landAside(_ landed: Dictation.Landed?, of run: FieldDictationRun) {
+    func landAside(_ landed: Dictation.Landed?, of run: FieldDictationRun, state: RootViewState) {
         let thread = ComposerOwner.thread.recoveryTargetKey
-        guard let landed, door.isRootVisible(.life) == false || run !== dictationRun,
-            run === dictations.page ? fieldOwner == .thread : run.dictation.recoveryTarget == thread
+        guard let landed, state.door.isRootVisible(.life) == false || run !== dictationRun(state: state),
+            run === state.dictations.page
+                ? fieldOwner(state: state) == .thread : run.dictation.recoveryTarget == thread
         else { return }
         let words = Binding(
-            get: { dictations.held?.text ?? text },
-            set: { if dictations.held == nil { text = $0 } else { dictations.held?.text = $0 } })
+            get: { state.dictations.held?.text ?? state.text },
+            set: { if state.dictations.held == nil { state.text = $0 } else { state.dictations.held?.text = $0 } })
         var isSent = false
         let hasLanded = run.land(landed, in: words, target: .composer, destination: thread) {
             words.wrappedValue = $0
             isSent = sendAside($0, of: run)
         }
-        if hasLanded, run === dictations.thread, isAwayFromLife {
-            dictations.ending = isSent ? .sent : landed.isSendAsked ? .notSent : .kept
+        if hasLanded, run === state.dictations.thread, isAwayFromLife {
+            state.dictations.ending = isSent ? .sent : landed.isSendAsked ? .notSent : .kept
         }
     }
 
     /// Sends the thread's words from wherever he is. What a tap would have to look at first stays in the field.
 
-    func showShare() {
-        guard !showsDedicatedOnboarding, !door.isTopLayer(nil, in: .life),
+    func showShare(state: RootViewState) {
+        guard !showsDedicatedOnboarding, !state.door.isTopLayer(nil, in: .life),
             !SharedInbox(folder: AppGroup.shares).waiting().isEmpty
         else { return }
         guard cards.draftEdit() == nil, cards.naming == nil else {
@@ -437,8 +453,11 @@ extension RootView {
         }
     }
 
-    func send(_ words: String, owner: ComposerOwner, edit: DraftEdit?, input: MainSessionRequest.Input? = nil) {
-        guard owner == fieldOwner, edit == activeDraftEdit else { return }
+    func send(
+        _ words: String, owner: ComposerOwner, edit: DraftEdit?, input: MainSessionRequest.Input? = nil,
+        state: RootViewState
+    ) {
+        guard owner == fieldOwner(state: state), edit == activeDraftEdit(state: state) else { return }
         // Answering a card option that needs words (or "Something else") in the shared composer: goes directly through
         // `answerTapped` with the exact card version seen, never to `ask_life` or a person.
         if let edit, case .answeringCard(let option, _) = edit.kind {
@@ -474,38 +493,39 @@ extension RootView {
         }
         // Wait until an opening Ask, Matter, or Profile overlay resolves before routing Send so words never leak into
         // the main chat or target a failed link.
-        guard !isResolvingOverlay else { return }
+        guard !isResolvingOverlay(state: state) else { return }
         // His photos and files go once Life's Mac holds every one (Send is off until then); with files, words about a
         // matter go to Life, not its conversation (`LifeThread.tell`).
-        let files = attachments.compactMap(\.sent)
-        guard files.count == attachments.count else { return }
+        let files = state.attachments.compactMap(\.sent)
+        guard files.count == state.attachments.count else { return }
         // An open Ask, Matter, or Profile sends a normal turn about that item and returns to the main chat.
-        let about = activeOverlayContext
+        let about = activeOverlayContext(state: state)
         // Typing or speaking a name while on a voice card names that voice directly instead of leaving for the main chat.
         if files.isEmpty, let about, cards.ask(about.ref)?.requestForOwner?.group == .voice,
             let handler = life.voiceNameTypedHandler
         {
-            text = ""
+            state.text = ""
             isAsking = false
             let target = life.pairedLife
             Task { _ = await handler.handle(words, target) }
             return
         }
         let screen = Onboarding.screen(
-            screenInFront, asking: onboarding.next,
-            isQuestionShown: life.isPaired && isInterviewShown && door.lifePath.isEmpty && door.modals.isEmpty)
+            screenInFront(state: state), asking: onboarding.next,
+            isQuestionShown: life.isPaired && state.isInterviewShown && state.door.lifePath.isEmpty
+                && state.door.modals.isEmpty)
         // Words alone answer the question on the bar; with files, or once it closed, they are a reply like any.
         if about == nil, files.isEmpty, let target = thread.replyTarget, let question = target.question,
             thread.answerOpenQuestion(question, in: target.entry, with: words, screen: screen, input: input)
         {
             (thread.replyTarget, thread.changedReminder) = (nil, nil)
-            text = ""
+            state.text = ""
             isAsking = false
             return
         }
         // Clear the shared composer state before popping overlays so the main thread's composer underneath never
         // briefly flashes the overlay's text or races with AskField's owner-change reset during zoom-back.
-        let sentFrom = takeComposerContext(on: screen)
+        let sentFrom = takeComposerContext(on: screen, state: state)
         let sent =
             if let about {
                 thread.tell(
@@ -518,30 +538,33 @@ extension RootView {
         if about != nil {
             // Back on Life's chat root, to see the answer come.
             closeRootOverlays()
-            door.closeAll(in: .life)
+            state.door.closeAll(in: .life)
         } else if screen.tab == Onboarding.setupInterviewTab {
             onboarding.answer(.setupInterview, isLeft: false)
         }
     }
 
     /// Both Send and Queue need the reply or reminder that was visible before the field folded.
-    private func takeComposerContext(on screen: MainSessionScreen) -> MainSessionScreen {
+    private func takeComposerContext(on screen: MainSessionScreen, state: RootViewState) -> MainSessionScreen {
         let context = thread.replying(on: screen)
         (thread.replyTarget, thread.changedReminder) = (nil, nil)
-        text = ""
+        state.text = ""
         isAsking = false
-        attachments = []
+        state.attachments = []
         return context
     }
 
-    private func queueSend(_ words: String, input: MainSessionRequest.Input? = nil) {
-        guard fieldOwner == .thread, activeDraftEdit == nil, thread.replyTarget?.question == nil else { return }
-        let files = attachments.compactMap(\.sent)
-        guard files.count == attachments.count else { return }
+    private func queueSend(_ words: String, input: MainSessionRequest.Input? = nil, state: RootViewState) {
+        guard fieldOwner(state: state) == .thread, activeDraftEdit(state: state) == nil,
+            thread.replyTarget?.question == nil
+        else { return }
+        let files = state.attachments.compactMap(\.sent)
+        guard files.count == state.attachments.count else { return }
         let screen = Onboarding.screen(
-            screenInFront, asking: onboarding.next,
-            isQuestionShown: life.isPaired && isInterviewShown && door.lifePath.isEmpty && door.modals.isEmpty)
-        let sentFrom = takeComposerContext(on: screen)
+            screenInFront(state: state), asking: onboarding.next,
+            isQuestionShown: life.isPaired && state.isInterviewShown && state.door.lifePath.isEmpty
+                && state.door.modals.isEmpty)
+        let sentFrom = takeComposerContext(on: screen, state: state)
         Motion.animate(Motion.turn) {
             _ = thread.queueAsk(words, files: files, screen: sentFrom, input: input)
         }

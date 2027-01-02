@@ -58,12 +58,17 @@ test("the page the phone draws for Windows has its setup page's own words", () =
     join(LIFE_CODE_DIR, setup, "setup-steps.js"),
     "utf8"
   ).replaceAll(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, "");
+  const helpers = readFileSync(
+    join(LIFE_CODE_DIR, setup, "setup-steps-helpers.js"),
+    "utf8"
+  ).replaceAll(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, "");
   const index = readFileSync(join(LIFE_CODE_DIR, setup, "index.html"), "utf8");
   const windows = [
     ...onWindows.matchAll(/title: "([^"]+)", button: "([^"]+)"/g),
   ];
   expect(windows).toHaveLength(2);
-  const answers = /const backupAnswerOf = [\s\S]*?\n\};/.exec(steps)?.[0] ?? "";
+  const answers =
+    /const backupAnswerOf = [\s\S]*?\n\};/.exec(helpers)?.[0] ?? "";
   for (const [, title, button] of windows) {
     expect(steps).toContain(`<h2 class="q">${title}</h2>`);
     expect(answers).toContain(`return "${button}";`);

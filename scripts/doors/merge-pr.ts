@@ -30,19 +30,19 @@ import type { PrMergeInput } from "./merge-pr-checks";
 import {
   checkPrForMerge,
   gh,
-  isOpenIssueJson,
   issueReaderOf,
   parseJson,
 } from "./merge-pr-checks";
-import { FULL_SHA, isStrictPath, reviewEvidenceOf } from "./merge-pr-review";
+import { FULL_SHA, reviewEvidenceOf } from "./merge-pr-review";
 import { doorMergeMessageOf, reviewedLandingMessageOf } from "./merge-trace";
 import {
   createGitHubStaticGateReader,
   ensureStaticCheckForMerge,
 } from "./static-gate";
 
-export type { PrMergeInput };
-export { checkPrForMerge, isOpenIssueJson, isStrictPath, reviewEvidenceOf };
+export type { PrMergeInput } from "./merge-pr-checks";
+export { checkPrForMerge, isOpenIssueJson } from "./merge-pr-checks";
+export { isStrictPath, reviewEvidenceOf } from "./merge-pr-review";
 
 const SHORT_SHA_LEN = 12;
 const WHITESPACE = /\s+/u;

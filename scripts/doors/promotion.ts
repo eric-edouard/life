@@ -50,6 +50,14 @@ import {
 import { followSpare, withdrawSpare } from "./promotion-spare";
 import type { PromotionState } from "./promotion-state";
 import { readState, save, shortOf } from "./promotion-state";
+import {
+  reconcileWrites,
+  repinAfterHotfix,
+  resumePublishing,
+  runLocal,
+  dispatchHostedRun,
+  approveOrDispatch,
+} from "./promotion-steps";
 import { readSwiftReceipt, SWIFT_WAIT_MS } from "./promotion-swift";
 import { hasVersionTag } from "./promotion-version";
 
@@ -113,15 +121,6 @@ const fail = (
   failCandidate(io, state, why, detail, kind, heldCaseFixes);
 
 /** Reconciles an interrupted promotion or sync write once against the remote. */
-import {
-  reconcileWrites,
-  repinAfterHotfix,
-  resumePublishing,
-  runLocal,
-  dispatchHostedRun,
-  approveOrDispatch,
-} from "./promotion-steps";
-
 const isBatchDue = (
   io: Io,
   state: PromotionState,

@@ -9,6 +9,8 @@ import { isBackupSet, isKeyUnread } from "./setup-state.js";
 /**
  * @typedef {import("./setup-state.js").ActivityPhone} ActivityPhone
  * @typedef {import("./setup-state.js").ActivityScan} ActivityScan
+ * @typedef {import("./setup-state.js").SetupFlowLine} SetupFlowLine
+ * @typedef {import("./setup-state.js").SetupPageState} SetupPageState
  * @param {ActivityScan} scan
  * @param {ActivityPhone[]} phones
  */
@@ -42,8 +44,10 @@ export function activityScanPage(scan, phones) {
 }
 
 /** Each Claude attempt owns its command, and the helper alone says when it waited too long. Retry starts on the failed
- * line with a fresh signal. */
+ * line with a fresh signal.
+ * @param {{ command: (args: string[], input?: string, onLine?: (line: string) => void, signal?: AbortSignal) => Promise<{ aborted?: boolean, code: number, error?: string }>, draw: () => void }} ctx */
 export const createClaudeLines = ({ command, draw }) => {
+  /** @type {SetupFlowLine} */
   const install = {
     fix: "Try again",
     run: () => run(install, ["sign-in", "claude", "install"]),
@@ -51,6 +55,7 @@ export const createClaudeLines = ({ command, draw }) => {
     wait: "Checking…",
     why: "Life couldn’t install Claude Code.",
   };
+  /** @type {SetupFlowLine} */
   const login = {
     fix: "Try again",
     help: "Finish signing in with Claude Pro or Max in your browser. If no tab opens, use the link below when it appears.",
@@ -59,6 +64,7 @@ export const createClaudeLines = ({ command, draw }) => {
     wait: "Waiting for Claude…",
     why: "Claude didn’t confirm your sign-in.",
   };
+  /** @param {SetupFlowLine} line @param {string[]} args */
   const run = async (line, args) => {
     const controller = new AbortController();
     line.controller = controller;
@@ -262,27 +268,39 @@ export const mixedSpeechHtml = (rawState) => {
   return `<div class="say"><b>${esc(cloud)}</b> use cloud transcription, even if not selected. <b>${esc(list.format(computer.localLanguages))}</b> stay on this PC.</div><div class="priv">Sent to Microsoft Azure via OpenRouter, charged by use. Audio isn’t normally stored after processing. Vocabulary hints may include names.</div>`;
 };
 
+/** @param {SetupPageState} S */
 const langsAnswerOf = (S) => {
   if (speechScopeOf(S) === "hybrid") {
     if (!S.voiceKeySet) {
       return null;
     }
-    return S.saveWhy ? "Try again" : "Use local and cloud transcription";
+    return S.saveWhy !== "" ? "Try again" : "Use local and cloud transcription";
   }
-  if (S.computer?.speech && S.speechChoice !== "mai") {
-    if (S.saveWhy) {
+  if (
+    S.computer !== false &&
+    S.computer !== null &&
+    S.computer.speech !== false &&
+    S.computer.speech !== undefined &&
+    S.speechChoice !== "mai"
+  ) {
+    if (S.saveWhy !== "") {
       return "Try again";
     }
-    if (S.speechChoice === S.computer.speech.recheck) {
+    if (
+      typeof S.computer.speech === "object" &&
+      S.speechChoice === S.computer.speech.recheck
+    ) {
       return "Check this model";
     }
-    return S.speechChoice === S.computer.speech.model
+    return typeof S.computer.speech === "object" &&
+      S.speechChoice === S.computer.speech.model
       ? "Use this model"
       : "Install on this PC";
   }
   return S.voiceKeySet ? "Use cloud transcription" : null;
 };
 
+/** @param {{ S: SetupPageState, aiIntegration?: () => { state?: string } | undefined }} ctx */
 const aiStepAnswerOf = ({ S, aiIntegration }) => {
   if (S.confirmingDeepSeek === true) {
     return "Continue with OpenRouter";
@@ -293,7 +311,7 @@ const aiStepAnswerOf = ({ S, aiIntegration }) => {
   if (
     S.app?.started === true &&
     S.flows.ai?.running !== true &&
-    (S.needsAI !== true || S.keepsAI === true || !S.flows.ai?.why) &&
+    (S.needsAI !== true || S.keepsAI === true || !(S.flows.ai?.why ?? "")) &&
     aiIntegration?.()?.state === "working"
   ) {
     return "Continue";

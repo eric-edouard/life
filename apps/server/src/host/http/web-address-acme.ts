@@ -5,7 +5,7 @@ import { join } from "node:path";
 import type { MacRequest } from "@life/web-relay/wire";
 import { crypto as acmeCrypto, Client, directory } from "acme-client";
 
-import { clock } from "../../core/clock";
+import { clock, DAY } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { SECRET_DIRS, writePrivate } from "../../core/secret";
@@ -300,7 +300,7 @@ let watchedAt = 0;
 export const watchTransparencyIfDue = async (
   priorFailure: unknown
 ): Promise<void> => {
-  if (clock().getTime() - watchedAt < 86_400_000) {
+  if (clock().getTime() - watchedAt < DAY) {
     return;
   }
   try {
