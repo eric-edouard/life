@@ -347,6 +347,7 @@ struct RootView: View {
         // flash of chat and zero keyboard autofocus.
         // Developer reporting: a pairing's states until its first sync, onboarding over or not.
         .modifier(PairingReports())
+        .modifier(VaultStatusRefresh())
         .onChange(of: capture.cardPushes) {
             cardPushed()
         }

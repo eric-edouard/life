@@ -28,14 +28,14 @@ struct VaultPage: View {
     @State private var revokeStatusLine: String?
 
     var body: some View {
-        let total = shown?.count ?? vault.savedLogins.available()?.count
+        let total = shown?.count ?? vault.status?.logins
         let count = total ?? 0
         SettingsPageScaffold(
             title: "Your Vault", question: "On this \(DestinationCopy.device), behind \(behind). You approve each use.",
             ask: .security
         ) {
             if let storeError { SettingsNoteLine(text: storeError) }
-            VaultSyncSection { refreshVault() }
+            VaultSyncSection { vault.revision += 1 }
             if PhoneServices.keepsPaymentCards {
                 SettingsGroupTitle(title: "Cards")
                 ForEach(cards, content: cardRow)
@@ -49,7 +49,9 @@ struct VaultPage: View {
             if isPasswordKept { passwordRow }
             if passwordDeleteFailed { SettingsNoteLine(text: "Couldn’t delete the computer password. Try again.") }
             // "None yet" would deny the password shown right above it.
-            if total == nil {
+            if total == nil, vault.status == nil {
+                SettingsNoteLine(text: "Checking…")
+            } else if total == nil {
                 SettingsNoteLine(text: "Couldn’t read saved logins.")
             } else if count == 0, !isPasswordKept {
                 Text("None yet. When Life asks you to sign in somewhere, tap Save login there.")
@@ -111,7 +113,7 @@ struct VaultPage: View {
             }
             refreshVault()
         }
-        .onChange(of: vault.additions) {
+        .onChange(of: vault.revision) {
             refreshVault()
         }
         .onChange(of: phase) { if phase == .background { shown = nil } }
@@ -244,7 +246,7 @@ struct VaultPage: View {
                     action: "Delete", isDestructive: true
                 ) {
                     passwordDeleteFailed = life.pairedComputer != link || !life.unlock.forget(for: link)
-                    if !passwordDeleteFailed { passwordLink = nil }
+                    if !passwordDeleteFailed { passwordLink = nil; vault.revision += 1 }
                 }), zoom: .system)
     }
 
@@ -269,7 +271,7 @@ struct VaultPage: View {
                     action: "Delete", isDestructive: true
                 ) {
                     guard vault.savedCards.delete(card) else { storeError = "Couldn’t delete this card."; return }
-                    refreshVault()
+                    vault.revision += 1
                 }), zoom: .system)
     }
 
@@ -300,7 +302,7 @@ struct VaultPage: View {
                     isDestructive: true
                 ) {
                     guard vault.savedLogins.delete(login) else { storeError = "Couldn’t delete this login."; return }
-                    refreshVault()
+                    vault.revision += 1
                 }), zoom: .system)
     }
 }

@@ -12,7 +12,10 @@ struct OwnerCodesPage: View {
     @State private var deleting: OwnerCodes.Item?
     private var codes: OwnerCodes { messaging.codes }
 
-    private var unlockTitle: String? {
+    @State private var unlockTitle: String?
+    @State private var hasChecked = false
+
+    @concurrent nonisolated private static func readUnlockTitle() async -> String? {
         let context = LAContext()
         guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) else { return nil }
         switch context.biometryType {
@@ -76,7 +79,9 @@ struct OwnerCodesPage: View {
                 Button("Lock now") { codes.lock() }
             } else {
                 SettingsNoteLine(text: "\(codes.items.count) on this device · Locked")
-                if let unlockTitle {
+                if !hasChecked {
+                    SettingsNoteLine(text: "Checking…")
+                } else if let unlockTitle {
                     Button(unlockTitle) { perform { await codes.unlock() } }.buttonStyle(.pill(.filled))
                 } else {
                     SettingsNoteLine(
@@ -100,6 +105,13 @@ struct OwnerCodesPage: View {
             }
         }
         .disabled(codes.busy)
+        .task(id: phase) {
+            guard phase == .active else { return }
+            let title = await Self.readUnlockTitle()
+            guard !Task.isCancelled else { return }
+            unlockTitle = title
+            hasChecked = true
+        }
         .onDisappear { clear() }
         .onChange(of: phase) { if phase == .background { clear() } }
         .onChange(of: codes.unlocked) { if !codes.unlocked { key = ""; selected = nil; deleting = nil } }

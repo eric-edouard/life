@@ -197,6 +197,7 @@ extension LifeStore {
     private func savePendingLogin(ref: String) async {
         let isSaved = await vault.savedLogins.savePending(
             ref: ref, reason: "Update the login saved on this \(DestinationCopy.phone)", now: now())
+        if isSaved { vault.additions += 1 }
         toasts.post(
             Toast(mark: isSaved ? .tick : .close, isDone: isSaved, title: isSaved ? "Login saved" : "Login not saved"),
             about: .loginSaveOffer, stay: .seconds(3.5))

@@ -1,7 +1,7 @@
 import LocalAuthentication
 
 /// Hardware determines the words. Enrollment and lockout are checked afresh on each visit.
-public struct PhoneBiometry: Sendable {
+public struct PhoneBiometry: Equatable, Sendable {
     public enum Sensor: String, Sendable {
         case touch = "Touch ID"
         case face = "Face ID"

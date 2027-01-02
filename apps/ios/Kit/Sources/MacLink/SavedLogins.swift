@@ -212,7 +212,7 @@ public struct SavedLogin: Identifiable, Hashable, Sendable {
     /// Every saved login, from attributes alone: no Face ID.
     public func list() -> [SavedLogin] { available() ?? [] }
 
-    public func available(requireComplete: Bool = false) -> [SavedLogin]? {
+    nonisolated public func available(requireComplete: Bool = false) -> [SavedLogin]? {
         let (status, result) = items.copyMatching(Self.listQuery)
         if status == errSecItemNotFound { return [] }
         guard status == errSecSuccess, let rows = result as? [[String: Any]] else { return nil }

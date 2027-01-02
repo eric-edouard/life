@@ -3,6 +3,7 @@ import Foundation
 import LifeThreadState
 import LifeTransport
 import LifeWire
+import LocalAuthentication
 import MacLink
 import Observation
 import Security
@@ -76,6 +77,26 @@ private func view(isOn: Bool = true, isLocked: Bool? = true) throws -> SettingsV
         unlockedFor: .milliseconds(20), busyFor: .milliseconds(20))
     store.paired(link)
     return (store, passwords)
+}
+
+@MainActor @Test func drawingUnlockUsesOnlyMetadataAndActionsStillCheckTheKeychain() async throws {
+    let items = Keychain()
+    let (store, passwords) = phone(items)
+    let on = try view(isOn: true)
+    #expect(await store.save("made-up") { nil } == .kept)
+    #expect(await passwords.readPresence(for: link) == true)
+    items.blocksMetadata.withLock { $0 = true }
+    #expect(await passwords.readPresence(for: link) == nil)
+    items.blocksMetadata.withLock { $0 = false }
+    passwords.forget(link)
+    let unavailable = PhoneBiometry(type: .none, canEvaluate: false, error: nil)
+    #expect(store.displayState(on, biometry: unavailable).isReady)
+    #expect(!store.state(on).isReady)
+    await store.refreshPasswordPresence()
+    #expect(store.memory.hasPassword)
+    #expect(!store.displayState(on, biometry: unavailable).isReady)
+    #expect(await store.save("replacement") { nil } == .kept)
+    #expect(store.displayState(on, biometry: unavailable).isReady)
 }
 
 /// One try that the computer answers `outcome`.

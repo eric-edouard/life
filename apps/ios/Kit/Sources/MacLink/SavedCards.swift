@@ -35,7 +35,7 @@ public struct SavedCard: Identifiable, Hashable, Sendable {
     /// Every saved card, from attributes alone: no Face ID.
     public func list() -> [SavedCard] { available() ?? [] }
 
-    public func available(requireComplete: Bool = false) -> [SavedCard]? {
+    nonisolated public func available(requireComplete: Bool = false) -> [SavedCard]? {
         let (status, result) = items.copyMatching(Self.listQuery)
         if status == errSecItemNotFound { return [] }
         guard status == errSecSuccess, let rows = result as? [[String: Any]] else { return nil }

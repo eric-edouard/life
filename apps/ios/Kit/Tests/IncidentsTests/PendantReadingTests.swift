@@ -184,6 +184,9 @@ private func reading(
             StorageState(oldestPage: 0, newestPage: 100, session: 1, freePages: 0, totalPages: 40_000), at: now - 6)
         let full = reading(status)
         #expect(full.state == .full)
+        #expect(CaptureCondition.isConnectedAndFull(status))
+        status.connection = .bluetoothOff
+        #expect(!CaptureCondition.isConnectedAndFull(status))
         #expect(full.isFlag && full.conditions == [.pendantStorageFull])
     }
 

@@ -43,6 +43,7 @@ struct ConnectionAndSetupTiles: View {
     static let drawn = [SettingsMap.unlockFromPhone, SettingsMap.screenOnPhone, openAtLogin]
     private static let openAtLogin = "openAtLogin"
 
+    @Environment(VaultStore.self) private var vault
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<IntegrationList>.self) private var integrations
     @Environment(ReadStore<SettingsView>.self) private var settings
@@ -65,10 +66,11 @@ struct ConnectionAndSetupTiles: View {
                 zooming: { door.openSettings(.computerSetup, zoom: .from($0)) }
             ) { ComputerPlacePicture(what: .steps(setup.steps.map(\.mark))) }
             unlockFromPhoneControl {
-                let unlockState = life.unlock.state(view)
+                let unlockState = vault.unlockStatus(view)
                 PlaceSettingTile(
                     key: SettingsMap.unlockFromPhone,
-                    words: unlockState.isOpen ? unlockState.summary : "With \(PhoneBiometry.current.name)",
+                    words: unlockState.isOpen
+                        ? unlockState.summary : "With \(vault.status?.biometry.name ?? "biometrics")",
                     missing: { _ in unlockState.isReady ? nil : unlockState.summary }
                 ) { _ in ComputerPlacePicture(what: .unlock) }
             }

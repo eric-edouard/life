@@ -38,6 +38,7 @@ struct ComputerPage: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.isTopLayer) private var isTopLayer
+    @Environment(VaultStore.self) private var vault
     @Environment(LifeStore.self) private var life
     @Environment(HostUpdates.self) private var hostUpdates
     @Environment(ReadStore<SettingsView>.self) private var settings
@@ -67,7 +68,7 @@ struct ComputerPage: View {
         } picture: {
             VStack(spacing: Metrics.Spacing.xl) {
                 ComputerControls(
-                    state: state, unlock: life.unlock.state(settings.value),
+                    state: state, unlock: vault.unlockStatus(settings.value),
                     canUnlock: PhoneServices.canUnlockComputer, isOutOfReach: isLost,
                     phase: life.unlock.phase, trouble: life.unlock.trouble,
                     isLeftTyped: life.unlock.memory.isLeftTyped, tapUnlock: tapUnlock,
