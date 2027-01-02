@@ -16,6 +16,7 @@ import type {
 } from "../../host/http/tools/shared-write";
 import { ACTS_ON_HIS_WORDS, inputAt } from "../../host/http/tools/shared-write";
 import { SHARED_WRITES } from "../../host/http/tools/shared-writes";
+import { canSignInNow } from "../../memory/asks/access";
 import { BLOCKS, blockGuideOf } from "../../wire/answer-blocks";
 import { readSpokenEvidence } from "../main-session/spoken-evidence";
 import { isReadingThisLife } from "../runtimes/connector-reads";
@@ -114,7 +115,7 @@ export function readsServerOf(
   ].filter(
     (t) => t.allowedAgentRoles.includes(role) && t.isOffered?.() !== false
   );
-  if (!allowed.some((tool) => tool.name === "read_signed_in_site")) {
+  if (role !== "worker" || !canSignInNow()) {
     server.pages.set(
       "signin",
       role === "main"
