@@ -153,10 +153,8 @@ const passwordOf = (target: { password?: string }) =>
 
 /** This computer's one recovery key: the one it has, else a new one. A key that can't be read throws, never replaced. */
 function recoveryKeyOf(): string {
-  const kept = existsSync(SECRETS.backupKey)
-    ? readFileSync(SECRETS.backupKey, "utf-8").trim()
-    : "";
-  if (kept) return kept;
+  const kept = readRecoveryKey();
+  if (kept !== undefined) return kept;
   const key = randomBytes(32).toString("base64url");
   writeSecret("backupKey", key);
   return key;
@@ -195,6 +193,12 @@ function startBackup(
   });
   return key;
 }
+
+/** This computer's recovery key, or none: whether anyone keeps it elsewhere or not. */
+const readRecoveryKey = (): string | undefined =>
+  (existsSync(SECRETS.backupKey)
+    ? readFileSync(SECRETS.backupKey, "utf-8").trim()
+    : "") || undefined;
 
 /** The key he hasn't saved yet, for setup's window on this computer alone; refused once he said he saved it. */
 function readUnsavedKey(): string {
@@ -709,6 +713,7 @@ export {
   foldersToOffer,
   isBackupReady,
   passwordOf,
+  readRecoveryKey,
   readUnsavedKey,
   saidKeySaved,
   startBackup,

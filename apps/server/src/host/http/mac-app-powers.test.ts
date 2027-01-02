@@ -117,6 +117,7 @@ const closed = [
   ["POST", "/reporting/phone"],
   ["POST", "/backup/start"],
   ["POST", "/backup/key-saved"],
+  ["POST", "/recovery-key"],
 ] as const;
 
 test("signed callers on the public port: both tool doors, device powers, revoke and contradictory grants", async () => {

@@ -29,6 +29,8 @@ export const Stored = z.object({
       phone: z.literal(true).optional(),
       // Existing Mac-link proof: its endpoint ids remain transport authorization; revoking the client drops them.
       phoneIds: z.array(z.string()).optional(),
+      /** The recovery key this phone said it keeps, by its id: it is told that one no more (`mayAskForRecoveryKey`). */
+      recoveryKeyId: z.string().optional(),
       redirects: z.array(z.string()),
       /** Least-privilege satellite collector authorization from single-use satellite proof, never an ordinary code. */
       satellite: z.literal(true).optional(),
@@ -503,6 +505,31 @@ export function isPhoneClient(s: Stored, clientId: string): boolean {
     client?.phoneIds?.some((id) => s.phoneIds?.includes(id)) === true
   );
 }
+
+/** Whether this pairing may still be told the recovery key: a phone kept here that hasn't said it has that key. */
+export function mayAskForRecoveryKey(clientId: string, keyId: string): boolean {
+  const s = readOAuthState();
+  return (
+    Object.hasOwn(s.clients, clientId) &&
+    isPhoneClient(s, clientId) &&
+    s.clients[clientId]?.recoveryKeyId !== keyId
+  );
+}
+
+/** This phone keeps that key. Kept on its own pairing, so unpairing it takes this along. */
+export const recordRecoveryKeyKept = (clientId: string, keyId: string) =>
+  updateOAuthState((s) => {
+    const client = s.clients[clientId];
+    return client === undefined
+      ? s
+      : {
+          ...s,
+          clients: {
+            ...s.clients,
+            [clientId]: { ...client, recoveryKeyId: keyId },
+          },
+        };
+  });
 
 /** A satellite collector client is authorized only by the single-use satellite pairing proof (never phone or agent). */
 export function isSatelliteClient(s: Stored, clientId: string): boolean {
