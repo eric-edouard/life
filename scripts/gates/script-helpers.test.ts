@@ -212,7 +212,7 @@ const jobSchema = z.object({
   steps: z.array(
     z.object({
       id: z.string().optional(),
-      env: z.unknown().optional(),
+      env: z.record(z.string(), z.unknown()).optional(),
       if: z.string().optional(),
       run: z.string().optional(),
       uses: z.string().optional(),
