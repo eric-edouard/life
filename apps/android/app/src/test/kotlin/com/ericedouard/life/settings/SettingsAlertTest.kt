@@ -164,6 +164,16 @@ class SettingsAlertTest {
         assertEquals(emptyList<String>(), facts(view(mapOf("ai" to "broken")), from("ai", Integration.State.WaitingOnUser, unread)).ids())
     }
 
+    // A failed disk probe beside data Life holds is no refusal.
+    @Test fun anAccessLifeCouldNotCheckIsNoAlert() {
+        val unread = noAccess.map { it.copy(isUnread = true) }
+        val unsure = from("source:imessage", Integration.State.Connecting, unread, "12 messages")
+        assertEquals(emptyList<String>(), facts(view(mapOf("permission:full_disk_access" to "unknown")), unsure).ids())
+        // A confirmed refusal still says so, even beside one that couldn't be checked.
+        val lost = from("source:notes", Integration.State.WaitingOnUser, noAccess, "3 notes")
+        assertEquals(listOf("access"), facts(view(mapOf("permission:full_disk_access" to "broken")), unsure, lost).ids())
+    }
+
     @Test fun openingAStepOnTheComputerDoesNotSettleIt() {
         val open = facts(view(mapOf("backup" to "waiting"), mapOf("backup" to true)))
         assertEquals(listOf(SettingsAlert.BackupStopped), open.alerts())

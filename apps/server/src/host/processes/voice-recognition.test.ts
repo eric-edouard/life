@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import {
   existsSync,
   mkdirSync,
@@ -11,14 +11,22 @@ import { join } from "node:path";
 
 import { MIN } from "../../core/clock";
 import {
+  readSettings,
+  SETTINGS,
+  setSettings,
+  writeSettings,
+} from "../../core/settings";
+import {
   canRecognize,
   isCapable,
   speechModeOf,
 } from "../platform/computer-facts";
-import { hostPlatformFor } from "../platform/host-platform";
+import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
+import { keepRunning, MAC_JOBS, plistOf } from "../platform/launchd-mac";
 import type { SpeechServiceRecord } from "../platform/speech-install";
 import {
   readSpeechRecord,
+  recordInstallFailed,
   recordInstalling,
   recordStarting,
 } from "../platform/speech-install";
@@ -34,8 +42,13 @@ import {
   serverEnvOf,
   VOICE_LAUNCHES,
   voiceRun,
+  voiceStart,
 } from "./voice";
-import { recognitionOfRecord, voiceRecognitionOf } from "./voice-recognition";
+import {
+  recognitionOfRecord,
+  retryFailedSpeech,
+  voiceRecognitionOf,
+} from "./voice-recognition";
 
 const withHome = async (run: (home: string) => Promise<void> | void) => {
   const home = mkdtempSync(join(tmpdir(), "recognition-"));
@@ -100,27 +113,31 @@ test("the speech service's mode follows the computer and his choice, both ways",
   ]);
 });
 
+const recognitionInputs = (support: string, windows: boolean): VoiceInputs => ({
+  at: { helpers: "", resources: "", serverEnv: "", support },
+  backups: false,
+  build: "",
+  capable: false,
+  extra: {},
+  openRouterKey: "test-key",
+  publicUrl: "",
+  recognizes: true,
+  secrets: {},
+  speakers: true,
+  transcriber: "mai",
+  windows,
+});
+
 test("what recognition is doing reads as one state", async () => {
   await withHome(async (home) => {
-    const v = (o: Partial<VoiceInputs> = {}): VoiceInputs => ({
-      at: { helpers: "", resources: "", serverEnv: "", support: home },
-      backups: false,
-      build: "",
-      capable: false,
-      extra: {},
-      openRouterKey: "test-key",
-      publicUrl: "",
-      recognizes: true,
-      secrets: {},
-      speakers: true,
-      transcriber: "mai",
-      windows: true,
-      ...o,
-    });
+    const inputs = recognitionInputs(home, true);
     const read = (o: Partial<VoiceInputs>, isAnswering = false) =>
-      voiceRecognitionOf(v(o), {
-        isAnswering: () => Promise.resolve(isAnswering),
-      });
+      voiceRecognitionOf(
+        { ...inputs, ...o },
+        {
+          isAnswering: () => Promise.resolve(isAnswering),
+        }
+      );
     expect(await read({}, true)).toEqual({
       mode: "recognition",
       state: "ready",
@@ -142,10 +159,13 @@ test("what recognition is doing reads as one state", async () => {
     expect(await read({ transcriber: "hybrid" })).toEqual(notInstalled);
     // Recognition ran for the cloud before he chose local speech: its old start says nothing of that.
     expect(
-      await voiceRecognitionOf(v({ transcriber: "local" }), {
-        now: 100 * MIN,
-        record: { at: 0, startedAt: 0, starts: 1, state: "starting" },
-      })
+      await voiceRecognitionOf(
+        { ...inputs, transcriber: "local" },
+        {
+          now: 100 * MIN,
+          record: { at: 0, startedAt: 0, starts: 1, state: "starting" },
+        }
+      )
     ).toEqual(notInstalled);
   });
   const now = 100 * MIN;
@@ -333,4 +353,140 @@ test("speech-models-consent: fresh Mac requires consent, existing installed Mac 
   } finally {
     rmSync(support, { force: true, recursive: true });
   }
+});
+
+test("Try again starts a failed speech service over once, and leaves every other one alone", async () => {
+  await withHome(async (support) => {
+    const home = join(support, "identity");
+    const inputs = {
+      ...recognitionInputs(support, false),
+      speechModelsConsent: true,
+    };
+    let reloads = 0;
+    const reload = () => {
+      reloads += 1;
+      return Promise.resolve();
+    };
+    const offline = { isAnswering: () => Promise.resolve(false), isOwn: true };
+    const tap = (o: Partial<VoiceInputs> = {}) =>
+      retryFailedSpeech({ ...inputs, ...o }, reload, offline);
+    expect(await tap()).toBe(false);
+    recordInstallFailed(home, "The speech download didn’t finish.");
+    expect(await tap({ recognizes: false })).toBe(false);
+    expect(await tap({ speakers: false })).toBe(false);
+    expect(await tap({ speechModelsConsent: false })).toBe(false);
+    expect(
+      await retryFailedSpeech(inputs, reload, { ...offline, isOwn: false })
+    ).toBe(false);
+    expect(
+      await retryFailedSpeech(inputs, reload, {
+        ...offline,
+        isAnswering: () => Promise.resolve(true),
+      })
+    ).toBe(false);
+    expect(reloads).toBe(0);
+    const failed = () => Promise.reject(new Error("bootstrap failed"));
+    await expect(retryFailedSpeech(inputs, failed, offline)).rejects.toThrow(
+      "bootstrap failed"
+    );
+    expect(readSpeechRecord(home)?.state).toBe("failed");
+    expect(await tap()).toBe(true);
+    expect(await tap()).toBe(false);
+    expect(reloads).toBe(1);
+    expect(readSpeechRecord(home)).toMatchObject({
+      failures: 1,
+      state: "installing",
+    });
+    recordInstallFailed(home, "No connection");
+    expect(
+      await retryFailedSpeech(inputs, reload, {
+        ...offline,
+        isAnswering: () => {
+          recordInstalling(home, "Downloading…");
+          return Promise.resolve(false);
+        },
+      })
+    ).toBe(false);
+    expect(reloads).toBe(1);
+    recordInstallFailed(home, "No connection");
+    await retryFailedSpeech(
+      inputs,
+      () => {
+        recordStarting(home);
+        return Promise.resolve();
+      },
+      offline
+    );
+    expect(readSpeechRecord(home)?.state).toBe("starting");
+  });
+});
+
+test("Try again while a start is past identity still reloads only speech after a slow stop", async () => {
+  await withHome(async (support) => {
+    const at = { helpers: "", resources: "", serverEnv: "", support };
+    const home = join(support, "identity");
+    const before = readSettings();
+    const spies = [
+      spyOn(hostPlatform, "isCapableHere").mockReturnValue(true),
+      spyOn(hostPlatform, "canRecognizeHere").mockReturnValue(true),
+      spyOn(MAC_JOBS, "isKeptAs").mockResolvedValue(true),
+    ];
+    const calls: string[] = [];
+    const retries: ReturnType<typeof voiceStart>[] = [];
+    const ops = {
+      keep: (job: string, dir: string, args: string[]) =>
+        keepRunning(job, dir, args, {
+          exec: (cmd) => {
+            calls.push(job, cmd[1] ?? "");
+            return Promise.reject(new Error("stop timed out"));
+          },
+          execOk: (cmd) => {
+            calls.push(cmd[1] ?? "");
+            return Promise.resolve("");
+          },
+        }),
+      loaded: () => Promise.resolve(true),
+      stop: (job: string) => {
+        if (job === "voice-identity") throw new Error("unprotected stop");
+        return Promise.resolve();
+      },
+    };
+    try {
+      setSettings({
+        search: { semanticModel: false },
+        voice: { speechModelsConsent: true, transcriber: "local" },
+      });
+      recordInstallFailed(home, "No connection");
+      const first = await voiceStart(at, {
+        ...ops,
+        stop: async (job) => {
+          await ops.stop(job);
+          if (job !== "voice-embedder") return;
+          retries.push(
+            voiceStart(at, {
+              ...ops,
+              retryFailedSpeech: (inputs, reload) =>
+                retryFailedSpeech(inputs, reload, {
+                  isAnswering: () => Promise.resolve(false),
+                  isOwn: true,
+                }),
+            })
+          );
+        },
+      });
+      expect(first.identity).toBe("running");
+      expect((await retries[0])?.identity).toBe("restarted");
+      expect(calls).toEqual([
+        "voice-identity",
+        "bootout",
+        "enable",
+        "bootstrap",
+      ]);
+      expect(readSpeechRecord(home)?.state).toBe("installing");
+    } finally {
+      for (const spy of spies) spy.mockRestore();
+      writeSettings(SETTINGS, before);
+      rmSync(plistOf("voice-identity", "", []).path, { force: true });
+    }
+  });
 });

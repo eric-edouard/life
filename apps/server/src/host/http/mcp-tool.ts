@@ -73,6 +73,7 @@ export {
   withinBudgetOf,
 } from "./mcp-tool-format";
 export type {
+  AgentToolRole,
   ConnectorTool,
   LifeServer,
   Tool,
@@ -236,10 +237,12 @@ async function answer(
 /** Agent defaults apply before the reader runs; owner paging is only what its app asked for. */
 const pageArgsOf = (
   page: CollectionPage | undefined,
-  isBudgeted: boolean
+  isBudgeted: boolean,
+  defaultAgentLimit?: number
 ): CollectionPage => ({
   cursor: page?.cursor,
-  limit: page?.limit ?? (isBudgeted ? AGENT_PAGE : undefined),
+  limit:
+    page?.limit ?? (isBudgeted ? (defaultAgentLimit ?? AGENT_PAGE) : undefined),
 });
 
 /**
@@ -313,12 +316,15 @@ export function tool<S extends z.ZodObject>(
   const budget = def.budget ?? READ_BUDGET;
   const isBudgetedOn = (agent: string | undefined) =>
     server.mode !== "connector" || agent !== undefined;
+  const isLoadedAtStart =
+    def.isLoadedAtStart === true ||
+    (Array.isArray(def.isLoadedAtStart) &&
+      server.agentRole !== undefined &&
+      def.isLoadedAtStart.includes(server.agentRole));
   server.mcp.registerTool(
     name,
     {
-      ...(def.isLoadedAtStart === true
-        ? { _meta: { "anthropic/alwaysLoad": true } }
-        : {}),
+      ...(isLoadedAtStart ? { _meta: { "anthropic/alwaysLoad": true } } : {}),
       annotations,
       description: namingOwner(
         descriptionOf(
@@ -357,7 +363,7 @@ export function tool<S extends z.ZodObject>(
         isBudgeted,
         isHisPhone: appKind === "phone",
         isMacApp: appKind === "macApp",
-        page: pageArgsOf(paging.data, isBudgeted),
+        page: pageArgsOf(paging.data, isBudgeted, def.defaultAgentLimit),
         server,
         ...(typeof key === "string" ? { answerKey: key } : {}),
         ...(Array.isArray(carriesOut) ? { carriesOut } : {}),

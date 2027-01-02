@@ -20,10 +20,11 @@ struct SetupWalkTests {
     }
 
     private func integration(
-        _ id: String, _ state: String, setup: String? = nil, isAllowed: Bool = true
+        _ id: String, _ state: String, setup: String? = nil, isAllowed: Bool = true, isUnread: Bool = false
     ) throws -> Integration {
         let group = id.hasPrefix("network:") ? "messaging" : "sources"
-        let requirement = #"{"kind":"permission","check":"full_disk_access","done":\#(isAllowed)}"#
+        let requirement =
+            #"{"kind":"permission","check":"full_disk_access","done":\#(isAllowed),"isUnread":\#(isUnread)}"#
         let word = setup.map { #","setup":"\#($0)""# } ?? ""
         let json =
             #"{"id":"\#(id)","name":"\#(id)","icon":"x","privacy":"p","group":"\#(group)","state":"\#(state)","#
@@ -164,6 +165,8 @@ struct SetupWalkTests {
         let one = try [integration("source:notes", "connecting"), integration("source:imessage", "off")]
         #expect(try walk(steps(), one).standing(.past) == .lit)
         #expect(try walk(steps(), [integration("source:notes", "off", isAllowed: false)]).standing(.past) == .lit)
+        let unread = try [integration("source:notes", "off", isAllowed: false, isUnread: true)]
+        #expect(try walk(steps(), unread).offeredSources.isEmpty)
     }
 
     @Test func anUnreadListNeverBlocksOpenLifeAndFlagsUnresolvedHostVoice() throws {

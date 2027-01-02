@@ -17,6 +17,9 @@ import { held, takeOwned } from "../../../core/lock";
 import { agentEnvOf } from "../send-guard-env";
 import {
   mainHelperRefusalOf,
+  providerAskRefusalOf,
+  providerPublishRefusalOf,
+  readsRefusalOf,
   sendRefusalOf,
   T3_ENVIRONMENT_ID_FILE_ENV,
 } from "../tool-guard";
@@ -661,28 +664,42 @@ describe("the settings Life holds", () => {
     }
   });
 
-  test("main-session-tools-off: Claude's Artifact, Workflow, ScheduleWakeup and ReportFindings are left off the main session's threads alone, whatever was stored", () => {
+  test("main-session-tools-off: Claude's Artifact, Workflow, ScheduleWakeup, ReportFindings and helper tools are left off main-session threads, whatever was stored", () => {
     expect(
       t3SettingsOf({ claudeDisallowedToolsOnThreads: {} })
         .claudeDisallowedToolsOnThreads
-    ).toMatchObject({
-      "life-main-": [
-        "Artifact",
-        "Workflow",
-        "ScheduleWakeup",
-        "ReportFindings",
-        "mcp__t3-code__delegate_task",
-        "mcp__t3_code_direct__delegate_task",
-      ],
-    });
+    ).toEqual(T3_SETTINGS_LIFE_HOLDS.claudeDisallowedToolsOnThreads);
+    const disallowed = T3_SETTINGS_LIFE_HOLDS.claudeDisallowedToolsOnThreads;
+    expect(disallowed["life-main-"]).toEqual([
+      "Agent",
+      "Artifact",
+      "ReportFindings",
+      "ScheduleWakeup",
+      "Task",
+      "Workflow",
+      "mcp__t3-code__delegate_task",
+      "mcp__t3_code_direct__delegate_task",
+    ]);
+    expect(disallowed["life-isolated-main-"]).toEqual(disallowed["life-main-"]);
+    for (const name of disallowed["life-reads-"]) {
+      expect(readsRefusalOf("life-reads-1", name)).toBeDefined();
+    }
+    expect(disallowed["life-reads-"]).toContain("mcp__t3-code__t3_thread_list");
+    expect(disallowed["life-isolated-reads-"]).toEqual(
+      disallowed["life-reads-"]
+    );
   });
 
-  test("t3-tools-hidden-only-when-refused: every T3 tool left off all threads is one the send guard refuses, a linked peer's named or not", () => {
+  test("t3-tools-hidden-only-when-refused: every tool left off all threads is one the send guard refuses, a linked peer's named or not", () => {
     const hidden = T3_SETTINGS_LIFE_HOLDS.claudeDisallowedToolsOnThreads[""];
     expect(hidden).toContain("mcp__t3-code__preview_open");
+    expect(hidden).toContain("AskUserQuestion");
     const facts = { t3EnvironmentId: "env_self" };
     const isRefused = (tool_name: string, tool_input: object) =>
-      sendRefusalOf({ tool_input, tool_name }, facts) !== undefined;
+      sendRefusalOf({ tool_input, tool_name }, facts) !== undefined ||
+      providerAskRefusalOf("life-worker-1", tool_name) !== undefined ||
+      providerPublishRefusalOf({ input: tool_input, toolName: tool_name }) !==
+        undefined;
     expect(
       hidden.filter(
         (name) =>

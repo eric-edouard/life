@@ -227,7 +227,7 @@ export async function detectSatelliteMissingPermissions(reads: {
     }
   }
   if ((reads.files || reads.photos) && hostPlatform.asksFullDiskAccess) {
-    if (readFullDiskAccess() !== "done") {
+    if (readFullDiskAccess() === "missing") {
       missing.push("full_disk_access");
     }
   }

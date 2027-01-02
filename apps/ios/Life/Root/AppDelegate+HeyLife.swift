@@ -79,7 +79,7 @@ extension AppDelegate {
                     }
                     thread.dismissHeyLife(ask: id, why: why)
                 },
-                checking: { thread.checkingHeyLife(ask: $0, $1, $2) },
+                checking: { thread.checkingHeyLife(ask: $0, $1, $2, $3) },
                 send: { words, ask, speechEnd in
                     thread.sendHeyLifeWords(
                         words.text, ask: ask, speechEnd: speechEnd, audioStart: words.audioStart,

@@ -41,6 +41,7 @@ import {
   retryEmbedderModelDownload,
 } from "../processes/embedder-model";
 import { hasVoiceJobs, voiceStart } from "../processes/voice";
+import { retryFailedSpeech } from "../processes/voice-recognition";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
 import { keysNear } from "./setting-values";
 
@@ -344,7 +345,14 @@ export async function syncVoiceAfterSettings(
       keys.has("voice.speechModelsConsent")) &&
     hasVoiceJobs()
   ) {
-    const states = await voiceStart();
+    // A yes given again is his Try again: the same launch would otherwise be kept as it is.
+    const retry =
+      keys.has("voice.speechModelsConsent") &&
+      saved.voice?.speechModelsConsent === true;
+    const states = await voiceStart(
+      undefined,
+      retry ? { retryFailedSpeech } : {}
+    );
     if (states.server === "restarted") {
       await reconcileVoiceSwitches(saved, { tries: 5, waitMs: SECOND });
     }

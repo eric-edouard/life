@@ -133,8 +133,8 @@ extension LifeThread {
     }
 
     /// The voice check of the ask `ask` began or ended (`SpokenAsks.checking`).
-    public func checkingHeyLife(ask: UUID, _ wait: HeyLifeWait?, _ speechEnd: Date) {
-        heyLife.checking(ask: ask, wait, speechEnd)
+    public func checkingHeyLife(ask: UUID, _ wait: HeyLifeWait?, _ speechEnd: Date, _ reason: String? = nil) {
+        heyLife.checking(ask: ask, wait, speechEnd, reason)
     }
 
     /// His computer says it is writing the ask's recording down (`SpokenAsks.computerTranscribing`).

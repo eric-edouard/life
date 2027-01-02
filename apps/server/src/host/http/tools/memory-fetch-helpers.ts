@@ -5,6 +5,7 @@ import { PUSH_ID } from "@life/push-relay/push";
 import { z } from "zod";
 
 import { readAgentServiceStore } from "../../../agent-service-reads/agent-service-read";
+import { readOpenQuestionFromStore } from "../../../agent-service-reads/open-questions";
 import {
   entriesOfCards,
   readThreadVisualFromStore,
@@ -399,7 +400,8 @@ export const openFetched = async (
     readPeopleAndOrganizationsAnnotated,
     readsOnce(
       readPublishedMeeting,
-      answersHim(caller) ? readThreadVisualFromStore : undefined
+      answersHim(caller) ? readThreadVisualFromStore : undefined,
+      answersHim(caller) ? readOpenQuestionFromStore : undefined
     ),
     {
       at,

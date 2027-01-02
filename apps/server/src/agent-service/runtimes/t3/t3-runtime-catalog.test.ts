@@ -322,7 +322,7 @@ test.each(["Windows", "macOS"])(
   (host) => {
     const words = instructionsOf({ power: "full" }, [], host, true);
     expect(words).toContain(`Current host: ${host}.`);
-    expect(words).toContain("Check what is there, never assume.");
+    expect(words).toMatch(/Check what is there\W+never assume/iu);
     // Life's skills are files an agent can open, on every provider.
     const skills = [...words.matchAll(/`([^`]+SKILL\.md)`/gu)].map((m) => m[1]);
     expect(skills).toHaveLength(5);
@@ -388,15 +388,14 @@ test("instructionsOf exposes independent web routes and Vault distinctions on fu
   expect(guide).toContain("failed isolated `life browser` connection");
   expect(guide).toContain("is not a refusal");
   expect(guide).toContain("genuine refusal");
-  expect(guide).toContain(
-    "None connected: don't ask the owner to install or connect one, go to step 2."
-  );
-  expect(guide).toContain("Shared password manager");
-  expect(guide).toContain("Life's own Your Vault");
-  expect(guide).toContain("Bring logins");
-  expect(guide).toContain("Bring it from your password app");
-  expect(guide).toContain("never readable or inspectable by agents");
-  expect(guide).toContain("never the password");
+  expect(guide).toContain("don't ask the owner to install or connect");
+  expect(guide).toMatch(/password manager is separate from .*1Password/iu);
+  expect(guide).toContain("Only the owner can pick");
+  expect(guide).toMatch(/Your Vault.*bring logins from a password app/iu);
+  expect(guide).toContain("Agents cannot inspect");
+  expect(guide).toContain("Never ask for a password");
+  expect(guide).toMatch(/signin.*cards are .*worker-only/iu);
+  expect(guide).toContain("site session, never credentials");
   expect(guide).toContain("works while the computer is locked");
 });
 

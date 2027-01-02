@@ -84,7 +84,9 @@ extension SpokenAsks {
             wakeStart.map { start in tracked.lastIndex { $0.wakes.contains { Self.isSame($0.start, start) } } }
             ?? tracked.indices.last
         guard let index, var active = tracked[index].active,
-            active.kind == .listening || active.kind == .transcribing
+            active.kind == .listening || active.kind == .transcribing,
+            // A delay never takes back words that wait for his tap.
+            active.checkWait != .needsSend || end.isFinal
         else { return }
         active.kind = .ended(end)
         active.level = nil
@@ -123,8 +125,10 @@ extension SpokenAsks {
         let uncoveredWake = tracked[index].wakes.first {
             $0.start > coverage.end.addingTimeInterval(Self.matchTolerance)
         }
+        // Words that waited for his tap are all he sends: nothing else of that speech is still on its way.
         let hasLaterSpeech =
-            (active.lastSpeechAt ?? .distantPast) > coverage.end.addingTimeInterval(Self.matchTolerance)
+            (active.checkWait != .needsSend
+                && (active.lastSpeechAt ?? .distantPast) > coverage.end.addingTimeInterval(Self.matchTolerance))
             || uncoveredWake != nil
         if hasLaterSpeech {
             var next = active
@@ -300,6 +304,20 @@ extension SpokenAsks {
             return
         }
 
+        if case .entryEnded = nextPhase, ask.settleOnEndedEntry() { return }
+
+        // Life started the request these words wait to be sent for: they go with it, whatever it says it covers.
+        if active.checkWait == .needsSend, !active.isContinuation, Self.rank(nextPhase) > 0,
+            let activeWake = active.wakeStart, entry.wakeStart.map({ Self.isSame($0, activeWake) }) == true,
+            !ask.entries.contains(where: { $0.entryId == entry.id && $0.isRefusal }),
+            !ask.wakes.contains(where: {
+                $0.start > max(activeWake, ask.maxCoveredEnd ?? activeWake).addingTimeInterval(Self.matchTolerance)
+            })
+        {
+            ask.active = nil
+            return
+        }
+
         guard let coverage = incomingCoverage else {
             // Missing coverage cannot clear newer speech, ranged preview snapshots, continuations, or extra wakes.
             let isBareInitialWake =
@@ -358,6 +376,10 @@ extension SpokenAsks {
         if let speechEnd = active.activeSpeechEnd, speechEnd <= coveredEnd.addingTimeInterval(tolerance) {
             active.activeSpeechEnd = nil
             active.checkWait = nil
+        }
+        // What is left has no words his tap can send: its recording is waited for again.
+        if active.checkWait == .needsSend, active.preview == nil || active.isContinuation {
+            active.checkWait = .recording
         }
         ask.active = active
     }

@@ -86,6 +86,24 @@ internal struct SpeechSetupTests {
     }
 
     @Test
+    internal func speechThatFailedOffersOnlyWhatHisTapCanDo() throws {
+        func step(_ mode: String?, _ step: String? = nil, granted: Bool) throws -> SpeechFailureStep {
+            SpeechFailureStep(try Self.read(models: "failed", mode: mode, step: step, granted: granted))
+        }
+        for mode in ["full", "recognition"] {
+            // Recordings off leaves the step needed: it isn't what failed.
+            #expect(try step(mode, "needed", granted: true) == .tryAgain)
+            #expect(try step(mode, "needed", granted: false) == .checkAgain)
+        }
+        // Windows installs it from its step, and names no mode until then.
+        #expect(try step(nil, "needed", granted: false) == .setUp(isRepair: false))
+        #expect(try step(nil, "broken", granted: false) == .setUp(isRepair: true))
+        #expect(try step(nil, "done", granted: false) == .checkAgain)
+        #expect(try step(nil, "needed", granted: true) == .checkAgain)
+        #expect(SpeechFailureStep(nil) == .checkAgain)
+    }
+
+    @Test
     internal func unreadSettingsKeepTheReasonAndTryAgain() {
         let off = Dictation.Problem.hostOff(Self.audio)
         let shown = off.shown(in: nil)

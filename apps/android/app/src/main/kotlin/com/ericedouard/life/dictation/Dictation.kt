@@ -485,6 +485,12 @@ class Dictation(
         _state.update { it.copy(activeRecoveryId = id, problem = Problem.NotWrittenRetry(pcm)) }
     }
 
+    /** Back from Android's Settings: a refusal lifted there no longer shows. No microphone opens before his tap. */
+    fun recheckPermission() {
+        if (isPermissionRefused()) return
+        _state.update { it.copy(problem = it.problem.takeIf { problem -> problem != Problem.Refused }, isRefused = false) }
+    }
+
     fun clearUnsure() {
         if (_state.value.problem == Problem.Unsure) _state.update { it.copy(problem = null) }
     }

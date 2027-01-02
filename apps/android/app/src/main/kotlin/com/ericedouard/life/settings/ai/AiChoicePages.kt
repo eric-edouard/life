@@ -228,7 +228,7 @@ private fun AgentChoice(app: App, view: SettingsView) {
     val switch = app.store.agentSwitch
     val acts = app.store.aiAccounts
     var askOpenRouter by remember { mutableStateOf(false) }
-    var openRouterNotice by remember { mutableStateOf<String?>(null) }
+    var isOpenRouterUnready by remember { mutableStateOf(false) }
 
     val askLifeSetting = view.setting(SettingsMap.ASK_LIFE_AI)
     val askLifeCustom = askLifeSetting?.let(model::shown)?.takeIf(askLifeSetting::isKnown)
@@ -276,7 +276,7 @@ private fun AgentChoice(app: App, view: SettingsView) {
             TryAgain(app, "Check again")
         }
         ActRefusal(app, acts.refusal(AiAccountAct.OPEN_ROUTER))
-        openRouterNotice?.let { Said(it, isProblem = true) }
+        if (isOpenRouterUnready && !hasOpenRouter) OpenRouterNotReady(app)
 
         if (askOpenRouter) {
             AreYouSure(
@@ -287,12 +287,10 @@ private fun AgentChoice(app: App, view: SettingsView) {
             ) { isYes ->
                 askOpenRouter = false
                 if (isYes) {
-                    openRouterNotice = null
+                    isOpenRouterUnready = false
                     acts.turnOnOpenRouter(setting.readFrom, checkedAt = view.readAt) {
                         val updatedChoices = app.store.settingsModel.view?.setting(SettingsMap.AGENT_AI)?.choices.orEmpty()
-                        if (!hasOpenRouterAccount(updatedChoices)) {
-                            openRouterNotice = "OpenRouter isn’t ready yet. Set it up in Life on your computer."
-                        }
+                        isOpenRouterUnready = !hasOpenRouterAccount(updatedChoices)
                     }
                 }
             }

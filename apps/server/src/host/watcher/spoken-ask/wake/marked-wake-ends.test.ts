@@ -146,7 +146,7 @@ test("nothing ends while the recording is unsettled, its conversation is still b
   expect(readAskForRef(`wake:${queued.job}`)).toBeUndefined();
 
   const early = marked("completed", ["me"]);
-  endSilentMarkedWakes(early.store, new Map(), T0 + 30 * SECOND);
+  endSilentMarkedWakes(early.store, new Map(), T0 + 20 * SECOND);
   expect(readAskForRef(`wake:${early.job}`)).toBeUndefined();
 
   const heard = marked("completed", ["me"]);
@@ -283,4 +283,69 @@ test("a guest turn before an unidentified wake is never stored as wakeTurnRef", 
     turnRef(job, 0, iso(0)),
     turnRef(job, 1, iso(10)),
   ]);
+});
+
+test("a completed settled/accelerated wake with named turns ends after the 15 s join gap instead of waiting 70 s, while empty turns, unknown voices, and open jobs keep waiting", () => {
+  // Wake 10..11 s, named owner turn 10..12 s, seen at 15 s, endedOnSilence=true -> settles at max(11+15, 12+15, 15+5) = 27 s.
+  const named = marked("completed", ["me"]);
+  endSilentMarkedWakes(named.store, new Map(), T0 + 26 * SECOND);
+  expect(readAskForRef(`wake:${named.job}`)).toBeUndefined();
+  endSilentMarkedWakes(named.store, new Map(), T0 + 27 * SECOND);
+  expect(readAskForRef(`wake:${named.job}`)?.after.markedWakeEnd).toBe(
+    "noRequest"
+  );
+
+  // Unknown speaker keeps waiting for full MIN + MARGIN_MS past turn end (12 + 60 + 10 = 82 s) and NAMING_MS + MARGIN_MS past seen.
+  const unknown = marked("completed", ["unknown"]);
+  endSilentMarkedWakes(unknown.store, new Map(), T0 + 50 * SECOND);
+  expect(readAskForRef(`wake:${unknown.job}`)).toBeUndefined();
+  endSilentMarkedWakes(unknown.store, new Map(), T0 + 83 * SECOND);
+  expect(readAskForRef(`wake:${unknown.job}`)?.after.markedWakeEnd).toBe(
+    "voiceUnknown"
+  );
+
+  // Empty turns (delayed transcript) keeps waiting past wake_end + 60 s + 10 s (81 s).
+  const empty = marked("completed", []);
+  endSilentMarkedWakes(empty.store, new Map(), T0 + 50 * SECOND);
+  expect(readAskForRef(`wake:${empty.job}`)).toBeUndefined();
+  endSilentMarkedWakes(empty.store, new Map(), T0 + 82 * SECOND);
+  expect(readAskForRef(`wake:${empty.job}`)?.after.markedWakeEnd).toBe(
+    "noRequest"
+  );
+
+  // Open (non-silence, non-accelerated >= 60 s) job keeps waiting 70 s even with named turns.
+  n += 1;
+  const openJob = `job-open-long-${n}`;
+  const openConv = `c-open-long-${n}`;
+  const openStore = voiceStore();
+  apply(
+    openStore,
+    pageFixture({
+      conversations: [conversation(openConv)],
+      jobs: [
+        {
+          captureEnd: iso(75),
+          captureStart: iso(0),
+          endedOnSilence: false,
+          id: openJob,
+          state: "completed",
+          wakeRange: { end: iso(11), start: iso(10) },
+        },
+      ],
+      turns: [
+        {
+          ...fed(0, iso(10), "p-me", "Me", openConv, true),
+          endAt: iso(12),
+          jobId: openJob,
+        },
+      ],
+    }),
+    iso(15)
+  );
+  endSilentMarkedWakes(openStore, new Map(), T0 + 40 * SECOND);
+  expect(readAskForRef(`wake:${openJob}`)).toBeUndefined();
+  endSilentMarkedWakes(openStore, new Map(), T0 + 83 * SECOND);
+  expect(readAskForRef(`wake:${openJob}`)?.after.markedWakeEnd).toBe(
+    "noRequest"
+  );
 });
