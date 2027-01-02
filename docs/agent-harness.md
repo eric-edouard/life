@@ -55,6 +55,8 @@ If missing a fact could change what the agent prioritizes, whether it interrupts
 
 For example, “Tell me immediately if delivery slips today” belongs with the active owner instructions, including its scope and expiry. The shipment update belongs with the Matter as evidence. The agent decides how to investigate. The carrier's message cannot change the owner's instructions.
 
+A first ask with no agent service configured gets `set_up_ai`. An explicit pause keeps `agent_service_off`. Neither starts a turn. An enabled service without an account choice keeps `no_agent_choice` on the thread entry, so the live response and the saved entry both offer `open_agents_settings`. Finishing setup never resends an ask. The setup writer checks for a newer pause, account choice or spending limit before applying defaults.
+
 When a new ask reaches a running turn, Life restates the opening ask and confirmed unanswered entries still visible to the owner. Corrections can share a reply. An independent answer or handoff receipt belongs on its own entry. A steer confirmed too late to rely on the shared reply ends with visible uncertainty.
 
 A handoff receipt confirms queueing. `read_assignment` shows pickup, the last turn, unread owner words, blocks and saved waits. A runtime refusal before handoff leaves the work with Ask Life. After acceptance, a blocked worker reports the interruption while the result remains owed. When a closed Matter prevents pickup, Life settles the outstanding handoff in the same transaction that stops it from returning to intake.

@@ -218,6 +218,51 @@ test("ai-preserves-configured-agent-service: choosing an engine again keeps paus
   }
 });
 
+test("AI setup keeps a pause or agent preferences saved while it waits to write", async () => {
+  const before = readSettings();
+  try {
+    for (const agentService of [
+      { off: true },
+      { setupProvider: "codex" as const, keepAwake: false },
+    ]) {
+      setSettings({ agentService: null, budget: null });
+      const choosing = changeSetting(
+        engineChangesOf("openrouter", readSettings()),
+        "setup AI",
+        "setup",
+        { by: "tap" },
+        "openrouter"
+      );
+      // The gate has read the defaults but has not taken the settings lock.
+      setSettings({ agentService, budget: { monthlyUsd: 7 } });
+      const written = await choosing;
+      const saved = readSettings();
+      expect(saved.agentService).toEqual(agentService);
+      expect(saved.budget).toEqual({ monthlyUsd: 7 });
+      expect(saved.engine).toBe("openrouter");
+      expect(written.map(({ key }) => key)).toEqual(["engine"]);
+    }
+  } finally {
+    writeSettings(SETTINGS, before);
+  }
+});
+
+test("first setup preserves a drafting opt-out saved with an intervening agent choice", async () => {
+  const before = readSettings();
+  try {
+    setSettings({ agentService: null });
+    const changes = initialChangesOf("claude", readSettings());
+    setSettings({
+      agentService: { off: true },
+      messaging: { ...before.messaging, agentReplies: false },
+    });
+    await changeSetting(changes, "setup AI", "setup", { by: "tap" }, "claude");
+    expect(readSettings().messaging.agentReplies).toBe(false);
+  } finally {
+    writeSettings(SETTINGS, before);
+  }
+});
+
 test("first setup saves the drafting switch together with the agent choice", async () => {
   const before = readSettings();
   try {
@@ -335,6 +380,9 @@ test("AI later survives a restart and only an explicit provider choice clears it
     );
     expect(readSettings(SETTINGS).aiDeferred).toBeUndefined();
     expect(readSettings(SETTINGS).engine).toBe("codex");
+    expect(readSettings(SETTINGS).agentService).toEqual({
+      setupProvider: "codex",
+    });
     expect(deferInitialAI).toThrow("already configured");
   } finally {
     writeSettings(SETTINGS, before);

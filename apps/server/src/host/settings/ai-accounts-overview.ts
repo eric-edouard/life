@@ -16,10 +16,9 @@ import { readStandingMainState } from "../../agent-service-reads/standing-main-r
 import { clock } from "../../core/clock";
 import type { Engine } from "../../core/engine";
 import { selectionKeyOf } from "../../core/model-selection";
-import { off } from "../../core/outputs";
 import { MEMORY_QUOTA_STATE } from "../../core/paths";
 import type { Settings } from "../../core/settings";
-import { settings } from "../../core/settings";
+import { isAgentServiceOn, settings } from "../../core/settings";
 import { reserved, reservePercent } from "../../memory/runs/schedule";
 import { zoneAt } from "../../memory/time/zone-store";
 import {
@@ -84,6 +83,7 @@ export interface AIAccountsOverview {
     instanceId?: string;
     /** True when the configured/selected instance is not ready in T3's catalog. */
     isUnready?: boolean;
+    setup?: "needed" | "paused";
     source: AIOverviewSource;
     status?: string;
     switch?: {
@@ -478,20 +478,17 @@ export function readAIAccountsOverview(
       ? { backup: summary, backupInstanceId: catalog.backup.instanceId }
       : {};
   const accounts = accountPlanUsagesAt(catalog, now);
-  const isAgentServiceOff =
-    opts.service !== undefined
-      ? service === undefined || service.off === true
-      : opts.current !== undefined
-        ? service === undefined || service.off === true
-        : off("agentService") !== undefined;
-
-  if (isAgentServiceOff) {
+  if (!isAgentServiceOn({ agentService: service })) {
+    // Never set up is not a pause: only his own off says "turned off".
+    const configured =
+      service === undefined ? "Not set up yet" : "Agents are turned off";
     return {
       ...(accounts !== undefined ? { accounts } : {}),
-      agents: { configured: "Agents are turned off", effective: "Off" },
+      agents: { configured, effective: "Off" },
       askLife: {
-        configured: "Agents are turned off",
+        configured,
         effective: "Off",
+        setup: service === undefined ? "needed" : "paused",
         source: "unset",
       },
       at: now.toISOString(),

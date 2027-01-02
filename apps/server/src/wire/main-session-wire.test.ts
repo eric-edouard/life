@@ -328,6 +328,12 @@ test("pre-prompt refusal wire encoding maps every reason to fixed copy, action, 
     {
       action: "open_agents_settings",
       canContinue: false,
+      reason: "no_agent_choice",
+      text: "Choose an AI account for Ask Life.",
+    },
+    {
+      action: "open_agents_settings",
+      canContinue: false,
       reason: "memory_only",
       text: "DeepSeek covers memory only. Choose an account for Ask Life.",
     },
