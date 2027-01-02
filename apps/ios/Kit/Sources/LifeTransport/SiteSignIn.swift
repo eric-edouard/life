@@ -300,7 +300,7 @@ public enum SiteSignIn {
                 said = nil
             case .waiting:
                 break
-            case .failed, .unknown:
+            case .failed, .closed, .timedOut, .unknown:
                 step = .login
                 said = why
             }

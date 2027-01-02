@@ -96,6 +96,7 @@ import com.ericedouard.life.push.ForegroundNotificationRouter
 import com.ericedouard.life.push.LiveNotificationSnapshot
 import com.ericedouard.life.push.Push
 import com.ericedouard.life.push.PushKind
+import com.ericedouard.life.screen.BrowserTurnPage
 import com.ericedouard.life.screen.ComputerScreenPage
 import com.ericedouard.life.settings.phone.AndroidDeviceSignals
 import com.ericedouard.life.settings.phone.CrashAndErrorReporter
@@ -1499,6 +1500,7 @@ internal fun pageSurface(shown: TabbedPages.Shown): String = when (shown.page) {
     ArchivedChatsPage -> "chat_list"
     is CardPage, is AppointmentPage -> "card_action"
     is ComputerScreenPage -> "computer_screen"
+    is BrowserTurnPage -> "browser_turn"
     is MatterPage, is MatterHistoryPage, is MatterInstructionsPage -> "matter"
     is PersonPage -> "person"
     PluginChatPage -> "plugin_chat"

@@ -637,6 +637,9 @@ import SwiftUI
                 if fields["password"] as? String == "captcha-first" {
                     return Self.json(["outcome": "captchaNeeded", "why": "the site shows a CAPTCHA"])
                 }
+                if url.path() == "/browser-turn", fields["ref"] as? String == "dec_00000000c0ec" {
+                    return Self.checkout(fields, in: held, log: log)
+                }
                 if url.path() == "/browser-turn", fields["action"] == nil {
                     let picture = Self.contents(of: held.fixtures.appending(path: "e2e/files/captcha.jpg")) ?? Data()
                     return Self.json([
@@ -692,6 +695,49 @@ import SwiftUI
                     ?? Self.json([:], status: 404)
             default: return Self.json([:], status: 404)
             }
+        }
+
+        /// A made-up shop's page over his whole screen: each kind of thing he does shows one thing a page can do next. Only
+        /// the kind is logged, never what he typed.
+        private static func checkout(
+            _ fields: [String: Any], in held: Held, log: ([String: Any]) -> Void
+        ) -> Reply {
+            let room = fields["viewport"] as? [String: Any] ?? [:]
+            let action = fields["action"] as? [String: Any]
+            let file = held.dir.appending(path: "checkout")
+            if let kind = action?["kind"] as? String {
+                log(["checkout": kind])
+                try? Data(kind.utf8).write(to: file)
+            }
+            let did = contents(of: file).flatMap { String(bytes: $0, encoding: .utf8) }
+            if did == "drag" { return json(["outcome": "timedOut", "why": "Checkout timed out."]) }
+            let isBank = did == "text"
+            let picture = contents(
+                of: held.fixtures.appending(path: "e2e/files/checkout_\(isBank ? "bank" : "shop").jpg"))
+            var view: [String: Any] = [
+                "generation": isBank ? "bank" : "shop", "width": room["width"] ?? 402, "height": room["height"] ?? 700,
+                "picture": (picture ?? Data()).base64EncodedString(), "isSecure": true, "canFillCard": !isBank,
+                "isPopup": isBank, "canGoBack": did == "closeTab",
+                "host": isBank ? "secure.bank.example" : "shop.example",
+                "url": isBank ? "https://secure.bank.example/confirm" : "https://shop.example/checkout",
+            ]
+            let low = ["x": 20, "y": 560, "width": 360, "height": 46]
+            switch did {
+            case "press": view["focusedField"] = ["inputType": "number", "rect": low] as [String: Any]
+            case "key":
+                let countries = ["Austria", "Belgium", "France", "Germany", "Italy", "Japan", "Spain"]
+                view["select"] =
+                    [
+                        "label": "Country", "rect": low,
+                        "options": countries.enumerated().map { index, name in
+                            ["index": index, "label": name, "isSelected": name == "France", "isDisabled": false]
+                                as [String: Any]
+                        },
+                    ] as [String: Any]
+            case "back": view["dialog"] = ["type": "confirm", "message": "Leave without paying?"]
+            default: break
+            }
+            return json(["outcome": "waiting", "why": "", "view": view])
         }
 
         private static func read(_ stream: InputStream) -> Data {

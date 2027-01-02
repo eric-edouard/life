@@ -3,23 +3,25 @@ import LifeUI
 import MacLink
 import SwiftUI
 
-/// The cards kept on this phone, as his computer's screen needs them.
-struct ComputerScreenSavedCards {
+/// The cards kept on this phone, as a browser turn needs them.
+struct BrowserTurnSavedCards {
     let saved: SavedCards
-    /// Grows with each card saved: the key reads them again.
+    /// Grows with each card saved: the control reads them again.
     let additions: @MainActor () -> Int
     let now: @Sendable () -> Date
 }
 
-/// "Fill card" under his computer's screen, while a shop's page is in his hands there: Face ID, then his card is in the
-/// page. With several cards he picks one, with none he adds one.
-struct ComputerScreenFillCard: View {
-    let view: ComputerScreenView
-    let fill: ComputerScreenCardFill
-    let savedCards: ComputerScreenSavedCards
+/// "Fill card" under a full-screen browser turn (`POST /browser-turn/card`): Face ID, then his card is filled on the
+/// page over the Mac link. With several cards he picks one; with none he adds one.
+struct BrowserTurnFillCard: View {
+    let fill: BrowserTurnCardFill
+    let savedCards: BrowserTurnSavedCards
+    let isReady: Bool
+    let sendFill: BrowserTurnCardFill.Fill
+    /// What to tell him, on the page itself: a toast stays under a cover.
+    let say: @MainActor (String) -> Void
     @State private var cards: [SavedCard] = []
     @Environment(OutsideThreadDoor.self) private var door
-    @Environment(Toasts.self) private var toasts
 
     var body: some View {
         Group {
@@ -29,43 +31,31 @@ struct ComputerScreenFillCard: View {
                         Button(card.displayName + " · " + card.face.expires) { use(card) }
                     }
                 } label: {
-                    mark.foregroundStyle(isNext ? Palette.on : Palette.fg)
-                        .frame(minHeight: Metrics.tapTarget)
-                        .background(isNext ? Palette.fg : .clear, in: .capsule)
-                        .glassEffect(.bar.interactive(), in: .capsule)
+                    label
                 }
-                .accessibilityLabel(label)
+                .menuStyle(.button)
             } else {
-                ComputerScreenKey(label: label, isNext: isNext) {
+                Button {
                     if let card = cards.first { use(card) } else { door.open(.addCard, zoom: .system) }
-                } mark: {
-                    mark
+                } label: {
+                    label
                 }
             }
         }
-        .disabled(fill.step == .filling)
-        .accessibilityIdentifier(AID.computerScreenFillCard)
-        .motion(Motion.standard, value: fill.step)
+        .buttonStyle(
+            .pill(isReady && fill.step != .filled ? .filled : .quiet, size: .row, isBusy: fill.step == .filling)
+        )
+        .disabled(!isReady)
+        .accessibilityLabel(fill.step == .filled ? "Filled" : fill.step == .filling ? "Filling card" : "Fill card")
+        .accessibilityIdentifier(AID.browserTurnFillCard)
         .onChange(of: savedCards.additions(), initial: true) { cards = savedCards.saved.list() }
     }
 
-    private var isNext: Bool { fill.step == .ready || fill.step == .filling }
-    private var label: String {
-        switch fill.step {
-        case .filled: "Filled"
-        case .filling: "Filling card"
-        case .ready, .byHand: "Fill card"
-        }
-    }
-
-    private var mark: some View {
+    private var label: some View {
         HStack(spacing: Metrics.Spacing.xs) {
-            Text(fill.step == .filled ? "Filled" : "Fill card").font(.bodyStrong).fixedSize()
+            Text(fill.step == .filled ? "Filled" : "Fill card")
             if fill.step == .filled { Glyph(.tick, size: Metrics.CompactTab.icon) }
         }
-        .opacity(fill.step == .filling ? 0 : 1)
-        .overlay { if fill.step == .filling { Spinner(size: .small) } }
-        .padding(.horizontal, Metrics.Spacing.m)
     }
 
     private func use(_ saved: SavedCard) {
@@ -73,20 +63,20 @@ struct ComputerScreenFillCard: View {
             let words = await fill.fill {
                 await savedCards.saved.card(
                     saved, reason: "Fill \(saved.displayName) on this page", now: savedCards.now())
-            } with: {
-                await view.fillCard($0, isTapped: $1)
+            } with: { parts, isTapped in
+                await sendFill(parts, isTapped)
             }
-            if let words { toasts.sayOfCard(words) }
+            if let words { say(words) }
         }
     }
 }
 
-/// The parts of his card, for the fields Life could not tell: he taps a field on the page, then what goes in it.
-struct ComputerScreenCardParts: View {
-    let view: ComputerScreenView
-    let fill: ComputerScreenCardFill
+/// The parts of his card, for fields Life could not tell: he taps an empty field on the page, then what goes in it.
+struct BrowserTurnCardParts: View {
+    let fill: BrowserTurnCardFill
+    let sendFill: BrowserTurnCardFill.Fill
+    let say: @MainActor (String) -> Void
     @Environment(\.dynamicTypeSize) private var size
-    @Environment(Toasts.self) private var toasts
 
     var body: some View {
         if !fill.byHand.isEmpty {
@@ -107,7 +97,8 @@ struct ComputerScreenCardParts: View {
                 .disabled(fill.step == .filling)
             }
             .padding(Metrics.Spacing.m)
-            .barGlass(in: .rect(cornerRadius: Metrics.Radius.pill))
+            // Solid: the site's own page is often white, and shows through glass.
+            .background(Palette.sheet, in: .rect(cornerRadius: Metrics.Radius.pill))
             .frame(maxWidth: Metrics.cardReadingWidth)
             .appears(Motion.fade)
         }
@@ -119,16 +110,14 @@ struct ComputerScreenCardParts: View {
             count: size.isAccessibilitySize ? 2 : fill.byHand.count)
     }
 
-    private func put(_ kind: ComputerScreen.CardPart.Kind) {
+    private func put(_ kind: BrowserTurn.CardPart.Kind) {
         Task {
-            if let words = await fill.put(kind, with: { await view.fillCard($0, isTapped: $1) }) {
-                toasts.sayOfCard(words)
-            }
+            if let words = await fill.put(kind, with: sendFill) { say(words) }
         }
     }
 }
 
-extension ComputerScreen.CardPart.Kind {
+extension BrowserTurn.CardPart.Kind {
     fileprivate var name: String {
         switch self {
         case .number: "Number"
@@ -136,11 +125,5 @@ extension ComputerScreen.CardPart.Kind {
         case .code: "Code"
         case .holder: "Name"
         }
-    }
-}
-
-extension Toasts {
-    fileprivate func sayOfCard(_ words: String) {
-        post(Toast(mark: .card, isDone: false, title: words), about: .notice("computerCardFill"), stay: .seconds(4))
     }
 }

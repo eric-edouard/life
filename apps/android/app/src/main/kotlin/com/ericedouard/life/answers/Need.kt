@@ -36,8 +36,10 @@ data class Need(
     val payload: String? = null,
     val source: String? = null,
     val account: String? = null,
-    /** The site a CAPTCHA is on (`captcha`). */
+    /** The site a browser turn is on (`browser`). */
     val site: String? = null,
+    /** Whether a `browser` need is an inline CAPTCHA (`captcha`) or a full-screen page (`page`). */
+    val mode: BrowserMode? = null,
     /** When true, signing in lets the worker act on the site, not only read it (`signin`). */
     val interactive: Boolean? = null,
     /** What a payment code asks, in Life's words, and whether that is another amount than the card's. */
@@ -57,13 +59,20 @@ data class Need(
 ) {
     @Serializable(with = Kind.Reader::class)
     enum class Kind(override val wire: String) : WireWord {
-        ACCESS("access"), ACCOUNT("account"), AMOUNT("amount"), SIGNIN("signin"), APP("app"), CALL("call"), CAPTCHA("captcha"),
+        ACCESS("access"), ACCOUNT("account"), AMOUNT("amount"), SIGNIN("signin"), APP("app"), CALL("call"), BROWSER("browser"),
         EVENT("event"),
         LINK("link"), PLACE("place"), TEXT("text"), QR("qr"),
         /** A command to run as administrator on his Mac (C5, Vault plan section 4). */
         ADMIN("admin"), UNKNOWN("unknown");
 
         object Reader : WireWordReader<Kind>("Need.Kind", entries, UNKNOWN)
+    }
+
+    @Serializable(with = BrowserMode.Reader::class)
+    enum class BrowserMode(override val wire: String) : WireWord {
+        CAPTCHA("captcha"), PAGE("page"), UNKNOWN("unknown");
+
+        object Reader : WireWordReader<BrowserMode>("Need.BrowserMode", entries, UNKNOWN)
     }
 
     /** How an account is paid: his bank app is picked by it. */
@@ -89,7 +98,7 @@ data class Need(
             url = o.orNull("url"), vendor = o.orNull("vendor"), place = o.orNull("place"), reminders = o.orNull("reminders"),
             missingCalendar = o.orNull("missingCalendar"),
             name = o.orNull("name"), copy = o.orNull("copy"), role = o.orNull("role"), payload = o.orNull("payload"),
-            source = o.orNull("source"), account = o.orNull("account"), site = o.orNull("site"), interactive = o.orNull("interactive"), asks = o.orNull("asks"), asksOther = o.orNull("asksOther"),
+            source = o.orNull("source"), account = o.orNull("account"), site = o.orNull("site"), mode = o.orNull("mode"), interactive = o.orNull("interactive"), asks = o.orNull("asks"), asksOther = o.orNull("asksOther"),
             ref = o.orNull("ref"), googleMapsUrl = o.orNull("googleMapsUrl"), appleMapsUrl = o.orNull("appleMapsUrl"),
             boltUrl = o.orNull("boltUrl"), steps = o.orNull("steps"),
             commandLine = o.orNull("commandLine"), computer = o.orNull("computer"),
@@ -137,9 +146,9 @@ data class Need(
             Kind.SIGNIN -> listOfNotNull(
                 signInSite?.let { NeedRow(NeedRow.Glyph.LINK, it) }, account?.let { NeedRow(NeedRow.Glyph.PERSON, it) },
             )
-            // A CAPTCHA is its own step on the card (`captchaSite`).
+            // A browser turn is its own inline step (`captchaSite`) or full-screen flow (`browserPageSite`).
             // A call and a code are drawn as their own box; one this phone won't dial or draw is its line.
-            Kind.ACCESS, Kind.ADMIN, Kind.CALL, Kind.CAPTCHA, Kind.QR, Kind.UNKNOWN -> emptyList()
+            Kind.ACCESS, Kind.ADMIN, Kind.BROWSER, Kind.CALL, Kind.QR, Kind.UNKNOWN -> emptyList()
         }
 
     /** A call one tap makes. The phone checks the number itself, a full international one or nothing, and builds what it
@@ -172,8 +181,11 @@ data class Need(
         return if (site.port == -1) host else "$host:${site.port}"
     }
 
-    /** The site whose CAPTCHA he solves on the card (`captcha`). */
-    val captchaSite: String? get() = site?.wordsOrNull()?.takeIf { kind == Kind.CAPTCHA }
+    /** The site whose CAPTCHA he solves on the card (`browser`, `mode: "captcha"`). */
+    val captchaSite: String? get() = site?.wordsOrNull()?.takeIf { kind == Kind.BROWSER && mode == BrowserMode.CAPTCHA }
+
+    /** The site handed over full-screen (`browser`, `mode: "page"`), such as checkout or a bank check. */
+    val browserPageSite: String? get() = site?.wordsOrNull()?.takeIf { kind == Kind.BROWSER && mode == BrowserMode.PAGE }
 
     /** The account a sign-in's form starts with; he may change it. */
     val signInAccount: String? get() = account.takeIf { kind == Kind.SIGNIN }

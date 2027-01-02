@@ -12,8 +12,6 @@ struct ComputerScreenKeys: View {
     let hands: ComputerScreenHands
     let screen: ComputerScreen.Screen
     let focus: ComputerScreenFocus
-    let cardFill: ComputerScreenCardFill
-    let savedCards: ComputerScreenSavedCards
     /// The page has a card's own Done: the keyboard goes by a mark, so no second Done stands where that one comes.
     let isForCard: Bool
     @Environment(Toasts.self) private var toasts
@@ -31,18 +29,11 @@ struct ComputerScreenKeys: View {
                 note(why) { RowButton(title: PhoneCopy.openUpdates) { door.openUpdates() } }
                     .appears(Motion.fade)
             }
-            if fillsCard {
-                // His card's key takes Refocus's place.
-                if isAwayFromFocus { refocus.frame(maxWidth: .infinity, alignment: .leading) }
-                ComputerScreenCardParts(view: view, fill: cardFill)
-            }
             HStack(spacing: Metrics.Spacing.s) {
                 if hands.isTyping {
                     keys
                 } else {
-                    if fillsCard {
-                        ComputerScreenFillCard(view: view, fill: cardFill, savedCards: savedCards)
-                    } else if isAwayFromFocus {
+                    if isAwayFromFocus {
                         refocus
                     }
                     Spacer()
@@ -82,7 +73,6 @@ struct ComputerScreenKeys: View {
         }
     }
 
-    private var fillsCard: Bool { view.canFillCard && PhoneServices.keepsPaymentCards && !hands.isTyping }
     private var isAwayFromFocus: Bool { focus.isAway && focus.target(on: screen) != nil }
 
     private var refocus: some View {

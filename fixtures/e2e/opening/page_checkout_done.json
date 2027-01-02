@@ -1,0 +1,73 @@
+{
+  "base": "e2e/opening.json",
+  "earlier": null,
+  "version": "opening-1",
+  "items": [
+    {
+      "at": "2026-11-18T10:00:00.000Z",
+      "requestForOwner": {
+        "about": [],
+        "agent": null,
+        "asker": "planner",
+        "at": "2026-11-18T10:00:00.000Z",
+        "cardVersion": "0000000000000000",
+        "clips": [],
+        "context": "Life filled the basket: one olive tree.",
+        "deadline": "2026-11-18T10:00:00.000Z",
+        "draft": null,
+        "group": "agent question",
+        "isPlan": false,
+        "kind": "agent question",
+        "likelyPeople": [],
+        "links": [],
+        "onMatters": [],
+        "onSilence": null,
+        "ask": "Finish the checkout",
+        "changed": null,
+        "doneSeen": null,
+        "doneSeenBy": "tap",
+        "edits": null,
+        "gathered": null,
+        "needs": [
+          {
+            "browser": "web_0123456789abcdef",
+            "kind": "browser",
+            "mode": "page",
+            "site": "shop.example",
+            "line": "Checkout on shop.example"
+          }
+        ],
+        "notSent": null,
+        "options": [
+          {
+            "id": "paid",
+            "label": "I paid",
+            "takes": null
+          },
+          {
+            "id": "no",
+            "label": "Didn’t pay",
+            "plainNo": true,
+            "takes": null
+          }
+        ],
+        "plan": null,
+        "recommended": "paid",
+        "replaces": null,
+        "revised": null,
+        "revision": null,
+        "isWaitingOnOwner": false,
+        "pushId": "push-dec_00000000c0ec",
+        "question": "Everything is ready. Pay, then tell Life.",
+        "ref": "dec_00000000c0ec",
+        "title": "Pay €42 at shop.example"
+      },
+      "isOpen": false,
+      "kind": "ask",
+      "later": null,
+      "ref": "dec_00000000c0ec",
+      "state": "settled"
+    }
+  ],
+  "without": ["dec_000000000030"]
+}

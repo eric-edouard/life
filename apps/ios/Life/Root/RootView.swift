@@ -151,6 +151,7 @@ struct RootView: View {
         case .computerBackup: "backup"
         case .computerEncryption: "encryption"
         case .computerScreen: "computer_screen"
+        case .browserTurn: "browser_turn"
         case .pendant, .pendantSheet, .pendantLightGuide: "pendant_sync"
         case .pendantPair, .pendantReplace: "pendant_pair"
         case .ownerVoiceClips: "voice_setup"

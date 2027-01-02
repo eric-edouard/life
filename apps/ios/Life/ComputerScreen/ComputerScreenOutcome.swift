@@ -4,6 +4,7 @@ import SwiftUI
 import UIKit
 
 /// The card is over: drawn tick, calm title, optional short reason, and tap-anywhere to move on once the stroke lands.
+/// It moves on by itself after the time it takes to read.
 struct ComputerScreenOutcome: View {
     struct Words: Equatable {
         let title: String
@@ -11,9 +12,9 @@ struct ComputerScreenOutcome: View {
     }
 
     let words: Words
-    let isPresented: Bool
-    let canMoveOnByTap: Bool
     let moveOn: () -> Void
+    @State private var isPresented = false
+    @State private var canMoveOnByTap = false
 
     var body: some View {
         VStack(spacing: Metrics.Spacing.xl) {
@@ -50,6 +51,22 @@ struct ComputerScreenOutcome: View {
                 [words.title, words.line].compactMap(\.self).joined(separator: ". ")
             )
             .post()
+        }
+        .task { await leave() }
+    }
+
+    private func leave() async {
+        do {
+            try await Task.sleep(for: ComputerScreenOutcomeTiming.leaveDelay)
+            isPresented = true
+            try await Task.sleep(for: ComputerScreenOutcomeTiming.tapUnlockFromPresented)
+            canMoveOnByTap = true
+            let total = ComputerScreenOutcomeTiming.holdDuration(
+                hasReason: words.line != nil, isScreenReaderRunning: UIAccessibility.isVoiceOverRunning)
+            try await Task.sleep(for: max(total - ComputerScreenOutcomeTiming.tapUnlockAfter, .zero))
+            moveOn()
+        } catch {
+            return
         }
     }
 }

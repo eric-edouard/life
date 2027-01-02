@@ -1,0 +1,43 @@
+{
+  "name": "Finish a checkout on his computer, full screen",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_life_conversation": "e2e/opening.json"
+      }
+    },
+    {
+      "reads": {
+        "read_life_conversation": "e2e/opening/page_checkout.json"
+      }
+    },
+    {
+      "reads": {
+        "read_life_conversation": "e2e/opening/page_checkout_done.json"
+      }
+    }
+  ],
+  "answers": [
+    {
+      "ref": "dec_00000000c0ec",
+      "options": [
+        "paid"
+      ],
+      "error": "The shop’s window is still open."
+    },
+    {
+      "ref": "dec_00000000c0ec",
+      "options": [
+        "paid"
+      ],
+      "then": "e2e/page_checkout_answer.json",
+      "advance": true
+    }
+  ],
+  "items": [
+    "dec_00000000c0ec"
+  ]
+}

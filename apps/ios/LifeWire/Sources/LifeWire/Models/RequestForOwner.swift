@@ -1046,9 +1046,9 @@ extension RequestForOwner {
     /// A card that asks for a password in its own form (a sign-in or an admin command), or for a CAPTCHA's solution.
     public var takesNoWords: Bool { isSignIn || isAdminRun || captchaSite != nil }
 
-    /// Whether it can wait for Later: never a card about who someone is (it waits until he says), nor a CAPTCHA, whose
-    /// page waits only minutes.
-    public var takesLater: Bool { !isAboutWho && captchaSite == nil }
+    /// Whether it can wait for Later: never a card about who someone is (it waits until he says), nor a browser turn,
+    /// whose page waits only minutes.
+    public var takesLater: Bool { !isAboutWho && captchaSite == nil && browserPageSite == nil }
 
     /// An admin command card (an `admin` need, or its `runsAdmin` option).
     public var isAdminRun: Bool {
@@ -1060,8 +1060,11 @@ extension RequestForOwner {
         needs?.contains { $0.kind == .signin } == true || options.contains { $0.signsIn == true }
     }
 
-    /// The site of the public page whose CAPTCHA the card asks him to solve (its `captcha` need).
+    /// The site of the public page whose CAPTCHA the card asks him to solve (`browser` with `mode == .captcha`).
     public var captchaSite: String? { needs?.lazy.compactMap(\.captchaSite).first }
+
+    /// The site of the handed-over page the card opens full screen (`browser` with `mode == .page`).
+    public var browserPageSite: String? { needs?.lazy.compactMap(\.browserPageSite).first }
 
     /// Whether `request` picks an option marked `verifiesOwner` (requiring Face ID or passcode before sending).
     public func verifiesOwner(for request: AnswerRequest) -> Bool {
