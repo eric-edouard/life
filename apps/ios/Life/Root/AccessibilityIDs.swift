@@ -155,6 +155,7 @@ enum AID {
     static let browserTurnDialog = "browserTurn.dialog"
     static let browserTurnFailure = "browserTurn.failure"
     static func browserTurnOpen(_ ref: String) -> String { "ask.browserTurn.open.\(ref)" }
+    static func browserTurnOnComputer(_ ref: String) -> String { "ask.browserTurn.onComputer.\(ref)" }
 
     static let connectionAndSetup = "settings.connectionAndSetup"
 

@@ -224,14 +224,12 @@ import XCTest
         executionTimeAllowance = 300
         inEachPose { pose, expectsRail in
             launch("SE1", open: "life://open?screen=settings", extraArguments: ["-appearance", "Dark"])
-            appears(element(AID.settingsArea("computer")), "Settings home (\(pose))")
-            let allSettings = element(AID.settingsAll)
-            for _ in 0..<8 where !allSettings.exists || !allSettings.isHittable { app.swipeUp() }
-            appears(allSettings, "All settings row (\(pose))")
-            allSettings.tap()
+            let askField = app.textFields["Ask for any change"].firstMatch
+            appears(askField, "Settings ask field (\(pose))")
+            askField.tap()
+            askField.typeText("See my computer")
             let seeComputer = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "See my computer"))
                 .firstMatch
-            for _ in 0..<15 where !seeComputer.exists || !seeComputer.isHittable { app.swipeUp() }
             appears(seeComputer, "See my computer row (\(pose))")
             seeComputer.tap()
 

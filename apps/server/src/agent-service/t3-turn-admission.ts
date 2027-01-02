@@ -9,6 +9,7 @@ import {
   knownAssignmentPowerOf,
   readMatterAssignmentPower,
 } from "../agent-service-reads/assignment-power";
+import { isRefusedNativeThread } from "../agent-service-reads/t3-thread-class";
 import { clock } from "../core/clock";
 import { sameSecret } from "../core/hash";
 import { log } from "../core/log";
@@ -32,11 +33,6 @@ import { PrePromptCancelled, SessionLive } from "./contracts/contract";
 import { setTurnCredentialPower } from "./runtimes/session-tool-credentials";
 import { T3_RUNTIMES } from "./runtimes/t3/t3-runtime";
 import { T3Run, t3RowsOf } from "./runtimes/t3/t3-wire";
-import {
-  MAIN_THREAD,
-  NO_TOOLS_THREAD,
-  READS_THREAD,
-} from "./runtimes/tool-guard";
 import type { AgentService } from "./store/agent-service-writes";
 import { holdTurnSession } from "./store/agent-session-writes";
 
@@ -48,7 +44,6 @@ import { holdTurnSession } from "./store/agent-session-writes";
 export const NATIVE_ADOPTION_TIMEOUT_MS = 15_000;
 const COMMAND_DEDUP_TTL_MS = 5 * 60_000;
 const MAX_DEDUP_ENTRIES = 1024;
-const ISOLATED_PREFIX = "life-isolated-";
 
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
@@ -87,12 +82,6 @@ const ReleaseClaimBody = z.object({
   reason: z.string().default("dispatch rejected"),
   threadId: z.string().min(1),
 });
-
-const isRefusedNativeThread = (threadId: string) =>
-  threadId.startsWith(READS_THREAD) ||
-  threadId.startsWith(NO_TOOLS_THREAD) ||
-  threadId.startsWith(MAIN_THREAD) ||
-  threadId.startsWith(ISOLATED_PREFIX);
 
 const isLoopbackHost = (hostHeader: string | null): boolean => {
   if (hostHeader === null || hostHeader === "") return false;

@@ -1,3 +1,4 @@
+import { supportsIsolatedRole } from "../../agent-service-reads/agent-role-policy";
 import type {
   AgentRow,
   SelectedEvent,
@@ -524,7 +525,7 @@ export async function runAgentTurn(
     const isolated = activeTurnCredentialOf(db, turn)?.isolated === true;
     if (
       isolated !== (readSettings().agentAccess === "isolated") ||
-      (isolated && options.agent.role !== null && options.agent.role !== "main")
+      (isolated && !supportsIsolatedRole(options.agent.role))
     )
       throw new PrePromptCancelled(
         "This work cannot start with the selected access.",

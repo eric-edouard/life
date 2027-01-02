@@ -407,16 +407,8 @@ struct AskActionsSection: View {
         if let captchaSite { PageBrowserTurn(requestForOwner: requestForOwner, site: captchaSite, life: life) }
         let browserPageSite: String? = ask.isAnswerable ? requestForOwner.browserPageSite : nil
         if let browserPageSite {
-            Button {
-                door?.open(
-                    .browserTurn(BrowserTurnPresentation(card: requestForOwner, site: browserPageSite)),
-                    zoom: .system)
-            } label: {
-                Text("Open checkout").frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.pill(.filled, size: .large))
-            .disabled(life.isOutOfReach)
-            .accessibilityIdentifier(AID.browserTurnOpen(requestForOwner.ref))
+            OpenCheckout(
+                requestForOwner: requestForOwner, site: browserPageSite, isOutOfReach: life.isOutOfReach)
         }
         let hasGuess = look.guess != nil
         let recommendsSignIn: Bool = requestForOwner.options.contains { option in

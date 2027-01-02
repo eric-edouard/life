@@ -137,6 +137,7 @@ export const MAC_HOST: HostPlatform = {
     loginArgs: [],
     stdin: "ignore",
   },
+  hasPosixFilesystem: true,
   hearsDictation: true,
   keepsVoice: "launchd",
   localSpeechNeedsLanguages: false,

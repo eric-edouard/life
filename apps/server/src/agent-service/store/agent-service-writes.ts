@@ -4,6 +4,7 @@ import { dirname } from "node:path";
 
 import { z } from "zod";
 
+import { OUTLIVES_LAST_ASSIGNMENT_ROLES } from "../../agent-service-reads/agent-role-policy";
 import type { AgentRow } from "../../agent-service-reads/agent-service-read";
 import {
   AGENT_SERVICE_RUN,
@@ -473,7 +474,7 @@ export const endWhenIdle = (
 ) =>
   runWrite(
     db,
-    `update agent set status = ?, stopped_at = null, ended_at = ?, outcome = ? where id = ? and (role is null or role not in ('reminders', 'host_update','plugin_chat'))
+    `update agent set status = ?, stopped_at = null, ended_at = ?, outcome = ? where id = ? and (role is null or role not in (${OUTLIVES_LAST_ASSIGNMENT_ROLES.map(() => "?").join(", ")}))
       and (project is null or (
         exists (select 1 from assignment s where s.agent_id = agent.id and s.why_not_started is not null)
         and not exists (select 1 from turn t where t.agent_id = agent.id and t.begun_at is not null)))
@@ -481,7 +482,13 @@ export const endWhenIdle = (
       and not exists (select 1 from move m join agent_change c on c.ask = m.ask where m.agent_id = agent.id
         and m.assignment_id is not null and m.moved_at is not null and c.error is null and m.failed is null
         and not exists (select 1 from turn t where t.move = m.ask and t.begun_at is not null))`,
-    [status, clock().toISOString(), outcome, agent]
+    [
+      status,
+      clock().toISOString(),
+      outcome,
+      agent,
+      ...OUTLIVES_LAST_ASSIGNMENT_ROLES,
+    ]
   );
 
 /**

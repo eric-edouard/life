@@ -122,6 +122,8 @@ export interface HostPlatform {
   defaultArgs: (args: string[]) => string[];
   /** Whether this computer can transcribe by itself: what every language and transcription choice reads. */
   isCapableHere: () => boolean;
+  /** Whether the filesystem has POSIX open flags (`O_NOFOLLOW`, `O_NONBLOCK`), owner `uid`, and mode bits. */
+  hasPosixFilesystem: boolean;
   /** Whether this computer hears his dictation itself, so it keeps full speech even while the cloud transcribes. */
   hearsDictation: boolean;
   keepAppsOpen: () => Promise<void>;

@@ -67,6 +67,12 @@
   turn runs as him on this computer, so only its instructions keep it from looking another way; and nothing in code stops
   it from placing an order that asks for no payment. Visible-window checkout (`showsComputer`, See my computer) stays
   available as a fallback if a strict merchant rejects headless checkout.
+  The page's pictures and state also stream to the same apps (`GET /browser-turn/stream`, one at a time, in memory
+  alone, over the connection its looks use, closed when he leaves the page or the app).
+  A card may carry the page's own https address (`checkoutUrl`), sent only when it opens as well with no cookies of
+  Life's. On his tap alone his phone or Mac app opens it in his own browser: from there the site sees his own device and
+  its network, as with any link he opens, and Life sees nothing of the page. "Open on computer instead" keeps the site to
+  the computer's browser.
 - Setup's computer-screen flow asks one use at a time and turns on only the uses he chooses
   (`screen.remembersWords`, `host.screenOnPhone`); Not now skips that use alone. Only setup and
   his own hands run `life computer-screen ask`, `life computer-screen install-ocr` (on Windows, asking Windows Update / Microsoft to add his

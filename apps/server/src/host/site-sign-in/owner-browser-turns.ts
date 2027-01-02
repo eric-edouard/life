@@ -22,10 +22,12 @@ import {
   fillOwnerBrowserCard,
   isBrowserOpen,
   lookAtOwnerBrowser,
+  openOwnerBrowserStream,
   ownerHoldOf,
   releaseOwnerBrowser,
   runBrowserUse,
 } from "../platform/browser-sessions";
+import { createEndedBrowserTurnStream } from "../platform/browser-turn-stream";
 import type {
   BrowserTurnAction,
   BrowserTurnApplied,
@@ -168,7 +170,8 @@ export const watchCardWhile = (
   cardVersion: string,
   isStillActive: () => boolean,
   onClosed: () => Promise<void>,
-  step = "browser-turn.card"
+  step = "browser-turn.card",
+  mayGoOn?: () => boolean
 ): (() => void) => {
   let stopped = false;
   const stop = (): void => {
@@ -178,6 +181,11 @@ export const watchCardWhile = (
   const look = async (): Promise<void> => {
     if (stopped || !isStillActive()) {
       stop();
+      return;
+    }
+    if (mayGoOn?.() === false) {
+      stop();
+      await onClosed();
       return;
     }
     if (!cardLocks.has(ref) && !(await isCardStillOpenAt(ref, cardVersion))) {
@@ -628,6 +636,85 @@ export const handleBrowserTurn = async (input: {
         : Math.floor((result.view.picture.length * 3) / 4),
   });
   return result;
+};
+
+/**
+ * Opens an adaptive binary CDP screencast stream for an open `mode: "page"` owner browser turn (`GET /browser-turn/stream`).
+ * Verifies the same card-version, open-card, and site-ownership invariants as `POST /browser-turn` while keeping agents locked out.
+ */
+export const openBrowserTurnStream = async ({
+  canFillCard,
+  cardVersion,
+  mayGoOn,
+  ref,
+  signal,
+  viewport,
+}: {
+  canFillCard?: boolean | undefined;
+  cardVersion: string;
+  mayGoOn?: (() => boolean) | undefined;
+  ref: string;
+  signal?: AbortSignal | undefined;
+  viewport?: BrowserViewport | undefined;
+}): Promise<{ body: ReadableStream<Uint8Array>; close: () => void }> => {
+  if (mayGoOn?.() === false) {
+    throw notDone("this device is no longer authorized to stream.");
+  }
+  const stored = readSubmittedRequestById(ref);
+  const need = browserNeedOf(stored?.needs);
+  if (stored === undefined || need?.mode !== "page") {
+    throw notDone("this card has no open browser page to stream.");
+  }
+  const card = await readOpenRequestForOwner(ref);
+  if (card.cardVersion !== cardVersion) {
+    throw notDone("the card changed since you opened it: open it again.");
+  }
+  const hold = ownerHoldOf(need.browser);
+  if (hold !== undefined) {
+    if (hold.mode !== "page") {
+      throw notDone("this card does not match the browser turn mode.");
+    }
+    if (hold.site !== need.site) {
+      throw notDone("this card names another site than the page it is for.");
+    }
+  }
+  watchPublicHold(need.browser);
+  recordPageTurnOnce(need.browser, ref, "opened a handed-over browser page");
+  const opened = openOwnerBrowserStream(need.browser, {
+    canFillCard: canFillCard === true,
+    signal,
+    viewport,
+  });
+  if (opened === "timedOut") {
+    return createEndedBrowserTurnStream("timedOut", PAGE_TIMED_OUT_WHY);
+  }
+  if (opened === "gone") {
+    return createEndedBrowserTurnStream("closed", PAGE_CLOSED_WHY);
+  }
+  let isOpen = true;
+  const stopCardWatch = watchCardWhile(
+    ref,
+    cardVersion,
+    () => isOpen,
+    () => {
+      const revoked = mayGoOn?.() === false;
+      opened.close(
+        "closed",
+        revoked ? "" : "the card changed since you opened it: open it again."
+      );
+      return Promise.resolve();
+    },
+    "browser-turn-stream.card",
+    mayGoOn
+  );
+  void opened.stopped.finally(() => {
+    isOpen = false;
+    stopCardWatch();
+  });
+  return {
+    body: opened.body,
+    close: () => opened.close("closed", ""),
+  };
 };
 
 /**

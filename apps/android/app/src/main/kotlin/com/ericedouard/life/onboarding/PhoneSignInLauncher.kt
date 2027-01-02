@@ -1,32 +1,10 @@
 package com.ericedouard.life.onboarding
 
-import android.content.ActivityNotFoundException
-import android.content.Context
-import android.content.Intent
-import android.os.Bundle
-import androidx.core.net.toUri
 import com.ericedouard.life.connector.LifeError
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-
-/** Builds an Android Custom Tabs intent (falls back cleanly to any default HTTPS browser) without adding a library. */
-fun customTabIntent(url: String): Intent =
-    Intent(Intent.ACTION_VIEW, url.toUri()).apply {
-        addCategory(Intent.CATEGORY_BROWSABLE)
-        // Standard Custom Tabs protocol extras: Chrome/Firefox/Edge render it as an in-app tab sharing their cookies.
-        putExtras(Bundle().apply { putBinder("android.support.customtabs.extra.SESSION", null) })
-        putExtra("android.support.customtabs.extra.TITLE_VISIBILITY", 1)
-    }
-
-/** Opens `url` in a Custom Tab or default browser. Returns false if no browser can handle HTTPS. */
-fun openInCustomTab(context: Context, url: String): Boolean = try {
-    context.startActivity(customTabIntent(url))
-    true
-} catch (_: ActivityNotFoundException) {
-    false
-}
 
 /** How a computer sign-in attempted on this phone ended (`PhoneSignInEnd` on iOS). */
 sealed interface PhoneSignInEnd {

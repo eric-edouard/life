@@ -22,8 +22,8 @@ import {
   readSatelliteDesiredPaused,
   readSatelliteStatus,
 } from "../connector/satellite-status";
-import type { ReadWebAddress } from "../connector/web-address-status";
-import { remoteOf } from "../connector/web-address-status";
+import type { ReadWebAddress } from "../connector/web-address-state";
+import { remoteOf } from "../connector/web-address-state";
 import { HALF_STARTED, hasGatewayStartFailed } from "../health/gateway-start";
 import type { Integration } from "../integrations/integrations";
 import { isPendantPaired, pendantChoiceOf } from "../integrations/integrations";

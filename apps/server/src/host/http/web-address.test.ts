@@ -12,6 +12,7 @@ import { parseJsonlLine } from "../../core/jsonl";
 import { SECRET_DIRS, writePrivate } from "../../core/secret";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { SCOPE } from "../connector/oauth";
+import { readWebAddressState } from "../connector/web-address-state";
 import { readReachStep } from "../setup/shared-setup-facts";
 import type { Verify } from "./auth";
 import { admittedPort } from "./auth";
@@ -21,7 +22,6 @@ import {
   claimPendingTransfer,
   hourly,
   randomNameOf,
-  readWebAddressState,
   startWebAddress,
   webAddressRoutes,
   webAddressStatus,
@@ -561,6 +561,7 @@ describe("web-address-simultaneous-failure-regressions", () => {
     using logSpy = spyOn(await import("../../core/log"), "log");
     const saved = readWebAddressState();
     try {
+      expect(readReachStep(new Date(), "https://garden.hostedbyme.app").state).toBe("unknown");
       writePrivate(
         statePath,
         JSON.stringify({

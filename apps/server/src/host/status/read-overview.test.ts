@@ -21,7 +21,7 @@ import { Overview } from "../../wire/overview";
 import { FIXED_MAC_STEPS } from "../../wire/settings/mac-step-catalog";
 import { readOrCreateHostId } from "../backups/move-lease";
 import { bridgeChecksNow } from "../bridges/bridge-check";
-import { remoteOf } from "../connector/web-address-status";
+import { remoteOf } from "../connector/web-address-state";
 import { integrationHealthOf } from "../integrations/integration-health";
 import type {
   Integration,

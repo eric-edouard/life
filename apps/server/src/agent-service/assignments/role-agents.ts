@@ -9,11 +9,14 @@ import {
   isFull,
   MAX_ACTIVE,
   newestWorkerOn,
+  openAssignmentsOf,
+  openTurn,
   ownAssignmentOf,
   runtimeOf,
 } from "../../agent-service-reads/agent-service-read";
 import type { AgentRole } from "../../core/agent-role";
 import { clock } from "../../core/clock";
+import { newId } from "../../core/hash";
 import { briefText } from "../../models/prompt-parts";
 import type { PrePromptRefusal } from "../../wire/main-session-wire";
 import {
@@ -22,8 +25,16 @@ import {
   startRefusalOf,
 } from "../runtimes/runtime-for";
 import type { AgentService } from "../store/agent-service-writes";
-import { runAgentServiceTransaction } from "../store/agent-service-writes";
-import { insertAgent } from "../store/agent-session-writes";
+import {
+  closeOpenAssignment,
+  runAgentServiceTransaction,
+  writing,
+} from "../store/agent-service-writes";
+import {
+  addAssignment,
+  insertAgent,
+  setAgentRuntime,
+} from "../store/agent-session-writes";
 import { openAssignment, register } from "./assignment-writes";
 
 // The agent service's standing role (the main session): the one place its agent is found, or registered by the
@@ -36,6 +47,103 @@ export const readWorkerBrief = () => briefText("worker-brief.v2");
 export function standingAgentOf(db: AgentService["db"], role: AgentRole) {
   const a = agentInRole(db, role);
   return a?.status === "active" || a?.status === "stopped" ? a : undefined;
+}
+
+/** Updates a standing `role` agent's runtime to follow `explicitRuntime` (or its default choice) when idle. */
+export function followStandingRuntime(
+  db: AgentService["db"],
+  role: AgentRole,
+  explicitRuntime?: string
+): void {
+  const standing = standingAgentOf(db, role);
+  const runtime = explicitRuntime ?? runtimeOf({ role });
+  if (
+    standing !== undefined &&
+    runtime !== undefined &&
+    runtime !== "" &&
+    standing.runtime !== runtime &&
+    openTurn(db, standing.id) === null
+  ) {
+    writing(db, () => setAgentRuntime(db, standing.id, runtime));
+  }
+}
+
+/**
+ * Ensures a standing agent for `role` exists (creating it on `runtime` or its default choice) and optionally follows
+ * that runtime when idle. Returns the standing row, or undefined when no runtime is available.
+ */
+export function ensureStandingAgent(
+  db: AgentService["db"],
+  role: AgentRole,
+  {
+    brief,
+    followRuntime = false,
+    runtime: explicitRuntime,
+  }: {
+    brief: string | (() => string);
+    followRuntime?: boolean;
+    runtime?: string;
+  }
+): AgentRow | undefined {
+  const runtime = explicitRuntime ?? runtimeOf({ role });
+  const standing = standingAgentOf(db, role);
+  if (standing) {
+    if (followRuntime) {
+      followStandingRuntime(db, role, runtime);
+      return standingAgentOf(db, role);
+    }
+    return standing;
+  }
+  if (runtime === undefined || runtime === "") {
+    return undefined;
+  }
+  const text = typeof brief === "function" ? brief() : brief;
+  writing(db, () => insertAgent(db, { brief: text, role, runtime }));
+  return standingAgentOf(db, role);
+}
+
+/** Closes any orphaned open assignments left by an earlier crash on `agentId` when no turn is running. */
+export function closeStaleRoleAssignments(
+  db: AgentService["db"],
+  agentId: string,
+  outcome: string
+): void {
+  if (openTurn(db, agentId) !== null) {
+    return;
+  }
+  const rows = openAssignmentsOf(db, agentId);
+  if (rows.length === 0) {
+    return;
+  }
+  writing(db, () => {
+    for (const row of rows) {
+      closeOpenAssignment(db, row.id, { outcome });
+    }
+  });
+}
+
+/**
+ * Closes any stale open assignments on reserved role agent `agentId` (when idle) and opens a fresh ephemeral
+ * `agent_service` assignment (`matter: null`) for a single reserved-role turn.
+ */
+export function openEphemeralRoleAssignment(
+  db: AgentService["db"],
+  agentId: string,
+  { staleOutcome, waitReason }: { staleOutcome: string; waitReason: string }
+): string {
+  const id = newId("asg");
+  writing(db, () => {
+    closeStaleRoleAssignments(db, agentId, staleOutcome);
+    addAssignment(db, {
+      agentId,
+      id,
+      matter: null,
+      openedAt: clock().toISOString(),
+      openedBy: "agent_service",
+      waitReason,
+    });
+  });
+  return id;
 }
 
 /**
@@ -76,7 +184,10 @@ export async function roleStartBlockOf(
   role: AgentRole | "worker",
   newestAt: () => string
 ) {
-  if (role !== "worker" && standingAgentOf(agentService.db, role) !== undefined) {
+  if (
+    role !== "worker" &&
+    standingAgentOf(agentService.db, role) !== undefined
+  ) {
     return undefined;
   }
   const last =

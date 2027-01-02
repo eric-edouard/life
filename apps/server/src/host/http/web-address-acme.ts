@@ -12,15 +12,19 @@ import { errorOf } from "../../core/log-line";
 import { SECRET_DIRS, writePrivate } from "../../core/secret";
 import { thrownErrorOf } from "../../core/thrown-error";
 import { acmeAnswers, askWebRelay } from "../connector/mac-link";
-import { WEB_ADDRESS_CERT, WEB_ADDRESS_STATE } from "../connector/web-address-status";
-import type { ParsedRelayAnswer, WebAddressState } from "./web-address-rules";
+import type { WebAddressState } from "../connector/web-address-state";
+import {
+  readWebAddressState,
+  WEB_ADDRESS_CERT,
+  writeWebAddressState,
+} from "../connector/web-address-state";
+import type { ParsedRelayAnswer } from "./web-address-rules";
 import {
   certificateCoversNames,
   certificateRetryMsOf,
   certificateStateOf,
   publicKeyShaOf,
   strangersOf,
-  WebAddressState as State,
 } from "./web-address-rules";
 
 const DIR = SECRET_DIRS.webAddress;
@@ -29,14 +33,6 @@ const TLS_KEY = join(DIR, "tls.key");
 const CERT_SPOTTER = "https://api.certspotter.com/v1/issuances";
 const TRANSPARENCY_TIMEOUT_MS = 15_000;
 export const TLS_PORT_FAILED = "the TLS port: ";
-
-export const readWebAddressState = (): WebAddressState =>
-  existsSync(WEB_ADDRESS_STATE)
-    ? State.parse(JSON.parse(readFileSync(WEB_ADDRESS_STATE, "utf-8")))
-    : {};
-
-export const writeWebAddressState = (next: WebAddressState) =>
-  writePrivate(WEB_ADDRESS_STATE, JSON.stringify(next, null, 2));
 
 const BASE32 = "abcdefghijklmnopqrstuvwxyz234567";
 

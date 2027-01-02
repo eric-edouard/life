@@ -1,5 +1,6 @@
 import { describe, expect, it, test } from "bun:test";
 
+import { READS_THREAD } from "../../agent-service-reads/t3-thread-class";
 import { UNLINKED } from "../../core/agent-acts";
 import { CONNECTOR_WRITES, OWNER_WRITES } from "../../core/write-allowlists";
 import { agentActOf, programsOf } from "./action-classifier";
@@ -8,7 +9,6 @@ import {
   delegationRefusalOf,
   mainHelperRefusalOf,
   providerAskRefusalOf,
-  READS_THREAD,
   readsRefusalOf,
   sendRefusalOf,
 } from "./tool-guard";

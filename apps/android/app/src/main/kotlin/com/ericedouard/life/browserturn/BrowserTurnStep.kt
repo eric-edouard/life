@@ -70,8 +70,10 @@ fun browserTurnCaption(site: String) = "Your taps go to $site, open in Life’s 
 
 /** Its picture; null when it can't be read. */
 internal fun BrowserTurnView.image(): ImageBitmap? = runCatching {
-    Base64.decode(picture, Base64.DEFAULT).let { BitmapFactory.decodeByteArray(it, 0, it.size) }?.asImageBitmap()
+    pageImage(Base64.decode(picture, Base64.DEFAULT))
 }.getOrNull()
+
+internal fun pageImage(jpeg: ByteArray): ImageBitmap? = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size)?.asImageBitmap()
 
 /** Pure UI state for an active browser turn so `browserturn` stays decoupled from feature stores. */
 data class BrowserTurnSnapshot(

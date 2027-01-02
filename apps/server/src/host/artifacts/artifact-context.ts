@@ -1,11 +1,12 @@
 import { existsSync } from "node:fs";
+import { join } from "node:path";
 
+import { readJson } from "../../core/files";
 import { isOn } from "../../core/outputs";
 import { ARTIFACTS_DIR } from "../../core/paths";
-import { SECRETS } from "../../core/secret";
+import { SECRET_DIRS, SECRETS } from "../../core/secret";
 import type { ArtifactPreferences } from "../../wire/artifact-wire";
 import { readOAuthState } from "../connector/oauth-store";
-import { readWebAddressName } from "../connector/web-address-status";
 import { hostPlatform } from "../platform/host-platform";
 import { readPublications } from "./artifact-publication";
 import { listArtifactDrafts, readArtifactPreferences } from "./artifact-store";
@@ -42,9 +43,14 @@ export interface PublishedArtifact {
   url: string | null;
 }
 
+/** This install's own public address (`host/http/web-address.ts` keeps it), or none yet. */
+const readWebAddress = (): string | null =>
+  readJson<{ address?: string }>(join(SECRET_DIRS.webAddress, "state.json"))
+    ?.address ?? null;
+
 /** Where public pages are served now, or none: no address yet, or the connector is off. */
 export const readPublicPageOrigin = (): string | null => {
-  const address = isOn("connector") ? readWebAddressName() : null;
+  const address = isOn("connector") ? readWebAddress() : null;
   return address === null ? null : `https://${address}`;
 };
 
@@ -75,7 +81,7 @@ export function readArtifactCapabilities(
     Object.values(readOAuthState().clients).filter((c) => c.phone === true)
       .length;
   const webAddress =
-    options.webAddress !== undefined ? options.webAddress : readWebAddressName();
+    options.webAddress !== undefined ? options.webAddress : readWebAddress();
 
   return {
     capabilities: {

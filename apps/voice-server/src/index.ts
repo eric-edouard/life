@@ -1,7 +1,7 @@
 import { clock } from "@life/server/src/core/clock";
 import { runThreadAheadOfOtherWork } from "@life/server/src/core/cpu-priority";
 import { drainReporting } from "@life/server/src/core/developer-reporting";
-import { tendHeap } from "@life/server/src/core/log";
+import { tendHeap } from "@life/server/src/core/tend-heap";
 import {
   clearVoiceModelCalls,
   runVoiceModelCall,

@@ -6,6 +6,10 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import {
+  MAIN_THREAD,
+  READS_THREAD,
+} from "../../agent-service-reads/t3-thread-class";
+import {
   AGENT_ACTS_ENV,
   linkRootSession,
   localTaskSessionKey,
@@ -17,12 +21,7 @@ import {
 } from "../../core/agent-acts";
 import { exec } from "../../core/proc";
 import { guardToolHooksOf } from "./send-guard-env";
-import {
-  MAIN_THREAD,
-  READS_THREAD,
-  SEND_FACTS_ENV,
-  T3_ENVIRONMENT_ID_FILE_ENV,
-} from "./tool-guard";
+import { SEND_FACTS_ENV, T3_ENVIRONMENT_ID_FILE_ENV } from "./tool-guard";
 import { DELEGATED_NOTICE, OUTSIDE_NOTICE } from "./tool-results";
 
 // The send guard's hook as T3's tool hooks run it (Life's T3 patch 0004): one neutral call on stdin, whatever the driver

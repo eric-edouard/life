@@ -124,7 +124,8 @@ internal data class BrowserTurnFlow(
         if (ended != null) return this
         if (answer.outcome != BrowserTurnAnswer.Outcome.Waiting) return BrowserTurnFlow(ended = answer.outcome)
         val next = answer.view ?: view
-        val left = if (sent == null) actions else actions.drop(1)
+        // Gone already when the stream showed another page meanwhile: what he did since is not it.
+        val left = if (sent == null || actions.firstOrNull() != sent) actions else actions.drop(1)
         val isOtherPage = next?.url != null && next.url != view?.url
         // His next press, Next or another page brings the list or the keyboard back.
         val asksAgain = sent is BrowserTurnAction.Press || sent is BrowserTurnAction.Key && sent.key == TAB || isOtherPage
@@ -161,7 +162,8 @@ internal data class BrowserTurnFlow(
     }
 }
 
-/** The looks at it (`BrowserTurnLooks.swift`): one at a time, about every second and at once after anything he does. */
+/** The looks at it (`BrowserTurnLooks.swift`): one at a time, about every second and at once after anything he does. While
+ * the page also streams ([stream]) they only carry what he does and check on it. */
 internal class BrowserTurnLooks(
     /** Outlives the page: what he pressed is sent once, and its end is known, though he leaves. */
     private val scope: CoroutineScope,
@@ -178,6 +180,15 @@ internal class BrowserTurnLooks(
     var viewport by mutableStateOf<BrowserTurnViewport?>(null)
         private set
 
+    /** The stream's newest picture, until a look brings one of its own. */
+    var frame by mutableStateOf<ByteArray?>(null)
+        private set
+
+    /** The page can be shown: a state alone has no picture yet. */
+    var isOpen by mutableStateOf(false)
+        private set
+
+    private val live = BrowserTurnLive()
     private val due = Channel<Unit>(Channel.CONFLATED)
     private val acted = Channel<Unit>(Channel.CONFLATED)
     private var looking: Job? = null
@@ -213,23 +224,51 @@ internal class BrowserTurnLooks(
         while (flow.ended == null) {
             due.tryReceive()
             scope.launch { lookOnce() }.also { looking = it }.join()
-            if (flow.ended == null && flow.actions.isEmpty()) withTimeoutOrNull(LOOK_EVERY_MS) { due.receive() }
+            if (flow.ended == null && flow.actions.isEmpty()) {
+                withTimeoutOrNull(if (live.isLive) CHECK_EVERY_MS else LOOK_EVERY_MS) { due.receive() }
+            }
+        }
+    }
+
+    /** The page as it moves, beside [follow], until the caller leaves. Without it the looks carry the page alone. */
+    suspend fun stream(open: suspend ((BrowserTurnStream.Heard) -> Unit) -> Unit) {
+        // A window still changing size opens one stream, for the size it ends on.
+        if (live.heardCount > 0) delay(SIZE_SETTLES_MS)
+        live.run(open, quiet = ::lookNow) { heard ->
+            when (heard) {
+                is BrowserTurnStream.Heard.State -> flow = flow.after(BrowserTurnAnswer(BrowserTurnAnswer.Outcome.Waiting, view = heard.view), null)
+                is BrowserTurnStream.Heard.Frame -> {
+                    frame = heard.jpeg
+                    isOpen = true
+                }
+                // The next look says whether the turn ended with it, and how.
+                is BrowserTurnStream.Heard.Ended -> Unit
+            }
+            isSlow = false
         }
     }
 
     private suspend fun lookOnce() = coroutineScope {
         acted.tryReceive()
         val action = flow.actions.firstOrNull()
+        val heardBefore = live.heardCount
         val slow = launch {
             delay(SLOW_AFTER_MS)
-            isSlow = true
+            isSlow = live.heardCount == heardBefore
         }
         try {
             val answer = (if (action != null) look(action, viewport) else unlessHeActs(acted::receive) { look(null, viewport) })
                 ?: return@coroutineScope
-            flow = flow.after(answer, action)
+            // The stream showed the page since: this look's picture of it is the older one.
+            val isOlder = live.heardCount != heardBefore && isOpen && answer.outcome == BrowserTurnAnswer.Outcome.Waiting
+            flow = flow.after(if (isOlder) answer.copy(view = null) else answer, action)
+            if (!isOlder && answer.view != null) {
+                frame = null
+                isOpen = true
+            }
             isTryingAgain = false
         } catch (e: LifeError) {
+            if (!e.endsBrowserTurn) live.drop()
             flow = flow.after(e)
             isTryingAgain = false
         } finally {
@@ -240,6 +279,9 @@ internal class BrowserTurnLooks(
 
     private companion object {
         const val LOOK_EVERY_MS = 1_000L
+        /** While the page streams. */
+        const val CHECK_EVERY_MS = 10_000L
+        const val SIZE_SETTLES_MS = 200L
         const val SLOW_AFTER_MS = 2_000L
     }
 }

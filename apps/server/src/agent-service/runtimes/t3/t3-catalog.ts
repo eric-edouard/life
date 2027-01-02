@@ -5,6 +5,7 @@ import {
   AccountPlanUsage,
   accountNameOf,
 } from "../../../agent-service-reads/agent-choices";
+import { READS_THREAD_PREFIXES } from "../../../agent-service-reads/t3-thread-class";
 import type { AgentDriverId } from "../../../core/agent-providers";
 import { clock, MIN, realTime } from "../../../core/clock";
 import { memoryCodexHome } from "../../../core/codex-login";
@@ -22,7 +23,6 @@ import {
   type OpenRouterCatalogModel,
 } from "../../../models/runtime-auth";
 import type { PrePromptRefusal } from "../../../wire/main-session-wire";
-import { READS_THREAD } from "../tool-guard";
 import { preparePiRoute } from "./pi-routes";
 import { readT3Usage } from "./t3-usage";
 
@@ -201,7 +201,11 @@ function settingsRefusalOf(settings: T3Config["settings"]): string | undefined {
   if (settings?.personalConfig === undefined || settings.personalConfig) {
     return "T3 loads his own provider setup (it didn't take Life's settings)";
   }
-  if (settings.hostedWebSearchOffThreads?.includes(READS_THREAD) !== true) {
+  if (
+    READS_THREAD_PREFIXES.some(
+      (prefix) => settings.hostedWebSearchOffThreads?.includes(prefix) !== true
+    )
+  ) {
     return "T3 leaves Codex's web search on read-only turns (it didn't take Life's settings)";
   }
   return undefined;

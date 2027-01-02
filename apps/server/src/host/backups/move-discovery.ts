@@ -2,9 +2,8 @@ import { existsSync, lstatSync, readFileSync, readdirSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 
 import type { MacRequest, RelayAnswer } from "@life/web-relay/wire";
-import { z } from "zod";
 
-import { HOUR, MIN, SECOND } from "../../core/clock";
+import { MIN, SECOND } from "../../core/clock";
 import { readJson, whileBusy } from "../../core/files";
 import { IS_COMPILED_HELPER } from "../../core/helper-environment";
 import { held } from "../../core/lock";
@@ -13,7 +12,8 @@ import { errorOf } from "../../core/log-line";
 import { TEST } from "../../core/paths";
 import { MACHINE_DIR } from "../../core/platform";
 import type { exec } from "../../core/proc";
-import { RESTIC_COMPLETE_TAG } from "../../core/restic";
+import type { ResticSnapshot } from "../../core/restic";
+import { listResticSnapshots, RESTIC_COMPLETE_TAG } from "../../core/restic";
 import { expand, settings } from "../../core/settings";
 import { LOCK as MEMORY_LOCK } from "../../memory/store/memory-lock";
 import {
@@ -195,20 +195,6 @@ export interface MoveDeps {
   voiceStart?: () => Promise<void>;
 }
 
-interface ResticSnapshotEntry {
-  id: string;
-  original?: string;
-  time: string;
-}
-
-const ResticSnapshotList = z.array(
-  z.object({
-    id: z.string(),
-    original: z.string().optional(),
-    time: z.string(),
-  })
-);
-
 /** Resolves a cloud folder (`iCloud Drive`, `OneDrive`, …) or direct `restic` directory to the restic repository path. */
 export function repositoryPathOf(folderOrRepo: string): string {
   const dir = resolve(expand(folderOrRepo));
@@ -347,39 +333,19 @@ export function locateExportRoot(dir: string, kind: "life" | "voice"): string {
   return shallowest.root;
 }
 
-const parseResticSnapshots = (stdout: string): ResticSnapshotEntry[] => {
-  try {
-    const parsed = ResticSnapshotList.safeParse(JSON.parse(stdout));
-    return parsed.success ? parsed.data : [];
-  } catch {
-    return [];
-  }
-};
-
 export async function findLatestCompleteSnapshot(
   resticBin: string,
   env: Record<string, string | undefined>,
   component: "life" | "voice",
   runExec: typeof exec
-): Promise<ResticSnapshotEntry | undefined> {
-  const listed = await runExec(
-    [
-      resticBin,
-      "snapshots",
-      "--json",
-      "--host",
-      component,
-      "--tag",
-      `daily,${component},${RESTIC_COMPLETE_TAG}`,
-    ],
-    { env, timeout: HOUR }
+): Promise<ResticSnapshot | undefined> {
+  const snapshots = await listResticSnapshots(
+    resticBin,
+    env,
+    { host: component, tags: `daily,${component},${RESTIC_COMPLETE_TAG}` },
+    runExec
   );
-  if (listed.code !== 0) {
-    return undefined;
-  }
-  const snapshots = parseResticSnapshots(listed.stdout);
-  snapshots.sort((a, b) => Date.parse(b.time) - Date.parse(a.time));
-  return snapshots[0];
+  return snapshots?.[0];
 }
 
 /** macOS launchd jobs stopped during move prepare/restore (`com.ericedouard.life.<job>`). */

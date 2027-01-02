@@ -10,6 +10,10 @@ import {
   providerFamilyOf,
   withReasoningOf,
 } from "../../../agent-service-reads/agent-choices";
+import {
+  READS_THREAD,
+  READS_THREAD_PREFIXES,
+} from "../../../agent-service-reads/t3-thread-class";
 import { HOUR, clock } from "../../../core/clock";
 import { memoryCodexHome } from "../../../core/codex-login";
 import { readJson } from "../../../core/files";
@@ -76,7 +80,7 @@ const provider = {
 };
 /** The settings Life writes for T3: the send guard as tool hooks, his own provider setup off, web search off on reads threads. */
 const lifeSettings = {
-  hostedWebSearchOffThreads: ["life-reads-"],
+  hostedWebSearchOffThreads: [...READS_THREAD_PREFIXES],
   personalConfig: false,
   toolHooks: [{ argv: ["guard"], event: "preToolUse" }],
 };
@@ -483,6 +487,14 @@ test("T3 on its defaults (it rejected Life's settings) runs no agent, whatever i
     await refusalOf([provider], {
       ...lifeSettings,
       hostedWebSearchOffThreads: [],
+    })
+  ).toBe(
+    "T3 leaves Codex's web search on read-only turns (it didn't take Life's settings)"
+  );
+  expect(
+    await refusalOf([provider], {
+      ...lifeSettings,
+      hostedWebSearchOffThreads: [READS_THREAD],
     })
   ).toBe(
     "T3 leaves Codex's web search on read-only turns (it didn't take Life's settings)"
