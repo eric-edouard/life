@@ -62,6 +62,10 @@ import {
   needsLiveVoiceConversion,
   sweepLiveVoiceBackups,
 } from "./convert-live-voice-plugins";
+import {
+  convertRetiredPluginIcons,
+  needsPluginIconConversion,
+} from "./convert-retired-plugin-icons";
 import { reportParkedUpdate } from "./host-update-report";
 import { checkMacLoginMigration } from "./mac-login-preflight";
 import {
@@ -328,6 +332,7 @@ async function runAdmissionSteps(
   const needChatMarks = needsChatMarksConversion(chatMarksPath);
   // A restored backup is converted by the start that follows it.
   const needLiveVoice = !staged && needsLiveVoiceConversion(stateDir);
+  const needPluginIcons = needsPluginIconConversion(dataDir);
   const storeState = agentServiceStoreStateOf(storePath);
   const needAgentService = storeState === "needs_migration";
   const dailyTodoLimit = readRetiredDailyTodoLimit(settingsPath);
@@ -352,6 +357,7 @@ async function runAdmissionSteps(
     Number(needInstructions) +
     Number(needChatMarks) +
     Number(needLiveVoice) +
+    Number(needPluginIcons) +
     Number(needAgentService);
 
   if (
@@ -534,6 +540,22 @@ async function runAdmissionSteps(
       heartbeat?.update({ step });
     }
     if (!staged) sweepLiveVoiceBackups(stateDir, now());
+
+    // 3c. Memory owner: cards of the retired live voice plugins keep an icon today's record reads. Its failure is its own.
+    if (needPluginIcons) {
+      try {
+        await convertRetiredPluginIcons({
+          commit: !staged,
+          dataDir,
+          now,
+          stateDir,
+        });
+      } catch (error) {
+        log("run.error", { ...errorOf(error), step: "plugin-icons" });
+      }
+      step += 1;
+      heartbeat?.update({ step });
+    }
 
     // 4. Agent service owner (runs store steps + verifies openAgentServiceStore + integrity across CLI boundary).
     let agentServiceMigrated = false;
