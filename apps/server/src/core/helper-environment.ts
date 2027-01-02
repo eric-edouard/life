@@ -1,4 +1,4 @@
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, sep, win32 } from "node:path";
 import { isMainThread } from "node:worker_threads";
@@ -211,6 +211,26 @@ export const isHandCommand = ([command]: readonly string[]) =>
   command === "events" ||
   command === "pair" ||
   command === "visual";
+/**
+ * Whether Life.app is copying its folder to an encrypted volume (`conversion.json`, `StorageConversion`), past the step
+ * where it only makes one. A command run by hand must then open nothing there: the copy would count as changed.
+ */
+export const isStorageConverting = (appDir: string): boolean => {
+  try {
+    const journal: unknown = JSON.parse(
+      readFileSync(join(`${appDir} Storage`, "conversion.json"), "utf-8")
+    );
+    return (
+      typeof journal === "object" &&
+      journal !== null &&
+      "step" in journal &&
+      typeof journal.step === "number" &&
+      journal.step > 0
+    );
+  } catch {
+    return false;
+  }
+};
 if (
   (process.env.LIFE_CODE_DIR ?? "").length === 0 &&
   IS_COMPILED_HELPER &&
@@ -219,6 +239,12 @@ if (
   isHandCommand(process.argv.slice(2))
 ) {
   const app = appMachineDir(PLATFORM, process.env, homedir());
+  if (isStorageConverting(app)) {
+    process.stderr.write(
+      "Life is encrypting its files. Try again in a few minutes.\n"
+    );
+    process.exit(1);
+  }
   // As `Helper.swift` sets them; the path may be a link the owner made to the helper.
   process.env.LIFE_CODE_DIR = join(
     dirname(realpathSync(process.execPath)),
