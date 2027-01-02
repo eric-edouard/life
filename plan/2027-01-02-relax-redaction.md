@@ -17,12 +17,15 @@ The owner, 2 Jan 2027: "We need to RELAX the redactor rules it's not the first t
 3. **What he sees:** his phone and Mac app get a card's chat lines as his chat has them, read again by id (`withOwnChatWords`, the paired phone or Mac app alone). Deletions and cuts apply. Never an agent, a ChatGPT or Claude connector, the live voice provider, or a payment card, whose details need evidence. Nothing stored changes, and cards already sent show right.
 4. No setting, no migration, no reprocessing. Recent units are rebuilt by the normal nightly.
 
+5. **What a label assigns is the value**, however ordinary it looks ("Password is spring", "Password: My-Blue-House!"). One word after a colon is always it. A sentence passes only when it reads on as one. Codes of letters and digits go whole, and a recovery phrase goes under a bare heading too.
+
 Accepted loss: a password that is a plain word with no assignment ("use tulip as the password") passes. Whole-line removal was the only thing that caught it, and is what he asked to end.
 
 ## Proof
 
-- Old and new compared on his own recent messages, on his Mac, read-only, nothing copied: chat messages touched fell from 490 to about 30, and what stayed hidden there was codes, passwords, keys and sign-in links.
+- Old and new compared on his own recent messages, on his Mac, read-only, nothing copied: chat messages touched fell from 490 to 32, and what stayed hidden there was codes, passwords, keys and sign-in links.
 - Made-up cases in English and French, both ways: `redact.test.ts`, `unit-words.test.ts`, `owner-request-chat-files.test.ts`.
+- `own-chat-words.test.ts` reads one stored card through the four connector reads as his phone, his Mac app, another client on his token and an agent, then deletes a line. It fails when any one reader loses its call.
 - After release: the same card read through the installed host.
 
 ## Milestones

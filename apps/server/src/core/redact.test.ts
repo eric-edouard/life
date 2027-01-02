@@ -457,3 +457,73 @@ test("only the value goes: the words around it stay, in English and French", () 
     expect(redact(shown)).toBe(shown);
   }
 });
+
+test("an assigned password, phrase or code is hidden however ordinary it looks, in text and speech", () => {
+  for (const [text, value] of [
+    ["Password: My-Blue-House!", "Blue"],
+    ["Password: my blue house", "blue"],
+    ["Password: open", "open"],
+    ["Password is spring", "spring"],
+    ["Mot de passe : Mon@Chat42!", "Chat"],
+    ["Le mot de passe est café", "café"],
+    ["Use Mon@Chat42! as the password", "Chat"],
+    ["Your verification code is aB7k92", "7k92"],
+    ["Votre code de vérification est ABcd42", "cd42"],
+    ["Your OTP is 12ab34", "ab34"],
+    ["Le code de la porte c'est 12ab34", "ab34"],
+    ["Card 3782 822463 10005 12/28", "822463"],
+    ["3782 822463 10005 12/28", "822463"],
+    ["12/28 3782 822463 10005", "822463"],
+  ] as const) {
+    expect(redact(text)).not.toContain(value);
+    expect(redactSpokenSecrets(text)).not.toContain(value);
+    expect(redact(redact(text))).toBe(redact(text));
+  }
+  for (const text of [
+    "The door code is tulip",
+    "Le code de la porte est tulipe",
+    "12ab34 is your login code",
+  ])
+    expect(redact(text)).not.toMatch(/tulip|ab34/);
+});
+
+test("a recovery phrase is hidden under a bare heading, beside its name and one word a line; talk of one is not", () => {
+  const words =
+    "alpha beta gamma delta epsilon zeta north east south west day night";
+  for (const text of [
+    `Seed phrase\n${words}`,
+    `My recovery phrase\n\n${words}`,
+    `Phrase de récupération\n${words}`,
+    `seed phrase ${words}`,
+    `This is the seed phrase, keep it safe\n${words}`,
+    `Recovery phrase\n${words.replaceAll(" ", "\n")}`,
+    `Recovery phrase:\n${words
+      .split(" ")
+      .map((w, i) => `${i + 1}. ${w}`)
+      .join("\n")}`,
+  ])
+    for (const safe of [redact(text), redactSpokenSecrets(text)])
+      expect(safe).not.toMatch(/alpha|gamma|night/);
+  for (const text of [
+    "Never share your recovery phrase with anyone, not even me.\nSee you at 8",
+    "I wrote my seed phrase on paper and put it in the safe",
+    "J'ai noté ma phrase de récupération dans le carnet",
+  ])
+    expect(redact(text)).toBe(text);
+});
+
+test("a sentence that goes on after the label stays whole", () => {
+  for (const text of [
+    "The password is the same as last time",
+    "Your password is working again",
+    "The access token was rotated this morning",
+    "The door code is on the back of the card",
+    "The security code is missing",
+    "Le mot de passe est le même",
+    "Le code de la porte est dans le carnet",
+    "Password: sent by mail yesterday",
+    "https://example.test/groups/361234567890126/posts",
+    "Calls a day (372 822 463 100 051 224)",
+  ])
+    expect(redact(text)).toBe(text);
+});

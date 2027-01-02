@@ -20,13 +20,24 @@ export const REMOVED_MARK =
   /\[(?:(?:secret|key block|IBAN|number) removed|line removed: looked like a secret)\]/;
 
 const PASSWORD =
-  /(?<![\p{L}\p{N}])(?:password|passwd|passcode|passphrase|mot de passe|mdp|(?:seed|recovery|mnemonic)[ _-]phrase|private[ _-]?key|recovery[ _-]?key|api[ _-]?key|(?:(?:access|auth|refresh)[ _-]?)?token|client[ _-]?secret|secret[ _-]?key|wi-?fi key|clé wi-?fi)(?![\p{L}\p{N}])/iu;
+  /(?<![\p{L}\p{N}])(?:password|passwd|passcode|passphrase|mot de passe|mdp|(?:seed|recovery|mnemonic)[ _-]phrase|phrase (?:de (?:récupération|secours)|secrète)|private[ _-]?key|recovery[ _-]?key|api[ _-]?key|(?:(?:access|auth|refresh)[ _-]?)?token|client[ _-]?secret|secret[ _-]?key|wi-?fi key|clé wi-?fi)(?![\p{L}\p{N}])/iu;
 const CODE =
   /(?<![\p{L}\p{N}])(?:pin|otp|passcode|cvv|cvc|digicode|code secret|safe combination|(?:2fa|door|gate|entry|access|building|wi-?fi|verification|confirmation|security|login|sign[ -]in|one[ -]time|authentication) code|code (?:d['’]accès|de la porte|du coffre|wi-?fi|de vérification|de confirmation|de sécurité))(?![\p{L}\p{N}])/iu;
 const VERIFICATION =
   /\b(?:(?:verification|confirmation|security|login|sign[ -]in|one[ -]time|authentication) code|code de (?:vérification|confirmation|sécurité)|otp|2fa code)\b/i;
-const PHRASE = /(?:\b|_)(?:seed|recovery|mnemonic)[ _-]phrase\b/i;
-const WORD_LIST = /^[a-z]+(?:[ \t]+[a-z]+){2,}$/;
+const PHRASE =
+  /(?:\b|_)(?:seed|recovery|mnemonic)[ _-]phrase\b|\bphrase (?:de (?:récupération|secours)|secrète)(?!\p{L})/iu;
+/** A line that is a recovery phrase's heading and nothing else, its words on the lines after it. */
+const PHRASE_HEADING = new RegExp(
+  `^[^\\p{L}]*(?:(?:my|your|the|our|wallet|backup|ma|votre|la)[ \\t]+){0,2}(?:${PHRASE.source})[^\\p{L}]*$`,
+  "iu"
+);
+/** Words of a recovery phrase on a line: three or more, or one, numbered or not. */
+const WORD_LIST =
+  /^(?:\p{Ll}+(?:[ \t]+\p{Ll}+){2,}|(?:\d{1,2}[.):]?[ \t]*)?\p{Ll}{3,8})$/u;
+/** Twelve words or more with none of a sentence's short words or punctuation, in a text that names a recovery phrase. */
+const PHRASE_WORDS =
+  /(?<![\p{L}\p{N}])(?:\p{Ll}{3,8}[ \t,]+){11,}\p{Ll}{3,8}(?![\p{L}\p{N}])/gu;
 const CODE_LINE = /^[\t\p{Zs}]*(?:\d[\t\p{Zs}-]?){4,8}[\t\p{Zs}]*\r?$/u;
 const BARE_ASSIGNMENT = /[:=：][\t\p{Zs}]*\r?$/u;
 
@@ -42,24 +53,42 @@ const PASSWORD_VALUE = new RegExp(
 );
 /** A code can be a word too, when its label assigns it: "Door code: tulip". "PIN:" alone is too ordinary a word. */
 const CODE_WORD = new RegExp(
-  `((?!pin)${CODE.source}[\\t\\p{Zs}]*[:=：][\\t\\p{Zs}]*)((?:(?!\\.(?:[\\t\\p{Zs}]|\\r?$))[^\\r])+)`,
+  `((?!pin)${CODE.source}${ASSIGNED.source})((?:(?!\\.(?:[\\t\\p{Zs}]|\\r?$))[^\\r])+)`,
   "giu"
 );
-// What an ordinary sentence says next: "your password is expired", "mot de passe : cliquez ici". Any other word is taken
-// for the value, so one no list knows stays hidden. shortcut: a password that opens with one of these words shows.
-const SAYS_NO_VALUE =
-  /^(?:https?:\/\/|(?:a|an|the|not|no|never|always|about|going|too|very|now|still|only|also|in|on|at|under|your|my|what|sent|by|being|required|needed|wrong|incorrect|correct|invalid|valid|expired|expiring|due|reset|changed|updated|saved|stored|safe|secure|weak|strong|different|same|case|missing|empty|working|available|optional|click|tap|use|see|open|enter|choose|create|please|ask|pas|ne|trop|toujours|encore|dans|sur|le|la|les|un|une|ton|ta|votre|mon|ma|bien|requis|obligatoire|nécessaire|erroné|faux|bon|expiré|changé|modifié|réinitialisé|enregistré|faible|fort|différent|oublié|invalide|valide|cliquez|clique|utilisez|utilise|voir|saisissez|entrez|demande|demandez)(?![\p{L}\p{N}]))/iu;
 
-/** What a state says after "is": "the token was revoked", "someone who knows it is trying to sign in". */
-const IS_IN_STATE =
-  /(?:is|was|est|était)[\t\p{Zs}]*\n(?:[a-z]{2,}(?:ed|ing)|\p{L}{2,}ée?)(?=[,;:!?)]|\.?(?:\s|$))/iu;
+// What an ordinary sentence says where a label's value would stand: "your password is expired", "mot de passe : cliquez
+// ici". Each word stands alone (never "My-Blue-House"), and any other is taken for the value, so one no list knows
+// stays hidden. shortcut: a passphrase that opens with one of these words shows.
+const SAYS_NO_VALUE =
+  /^(?:(?:the|a|an|le|la|un|une)\s+)?(?:not|no|never|always|about|going|too|very|now|still|only|also|in|on|at|under|for|from|with|to|what|sent|by|being|required|needed|wrong|incorrect|correct|invalid|valid|expired|expiring|due|reset|changed|updated|saved|stored|safe|secure|weak|strong|different|same|missing|empty|working|available|optional|revoked|encrypted|locked|blocked|disabled|enabled|shared|protected|hidden|lost|forgotten|broken|click|tap|use|see|open|enter|choose|create|please|ask|pas|ne|trop|toujours|encore|dans|sur|pour|avec|bien|requis|obligatoire|nécessaire|erroné|faux|bon|même|expiré|changé|modifié|réinitialisé|enregistré|bloqué|révoqué|désactivé|faible|fort|différent|oublié|invalide|valide|cliquez|clique|utilisez|utilise|voir|saisissez|entrez|demande|demandez)(?=[,;:.!?)…]*(?:\s|$))/iu;
+const LINK_START = /^https?:\/\//i;
+/** A determiner opens a value as often as a sentence ("my blue house"): it takes a sentence's length to tell. */
+const DETERMINED =
+  /^(?:a|an|the|your|my|le|la|les|un|une|ton|ta|votre|mon|ma)(?:\s+\S+){4,}/iu;
+/** A state no list names, with the sentence going on after it: "is trying to sign in", "was rotated this morning". */
+const STATE =
+  /^(?:\p{L}{2,}(?:ed|ing)|\p{L}{2,}ée?)\s+(?:to|in|on|at|by|for|from|with|and|or|but|so|the|this|that|again|since|until|par|depuis|dans|sur|pour|avec|et|ou|mais|car|ce|cette|hier|jusqu)(?![\p{L}\p{N}])/iu;
+
+/** Whether what follows a label and its assignment is the rest of a sentence, not the label's value. */
+function saysNoValue(label: string, value: string) {
+  if (LINK_START.test(value)) return true;
+  // One word after a colon is the value, whatever word it is.
+  if (/[:=：][\t\p{Zs}]*$/u.test(label) && !/\S\s+\S/.test(value)) return false;
+  return (
+    SAYS_NO_VALUE.test(value) || DETERMINED.test(value) || STATE.test(value)
+  );
+}
 
 const CODE_VALUE = /[*#]?\d(?:[\t\p{Zs}-]?\d)*[*#]?/u;
 const SPOKEN_DIGITS =
   /(?:(?:zero|oh|one|two|three|four|five|six|seven|eight|nine|zéro|un|deux|trois|quatre|cinq|sept|huit|neuf)(?![\p{L}\p{N}])[\t\p{Zs},-]*){3,}/u;
+/** A code of letters and digits: "aB7k92", "12ab34". */
+const MIXED_CODE =
+  /(?=[a-z-]*\d)(?=[\d-]*[a-z])[a-z\d][a-z\d-]{3,}(?![\p{L}\p{N}])/iu;
 /** A code right after its label. */
 const INLINE_CODE = new RegExp(
-  `(${CODE.source}[\\t\\p{Zs}]*(?:(?:is|est)(?![\\p{L}\\p{N}])[\\t\\p{Zs}]*)?(?:[:=：][\\t\\p{Zs}]*)?)(?:${CODE_VALUE.source}|${SPOKEN_DIGITS.source})`,
+  `(${CODE.source}[\\t\\p{Zs}]*(?:(?:is|was|est|était|c['’]est)(?![\\p{L}\\p{N}])[\\t\\p{Zs}]*)?(?:[:=：][\\t\\p{Zs}]*)?)(?:${MIXED_CODE.source}|${CODE_VALUE.source}|${SPOKEN_DIGITS.source})`,
   "giu"
 );
 /** Digits right after a password's label, no assignment: "mdp 48213". */
@@ -67,7 +96,10 @@ const INLINE_DIGITS = new RegExp(
   `(${PASSWORD.source}[\\t\\p{Zs}]+)\\d{4,}(?![\\p{L}\\p{N}])`,
   "giu"
 );
-const LEADING_CODE = new RegExp(`^(\\s*)${CODE_VALUE.source}`, "u");
+const LEADING_CODE = new RegExp(
+  `^(\\s*)(?:${MIXED_CODE.source}|${CODE_VALUE.source})`,
+  "iu"
+);
 const CODE_PROMPT = new RegExp(
   `${CODE.source}[\\t\\p{Zs}]*(?:(?:is|est)[\\t\\p{Zs}]*)?[:=：]?$`,
   "iu"
@@ -78,6 +110,9 @@ const NOT_A_CODE =
   /^\+|^\d{1,2}:\d{2}|^\d{4}-\d{2}-\d{2}$|^\d{1,2}[./-]\d{1,2}[./-](?:\d{2}){1,2}$|[.,]\d{1,2}$/;
 const CAPITALS_CODE =
   /\b(?=[A-Z-]*\d)(?=[\d-]*[A-Z])[A-Z\d]{4,10}(?:-[A-Z\d]{2,6})?\b/g;
+/** Letters and digits that change places twice, as in no word, size or hour: "12ab34", "aB7k92". */
+const SWITCHING_CODE =
+  /(?<![\p{L}\p{N}-])(?!\d{1,2}h\d{2}(?!\p{N}))(?=[a-z\d]{5,10}(?![\p{L}\p{N}-]))(?:\d+[a-z]+\d|[a-z]+\d+[a-z])[a-z\d]*/giu;
 /** A link whole, else a word between spaces, quotes, markup and assignments. */
 const LINK_OR_WORD = /https?:\/\/[^\s"'<>]+|[^\s"'“”«»<>()[\],;:=&/|%?]+/gi;
 
@@ -86,17 +121,20 @@ const LINK_KEY =
 
 /** The codes of a line that names one, wherever they stand in it ("4821 is the door code"). */
 const codesHiddenOf = (line: string) =>
-  line.replace(CAPITALS_CODE, HIDDEN).replace(WRITTEN_NUMBER, (n) => {
-    const digits = digitsOf(n).length;
-    return digits < 3 || digits > 8 || NOT_A_CODE.test(n) ? n : HIDDEN;
-  });
+  line
+    .replace(CAPITALS_CODE, HIDDEN)
+    .replace(SWITCHING_CODE, HIDDEN)
+    .replace(WRITTEN_NUMBER, (n) => {
+      const digits = digitsOf(n).length;
+      return digits < 3 || digits > 8 || NOT_A_CODE.test(n) ? n : HIDDEN;
+    });
 
 /** A word made like a password or a key: letters with digits or symbols among them, never an address, a file, a date, a version, a colour or an amount. */
 const isMadeLikeSecret = (word: string) =>
   word.length >= 6 &&
   /[a-z]/i.test(word) &&
-  /\d|[a-z][!#$%&*+=^]+[a-z]/i.test(word) &&
-  !/@|\.[a-z]{2,4}$|^\d{4}-\d{2}|^v?[\d.,h€$-]+[a-z]{0,3}$|^#[\da-f]{3,8}$|^1password$/i.test(
+  /\d|[a-z][!#$%&*+=^@]+[a-z]/i.test(word) &&
+  !/^@|@[\w-]+\.|\.[a-z]{2,4}$|^\d{4}-\d{2}|^v?[\d.,h€$-]+[a-z]{0,3}$|^#[\da-f]{3,8}$|^1password$/i.test(
     word
   );
 
@@ -147,6 +185,10 @@ export function parseIban(text: string) {
 const CARD_LABEL =
   /\b(?:card|carte|iban)(?: number)?[\t\p{Zs}]*(?:is|est|[:=])?[\t\p{Zs}]*$/iu;
 
+/** An American Express (4-6-5) or Diners (4-6-4) number, spaced as on the card or not at all, whatever stands beside it. */
+const SHORT_CARD =
+  /(?<!\d)(?:3[47]\d{2}([ -]?)\d{6}\1\d{5}|3[0689]\d{2}([ -]?)\d{6}\2\d{4})(?!\d)/g;
+
 const isLuhn = (digits: string) => {
   let sum = 0;
   for (const [i, digit] of digits.split("").toReversed().entries()) {
@@ -160,9 +202,11 @@ const isLuhn = (digits: string) => {
 function isCard(value: string) {
   if (/\d{4}([ -])\d{4}\1\d{4}\1\d{4}/.test(value)) return true;
   const digits = digitsOf(value);
-  // The run can hold an expiry or a code beside the card's 16 digits.
-  return [digits, digits.slice(0, 16), digits.slice(-16)].some(
-    (d) => /^[2-68]/.test(d) && isLuhn(d)
+  // The run can hold an expiry or a code beside the card's own digits.
+  return (
+    [digits, digits.slice(0, 16), digits.slice(-16)].some(
+      (d) => /^[2-68]/.test(d) && isLuhn(d)
+    ) || (value.match(SHORT_CARD) ?? []).some((d) => isLuhn(digitsOf(d)))
   );
 }
 
@@ -189,14 +233,16 @@ const END_KEY = /-----END [A-Z0-9 ]+-----/;
  */
 function hideSecrets(texts: readonly string[], isSpeech: boolean): string[] {
   let inKey = false;
-  let pending: "code" | "maybe" | "password" | "phrase" | undefined;
+  let pending: "code" | "heading" | "maybe" | "password" | "phrase" | undefined;
   let inPhrase = false;
   const hasCode = !isSpeech && texts.some((t) => VERIFICATION.test(t));
+  const hasPhrase = texts.some((t) => PHRASE.test(t));
 
   function protectLine(raw: string): string {
     if (!raw.trim()) {
-      // A mail sets its code apart with an empty line; a paragraph after any other label is a new one.
-      if (!isSpeech && pending !== "code") pending = undefined;
+      // A mail sets its code apart with an empty line, a note its recovery phrase; a paragraph after any other label is a new one.
+      if (!isSpeech && pending !== "code" && pending !== "heading")
+        pending = undefined;
       return raw;
     }
     let line = raw;
@@ -220,15 +266,17 @@ function hideSecrets(texts: readonly string[], isSpeech: boolean): string[] {
       ((before === "maybe" || (before === "code" && !isSpeech)) &&
         !isLink &&
         !/\s/.test(words)) ||
-      (inPhrase && WORD_LIST.test(words)) ||
+      ((inPhrase || before === "heading") && WORD_LIST.test(words)) ||
       (hasCode && CODE_LINE.test(line));
-    inPhrase = before === "phrase" || (inPhrase && isValue);
+    inPhrase =
+      before === "phrase" || ((inPhrase || before === "heading") && isValue);
     if (isValue) return HIDDEN;
     if (before === "code")
       line = isSpeech
         ? line.replace(LEADING_CODE, `$1${HIDDEN}`)
         : codesHiddenOf(line);
 
+    if (hasPhrase) line = line.replace(PHRASE_WORDS, HIDDEN);
     line = line
       .replace(WIFI_QR, HIDDEN)
       .replace(PREFIXED_SECRET, HIDDEN)
@@ -242,9 +290,7 @@ function hideSecrets(texts: readonly string[], isSpeech: boolean): string[] {
         }
         if (
           value.startsWith(HIDDEN) ||
-          (!isPhrase &&
-            (SAYS_NO_VALUE.test(value) ||
-              IS_IN_STATE.test(`${label}\n${value}`)))
+          (!isPhrase && saysNoValue(label, value))
         )
           return all;
         inPhrase ||= isPhrase;
@@ -252,10 +298,11 @@ function hideSecrets(texts: readonly string[], isSpeech: boolean): string[] {
       });
     if (!isSpeech)
       line = line.replace(CODE_WORD, (all, label: string, value: string) =>
-        !value.trim() || value.startsWith(HIDDEN) || SAYS_NO_VALUE.test(value)
+        !value.trim() || value.startsWith(HIDDEN) || saysNoValue(label, value)
           ? all
           : label + HIDDEN
       );
+    if (PHRASE_HEADING.test(line.trim())) pending ??= "heading";
     const isNamed = PASSWORD.test(line);
     if (isNamed || before === "password" || before === "maybe")
       line = madeSecretsHiddenOf(line);
