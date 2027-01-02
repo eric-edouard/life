@@ -969,7 +969,6 @@ const SLICE_DAY_CEILING: Record<string, number> = {
   "apps/server/src/memory/reads/read-person-page.ts": 1,
   "apps/server/src/memory/runs/run-log.ts": 2,
   "apps/server/src/memory/runs/spends.ts": 3,
-  "apps/server/src/memory/search/chat-hits.ts": 1,
   "apps/server/src/memory/search/screen-words-read.ts": 1,
   "apps/server/src/memory/search/search.ts": 1,
   "apps/server/src/memory/time/zone-time.ts": 3,

@@ -170,6 +170,7 @@ test("deepLinkOf derives kind from parseRef, accepts bare party refs, and refuse
     "life://open?kind=episode&ref=ep_0123456789ab"
   );
   expect(deepLinkOf("ask/draft")).toBeNull();
+  expect(deepLinkOf("question:12")).toBeNull();
   expect(deepLinkOf("msg:NOWHERE|x")).toBeNull();
   expect(deepLinkOf("")).toBeNull();
   expect(askDeepLinkOf("fix:signed-out/line")).toBe(

@@ -514,7 +514,7 @@ test("a redraft's mark replaces its only card there, never one of two, nor one h
     `(${two.id}, ${three.id}); name the one to replace in \`revises\``
   );
   await expect(his("Hi", { revises: one.id })).rejects.toThrow(
-    "is withdrawn, no longer open; ask a new card without `revises`"
+    `${one.id} was replaced by ${two.id} (still open); read ${two.id} and pass \`revises: "${two.id}"\` or ask a new card without \`revises\`.`
   );
   await hisSend(three.id);
   await editDraftByHand(two.id, { bubbles: [{ i: 0, text: "At six!" }] });
