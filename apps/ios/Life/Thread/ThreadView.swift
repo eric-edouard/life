@@ -1476,13 +1476,21 @@ private struct EntryView: View {
                                 .font(.threadSecondary)
                                 .foregroundStyle(Palette.fg)
                         } else {
-                            let canRetry = canAskAgain && entry.failureAction == nil
+                            let canRetry =
+                                isLatestAsk && !entry.words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                && entry.canAskAgain && entry.failureAction == nil
                             AnswerFailureWell(
                                 message: entry.failure,
                                 retry: canRetry
                                     ? {
                                         life.reportUiFailure("ask_life", action: "retry")
-                                        askAgain()
+                                        let screen = cards.threadScreen()
+                                        // A tap asked again stays a tap; a recording has no other way back.
+                                        if entry.spoken == nil {
+                                            thread.askAgain(entry.id, screen: screen)
+                                        } else {
+                                            _ = thread.ask(entry.words, screen: screen)
+                                        }
                                     } : nil,
                                 onShown: canRetry ? { life.reportUiFailure("ask_life", action: "shown") } : nil
                             )
@@ -1503,8 +1511,9 @@ private struct EntryView: View {
                         }
                         .buttonStyle(.plain).frame(minHeight: Metrics.tapTarget)
                     } else if let action = entry.failureAction, action != .unknown {
-                        AccountForFailedAsk(
-                            action: action, isLatestAsk: isLatestAsk, askAgain: canAskAgain ? { askAgain() } : nil)
+                        AccountForFailedAsk(entry: entry, isLatestAsk: isLatestAsk) {
+                            thread.askAgain(entry.id, screen: cards.threadScreen())
+                        }
                     }
                     if isLatestAsk, !isCalmDismissal, !isVoiceConfirmed, voiceCandidate == nil,
                         entry.spoken?.turn == nil, !entry.isInterrupted,
@@ -1549,20 +1558,6 @@ private struct EntryView: View {
         }
     }
     private func react(_ reaction: String) { Task { await thread.react(entry.id, with: reaction) } }
-
-    private var canAskAgain: Bool {
-        isLatestAsk && entry.canAskAgain && !entry.words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-
-    private func askAgain() {
-        let screen = cards.threadScreen()
-        // A tap asked again stays a tap; a recording has no other way back.
-        if entry.spoken == nil {
-            thread.askAgain(entry.id, screen: screen)
-        } else {
-            _ = thread.ask(entry.words, screen: screen)
-        }
-    }
 }
 
 /// Quiet muted line under an answer the live voice gave without asking Life.

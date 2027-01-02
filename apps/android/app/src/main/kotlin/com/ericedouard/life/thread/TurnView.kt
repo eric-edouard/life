@@ -105,6 +105,7 @@ import com.ericedouard.life.ui.comesAfter
 import com.ericedouard.life.ui.copier
 import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.isReducedMotion
+import com.ericedouard.life.ui.keepsRoomOnly
 import com.ericedouard.life.ui.shimmer
 import com.ericedouard.life.ui.sized
 import com.ericedouard.life.ui.small
@@ -791,16 +792,18 @@ private fun AccountForFailedAsk(app: App, entry: ThreadEntry, isLatest: Boolean)
     val status = settings.view?.macStep("agents")?.status
     var wasMissing by rememberSaveable(entry.id) { mutableStateOf(false) }
     var isSigningIn by remember(entry.id) { mutableStateOf(false) }
-    val step = FailedAskAccountStep.of(status, wasMissing)
+    val step = FailedAskAccountStep.of(entry, status, wasMissing, isLatest)
+    val computer = if (entry.action == FailureAction.SIGN_IN) "Sign in on your computer" else "AI accounts on your computer"
     if (isLatest) WhileInFront { settings.refresh() }
     LaunchedEffect(step) { if (step == FailedAskAccountStep.SignInHere) wasMissing = true }
-    when (step) {
-        FailedAskAccountStep.SignInHere -> Pill("Sign in", primary = false) { isSigningIn = true }
-        FailedAskAccountStep.AtComputer -> Pill(
-            if (entry.action == FailureAction.SIGN_IN) "Sign in on your computer" else "AI accounts on your computer",
-            primary = false, onClick = app::openAccountsOnComputer,
-        )
-        FailedAskAccountStep.Repaired -> if (isLatest) AskAgain(app, entry)
+    Box {
+        // The longest label holds the row's room, so a late read moves nothing at any text size.
+        Pill(computer, primary = false, Modifier.keepsRoomOnly(true)) {}
+        when (step) {
+            FailedAskAccountStep.SignInHere -> Pill("Sign in", primary = false) { isSigningIn = true }
+            FailedAskAccountStep.AtComputer -> Pill(computer, primary = false, onClick = app::openAccountsOnComputer)
+            FailedAskAccountStep.Repaired -> AskAgain(app, entry)
+        }
     }
     if (isSigningIn) {
         AiSignInSheet(app) {
@@ -828,14 +831,14 @@ private fun VoiceForFailedAsk(app: App, entry: ThreadEntry) {
     }
 }
 
-/** Continue for an ask cut short, else the same words again. */
+/** Continue for an ask cut short, else the same words again, or in the field to read first. */
 @Composable
 private fun AskAgain(app: App, entry: ThreadEntry) {
-    when {
-        entry.isInterrupted -> Pill("Continue", primary = false) { app.thread.continueAsk(entry.id) }
-        entry.canAskAgain -> Pill("Try again", primary = false) { app.thread.askAgain(entry.id) }
-        // What the pendant heard is his to read before it is asked again.
-        entry.isSpoken && entry.words.isNotEmpty() && !entry.isBlocked -> Pill("Edit and ask again", primary = false) { app.write(entry.words) }
+    when (entry.again) {
+        ThreadEntry.Again.Continue -> Pill("Continue", primary = false) { app.thread.continueAsk(entry.id) }
+        ThreadEntry.Again.TryAgain -> Pill("Try again", primary = false) { app.thread.askAgain(entry.id) }
+        ThreadEntry.Again.Edit -> Pill("Edit and ask again", primary = false) { app.write(entry.words) }
+        null -> {}
     }
 }
 

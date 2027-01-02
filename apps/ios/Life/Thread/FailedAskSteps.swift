@@ -1,4 +1,5 @@
 import LifeReadState
+import LifeThreadState
 import LifeUI
 import LifeWire
 import ServerAPI
@@ -6,15 +7,16 @@ import SwiftUI
 
 /// The way to the AI account a failed ask needs, then the same ask again, on his tap alone.
 struct AccountForFailedAsk: View {
-    let action: MainSessionFailureAction
+    let entry: ThreadEntry
     /// Read again while it is the newest: on its first look, and each time he comes back to the thread.
     let isLatestAsk: Bool
-    /// The same ask, sent again; nil when it can't be.
-    let askAgain: (() -> Void)?
+    /// The same ask, sent again.
+    let askAgain: () -> Void
     @Environment(LifeReachability.self) private var reachability
     @Environment(LifeSettingsActions.self) private var settingsActions
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(ReadStore<SettingsView>.self) private var settings: ReadStore<SettingsView>?
+    @Environment(\.fillAsk) private var fillAsk
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.isTopLayer) private var isTopLayer
     @State private var wasMissing = false
@@ -22,26 +24,34 @@ struct AccountForFailedAsk: View {
     @State private var failure: String?
 
     private var account: MacStep? { settings?.value?.macStep("agents") }
-    private var step: FailedAskAccountStep { .init(account?.status, wasMissing: wasMissing) }
+    private var step: FailedAskAccountStep {
+        .init(entry, status: account?.status, wasMissing: wasMissing, isLatest: isLatestAsk)
+    }
+    private var computerTitle: String {
+        entry.failureAction == .signInOnComputer ? "Sign in on your computer" : "AI accounts on your computer"
+    }
     private var isRead: Bool { isLatestAsk && scenePhase == .active && isTopLayer }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-            switch step {
-            case .signInHere: pill("Sign in") { signIn() }.disabled(reachability.isOutOfReach)
-            case .atComputer:
-                pill(action == .signInOnComputer ? "Sign in on your computer" : "AI accounts on your computer") {
-                    openOnComputer()
+            ZStack(alignment: .topLeading) {
+                // The longest label holds the row's room, so a late read moves nothing at any text size.
+                pill(computerTitle) {}.hidden()
+                switch step {
+                case .signInHere: pill("Sign in") { signIn() }.disabled(reachability.isOutOfReach)
+                case .atComputer:
+                    pill(computerTitle) { openOnComputer() }.disabled(reachability.isOutOfReach)
+                case .askAgain: pill("Try again", act: askAgain)
+                case .edit: pill("Edit and ask again") { fillAsk?(entry.words) }
                 }
-                .disabled(reachability.isOutOfReach)
-            case .repaired: if let askAgain { pill("Try again", act: askAgain) }
             }
+            // Past once another step is offered: its words go and keep their room.
             SettingsFailure(text: failure)
+                .opacity(step == .atComputer ? 1 : 0).accessibilityHidden(step != .atComputer)
         }
         .task(id: isRead) { if isRead { await settingsActions.refreshSettings() } }
         .onChange(of: step, initial: true) { _, now in
             if now == .signInHere { wasMissing = true }
-            if now == .repaired { failure = nil }
         }
     }
 

@@ -216,17 +216,43 @@ class SpokenAndInlineFaceIDTest {
         assertFalse(OwnerVoiceRecovery.canRecordMissingVoice(OwnerVoiceRecovery.REFUSAL_MESSAGE, needed))
     }
 
-    @Test fun aFailedAskSignsInHereOnlyForAnAccountKnownMissing() {
-        for (wasMissing in listOf(false, true)) {
-            for (missing in listOf(MacStep.Status.Needed, MacStep.Status.Broken)) {
-                assertEquals(FailedAskAccountStep.SignInHere, FailedAskAccountStep.of(missing, wasMissing))
+    private fun failedAsk(action: String = FailureAction.SIGN_IN, more: String = "", words: String = "What is left?"): ThreadEntry = ThreadEntry.of(
+        wireJson.decodeFromString<WireEntry>(
+            """{"id":5,"at":"2026-01-01T10:00:00Z","words":"$words","error":"Sign in, then ask again.","failureAction":"$action"$more}""",
+        ),
+        "row",
+    )
+
+    @Test fun onlyARefusedSignInWithNoAccountInSignsInHere() {
+        for (isLatest in listOf(true, false)) for (wasMissing in listOf(true, false)) {
+            fun step(action: String, status: MacStep.Status?) = FailedAskAccountStep.of(failedAsk(action), status, wasMissing, isLatest)
+            assertEquals(FailedAskAccountStep.SignInHere, step(FailureAction.SIGN_IN, MacStep.Status.Needed))
+            for (other in listOf(MacStep.Status.Broken, MacStep.Status.Waiting, MacStep.Status.Unknown, null)) {
+                assertEquals("$other", FailedAskAccountStep.AtComputer, step(FailureAction.SIGN_IN, other))
             }
-            for (other in listOf(MacStep.Status.Unknown, MacStep.Status.Waiting, null)) {
-                assertEquals(FailedAskAccountStep.AtComputer, FailedAskAccountStep.of(other, wasMissing))
+            // An outage or a safety check that can't run, even with the step needed: signing in here fixes neither.
+            for (any in MacStep.Status.entries + null) {
+                assertEquals("$any", FailedAskAccountStep.AtComputer, step(FailureAction.AI_ACCOUNTS, any))
             }
         }
-        assertEquals(FailedAskAccountStep.AtComputer, FailedAskAccountStep.of(MacStep.Status.Done, wasMissing = false))
-        assertEquals(FailedAskAccountStep.Repaired, FailedAskAccountStep.of(MacStep.Status.Done, wasMissing = true))
+    }
+
+    @Test fun aRepairedAskAlwaysKeepsAWorkingButton() {
+        fun step(ask: ThreadEntry, wasMissing: Boolean = true, isLatest: Boolean = true) =
+            FailedAskAccountStep.of(ask, MacStep.Status.Done, wasMissing, isLatest)
+        val spoken = ""","spoken":{"opening":"Hey Life"}"""
+        val press = ""","pressId":"press-1""""
+        for ((more, again) in listOf("" to ThreadEntry.Again.TryAgain, spoken to ThreadEntry.Again.Edit, press to ThreadEntry.Again.Edit)) {
+            val ask = failedAsk(more = more)
+            assertEquals(again, ask.again)
+            assertEquals(FailedAskAccountStep.Repaired, step(ask))
+            assertEquals(FailedAskAccountStep.AtComputer, step(ask, isLatest = false))
+            assertEquals(FailedAskAccountStep.AtComputer, step(ask, wasMissing = false))
+        }
+        for (ask in listOf(failedAsk(more = press, words = ""), failedAsk(more = spoken, words = ""), failedAsk(more = ""","isBlocked":true"""))) {
+            assertEquals(null, ask.again)
+            assertEquals(FailedAskAccountStep.AtComputer, step(ask))
+        }
     }
 
     /** C68 — `confirmWithSingleRetry` retries transient errors once and hides quietly on 403/404/cancel/refusal. */
