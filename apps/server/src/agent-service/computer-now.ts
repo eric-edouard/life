@@ -1,11 +1,9 @@
+import { clock } from "../core/clock";
 import { asDataOf } from "../core/data-tag";
 import { isOwnLife } from "../core/platform";
 import type { Settings } from "../core/settings";
 import { settings } from "../core/settings";
-import {
-  agentConnectionsNow,
-  readAgentIntegrations,
-} from "../host/integrations/integrations";
+import { readAgentIntegrations } from "../host/integrations/integrations";
 import type { Integration } from "../host/integrations/integrations";
 import { hostPlatform } from "../host/platform/host-platform";
 import { readAccessNow } from "../host/platform/mac-access";
@@ -16,7 +14,7 @@ import { settingDefinitionOf } from "../wire/settings/setting-definitions";
 // What works on the owner's computer as a full turn starts (`AgentService.computerNow`): the screen, the connections that
 // don't work, and the permissions and computer features that are off. Facts only; `prompts/host-access.vN.md` says how to read them.
 
-/** How long a turn waits for the screen's state and the permissions, read side by side. */
+/** How long a turn waits for the screen, permissions and connections, read side by side. */
 const READ_WAIT_MS = 1000;
 
 const inTime = async <T>(read: () => Promise<T>): Promise<T | null> =>
@@ -24,6 +22,27 @@ const inTime = async <T>(read: () => Promise<T>): Promise<T | null> =>
     read().catch(() => null),
     Bun.sleep(READ_WAIT_MS).then(() => null),
   ]);
+
+/** Bound a fresh read to this turn. A late answer never becomes another turn's setup advice. */
+const connectionsNow = (read: () => Promise<Integration[]>) =>
+  inTime(async () => ({
+    at: clock().toISOString(),
+    notWorking: (await read())
+      .filter(
+        (i) =>
+          (i.id === "ai" && i.openStep === "ai") ||
+          i.isUnread === true ||
+          i.state === "broken" ||
+          i.state === "waiting_on_user"
+      )
+      .map(({ fixAt, name, openStep, state, why }) => ({
+        fixAt,
+        name,
+        openStep,
+        state,
+        why,
+      })),
+  }));
 
 /** The macOS permissions Life uses that are off; Photos and Contacts are never asked for (Full Disk Access covers them). Pure. */
 const permissionsOffOf = ({ statuses }: AccessStatuses) => [
@@ -102,10 +121,10 @@ export async function readComputerNow({
   if (!isOwn) {
     return undefined;
   }
-  const connections = agentConnectionsNow(readIntegrations);
-  const [screen, access] = await Promise.all([
+  const [screen, access, connections] = await Promise.all([
     screenNow(platform.readIsLocked),
     platform.asksFullDiskAccess ? inTime(readAccess) : undefined,
+    connectionsNow(readIntegrations),
   ]);
   return asDataOf(
     "computer_now",

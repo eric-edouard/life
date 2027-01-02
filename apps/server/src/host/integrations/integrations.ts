@@ -55,12 +55,7 @@ import type {
 } from "../../wire/integration";
 import { FIXED_MAC_STEPS } from "../../wire/settings/mac-step-catalog";
 import { takesOwnKeys } from "../bridges/app-keys";
-import {
-  bridgeChecksNow,
-  latestBridgeChecks,
-  onBridgeChecksForgotten,
-  syncBridgeLinkStamp,
-} from "../bridges/bridge-check";
+import { bridgeChecksNow, latestBridgeChecks } from "../bridges/bridge-check";
 import { hasBridgeFiles, isHomeserverInstalled } from "../bridges/bridges";
 import { readPairedApps } from "../connector/oauth-store";
 import { wantsSignIn } from "../health/networks-to-sign-in";
@@ -1001,7 +996,10 @@ export const networkIntegrationsOf = (
           ...(setup === "offered" && { canAddFromPhone: true }),
           ...(reads.bridgeFiles?.has(n.name) === true && { canRemove: true }),
           bridgeLinked: b?.signedIn === true,
-          facts,
+          facts:
+            setup === "offered" && facts.kind === "source"
+              ? { ...facts, canAddFromPhone: true }
+              : facts,
           group: "messaging",
           icon: n.name,
           id: `network:${n.name}`,
@@ -1101,68 +1099,15 @@ const readVoiceStatusFor = (
     ? cached("voice", 15_000, () => voiceStatus())
     : deps.voiceStatus();
 
-const CONNECTIONS = "computer-now.connections";
-const KEEP_MS = 5 * MIN;
-let lastConsent: string | undefined;
-onBridgeChecksForgotten(() => forgetCached(CONNECTIONS));
-
-/** Keep routine results, but never repeat setup advice without a new read. No turn waits on a probe. */
-export const agentConnectionsNow = (read: () => Promise<Integration[]>) => {
-  try {
-    syncBridgeLinkStamp();
-    const consent = readGoogleConsentRevision();
-    if (consent !== lastConsent) {
-      lastConsent = consent;
-      forgetCached(CONNECTIONS);
-    }
-  } catch {
-    forgetCached(CONNECTIONS);
-    return null;
-  }
-  const { value } = cachedNonBlockingState({
-    fallback: null,
-    key: CONNECTIONS,
-    ms: KEEP_MS,
-    read: async () => ({
-      at: clock().toISOString(),
-      notWorking: (await read())
-        .filter(
-          (i) =>
-            (i.id === "ai" && i.openStep === "ai") ||
-            i.isUnread === true ||
-            i.state === "broken" ||
-            i.state === "waiting_on_user"
-        )
-        .map(({ fixAt, name, openStep, state, why }) => ({
-          fixAt,
-          name,
-          openStep,
-          state,
-          why,
-        })),
-    }),
-    retryNullAfter: 10_000,
-  });
-  // An expired entry is returned once during refresh. Never show an expired blocker.
-  if (!value || clock().getTime() - Date.parse(value.at) >= KEEP_MS)
-    return null;
-  if (
-    value.notWorking.some(
-      (i) => i.fixAt !== undefined || i.openStep !== undefined
-    )
-  ) {
-    forgetCached(CONNECTIONS);
-  }
-  return value;
-};
-
 /** Before advising on setup, bypass stale setup-window probes. Google checks already follow consent revisions. */
-export const readAgentIntegrations = () =>
-  integrationsNow(clock(), {
+export const readAgentIntegrations = () => {
+  forgetCached("integration mac");
+  return integrationsNow(clock(), {
     readBridges: bridgeChecksNow,
     readEngineCheck,
     voiceStatus,
   });
+};
 
 /**
  * Every integration now, in the order a user meets them: the AI, voice, Google, each source on this system, payments

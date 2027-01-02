@@ -102,6 +102,7 @@ export type IntegrationFacts = {
       storeAbsent?: boolean;
       storeFailing?: string;
       bridgeDown?: string;
+      canAddFromPhone?: true;
       canReconnectFromPhone?: true;
       silentAfter: number;
       now: number;
@@ -179,7 +180,7 @@ const unmetRequirementHealthOf = (
     unmet.kind === "sign_in" &&
     unmet.with === "network" &&
     f.kind === "source" &&
-    f.canReconnectFromPhone === true;
+    (f.canReconnectFromPhone === true || f.canAddFromPhone === true);
   return {
     remedy: remedyOf(unmet, f.kind),
     state: "waiting_on_user",

@@ -1,8 +1,7 @@
-import { afterEach, describe, expect, it } from "bun:test";
+import { describe, expect, it } from "bun:test";
 
 import { z } from "zod";
 
-import { forgetCached } from "../core/cached";
 import { insideDataTagOf } from "../core/data-tag";
 import { recordGoogleConsentRevision } from "../core/gog";
 import type { Integration } from "../host/integrations/integrations";
@@ -10,9 +9,6 @@ import type { AccessStatuses } from "../memory/asks/access";
 import { readComputerNow } from "./computer-now";
 
 // What a full turn is told of the computer as it starts. Made-up connections.
-
-const KEY = "computer-now.connections";
-afterEach(() => forgetCached(KEY));
 
 const Said = z.object({
   connectionsCheckedAt: z.string().optional(),
@@ -98,15 +94,6 @@ const read = async (
     )
   );
 
-/** The connections after their background read settled. */
-const settled = async (readIntegrations: () => Promise<Integration[]>) => {
-  expect((await read(unlocked, readIntegrations)).connectionsNotWorking).toBe(
-    "not checked yet"
-  );
-  await Bun.sleep(20);
-  return await read(unlocked, readIntegrations);
-};
-
 describe("computer_now", () => {
   it("names the screen and the way to unlock it; only a screen read unlocked is unlocked", async () => {
     const locked = await read(() => Promise.resolve(true));
@@ -138,7 +125,7 @@ describe("computer_now", () => {
   });
 
   it("names only the connections that don't work, and nothing else of them", async () => {
-    const said = await settled(() =>
+    const said = await read(unlocked, () =>
       Promise.resolve([
         row("Works", "working"),
         row("Off", "off"),
@@ -167,37 +154,46 @@ describe("computer_now", () => {
       id: "ai",
       openStep: "ai",
     };
-    const blocked = await settled(() => Promise.resolve([signedOut]));
+    const blocked = await read(unlocked, () => Promise.resolve([signedOut]));
     expect(blocked.connectionsNotWorking).toMatchObject([
       { name: "Memory", openStep: "ai" },
     ]);
-    const fixed = await settled(() =>
+    const fixed = await read(unlocked, () =>
       Promise.resolve([row("Memory", "working")])
     );
     expect(fixed.connectionsNotWorking).toEqual([]);
   });
 
+  it("a late sign-out read never becomes a later turn's advice after the owner has repaired it", async () => {
+    const old = Promise.withResolvers<Integration[]>();
+    const pending = read(unlocked, () => old.promise);
+    const fresh = () => Promise.resolve([row("AI", "working")]);
+    expect((await read(unlocked, fresh)).connectionsNotWorking).toEqual([]);
+    old.resolve([{ ...row("AI", "waiting_on_user"), openStep: "ai" }]);
+    await pending;
+    expect((await read(unlocked, fresh)).connectionsNotWorking).toEqual([]);
+  });
+
   it("a Google consent change drops even a settled connection summary", async () => {
-    await settled(() => Promise.resolve([row("Old", "broken")]));
+    await read(unlocked, () => Promise.resolve([row("Old", "broken")]));
     recordGoogleConsentRevision();
-    const refreshed = await settled(() => Promise.resolve([]));
+    const refreshed = await read(unlocked, () => Promise.resolve([]));
     expect(refreshed.connectionsNotWorking).toEqual([]);
   });
 
   it("says none when all work, and not checked when the read failed", async () => {
     expect(
-      (await settled(() => Promise.resolve([row("Works", "working")])))
+      (await read(unlocked, () => Promise.resolve([row("Works", "working")])))
         .connectionsNotWorking
     ).toStrictEqual([]);
-    forgetCached(KEY);
     expect(
-      (await settled(() => Promise.reject(new Error("down"))))
+      (await read(unlocked, () => Promise.reject(new Error("down"))))
         .connectionsNotWorking
     ).toBe("not checked yet");
   });
 
   it("reports an inconclusive check without suggesting setup or listing every idle connection", async () => {
-    const said = await settled(() =>
+    const said = await read(unlocked, () =>
       Promise.resolve([
         { ...row("Google", "connecting", "Could not check."), isUnread: true },
         row("New", "connecting"),

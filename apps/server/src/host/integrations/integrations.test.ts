@@ -32,7 +32,6 @@ import { PAYMENTS_FIXTURE } from "../../test-data/payments-fixture";
 import type { IntegrationTerms } from "../../wire/integration";
 import SETTINGS_LINKS from "../../wire/settings/settings-links.json" with { type: "json" };
 import type { BridgeCheck } from "../bridges/bridge-check";
-import { forgetBridgeChecks } from "../bridges/bridge-check";
 import { networkReachOf } from "../messaging/network-reach";
 import { hostPlatformFor } from "../platform/host-platform";
 import { macStepsOf, readMacStepStatuses } from "../setup/mac-steps";
@@ -41,7 +40,6 @@ import type { IntegrationFacts } from "./integration-health";
 import { googleProblemOf, integrationHealthOf } from "./integration-health";
 import type { IntegrationReads } from "./integrations";
 import {
-  agentConnectionsNow,
   aiFactsOf,
   backfillLineOf,
   holdsLineOf,
@@ -1593,31 +1591,28 @@ test("setup advice follows the proven cause on Mac and Windows, never the error 
   }
 });
 
-test("a late pre-link integration read cannot bring an old blocker back", async () => {
-  const old = Promise.withResolvers<ReturnType<typeof networkIntegrationsOf>>();
-  const started = Promise.withResolvers<void>();
-  const fresh = () => Promise.resolve([]);
-  forgetBridgeChecks();
-  expect(
-    agentConnectionsNow(() => {
-      started.resolve();
-      return old.promise;
+test("a partly restored network gives the same phone route in its reason and its link", () => {
+  const offered = networkIntegrationsOf(
+    reads({
+      bridges: new Map([
+        [
+          "whatsapp",
+          {
+            ok: false,
+            signedIn: false,
+            needsSignIn: true,
+            text: "",
+          },
+        ],
+      ]),
+      on: new Set(["whatsapp"]),
     })
-  ).toBeNull();
-  await started.promise;
-  forgetBridgeChecks();
-  expect(agentConnectionsNow(fresh)).toBeNull();
-  await Bun.sleep(20);
-  expect(agentConnectionsNow(fresh)?.notWorking).toEqual([]);
-  old.resolve(
-    networkIntegrationsOf(reads()).map((i) => ({
-      ...i,
-      state: "broken" as const,
-    }))
-  );
-  await Bun.sleep(10);
-  expect(agentConnectionsNow(fresh)?.notWorking).toEqual([]);
-  forgetBridgeChecks();
+  ).find((i) => i.id === "network:whatsapp");
+  expect(offered?.why).toContain("On your phone");
+  expect(offered).toMatchObject({
+    setup: "offered",
+    fixAt: "life://open?screen=settings/phone/messaging-networks",
+  });
 });
 
 test("the agent rechecks the AI after sign-in even while setup holds the old result", async () => {
