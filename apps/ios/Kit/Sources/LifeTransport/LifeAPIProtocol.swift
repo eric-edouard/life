@@ -218,6 +218,11 @@ public protocol LifeAPI: Sendable {
         -> SiteSignIn.Answer
     /// One look or action on an active browser turn (`POST /browser-turn`): its view, or what the step came to.
     func browserTurn(_ look: BrowserTurn.LookRequest, for target: PairingTarget) async throws -> BrowserTurn.Answer
+    /// A handed-over page as it moves (`GET /browser-turn/stream`), until it is over or the caller's task is.
+    func streamBrowserTurn(
+        ref: String, cardVersion: String, viewport: BrowserTurn.Viewport?, for target: PairingTarget,
+        hear: @escaping @Sendable (BrowserTurnStream.Heard) -> Void
+    ) async throws
     /// Saved logins matching an open sign-in card (`POST /sign-in/matches`).
     func signInMatches(_ request: SiteSignIn.MatchesRequest, for target: PairingTarget) async throws
         -> SiteSignIn.MatchesAnswer
@@ -309,6 +314,13 @@ extension LifeAPI {
 
     public func readAgentWork(ifNot: String?) async throws -> VersionedReadResponse<AgentWorkNow> {
         try await readAgentWork(ifNot: ifNot, includeHidden: false)
+    }
+
+    public func streamBrowserTurn(
+        ref _: String, cardVersion _: String, viewport _: BrowserTurn.Viewport?, for _: PairingTarget,
+        hear _: @escaping @Sendable (BrowserTurnStream.Heard) -> Void
+    ) async throws {
+        throw MCPError.needsUpdate("This Life doesn’t stream a page.")
     }
 
     public func readProject(_: String, for _: PairingTarget) async throws -> String { throw MCPError.unreachable }

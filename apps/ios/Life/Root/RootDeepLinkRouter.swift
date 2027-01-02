@@ -59,6 +59,7 @@ extension RootView {
         case .computerEncryption: "encryption"
         case .computerScreen: "computer_screen"
         case .browserTurn: "browser_turn"
+        case .checkoutPage: "checkout"
         case .pendant, .pendantSheet, .pendantLightGuide: "pendant_sync"
         case .pendantPair, .pendantReplace: "pendant_pair"
         case .ownerVoiceClips: "voice_setup"

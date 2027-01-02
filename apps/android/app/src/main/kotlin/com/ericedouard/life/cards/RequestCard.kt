@@ -734,13 +734,7 @@ fun RequestCard(
         }
         val browserPageSite = card.browserPageSite?.takeIf { ask.isAnswerable }
         if (browserPageSite != null && onOpenBrowserTurn != null) {
-            Pill(
-                text = "Open checkout",
-                primary = true,
-                enabled = !isOutOfReach,
-                modifier = Modifier.fillMaxWidth(),
-                onClick = { onOpenBrowserTurn(BrowserTurnLaunch(card, browserPageSite)) },
-            )
+            OpenCheckout(BrowserTurnLaunch(card, browserPageSite), isOutOfReach, onOpenBrowserTurn)
         }
         if (showComputer != null && onOpenComputerScreen != null && !isOutOfReach) {
             Pill(

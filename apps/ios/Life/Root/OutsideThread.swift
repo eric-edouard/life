@@ -90,6 +90,8 @@ enum OutsideThread {
     case computerScreen(ComputerScreenPresentation? = nil)
     /// Full-screen handed-over browser turn (`BrowserTurnPage`): checkout, 3-D Secure bank check, works while locked.
     case browserTurn(BrowserTurnPresentation)
+    /// A checkout in his own browser, over its card (`SafariPage`): closing it answers nothing.
+    case checkoutPage(URL)
     /// One file, full page (his ask's or a card's), the system's Quick Look of it.
     case file(FilePresentation)
     /// One private artifact preview, pushed from a `life:artifact:<id>/<rev>` link (`ArtifactPreviewPage`).
@@ -729,11 +731,13 @@ struct ModalLevel: ViewModifier {
                 savedCards: BrowserTurnSavedCards(
                     saved: life.savedCards, additions: { life.vaultAdditions }, now: life.now),
                 send: { try await life.browserTurn($0, for: $1) },
+                stream: { try await life.streamBrowserTurn(of: presentation.card, viewport: $0, for: $1, hear: $2) },
                 sendCard: { await life.fillBrowserTurnCard($0, for: $1) },
                 answerRequest: { request, paired, onState in
                     await life.answerOnComputerScreen(request, for: paired, settled: onState)
                 }
             ) { door.closeModal(from: level) }
+        case .checkoutPage(let url): SafariPage(url: url) { door.closeModal(from: level) }
         case .messageVersions(let message):
             MessageVersionsSheet(message: message).fittedSheet()
         case .leavePluginChat(let session, let keep):

@@ -470,7 +470,12 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   on his phone). The keyboard comes for the field he taps and never resizes the page; its lists and questions are the
   phone's own; a window the site opens says "New window", with Close window in Fill card's place. Close, another app or the
   system's Back keep the browser open and answer nothing. "I paid" closes it and reads "Marked as paid": Life never says
-  that he paid. Ended before that, it tells him to check his bank before trying again.
+  that he paid. Ended before that, it tells him to check his bank before trying again. The page moves live as it does on
+  his computer; with an older Life or a weak connection it is a fresh picture about every second, and nothing says so.
+  When Life found the page's own address and it opens as well with nothing of Life's (`checkoutUrl`), "Open checkout"
+  opens it in his own browser instead (his yes of 2 Jan 2027): on iPhone the system's Safari sheet over the card, on
+  Android a browser sheet over most of the screen, on a Mac his browser. Closing it answers nothing. Under it, a quiet
+  "Open on computer instead" opens the page on his computer.
 - Signed in with a password he typed, a toast says "Signed in to <host>" with "Save login" (or "Update login" when one
   is saved for that address and account) for 8 seconds; Save keeps it in this phone's Keychain, behind Face ID (on
   Android, sealed by a Keystore key behind the same check as above, which Save asks too), never synced or restored to another device, then "Login saved". With no passcode or no account the toast has no button.

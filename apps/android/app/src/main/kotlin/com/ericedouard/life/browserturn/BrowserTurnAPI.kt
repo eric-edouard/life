@@ -85,7 +85,8 @@ data class BrowserTurnView(
     val generation: String,
     val width: Double,
     val height: Double,
-    val picture: String,
+    /** None on a stream's state, whose pictures come apart. */
+    val picture: String = "",
     val url: String? = null,
     val host: String? = null,
     val isSecure: Boolean? = null,

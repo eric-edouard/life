@@ -17,6 +17,8 @@ nonisolated enum PhoneServices {
     static let canUnlockComputer = false
     static let canKeepBackupKey = false
     static let keepsPaymentCards = false
+    /// His own browser, where he is signed in and his cards are.
+    static let opensCheckoutOverCard = false
     static let usesLocalChatNotifications = true
     static let localChatNotificationsAside: String? = "On this Mac, Life notifies you while it’s open."
     static let permissions: [PhonePermission] = [.notifications, .microphone]

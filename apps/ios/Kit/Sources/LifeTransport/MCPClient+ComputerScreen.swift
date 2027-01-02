@@ -192,7 +192,7 @@ extension MCPClient {
     }
 
     /// Whatever it answered, its status unread.
-    private static func answer(
+    static func answer(
         to request: URLRequest, idle: Duration,
         response: @escaping @Sendable (HTTPURLResponse) -> Void = { _ in /* Read once it is whole. */ },
         body: @escaping @Sendable (Data) -> Void

@@ -204,12 +204,13 @@ public enum BrowserTurn {
         public func givesWay(to actions: [Action]) -> Bool { action == nil && !actions.isEmpty }
     }
 
-    /// The current browser picture as his computer shows it: JPEG bytes and live page metadata. In memory alone.
+    /// The current browser picture as his computer shows it: JPEG bytes (none on a stream's state, whose pictures come
+    /// apart) and live page metadata. In memory alone.
     public struct View: Decodable, Sendable, Equatable {
         public let generation: String
         public let width: Double
         public let height: Double
-        public let picture: Data
+        public let picture: Data?
         public let url: String?
         public let host: String?
         public let isSecure: Bool?
@@ -221,7 +222,7 @@ public enum BrowserTurn {
         public let focusedField: FocusedField?
 
         public init(
-            generation: String, width: Double, height: Double, picture: Data,
+            generation: String, width: Double, height: Double, picture: Data? = nil,
             url: String? = nil, host: String? = nil, isSecure: Bool? = nil,
             canGoBack: Bool? = nil, isPopup: Bool? = nil, canFillCard: Bool? = nil,
             dialog: Dialog? = nil, select: Select? = nil, focusedField: FocusedField? = nil
@@ -420,7 +421,8 @@ public enum BrowserTurn {
 
         public mutating func finishLook(answer: Answer, after sent: Action?) {
             guard isActive, !isDone else { return }
-            if sent != nil, !actions.isEmpty { actions.removeFirst() }
+            // Gone already when the stream showed another page meanwhile: what he did since is not it.
+            if let sent, actions.first == sent { actions.removeFirst() }
             said = nil
             switch answer.outcome {
             case .waiting:
