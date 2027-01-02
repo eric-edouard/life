@@ -111,7 +111,14 @@ test("encrypt-new-install: no copy, no encryption, and the next start tries agai
 test("encrypt-new-install: a Windows that never can says so, instead of asking for a backup first", () => {
   const status = (ops: WinEfsOps) =>
     readStorageEncryptionStatus(
-      { backupOn: false, hasBackupKey: true, hasVerifiedBackup: false },
+      {
+        backupOn: false,
+        hasBackupKey: true,
+        hasVerifiedBackup: false,
+        hasVerifiedVoiceBackup: false,
+        hasVoiceRecordings: false,
+        isKeyUnsaved: true,
+      },
       { isWindows: true, machineDir, ops }
     );
   const { ops, start } = fakeWindows();
