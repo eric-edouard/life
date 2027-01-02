@@ -35,6 +35,7 @@ class OwnerVoiceTest {
     @Volatile private var exemplars = 2
     @Volatile private var isDown = false
     @Volatile private var refuses = false
+    @Volatile private var status = 200
 
     init {
         computer.createContext("/voice/owner-voice") {
