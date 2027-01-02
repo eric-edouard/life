@@ -11,7 +11,7 @@ struct PhonePermissionTests {
         ])
         #expect(all.lines.map(\.permission) == [.location, .notifications, .microphone, .camera])
         #expect(all.missing == 1 && all.needsSettings && all.summary == "1 missing")
-        #expect(all.lead == "What your iPhone lets Life do, and what is missing.")
+        #expect(all.lead(device: "your iPhone") == "What your iPhone lets Life do, and what is missing.")
     }
 
     /// Camera is asked at first use; unasked microphone is askable in Settings without being flagged as missing.
@@ -29,7 +29,7 @@ struct PhonePermissionTests {
     @Test func healthIsNeverCalledAllowed() {
         let health = PhonePermissions.Line(.health, .asked)
         #expect(!health.isMissing && health.words.hasPrefix("Health, asked"))
-        #expect(PhonePermissions([health]).lead == "Nothing is missing, as far as your iPhone tells.")
+        #expect(PhonePermissions([health]).lead(device: "this Mac") == "Nothing is missing, as far as this Mac tells.")
     }
 
     /// Nothing asks for Focus later, so its row asks; leaving it is no fault.
@@ -41,7 +41,19 @@ struct PhonePermissionTests {
 
     @Test func nothingReadIsUnknown() {
         let none = PhonePermissions([])
-        #expect(none.lead == "Unknown right now." && none.summary == nil && !none.needsSettings)
+        #expect(none.lead(device: "this Mac") == "Unknown right now." && none.summary == nil && !none.needsSettings)
+    }
+
+    /// Each opens its own pane on the Mac; what has none there opens Privacy & Security.
+    @Test func aMacPermissionOpensItsOwnPane() {
+        let app = "com.example.life.desktop"
+        let privacy = "x-apple.systempreferences:com.apple.preference.security?Privacy"
+        let notifications = "x-apple.systempreferences:com.apple.Notifications-Settings.extension"
+        #expect(MacSettingsPane(.microphone).url(app: app) == "\(privacy)_Microphone")
+        #expect(MacSettingsPane.photos.url(app: app) == "\(privacy)_Photos")
+        #expect(MacSettingsPane(.notifications).url(app: app) == "\(notifications)?id=\(app)")
+        #expect(MacSettingsPane(.notifications).url(app: nil) == notifications)
+        #expect(MacSettingsPane(.camera).url(app: app) == privacy)
     }
 
     @Test func aLimitedOneNeedsSettings() {

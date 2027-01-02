@@ -81,6 +81,7 @@ import com.ericedouard.life.files.AttachKey
 import com.ericedouard.life.files.AttachmentTray
 import com.ericedouard.life.livevoice.LiveVoiceBar
 import com.ericedouard.life.livevoice.LiveVoiceStatusBar
+import com.ericedouard.life.livevoice.LiveVoiceStep
 import com.ericedouard.life.answers.Naming
 import com.ericedouard.life.answers.answer
 import com.ericedouard.life.cards.submitOwnWords
@@ -413,7 +414,7 @@ fun AskField(
     val hasLiveVoice = supportsLiveVoice && liveVoiceState.isAvailable
     val answering = thread.answeringQuestion.takeIf { isThreads && activeEdit == null }
     val replying = thread.replyingTo.takeIf { isThreads && answering == null && activeEdit == null }
-    val offered = if (isThreads && !isLiveVoice && replying == null && answering == null && activeEdit == null) Composer.offered(thread.offeredSuggestion, words) else null
+    val offered = if (isThreads && !isLiveVoice && replying == null && answering == null && activeEdit == null && MainSessionPillPresentation.offTitle(app.store.settingsModel.view) == null) Composer.offered(thread.offeredSuggestion, words) else null
     val shownPrompt = when {
         activeEdit?.naming == true -> "Type or say their name"
         activeEdit != null -> "What should Life know?"
@@ -609,7 +610,13 @@ fun AskField(
         },
         tray = {
             if (supportsLiveVoice) {
-                LiveVoiceStatusBar(liveVoiceState, onDismiss = liveVoice::dismissNotice)
+                LiveVoiceStatusBar(liveVoiceState, onDismiss = liveVoice::dismissNotice, onOpenStep = { step ->
+                    when (step) {
+                        LiveVoiceStep.Pair -> app.openHostMoveScanner(autoScan = false)
+                        is LiveVoiceStep.Setup ->
+                            app.openSettings(SettingsOpening(listOf(step.setup.page(app.store.settingsModel.view?.liveVoice.orEmpty()))))
+                    }
+                })
             }
             if (activeEdit == null) AttachmentTray(app.tray, subject)
         },

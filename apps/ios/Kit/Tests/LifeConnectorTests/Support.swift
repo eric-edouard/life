@@ -142,7 +142,7 @@ func resultMessage(_ text: String, isError: Bool = false) -> String {
         #"{"jsonrpc":"2.0","id":1,"result":{"content":\#(String(decoding: content, as: UTF8.self)),"isError":\#(isError)}}"#
 }
 
-private let fixtures = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+let fixtures = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
     .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     .appending(path: "fixtures")
 

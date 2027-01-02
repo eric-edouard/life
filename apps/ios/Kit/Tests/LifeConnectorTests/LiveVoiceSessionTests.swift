@@ -667,6 +667,7 @@ struct LiveVoiceSessionTests {
             network.finishStream()
             await waitUntil { session.phase == .idle && audio.stopped }
             #expect(network.resumes.count == 2)
+            #expect(session.problem == .needs(.pair, message: failure.reason))
         }
 
         let (over, _, ended) = await lost(nil)
@@ -682,6 +683,140 @@ struct LiveVoiceSessionTests {
         try await Task.sleep(for: .milliseconds(60))
         #expect(over.resumes == [nil])
         #expect(gone.resumes == [nil])
+    }
+
+    /// A conversation that ended at once, as its computer said.
+    @MainActor
+    private func ended(by line: String) async throws -> LiveVoiceSession {
+        let network = FakeLiveVoiceNetwork()
+        let session = LiveVoiceSession()
+        network.emit(try JSONDecoder().decode(LiveVoiceEvent.self, from: Data(line.utf8)))
+        session.start(network: network, audio: FakeLiveVoiceAudio())
+        await waitUntil { session.phase == .idle }
+        #expect(session.phase == .idle)
+        return session
+    }
+
+    @Test("only a need the computer names offers its step; every other end keeps its words alone")
+    @MainActor
+    func onlyAProvenNeedOffersAStep() async throws {
+        func problem(_ rest: String) async throws -> LiveVoiceSession.Problem? {
+            try await ended(by: #"{"kind":"ended","reason":"failed"\#(rest)}"#).problem
+        }
+        for need in [LiveVoiceSetup.Need.off, .missingKey, .refusedKey] {
+            #expect(
+                try await problem(#","message":"Why.","setup":"\#(need.rawValue)","provider":"openai""#)
+                    == .needs(.setup(LiveVoiceSetup(need, provider: "openai")), message: "Why."))
+        }
+        #expect(
+            try await problem(#","message":"Why.","setup":"missing_key""#)
+                == .needs(.setup(LiveVoiceSetup(.missingKey)), message: "Why."))
+        // Words about a key prove nothing, and a need this app doesn't know is no step.
+        #expect(try await problem(#","message":"OpenAI refused your key.""#) == .ended("OpenAI refused your key."))
+        #expect(try await problem(#","message":"Why.","setup":"no_money","provider":"openai""#) == .ended("Why."))
+        // Turned off while he talked: his own act, said nowhere.
+        #expect(try await problem(#","setup":"off""#) == nil)
+    }
+
+    /// Muted, the computer's own word that the pairing is gone comes before any post is refused.
+    @Test(
+        "a pairing gone offers to pair again; every other owner end stays quiet",
+        arguments: [
+            (#","setup":"unpaired","message":"Why.""#, true), ("", false), (#","setup":"unpaired""#, false),
+            (#","setup":"unpaired","message":" ""#, false), (#","setup":"expired""#, false),
+        ])
+    @MainActor
+    func aPairingGoneOffersToPairAgain(rest: String, offersToPair: Bool) async throws {
+        let network = FakeLiveVoiceNetwork()
+        let session = LiveVoiceSession()
+        session.start(network: network, audio: FakeLiveVoiceAudio())
+        network.emit(.ready(conversation: "lv_1", speed: 1))
+        await waitUntil { session.phase == .active }
+        session.toggleMute()
+        network.emit(
+            try JSONDecoder().decode(
+                LiveVoiceEvent.self, from: Data(#"{"kind":"ended","reason":"owner"\#(rest)}"#.utf8)))
+        await waitUntil { session.phase == .idle }
+        let shown: LiveVoiceSession.Problem? =
+            offersToPair ? .needs(.pair, message: MCPError.unknownPhone.reason) : nil
+        #expect(session.problem == shown)
+        // A voice read from elsewhere, or a key, proves nothing about the pairing, and nothing starts again.
+        session.settle(shown, by: LiveVoiceInfo(id: "openai", name: "A"))
+        session.keyTaken(by: "openai")
+        #expect(session.problem == shown)
+        #expect(session.phase == .idle)
+        #expect(network.resumes == [nil])
+    }
+
+    @Test("a start that fails for want of a connection never offers a step")
+    @MainActor
+    func anOutageOffersNoStep() async {
+        for failure in [MCPError.unreachable, .offline, .timedOut, .streamDropped, .failed("Life answered 401.")] {
+            let network = FakeLiveVoiceNetwork()
+            network.streamFailure = failure
+            let session = LiveVoiceSession()
+            session.start(network: network, audio: FakeLiveVoiceAudio())
+            await waitUntil { session.problem != nil }
+            #expect(session.problem == .ended(LiveVoiceSession.connectionLostMessage))
+        }
+    }
+
+    @Test("the line goes once what it lacked is there, silently, and nothing starts again")
+    @MainActor
+    func settledNeedsGoSilently() async throws {
+        func needing(_ need: LiveVoiceSetup.Need) async throws -> LiveVoiceSession {
+            try await ended(
+                by:
+                    #"{"kind":"ended","reason":"failed","message":"Why.","setup":"\#(need.rawValue)","provider":"openai"}"#
+            )
+        }
+        let (openAI, gemini) = (LiveVoiceInfo(id: "openai", name: "A"), LiveVoiceInfo(id: "gemini", name: "B"))
+        for need in [LiveVoiceSetup.Need.off, .missingKey] {
+            let session = try await needing(need)
+            let seen = session.problem
+            session.settle(seen, by: nil)
+            session.settle(nil, by: openAI)  // Read before it ended.
+            #expect(session.problem == seen)
+            session.settle(seen, by: openAI)
+            #expect(session.problem == nil)
+            #expect(session.phase == .idle)
+        }
+        let refused = try await needing(.refusedKey)
+        let seen = refused.problem
+        refused.settle(seen, by: openAI)
+        refused.keyTaken(by: "gemini")
+        #expect(refused.problem == seen)
+        refused.keyTaken(by: "openai")
+        #expect(refused.problem == nil)
+        let other = try await needing(.refusedKey)
+        other.settle(other.problem, by: gemini)
+        #expect(other.problem == nil)
+        let off = try await needing(.off)
+        off.keyTaken(by: "openai")
+        #expect(off.problem != nil)
+    }
+
+    @Test("a key's own page opens only when the settings read agrees about the key")
+    func keyPageNeedsAgreement() throws {
+        func providers(hasKey: Bool) throws -> [LiveVoiceProvider] {
+            try JSONDecoder().decode(
+                [LiveVoiceProvider].self,
+                from: Data(
+                    """
+                    [{"id":"openai","name":"ChatGPT Live","company":"OpenAI","accent":"#0285FF","hasKey":\(hasKey),
+                      "isOn":true,"keyPage":"https://example.com/keys"}]
+                    """.utf8))
+        }
+        let (with, without) = (try providers(hasKey: true), try providers(hasKey: false))
+        let (missing, refused) = (
+            LiveVoiceSetup(.missingKey, provider: "openai"), LiveVoiceSetup(.refusedKey, provider: "openai")
+        )
+        #expect(missing.key(in: without)?.id == "openai")
+        #expect(refused.key(in: with)?.id == "openai")
+        #expect(missing.key(in: with) == nil)
+        #expect(refused.key(in: without) == nil)
+        #expect(LiveVoiceSetup(.missingKey).key(in: without) == nil)
+        #expect(LiveVoiceSetup(.off, provider: "openai").key(in: without) == nil)
     }
 
     @Test("decodes all server-generated live voice wire fixtures")

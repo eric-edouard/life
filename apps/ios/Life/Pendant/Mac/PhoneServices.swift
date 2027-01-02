@@ -21,4 +21,8 @@ nonisolated enum PhoneServices {
     static let permissions: [PhonePermission] = [.notifications, .microphone]
     @MainActor static func registerForPush(_ application: UIApplication) {}
     static let systemName = "macOS"
+    static func settingsURL(_ pane: MacSettingsPane) -> String { pane.url(app: Bundle.main.bundleIdentifier) }
+    static let notificationSettingsURL = settingsURL(.notifications)
+    /// A step of the phone's setup lands on this page too.
+    static let permissionsAside: String? = "Open Life on your phone to change what your phone allows."
 }

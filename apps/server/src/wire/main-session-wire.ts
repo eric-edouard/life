@@ -166,6 +166,7 @@ export type {
 export const FAILURE_ACTIONS = [
   "open_agents_settings",
   "open_ai_accounts",
+  "set_up_ai",
   "sign_in_on_computer",
 ] as const;
 export type FailureAction = (typeof FAILURE_ACTIONS)[number];
@@ -396,6 +397,13 @@ export function presentPrePromptRefusal(refusal: PrePromptRefusal): {
         canContinue: false,
         isBlocked: false,
         text: `On your computer, open Life’s menu and choose AI accounts. Sign in to ${program}, then ask again.`,
+      };
+    case "no_agent_choice":
+      return {
+        action: "open_agents_settings",
+        canContinue: false,
+        isBlocked: false,
+        text: "Choose an AI account for Ask Life.",
       };
     case "memory_only":
       return {

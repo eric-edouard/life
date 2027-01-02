@@ -112,6 +112,7 @@ function refusedOf(refusal: PrePromptRefusal): Trouble {
         reason:
           "It’s set to a different account than its session. Choose one in Settings › AI usage.",
       };
+    case "no_agent_choice":
     case "model_paused":
     case "model_unavailable":
     case "isolated_unavailable":

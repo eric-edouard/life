@@ -62,6 +62,12 @@ struct ComputerStep: View {
                         }
                         .disabled(setup.checkingComputer)
                     }
+                    if let encryption = setup.supervisor.info?.storageEncryption, encryption.state == "off" {
+                        Sentence(
+                            encryption.cannotEncrypt
+                                ?? "Life’s files aren’t encrypted yet. After your first backup, turn it on in Settings."
+                        )
+                    }
                 }
             }
             if setup.supervisor.info?.started != true {

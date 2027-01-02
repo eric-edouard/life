@@ -1,9 +1,9 @@
-# Keep live requests grounded during interruptions [IMPLEMENTING]
+# Keep live requests grounded during interruptions [REVIEWING]
 
 Created: 2027-01-02
 Updated: 2027-01-02
 Branch: t3/live-voice-input
-PRs: #6997, #6998, #6999, #7004
+PRs: #6997, #6998, #6999, #7004, #7006, #7019
 
 ## Goal
 
@@ -14,7 +14,7 @@ One voice gives the immediate next action while the main session pursues the req
 - [x] Evidence · Trace the session, timings and versions in private. Compare prior work with main.
 - [x] Input · Use only this request's input in the two live adapters. Preserve typed words, completed transcripts and late corrections. Refuse missing, empty, stale or cancelled input without dispatch, including after a cut or a lookup. Keep the model interpretation separate, never a fallback. A tool error permits clarification. Keep the open microphone send hold.
 - [x] Agency · Expose the existing browser and private sign-in routes to full turns before the choice of tools. Verify what is installed, distinguish unknown access from refusal and preserve all consent checks. Reuse the browser guide. No new login or screen tool.
-- [ ] Conversation · Address stale audio after cancellation, competing responses and unclear attribution of direct voice replies in recent history. Keep real interruptions fast. Measure timing without recording content. Change versioned instructions only with approval, then evaluate urgency, fresh evidence, silence and follow-up questions.
+- [x] Conversation · Address stale audio after cancellation, competing responses and unclear attribution of direct voice replies in recent history. Keep real interruptions fast. Measure timing without recording content. Change versioned instructions only with approval, then evaluate urgency, fresh evidence, silence and follow-up questions.
 - [ ] Replay and delivery · Exercise the production boundaries with invented moving, noisy, multi-topic scenarios and a distinct quiet case. Land each independent change as ready, verify the installed version separately.
 
 ## Checks and boundaries
@@ -23,7 +23,15 @@ Use local fake provider sockets to interleave a pending lookup, a brief sound, a
 
 Test full and restricted turn contexts, unavailable tools and real refusals. Simulate an urgent changed fact and an unrelated follow-up. No credentials, tool logs or new categories of data reach a provider. No live actions in the replay. Use the existing release path and revert a failing slice independently. No stored shape or client protocol change.
 
-Independent plan review passed after the decisions below. Six new synthetic cases failed before the change. After the follow-up corrections, the joint run of both adapters, the shared session and the send boundary passed 48 checks, including five playback cases that failed before. Full and read-only route tests passed. The history restart regression passed. The remaining work is measuring host phases, evaluating the approved prompts and verifying delivery.
+Independent plan review passed after the decisions below. The joint run of both adapters, the shared session and the send boundary passed 48 checks. Full and read-only route tests and the history restart regression passed.
+
+## Outcome
+
+Ten matching replay cases in `live-voice/session.test.ts` failed on the previous host and passed on main. The cases include the last shuttle in a crowd, a changed stop, a second task, interrupted audio and microphone silence. The separate pause detection change in #7007 has its own sound comparison.
+
+The approved voice and host prompts passed 21 and 31 synthetic text cases respectively. A local integration check also exercised urgent answers on both providers through a final reply and a follow-up during another request. All four reached the provider with the send hold intact. A worker's later result can appear only in chat.
+
+Host timing events contain identifiers and phases. They cannot establish which person spoke or when useful words played on a device. Signed update availability, installation and live behavior still need separate verification.
 
 ## Decisions after independent review
 

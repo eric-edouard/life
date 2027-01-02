@@ -32,8 +32,10 @@ struct ProblemLine: View {
                         .foregroundStyle(Palette.fg)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                if parts.count > 1 {
-                    Text(parts[1])
+                if let next = parts.count > 1
+                    ? String(parts[1]) : problem == .refused ? DestinationCopy.allowMicrophone : nil
+                {
+                    Text(next)
                         .font(.threadCaption)
                         .foregroundStyle(Palette.muted)
                         .fixedSize(horizontal: false, vertical: true)

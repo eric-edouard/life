@@ -116,6 +116,46 @@ export function gogCall(
     { env },
   ];
 }
+
+// gog 0.48's stable exit codes (internal/cmd/exit_codes.go). Its general permission exit
+// also covers unrelated 403s. Accept the specific API reason only from its JSON error envelope.
+const scopeDenied = z.object({
+  error: z.object({
+    class: z.literal("permission_denied"),
+    code: z.literal(6),
+    message: z
+      .string()
+      .startsWith("Google API error (403 insufficientPermissions)"),
+  }),
+});
+
+type GoogleRefusal = "google_sign_in" | "google_scope";
+
+export function gogAccessRefusalOf(
+  result: Awaited<ReturnType<GogRunner>>
+): GoogleRefusal | undefined {
+  const killed = Boolean(result.killed);
+  if (killed) return undefined;
+  if (result.code === 4) return "google_sign_in";
+  if (result.code !== 6) return undefined;
+  try {
+    return scopeDenied.safeParse(JSON.parse(result.stdout)).success
+      ? "google_scope"
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Keep the proof from this call. Never infer a refusal from stderr or a cached account. */
+export class GoogleAccessRefused extends Error {
+  readonly reason: GoogleRefusal;
+  constructor(message: string, reason: GoogleRefusal) {
+    super(message);
+    this.reason = reason;
+  }
+}
+
 /**
  * Runs one `gog` call (`gogCall`'s own kind, account and arguments) and parses its JSON answer, `{}` when it says
  * nothing: the one place a call's output is decoded. A kill or a non-zero code throws gog's own words, the last 300
@@ -136,7 +176,10 @@ export async function gogJson<T>(
     const fallback = isKilled
       ? "gog didn't answer"
       : `gog exited with code ${r.code}`;
-    throw new Error(output.length > 0 ? output : fallback);
+    const message = output.length > 0 ? output : fallback;
+    const refusal = gogAccessRefusalOf(r);
+    if (refusal) throw new GoogleAccessRefused(message, refusal);
+    throw new Error(message);
   }
   return JSON.parse(r.stdout.trim() || "{}") as T;
 }

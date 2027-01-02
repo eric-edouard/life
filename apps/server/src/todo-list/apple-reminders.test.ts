@@ -198,6 +198,18 @@ test("validReminderId accepts numeric ids and UUIDs and rejects flags or arbitra
   }
 });
 
+test("a missing Reminders list entity is not a successful empty read", () => {
+  const db = makeFakeRemindersDb();
+  try {
+    db.run("DELETE FROM ZREMCDBASELIST");
+    expect(readLists(db)).toEqual([]);
+    db.run("DELETE FROM Z_PRIMARYKEY WHERE Z_NAME = 'REMCDList'");
+    expect(() => readLists(db)).toThrow("Missing Reminders list metadata");
+  } finally {
+    db.close();
+  }
+});
+
 test("SQLite store reads lists, sections, sharing, items, info, and deleted reminders", () => {
   const db = makeFakeRemindersDb();
   try {

@@ -355,6 +355,8 @@ extension OutsideThread: TabbedPage {
     }
 
     func isUncovered(_ path: SettingsPath) -> Bool { pages.isUncovered(path) }
+    /// The very page in front, to compare with a later read (`TabbedPages.front`).
+    var front: AnyHashable { pages.front }
     /// Nothing over Settings' pages: no modal, or only the Settings sheet holding them.
     var isSettingsUncovered: Bool { modals.last.map { $0.what.modalNavigation == .settings } ?? true }
     /// Whether `layer` (a tab's root by its name, a page by its id) is on top of its own tab, in front or beside it: its

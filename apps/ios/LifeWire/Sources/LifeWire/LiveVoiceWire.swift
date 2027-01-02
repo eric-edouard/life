@@ -42,6 +42,33 @@ public enum LiveVoiceEndReason: String, Codable, UnknownTolerant, Hashable, Send
     case unknown
 }
 
+/// What his computer proved a conversation needs before it can start (`ended.setup`), and whose key it is when known.
+public struct LiveVoiceSetup: Equatable, Hashable, Sendable {
+    public enum Need: String, Hashable, Sendable {
+        case off
+        case missingKey = "missing_key"
+        case refusedKey = "refused_key"
+        /// This phone's pairing is gone.
+        case unpaired
+    }
+
+    public let need: Need
+    /// `LiveVoiceProvider.id`.
+    public let provider: String?
+
+    public init(_ need: Need, provider: String? = nil) {
+        self.need = need
+        self.provider = provider
+    }
+
+    /// Whose key page to open. Nil, and the Live voice page instead: turned off, no provider named, or settings read
+    /// before this that say otherwise about its key.
+    public func key(in providers: [LiveVoiceProvider]) -> LiveVoiceProvider? {
+        guard need != .off else { return nil }
+        return providers.first { $0.id == provider && $0.hasKey == (need == .refusedKey) }
+    }
+}
+
 /// One NDJSON line on `GET /live-voice/conversation`. Unknown `kind`s decode as `.unknown` and are skipped.
 public enum LiveVoiceEvent: Decodable, Equatable, Sendable {
     case ready(conversation: String, speed: Double)
@@ -53,11 +80,11 @@ public enum LiveVoiceEvent: Decodable, Equatable, Sendable {
     case asked(ask: Int, words: String)
     case step(ask: Int, text: String)
     case answered(ask: Int)
-    case ended(reason: LiveVoiceEndReason, message: String?)
+    case ended(reason: LiveVoiceEndReason, message: String?, setup: LiveVoiceSetup? = nil)
     case unknown
 
     private enum Keys: String, CodingKey {
-        case kind, conversation, speed, text, pcm, ask, words, reason, message
+        case kind, conversation, speed, text, pcm, ask, words, reason, message, setup, provider
     }
 
     public init(from decoder: any Decoder) throws {
@@ -92,7 +119,11 @@ public enum LiveVoiceEvent: Decodable, Equatable, Sendable {
         case "ended":
             let reason = try c.decodeIfPresent(LiveVoiceEndReason.self, forKey: .reason) ?? .unknown
             let message = try c.decodeIfPresent(String.self, forKey: .message)
-            self = .ended(reason: reason, message: message)
+            // A need this app doesn't know is no step: the message alone shows.
+            let need = try c.decodeIfPresent(String.self, forKey: .setup).flatMap(LiveVoiceSetup.Need.init(rawValue:))
+            let provider = try c.decodeIfPresent(String.self, forKey: .provider)
+            self = .ended(
+                reason: reason, message: message, setup: need.map { LiveVoiceSetup($0, provider: provider) })
         default:
             self = .unknown
         }

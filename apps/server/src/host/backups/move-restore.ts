@@ -458,6 +458,12 @@ export async function restoreFromMove(
 
     emitMoveProgress(deps, 1, "restoring_life", MOVE_STAGES.arrive[1]);
     await quiesceHostWriters(deps);
+    const localItems = beforeCodeRestore(
+      install.state,
+      lifeRoot,
+      parked,
+      "items"
+    );
     const localSaves = beforeCodeRestore(install.state, lifeRoot, parked);
     swap = await beginMoveSwap(install, Boolean(parked));
     const restoreFn = deps.restore ?? restore;
@@ -468,6 +474,7 @@ export async function restoreFromMove(
             voiceArchivePath: join(voiceRoot, "archive.sqlite"),
           });
     mergeCodeSaves(install.state, localSaves);
+    mergeCodeSaves(install.state, localItems, "items");
     restoredLifeFiles = restoredLife.files;
     if (voiceRoot !== undefined) {
       emitMoveProgress(deps, 2, "importing_voice", MOVE_STAGES.arrive[2]);

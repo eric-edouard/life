@@ -13,7 +13,7 @@ public struct PendantPairStage: Equatable, Sendable {
         /// `isAsked`: this iPhone is showing its pairing request now.
         case found(isAsked: Bool)
         case paired
-        case noneFound, bluetoothOff, notAllowed, noAnswer
+        case noneFound, bluetoothOff, notAllowed, restricted, noAnswer
         /// What no picture shows, in the words of `PendantPairing.Failure`.
         case failed(String)
     }
@@ -37,6 +37,7 @@ public struct PendantPairStage: Equatable, Sendable {
                 case .scanTimedOut, .nothingAnswered: .noneFound
                 case .bluetoothOff: .bluetoothOff
                 case .bluetoothUnauthorized: .notAllowed
+                case .bluetoothRestricted: .restricted
                 case .busyElsewhere: .noAnswer
                 case .bluetoothUnsupported, .didNotPair, .firmwareTooOld, nil: .failed(words)
                 }
@@ -52,7 +53,7 @@ public struct PendantPairStage: Equatable, Sendable {
         case .paired: "Your pendant is paired"
         case .noneFound: "No pendant found"
         case .bluetoothOff: "Bluetooth is off"
-        case .notAllowed: "Life can’t use Bluetooth"
+        case .notAllowed, .restricted: "Life can’t use Bluetooth"
         case .noAnswer: "It didn’t answer"
         case .failed: "Not paired"
         }
@@ -70,17 +71,18 @@ public struct PendantPairStage: Equatable, Sendable {
         case .noneFound: "Is it charged and close? Its light says if it’s ready."
         case .bluetoothOff: "Turn on Bluetooth on this iPhone. Life then looks by itself."
         case .notAllowed: "Allow Bluetooth for Life in your iPhone’s settings."
+        case .restricted: PendantPairing.Failure.bluetoothRestricted.words
         case .noAnswer: "Another app may hold it. Close that connection and try again."
         case .failed(let words): words
         }
     }
 
-    /// Nil: his pick is the way on.
+    /// Nil: his pick is the way on, or nothing here can mend it.
     public var button: String? {
         switch state {
         case .start: "Pair a pendant"
         case .looking: "Looking"
-        case .choosing: nil
+        case .choosing, .restricted: nil
         case .found: "Pairing"
         case .paired: "Done"
         case .noneFound: "Look again"
@@ -132,7 +134,7 @@ public struct PendantPairStage: Equatable, Sendable {
         switch state {
         case .start, .looking, .choosing: kind == .omi ? .red : .blue
         case .found, .paired: kind == .omi ? .blue : .white
-        case .noneFound, .bluetoothOff, .notAllowed, .noAnswer, .failed: nil
+        case .noneFound, .bluetoothOff, .notAllowed, .restricted, .noAnswer, .failed: nil
         }
     }
 }

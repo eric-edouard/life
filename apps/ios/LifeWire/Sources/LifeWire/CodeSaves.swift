@@ -12,7 +12,11 @@ public struct CodeSaves: Codable, Sendable, Equatable {
         public let vault: String
         public let save: Record?
         public let remove: String?
-        public init(vault: String, save: Record?, remove: String?) {
+        public let create: Bool?
+        public let unlessCommitted: Bool?
+        public init(vault: String, save: Record?, remove: String?, unlessCommitted: Bool? = nil, create: Bool? = nil) {
+            self.create = create
+            self.unlessCommitted = unlessCommitted
             (self.vault, self.save, self.remove) = (vault, save, remove)
         }
     }

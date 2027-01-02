@@ -23,6 +23,7 @@ import org.junit.Before
 import org.junit.Test
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Live voice composer and Settings pictures in light, dark, and large text:
@@ -165,6 +166,31 @@ class LiveVoicePictures : Pictures() {
         seeIcon("Unmute your microphone")
     }
 
+    @Test fun needsAKey() = picture(
+        "live-voice-needs-key",
+        "Live voice ended for want of a key, after its page was opened and left",
+        "Why it ended, over Add key and Dismiss, and the field at rest: no live bar.",
+        Light,
+        Dark,
+        LargeText,
+        life = {
+            withLiveVoice(
+                events = listOf(
+                    """{"kind":"ended","reason":"failed","message":"Live voice needs your Google key.","setup":"missing_key","provider":"gemini"}""",
+                ),
+                isReady = false,
+            )
+        },
+    ) {
+        tapIcon("Talk with Life")
+        tap("Add key")
+        see("Get a key from Google")
+        back()
+        see("Live voice needs your Google key.")
+        see("Add key")
+        seeIcon("Dictate")
+    }
+
     @Test fun voiceExchange() = picture(
         "live-voice-exchange",
         "Life chat with a voice's own answer",
@@ -281,18 +307,21 @@ class LiveVoicePictures : Pictures() {
         see("Puck")
     }
 
-    private fun withLiveVoice(events: List<String> = emptyList()): MadeUpLife {
+    /** `isReady`: false for a computer that turns out to lack something once he starts to talk. */
+    private fun withLiveVoice(events: List<String> = emptyList(), isReady: Boolean = true): MadeUpLife {
         val streamHold = CountDownLatch(1)
+        val hasAsked = AtomicBoolean()
         return MadeUpLife(
             says = mapOf("read_life_conversation" to MadeUpDay.thread),
             liveVoice = { request ->
                 when (request.url.encodedPath) {
-                    "/live-voice" -> MockResponse.Builder()
+                    "/live-voice" -> if (!isReady && hasAsked.get()) MockResponse(code = 204) else MockResponse.Builder()
                         .code(200)
                         .addHeader("content-type", "application/json")
                         .body(INFO_JSON)
                         .build()
                     "/live-voice/conversation" -> {
+                        hasAsked.set(true)
                         val payload = events.joinToString("\n", postfix = "\n")
                         // First 512 bytes (the scripted events) flush immediately; trailing `alive` lines keep the stream open during screenshot capture.
                         val keepalive = """{"kind":"alive"}""" + "\n"

@@ -6,6 +6,7 @@ import { errorOf } from "../core/log-line";
 import { isOn } from "../core/outputs";
 import { LIFE_CODE_DIR } from "../core/paths";
 import { checks } from "../todo-list/backend";
+import { makeKeyForEncryptedMac } from "./backups/backup";
 import { forgetMoveStaging } from "./backups/move-lease";
 import { supervisedJob } from "./health/job-status";
 import { serve } from "./http/server";
@@ -85,6 +86,7 @@ export async function gateway(
   // Never the settings here: an update's old ones are converted below (28 Dec 2026: the gateway crashed on them).
   const code = codeAt(LIFE_CODE_DIR);
   await hold("gateway");
+  makeKeyForEncryptedMac();
   // A worker's files saved from a signed-in site live no longer than its browser, which died with the last gateway.
   await forgetSignInFiles();
   // Sweep any abandoned pending or revoking retained browser profiles left by a previous gateway run.

@@ -9,7 +9,7 @@ code:
   - apps/server/src/host/http/live-voice-routes.ts
 ---
 
-When a paired phone or Mac app opens `GET /live-voice/conversation` over the Mac link, Life opens one connection to the provider the owner chose, Google Gemini or OpenAI, with his own key. It passes Life's voice prompt (`prompts/live-voice.v4.md`) and the last six exchanges of the Life chat, and closes the connection when the conversation ends. The phone never holds the key.
+When a paired phone or Mac app opens `GET /live-voice/conversation` over the Mac link, Life opens one connection to the provider the owner chose, Google Gemini or OpenAI, with his own key. It passes Life's voice prompt (`prompts/live-voice.v5.md`) and the last six exchanges of the Life chat, and closes the connection when the conversation ends. The phone never holds the key.
 
 One conversation runs at a time. Opening another replaces the current one.
 
@@ -22,6 +22,8 @@ The voice has three tools:
 - **End the conversation.**
 
 Every 3 seconds Life compares the newest 20 thread entries. An entry answered or posted since the start goes to the voice as background, except those this conversation wrote and those about something the owner hid.
+
+The voice speaks Life's answer to a live question when that question is answered, by the turn's final reply or by `answer_follow_up`. A part sent earlier with `deliver_part` lands in the chat and reaches the voice only as background. Life's host instructions (`prompts/host-access.v4.md`) say so, so an urgent answer ends the turn and a worker takes what remains.
 
 What the voice answers without asking Life is stored as a thread entry of kind `voice_exchange` with no owner words. It starts no turn, sends no notification, and no act, send or deletion can rest on it. Life's main session reads it with the next question.
 
