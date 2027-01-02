@@ -48,6 +48,10 @@ import com.ericedouard.life.settings.wordsOf
         val status: String? = null,
         val switch: Switch? = null,
         val hasNoAccount: Boolean? = null,
+        /** Its account is known not to run. Null is no proof that it does: nothing may have been read. */
+        val isUnready: Boolean? = null,
+        /** Why Ask Life is off, `needed` or `paused`; null while it is on, and from a computer that doesn't say. */
+        val setup: String? = null,
     ) {
         /** A move to another account, under way or failed. */
         @Serializable data class Switch(val status: String? = null, val target: String, val reason: String)

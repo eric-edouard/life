@@ -485,6 +485,14 @@ public struct AIAccountsOverview: Decodable, Sendable, Equatable {
         public let instanceId: String?
         public let status: String?
         public let `switch`: SwitchState?
+        /// Its account is known not to run. Nil is no proof that it does: nothing may have been read.
+        public let isUnready: Bool?
+        /// Why it is off; nil while it is on, and from a computer that doesn't say.
+        public let setup: Setup?
+
+        public enum Setup: String, UnknownTolerant, Sendable {
+            case needed, paused, unknown
+        }
     }
 
     public struct Agents: Decodable, Sendable, Equatable {

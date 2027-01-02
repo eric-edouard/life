@@ -80,6 +80,7 @@ import com.ericedouard.life.settings.AGENT_DISC
 import com.ericedouard.life.settings.Setting
 import com.ericedouard.life.settings.ListedSetupStep
 import com.ericedouard.life.settings.SettingsView
+import com.ericedouard.life.settings.ai.AskLifeReadiness
 import com.ericedouard.life.settings.WorkRing
 import com.ericedouard.life.settings.agents.AgentWork
 import com.ericedouard.life.settings.agents.providerShortLabel
@@ -146,10 +147,11 @@ data class MainSessionPillPresentation(
             isOutOfReach: Boolean = false,
             now: Instant = Instant.now(),
         ): MainSessionPillPresentation {
-            if (needsAISetup(settings)) {
+            val offTitle = offTitle(settings)
+            if (offTitle != null) {
                 return MainSessionPillPresentation(
                     driver = null, providerName = null, effort = null, isCompacting = false,
-                    modelTitle = if (isOutOfReach) "Offline" else "AI not set up",
+                    modelTitle = if (isOutOfReach) "Offline" else offTitle,
                     context = null, cacheText = "", pendingSwitchText = null, hasKnownModel = false,
                 )
             }
@@ -205,7 +207,15 @@ data class MainSessionPillPresentation(
 
         fun needsAISetup(settings: SettingsView?): Boolean {
             val overview = settings?.aiOverview ?: return false
+            overview.askLife.setup?.let { return it == "needed" }
             return overview.askLife.effective == "Off" && overview.memory.configuredProvider == null
+        }
+
+        /** What stands in place of a model while Ask Life is known to be off; null otherwise. */
+        fun offTitle(settings: SettingsView?): String? = when {
+            needsAISetup(settings) -> "AI not set up"
+            AskLifeReadiness.of(settings) == AskLifeReadiness.Paused -> "Ask Life is paused"
+            else -> null
         }
 
         private fun modelName(status: MainSessionStatus?, settings: SettingsView?): String? {
@@ -231,7 +241,7 @@ data class MainSessionPillPresentation(
                 if (step.state != ListedSetupStep.State.Done && step.state != ListedSetupStep.State.Working) return false
             }
             val overview = settings.aiOverview
-            if (overview != null && (overview.askLife.hasNoAccount == true || overview.memory.configuredProvider == null)) {
+            if (overview != null && (overview.askLife.setup != null || overview.askLife.hasNoAccount == true || overview.memory.configuredProvider == null)) {
                 return false
             }
             return true

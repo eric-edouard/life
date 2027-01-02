@@ -491,9 +491,7 @@ struct ThreadView: View, Equatable {
         } else if !isFirstConversationAvailable {
             VStack(spacing: Metrics.Spacing.m) {
                 Glyph(.life, size: Metrics.tapTarget).foregroundStyle(Palette.muted)
-                Text("Set up AI in Settings to ask Life questions.")
-                    .font(.threadCaption).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
-                QuietChip(title: "Set up AI") { door?.openSettings(.area(.aiUsage), zoom: .system) }
+                SetupBeforeFirstAsk(settings: settings.value)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, Metrics.Spacing.xl)
@@ -1478,7 +1476,7 @@ private struct EntryView: View {
                         } else {
                             let canRetry =
                                 isLatestAsk && !entry.words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                                && entry.canAskAgain && entry.failureAction == nil
+                                && entry.canAskAgain && entry.failureAction == nil && entry.code != .agentServiceOff
                             AnswerFailureWell(
                                 message: entry.failure,
                                 retry: canRetry
@@ -1503,21 +1501,19 @@ private struct EntryView: View {
                             TintPill(title: "Continue")
                         }
                         .buttonStyle(.plain).frame(minHeight: Metrics.tapTarget)
-                    } else if entry.failureAction == .openAgentsSettings {
-                        Button {
-                            door?.openSettings(.area(.aiUsage), zoom: .system)
-                        } label: {
-                            TintPill(title: "Settings › AI usage")
+                    } else if FailedAskSetupStep.isFor(entry, isLatest: isLatestAsk) {
+                        SetupForFailedAsk(entry: entry, isLatestAsk: isLatestAsk) {
+                            thread.askAgain(entry.id, screen: cards.threadScreen())
                         }
-                        .buttonStyle(.plain).frame(minHeight: Metrics.tapTarget)
-                    } else if let action = entry.failureAction, action != .unknown {
+                    } else if let action = entry.failureAction, action != .unknown, action != .setUpAI {
                         AccountForFailedAsk(entry: entry, isLatestAsk: isLatestAsk) {
                             thread.askAgain(entry.id, screen: cards.threadScreen())
                         }
                     }
                     if isLatestAsk, !isCalmDismissal, !isVoiceConfirmed, voiceCandidate == nil,
                         entry.spoken?.turn == nil, !entry.isInterrupted,
-                        ![.questionClosed, .wakeAlreadyAsked, .wakeDismissed].contains(entry.code)
+                        ![.questionClosed, .wakeAlreadyAsked, .wakeDismissed].contains(entry.code),
+                        entry.mayBeDiagnosed(AskLifeReadiness(settings?.value))
                     {
                         ThreadProviderDiagnosisRow(
                             entry: entry,

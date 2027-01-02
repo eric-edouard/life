@@ -1,0 +1,91 @@
+package com.ericedouard.life.thread
+
+import com.ericedouard.life.answers.wireJson
+import com.ericedouard.life.settings.MacStep
+import com.ericedouard.life.settings.SettingsView
+import com.ericedouard.life.settings.ai.AiOverview
+import com.ericedouard.life.settings.ai.AskLifeReadiness
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+/** The iPhone's `FailedAskSetupStepTests`. */
+class FailedAskSetupStepTest {
+    private val on = AiOverview.User("Claude", instanceId = "claude")
+
+    private fun settings(ask: AiOverview.User, agents: MacStep.Status? = MacStep.Status.Done, memory: String = "Claude") = SettingsView(
+        sections = emptyList(), settings = emptyList(),
+        macSteps = listOfNotNull(agents?.let { MacStep("agents", "AI accounts", section = "agents", status = it, canOpen = true) }),
+        aiOverview = AiOverview(AiOverview.Memory(memory), askLife = ask, agents = AiOverview.User("Off")),
+    )
+
+    private fun failedAsk(action: String?, code: String? = null, more: String = "", words: String = "What is left?"): ThreadEntry {
+        val named = action?.let { ""","failureAction":"$it"""" }.orEmpty()
+        val entry = ThreadEntry.of(
+            wireJson.decodeFromString<WireEntry>("""{"id":5,"at":"2026-01-01T10:00:00Z","words":"$words","error":"Why"$named$more}"""), "row",
+        )
+        return if (code == null) entry else entry.copy(code = code)
+    }
+
+    private fun step(ask: ThreadEntry, now: AskLifeReadiness, wasMissing: Boolean = true, isLatest: Boolean = true) =
+        FailedAskSetupStep.of(ask, now, wasMissing, isLatest)
+
+    @Test fun askLifeIsReadyOnlyOnProofAndOffAloneIsUnknown() {
+        assertEquals(AskLifeReadiness.Unknown, AskLifeReadiness.of(null))
+        for ((setup, expected) in listOf(
+            "needed" to AskLifeReadiness.NeedsSetup, "paused" to AskLifeReadiness.Paused, "later" to AskLifeReadiness.Unknown,
+            // An older computer says Off for a pause and for a missing setup.
+            null to AskLifeReadiness.Unknown,
+        )) assertEquals("$setup", expected, AskLifeReadiness.of(settings(AiOverview.User("Off", setup = setup))))
+        assertEquals(AskLifeReadiness.NeedsAccount, AskLifeReadiness.of(settings(on.copy(hasNoAccount = true))))
+        assertEquals(AskLifeReadiness.Ready, AskLifeReadiness.of(settings(on)))
+        assertEquals(AskLifeReadiness.Unknown, AskLifeReadiness.of(settings(on.copy(isUnready = true))))
+        for (unproven in MacStep.Status.entries - MacStep.Status.Done + null) {
+            assertEquals("$unproven", AskLifeReadiness.Unknown, AskLifeReadiness.of(settings(on, agents = unproven)))
+        }
+    }
+
+    @Test fun aMissingSetupOpensSetupUntilTheComputerProvesItDone() {
+        val ask = failedAsk(FailureAction.SET_UP_AI)
+        // Setup closed or cancelled, or the computer out of reach since: the same button, and nothing asked again.
+        for (now in AskLifeReadiness.entries - AskLifeReadiness.Ready) assertEquals(FailedAskSetupStep.SetUpAi, step(ask, now))
+        assertEquals(FailedAskSetupStep.Again, step(ask, AskLifeReadiness.Ready))
+        assertEquals(FailedAskSetupStep.SetUpAi, step(ask, AskLifeReadiness.Ready, wasMissing = false))
+        assertNull(step(ask, AskLifeReadiness.Ready, isLatest = false))
+        assertNull(step(failedAsk(FailureAction.SET_UP_AI, more = ""","pressId":"press-1"""", words = ""), AskLifeReadiness.Ready))
+    }
+
+    @Test fun onlyAKnownPauseOpensAutomation() {
+        val ask = failedAsk(null, code = AskCode.SERVICE_OFF)
+        for (now in AskLifeReadiness.entries) {
+            val expected = if (now == AskLifeReadiness.Paused) FailedAskSetupStep.Automation else FailedAskSetupStep.Again
+            assertEquals("$now", expected, step(ask, now, wasMissing = false))
+            assertNull(step(ask, now, isLatest = false))
+        }
+    }
+
+    @Test fun aMissingChoiceOpensAiUsageThenAsksAgain() {
+        val ask = failedAsk(FailureAction.AGENTS_SETTINGS)
+        for (now in AskLifeReadiness.entries - AskLifeReadiness.Ready) assertEquals(FailedAskSetupStep.AiUsage, step(ask, now))
+        assertEquals(FailedAskSetupStep.Again, step(ask, AskLifeReadiness.Ready))
+        // A model that is gone, say: the account was never missing, so ready proves nothing.
+        assertEquals(FailedAskSetupStep.AiUsage, step(ask, AskLifeReadiness.Ready, wasMissing = false))
+        assertEquals(FailedAskSetupStep.AiUsage, step(ask, AskLifeReadiness.Ready, isLatest = false))
+    }
+
+    @Test fun anOutageOffersNoSetup() {
+        for (now in AskLifeReadiness.entries) assertNull(step(failedAsk(null, code = AskCode.SERVICE_UNREACHABLE), now))
+    }
+
+    @Test fun aPauseIsNeverCalledMissingSetup() {
+        // Memory AI was never set up either: still a pause.
+        val paused = settings(AiOverview.User("Off", setup = "paused"), memory = "Not set up")
+        assertFalse(MainSessionPillPresentation.needsAISetup(paused))
+        assertEquals("Ask Life is paused", MainSessionPillPresentation.of(status = null, settings = paused).modelTitle)
+        assertEquals("Offline", MainSessionPillPresentation.of(status = null, settings = paused, isOutOfReach = true).modelTitle)
+        val needed = settings(AiOverview.User("Off", setup = "needed"))
+        assertEquals("AI not set up", MainSessionPillPresentation.of(status = null, settings = needed).modelTitle)
+        for (view in listOf(paused, needed)) assertFalse(MainSessionPillPresentation.canStartFirstConversation(null, view))
+    }
+}

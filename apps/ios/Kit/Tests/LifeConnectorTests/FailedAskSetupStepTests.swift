@@ -1,0 +1,130 @@
+import Foundation
+import LifeThreadState
+import LifeWire
+import Testing
+import Wire
+
+private func settings(_ askLife: String, agents: String? = "done", memory: String = "Claude") throws -> SettingsView {
+    let step = agents.map {
+        #"{"id":"agents","label":"AI accounts","section":"agents","status":"\#($0)","canOpen":true}"#
+    }
+    return try SettingsView.parsed(
+        #"""
+        {"sections":[],"settings":[],"macSteps":[\#(step ?? "")],"aiOverview":{
+          "at":"2027-01-02T10:00:00Z","memory":{"provider":"\#(memory)"},
+          "askLife":{"configured":"","source":"unset",\#(askLife)},
+          "agents":{"effective":"Off","configured":""}}}
+        """#)
+}
+
+@MainActor private func failedAsk(
+    _ action: String?, code: MainSessionErrorCode? = nil, more: String = "", words: String = "What is left?"
+) throws -> ThreadEntry {
+    let named = action.map { #","failureAction":"\#($0)""# } ?? ""
+    let json =
+        #"{"id":5,"at":"2026-01-01T10:00:00Z","words":"\#(words)","error":"Why","handed":[],"refs":[],"reactions":[]\#(named)\#(more)}"#
+    let thread = LifeThread(api: FakeLife())
+    thread.adopt([try JSONDecoder.wire.decode(ThreadWireEntry.self, from: Data(json.utf8))])
+    var ask = try #require(thread.entries.first)
+    if let code { ask.code = code }
+    return ask
+}
+
+private let every: [AskLifeReadiness] = [.needsSetup, .paused, .needsAccount, .ready, .unknown]
+
+@Test func askLifeIsReadyOnlyOnProofAndOffAloneIsUnknown() throws {
+    let on = #""effective":"Claude","instanceId":"claude""#
+    #expect(AskLifeReadiness(nil) == .unknown)
+    #expect(AskLifeReadiness(try settings(#""effective":"Off","setup":"needed""#)) == .needsSetup)
+    #expect(AskLifeReadiness(try settings(#""effective":"Off","setup":"paused""#)) == .paused)
+    #expect(AskLifeReadiness(try settings(#""effective":"Off","setup":"later""#)) == .unknown)
+    // An older computer says Off for a pause and for a missing setup.
+    #expect(AskLifeReadiness(try settings(#""effective":"Off""#)) == .unknown)
+    #expect(AskLifeReadiness(try settings(on + #","hasNoAccount":true"#)) == .needsAccount)
+    #expect(AskLifeReadiness(try settings(on)) == .ready)
+    #expect(AskLifeReadiness(try settings(on + #","isUnready":true"#)) == .unknown)
+    for unproven in ["needed", "waiting", "broken", nil] {
+        #expect(AskLifeReadiness(try settings(on, agents: unproven)) == .unknown)
+    }
+}
+
+@MainActor @Test func aMissingSetupOpensSetupUntilTheComputerProvesItDone() throws {
+    let ask = try failedAsk("set_up_ai")
+    func step(_ ask: ThreadEntry, _ now: AskLifeReadiness, was: Bool = true, latest: Bool = true) -> FailedAskSetupStep?
+    {
+        .init(ask, readiness: now, wasMissing: was, isLatest: latest)
+    }
+    // Setup closed or cancelled, or the computer out of reach since: the same button, and nothing asked again.
+    for now in every where now != .ready { #expect(step(ask, now) == .setUpAI) }
+    #expect(step(ask, .ready) == .askAgain)
+    #expect(step(ask, .ready, was: false) == .setUpAI)
+    #expect(step(ask, .ready, latest: false) == nil)
+    #expect(step(try failedAsk("set_up_ai", more: #","spoken":{"opening":"Hey Life"}"#), .ready) == .edit)
+    #expect(step(try failedAsk("set_up_ai", more: #","pressId":"press-1""#, words: ""), .ready) == nil)
+}
+
+@MainActor @Test func onlyAKnownPauseOpensAutomation() throws {
+    let ask = try failedAsk(nil, code: .agentServiceOff)
+    for now in every {
+        let step = FailedAskSetupStep(ask, readiness: now, wasMissing: false, isLatest: true)
+        #expect(step == (now == .paused ? .automation : .askAgain))
+        #expect(FailedAskSetupStep(ask, readiness: now, wasMissing: false, isLatest: false) == nil)
+    }
+}
+
+@MainActor @Test func aMissingChoiceOpensAIUsageThenAsksAgain() throws {
+    let ask = try failedAsk("open_agents_settings")
+    for now in every where now != .ready {
+        #expect(FailedAskSetupStep(ask, readiness: now, wasMissing: true, isLatest: true) == .aiUsage)
+    }
+    #expect(FailedAskSetupStep(ask, readiness: .ready, wasMissing: true, isLatest: true) == .askAgain)
+    // A model that is gone, say: the account was never missing, so ready proves nothing.
+    #expect(FailedAskSetupStep(ask, readiness: .ready, wasMissing: false, isLatest: true) == .aiUsage)
+    #expect(FailedAskSetupStep(ask, readiness: .ready, wasMissing: true, isLatest: false) == .aiUsage)
+}
+
+@MainActor @Test func anOutageOffersNoSetupAndNoGuess() throws {
+    let unreachable = try failedAsk(nil, code: .agentServiceUnreachable)
+    for now in every {
+        #expect(FailedAskSetupStep(unreachable, readiness: now, wasMissing: true, isLatest: true) == nil)
+        #expect(!unreachable.mayBeDiagnosed(now))
+        #expect(!(try failedAsk("set_up_ai")).mayBeDiagnosed(now))
+        #expect(!(try failedAsk("a_newer_step")).mayBeDiagnosed(now))
+        #expect(!(try failedAsk(nil, code: .agentServiceOff)).mayBeDiagnosed(now))
+    }
+    let plain = try failedAsk(nil)
+    #expect(every.filter(plain.mayBeDiagnosed) == [.ready, .unknown])
+}
+
+/// A retry that meets another failure drops the setup the first one asked for, and keeps his words.
+@MainActor @Test func aRetryThatFailsOtherwiseNoLongerAsksForSetup() async throws {
+    let life = FakeLife()
+    life.asked = { _ in #"{"kind":"error","what":"Set up AI to ask Life questions.","action":"set_up_ai"}"# }
+    let thread = LifeThread(api: life)
+    let id = try #require(thread.ask("Hello", screen: MainSessionScreen()))
+    try await until { thread.entries.first?.failureAction == .setUpAI }
+    life.asked = { _ in throw MCPError.failed("Busy") }
+    thread.askAgain(id, screen: MainSessionScreen())
+    try await until { thread.entries.first?.why == "Busy" }
+    let ask = try #require(thread.entries.first)
+    #expect(ask.words == "Hello" && ask.phase == .failed)
+    #expect(ask.failureAction == nil && ask.code == nil)
+}
+
+@Test func aPauseIsNeverCalledMissingSetup() throws {
+    func pill(_ view: SettingsView, outOfReach: Bool = false) -> String {
+        MainSessionPillPresentation(
+            status: nil, settings: view, isCompacting: false, isWorking: false, isOutOfReach: outOfReach, now: .now
+        ).modelTitle
+    }
+    // Memory AI was never set up either: still a pause.
+    let paused = try settings(#""effective":"Off","setup":"paused""#, memory: "Not set up")
+    #expect(!MainSessionPillPresentation.needsAISetup(paused))
+    #expect(pill(paused) == "Ask Life is paused")
+    #expect(pill(paused, outOfReach: true) == "Offline")
+    let needed = try settings(#""effective":"Off","setup":"needed""#)
+    #expect(pill(needed) == "AI not set up")
+    for view in [paused, needed] {
+        #expect(!MainSessionPillPresentation.canStartFirstConversation(status: nil, settings: view))
+    }
+}

@@ -311,6 +311,10 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   computer says it holds no voice of the owner; a voice it didn't recognize, or a read that failed, offers no recording.
   Once it is set up, the newest ask waits for **Try again**, or **Edit and ask again** for spoken words; an older one
   keeps its way to the computer. Nothing is sent by itself.
+- An ask made before any AI was set up offers **Set up AI on your computer**. One made while Ask Life is paused opens
+  Automation and changes nothing there. One with no account chosen opens AI usage. The newest ask offers **Try again**
+  once the computer confirms Ask Life can run. An empty chat says which of these it is. A computer that can't say, or
+  didn't answer, is never taken for a missing setup.
 - When an Ask Life turn confirms writes, the phone shows them above the reply (and even if the turn later fails or
   stops): a row per change with a green tick, folding past 3 behind "Show N more". An instruction or saved words show
   his words as a link, with "New instruction", "Instruction changed", "Instruction ended" or "Saved to memory" under

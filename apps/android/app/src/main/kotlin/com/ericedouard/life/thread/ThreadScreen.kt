@@ -96,10 +96,6 @@ import com.ericedouard.life.cards.rowLongPressLaterEffect
 import com.ericedouard.life.spokenask.HeyLifeAskRow
 import java.time.Instant
 import java.time.LocalDate
-import com.ericedouard.life.settings.SettingsArea
-import com.ericedouard.life.settings.SettingsOpening
-import com.ericedouard.life.settings.SettingsPath
-import com.ericedouard.life.settings.openSettings
 import com.ericedouard.life.shell.OnMore
 import com.ericedouard.life.shell.READING_WIDTH
 import com.ericedouard.life.thread.ThreadTimeline.Line
@@ -904,10 +900,7 @@ private fun NothingYet(app: App, padding: PaddingValues, isLoadingEntry: Boolean
                 Icon(painterResource(R.drawable.ic_mark), contentDescription = null, Modifier.size(48.dp), tint = Brand.current.muted)
                 if (app.store.settingsModel.view == null || app.thread.outOfReachSince != null) return@Column
                 if (!app.canStartFirstConversation()) {
-                    QuietNote("Set up AI in Settings to ask Life questions.")
-                    Pill("Set up AI", primary = false) {
-                        app.openSettings(SettingsOpening(listOf(SettingsPath.Area(SettingsArea.AiUsage))))
-                    }
+                    SetupBeforeFirstAsk(app)
                 } else {
                     QuietNote("Ask Life anything")
                 }

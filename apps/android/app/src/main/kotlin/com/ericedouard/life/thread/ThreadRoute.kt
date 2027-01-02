@@ -130,8 +130,7 @@ fun ThreadRoute(app: App) {
                 AskedFrom(tab = if (isInterviewing) INTERVIEW_TAB else THREAD_TAB),
                 prompt = when {
                     canAnswer -> "Ask Life anything"
-                    MainSessionPillPresentation.needsAISetup(app.store.settingsModel.view) -> "AI not set up"
-                    else -> "Ask Life"
+                    else -> MainSessionPillPresentation.offTitle(app.store.settingsModel.view) ?: "Ask Life"
                 },
             ) {
                 focus.clearFocus()
