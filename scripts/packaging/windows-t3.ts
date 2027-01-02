@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import {
   cp,
@@ -211,7 +211,11 @@ export function lockIntegrityOf(lock: string, name: string, version: string) {
     `^  '?${escaped}'?:\\n    resolution: \\{integrity: sha512-([A-Za-z0-9+/=]+)\\}`,
     "mu"
   ).exec(lock);
-  refuse(found?.[1] ? [] : [`the pinned lockfile has no sha512 for ${spec}`]);
+  refuse(
+    found?.[1] !== undefined && found[1] !== ""
+      ? []
+      : [`the pinned lockfile has no sha512 for ${spec}`]
+  );
   return Buffer.from(found?.[1] ?? "", "base64");
 }
 
@@ -305,10 +309,8 @@ async function npmTarball(
   const dir = join(cache, integrity.toString("hex").slice(0, 32));
   const path = join(dir, file);
   const matches = async (p: string) =>
-    createHash("sha512")
-      .update(await readFile(p))
-      .digest()
-      .equals(integrity);
+    new Bun.CryptoHasher("sha512").update(await readFile(p)).digest("hex") ===
+    integrity.toString("hex");
   if (existsSync(path) && (await matches(path))) {
     return path;
   }

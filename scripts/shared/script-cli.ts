@@ -31,20 +31,20 @@ const parseScriptArgs = <T extends ScriptArgsConfig>(
     } as T & { args: string[]; options: typeof options });
     if ((parsed.values as { help?: boolean }).help === true) {
       if (usage !== undefined) {
-        console.log(usage);
+        process.stdout.write(`${usage}\n`);
       }
-      process.exit(0);
+      return process.exit(0);
     }
     return parsed;
   } catch (error) {
     if (usage === undefined) {
       throw error;
     }
-    console.error(error instanceof Error ? error.message : String(error));
-    if (usage !== undefined) {
-      console.error(usage);
-    }
-    process.exit(2);
+    process.stderr.write(
+      `${error instanceof Error ? error.message : String(error)}\n`
+    );
+    process.stderr.write(`${usage}\n`);
+    return process.exit(2);
   }
 };
 
@@ -56,7 +56,7 @@ const timedStep = async <T>(
   const t0 = performance.now();
   const out = await run();
   const secs = ((performance.now() - t0) / 1000).toFixed(1);
-  console.log(`[${secs}s] ${name}`);
+  process.stdout.write(`[${secs}s] ${name}\n`);
   return out;
 };
 
@@ -103,7 +103,7 @@ const execSyncResult = (
   return {
     // A process a signal killed has no exit code: 128, never a code a caller reads as an ordinary answer (diff's 1).
     code: proc.exitCode ?? 128,
-    ...(proc.signalCode ? { killed: proc.signalCode } : {}),
+    ...(proc.signalCode !== undefined ? { killed: proc.signalCode } : {}),
     stderr: proc.stderr.toString(),
     stdout: proc.stdout.toString(),
   };
@@ -126,7 +126,11 @@ const startScriptProcess = <
 ): Bun.Subprocess<In, Out, Err> => {
   const child = Bun.spawn(command, { windowsHide: true, ...options });
   children.add(child);
-  child.exited.finally(() => children.delete(child));
+  void child.exited
+    .catch(() => undefined)
+    .finally(() => {
+      children.delete(child);
+    });
   return child;
 };
 

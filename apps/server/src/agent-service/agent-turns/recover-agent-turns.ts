@@ -88,21 +88,35 @@ export async function cancelOpenTurn(
  * Cancels any in-process handle, settles `agentId`'s open turn (`turn`, read before whatever closes it) with `end`
  * atomically, then stops its runtime run (`stopOpenRun` after settlement so `runtime.stop` triggering `watchTurnRun`
  * cannot beat the caller's `end`): shared by `fenceOpenTurn`, `closeAssignment`, `endUnbegunTurns`, and
- * `agent-changes.ts` (agent `stop`).
+ * `agent-changes.ts` (agent `stop`). "cut" keeps the turn's events for the next one. False when there was no turn, or it
+ * had already ended before a cut.
  */
 export async function stopAndSettleOpenTurn(
   agentService: AgentService,
   agentId: string,
-  end: RunEnd,
+  end: RunEnd | "cut",
   turn = openTurn(agentService.db, agentId)
 ) {
   if (!turn) {
-    return;
+    return false;
   }
   closeTurnToolAccess(agentService.db, turn.id);
   await activeTurnOf(agentService.db, turn.id)?.cancel?.();
-  await settleAgentTurn(agentService, turn.id, end);
+  if (end === "cut") {
+    // Already ended by itself: a newer turn may hold the agent's session and credentials, so nothing is stopped.
+    if (
+      !runAgentServiceTransaction(agentService.db, () =>
+        closeTurnInTx(agentService.db, turn, "cut", {})
+      )
+    ) {
+      return false;
+    }
+    logTurnEnded(turn, "cut", undefined);
+  } else {
+    await settleAgentTurn(agentService, turn.id, end);
+  }
   await stopOpenRun(agentService, agentId, turn);
+  return true;
 }
 
 /**

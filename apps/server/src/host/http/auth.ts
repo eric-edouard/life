@@ -241,6 +241,7 @@ export const PUBLIC_PORT_ROUTES: Readonly<
     "/computer-sign-in/finish",
     "/computer-sign-in/cancel",
     "/vault/1password",
+    "/vault/1password/auto-sign-in",
     "/vault/1password/connect",
     "/vault/1password/disconnect",
     "/reporting/phone",

@@ -52,11 +52,12 @@ export async function createSimulator(
     }[];
   };
   const newest = runtimes.findLast((r) => r.platform === "iOS");
-  const type = deviceType
-    ? newest?.supportedDeviceTypes.find((d) => d.identifier === deviceType)
-    : newest?.supportedDeviceTypes.findLast(
-        (d) => d.productFamily === "iPhone"
-      );
+  const type =
+    deviceType !== undefined && deviceType !== ""
+      ? newest?.supportedDeviceTypes.find((d) => d.identifier === deviceType)
+      : newest?.supportedDeviceTypes.findLast(
+          (d) => d.productFamily === "iPhone"
+        );
   if (!(newest && type)) {
     throw new Error(`no iOS runtime with ${deviceType ?? "an iPhone"}`);
   }
@@ -106,7 +107,7 @@ export async function phoneTestSimulator(run = execOk): Promise<string> {
   const type = available.find(
     (d) => d.name === "iPhone 18 Pro"
   )?.deviceTypeIdentifier;
-  if (type) {
+  if (type !== undefined && type !== "") {
     return await createSimulator(PHONE_TEST_NAME, type, run);
   }
   if (process.env.CI === "true") {
@@ -194,7 +195,7 @@ export async function checkSimulatorCapacity(
   const devices = await readSimulators(run);
   if (udid !== undefined) {
     const target = devices.find((d) => d.udid === udid);
-    if (!target?.isAvailable || target.state !== "Shutdown") {
+    if (target?.isAvailable !== true || target.state !== "Shutdown") {
       throw new Error(
         `Simulator unavailable or busy (${target?.state ?? "missing"}). Leave the current session alone.`
       );

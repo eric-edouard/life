@@ -208,7 +208,7 @@ test("exemptions: every row is still used (its path exists, its gate reads it, i
       ];
       return !held.includes(r.match ?? "");
     }
-    if (r.match) {
+    if (r.match !== undefined && r.match !== "") {
       return !normSql(text).includes(normSql(r.match));
     }
     return !isReadByGate(r.gate);

@@ -67,10 +67,12 @@ const VIEWPORT = {
 };
 const JPEG_QUALITY = 60;
 const PICTURE_SCALE = 2;
-/** Chrome drops a press on a frame in a frame for a moment after Life looked at the page. */
+/** Chrome drops a press on a frame in a frame for a moment after Life first looks at a new CAPTCHA box. */
 const PRESS_READY_MS = 150;
 /** What the page needs to show a press or drag. */
-const PRESS_SETTLE_MS = 350;
+const PRESS_SETTLE_MS = 120;
+/** Last CAPTCHA generation that already paid `PRESS_READY_MS` on a browser pipe, so subsequent tile taps skip it. */
+const readyCaptchaGenerations = new WeakMap<Send, string>();
 /** Smooth mouse steps across a drag (slider CAPTCHAs). */
 const DRAG_STEPS = 10;
 const DRAG_STEP_MS = 15;
@@ -153,6 +155,15 @@ export interface BrowserTurnSelect {
 export interface BrowserTurnFocusedField {
   inputType: "email" | "number" | "oneTimeCode" | "password" | "tel" | "text";
   rect: BrowserTurnRect;
+}
+
+/** Whether an owner action reached the page (`sent`), arrived after the picture changed (`stale`), or missed (`missed`). */
+export type BrowserTurnApplied = "missed" | "sent" | "stale";
+
+/** Result of one CAPTCHA or full-page look/action (`lookAtCaptchaView` / `lookAtPageView`). */
+export interface BrowserTurnLook {
+  applied?: BrowserTurnApplied;
+  view?: BrowserView;
 }
 
 /** One picture of what he acts on, `width` by `height` in the page's own points (its pixels are twice that). */
@@ -556,15 +567,18 @@ export const dispatchDrag = async (
   await delay(PRESS_SETTLE_MS);
 };
 
-/** Sends a hit-tested press or drag inside `captcha`'s frame, guaranteeing `mouseReleased` on every drag exit. */
+/** Sends a hit-tested press or drag inside `captcha`'s frame, returning false when hit-testing misses. */
 const actOnCaptcha = async (
   page: BrowserViewPage,
   captcha: Captcha,
   action: CaptchaTurnAction
-): Promise<void> => {
+): Promise<boolean> => {
   const { box } = captcha;
   const { send, session } = page;
-  await delay(PRESS_READY_MS);
+  if (readyCaptchaGenerations.get(send) !== captcha.key) {
+    await delay(PRESS_READY_MS);
+    readyCaptchaGenerations.set(send, captcha.key);
+  }
   const { cssVisualViewport: view } = Layout.parse(
     await send("Page.getLayoutMetrics", {}, session)
   );
@@ -580,7 +594,7 @@ const actOnCaptcha = async (
   if (action.kind === "press") {
     const spot = toSpot(action.x, action.y);
     if (!(await allHitCaptcha(page, captcha, [spot]))) {
-      return;
+      return false;
     }
     const at = toView(spot);
     const button = { button: "left", clickCount: 1, ...at };
@@ -600,16 +614,17 @@ const actOnCaptcha = async (
       session
     );
     await delay(PRESS_SETTLE_MS);
-    return;
+    return true;
   }
 
   // Drag: both start and end must hit the CAPTCHA frame before any mousePressed fires.
   const startSpot = toSpot(action.fromX, action.fromY);
   const endSpot = toSpot(action.toX, action.toY);
   if (!(await allHitCaptcha(page, captcha, [startSpot, endSpot]))) {
-    return;
+    return false;
   }
   await dispatchDrag(send, session, toView(startSpot), toView(endSpot));
+  return true;
 };
 
 const isActionInPicture = (
@@ -645,25 +660,37 @@ const findSteadyCaptcha = async (
   }
 };
 
-/** The CAPTCHA's picture now, after his `action` if it is on the picture as it still is; undefined once the page shows none. */
+/** The CAPTCHA's picture now, after his `action` (with `applied` status) if one was sent; `view: undefined` once solved. */
 export const lookAtCaptchaView = async (
   page: BrowserViewPage,
   action: BrowserTurnAction | undefined,
   isClosed: () => boolean
-): Promise<BrowserView | undefined> => {
+): Promise<BrowserTurnLook> => {
   let captcha = await findSteadyCaptcha(page, isClosed);
-  if (
-    action !== undefined &&
-    isCaptchaAction(action) &&
-    captcha?.key === action.generation &&
-    isActionInPicture(captcha, action)
-  ) {
-    await actOnCaptcha(page, captcha, action);
-    captcha = await findSteadyCaptcha(page, isClosed);
+  let applied: BrowserTurnApplied | undefined;
+  if (action !== undefined) {
+    if (
+      !isCaptchaAction(action) ||
+      captcha === undefined ||
+      captcha.key !== action.generation
+    ) {
+      applied = "stale";
+    } else if (!isActionInPicture(captcha, action)) {
+      applied = "missed";
+    } else {
+      const didSend = await actOnCaptcha(page, captcha, action);
+      applied = didSend ? "sent" : "missed";
+      if (didSend) {
+        captcha = await findSteadyCaptcha(page, isClosed);
+      }
+    }
   }
-  return captcha === undefined
-    ? undefined
-    : await pictureOfCaptcha(page, captcha);
+  const view =
+    captcha === undefined ? undefined : await pictureOfCaptcha(page, captcha);
+  return {
+    ...(applied === undefined ? {} : { applied }),
+    ...(view === undefined ? {} : { view }),
+  };
 };
 
 const Attached = z.object({ sessionId: z.string() });

@@ -207,7 +207,7 @@ const forgeEvidence = async (
   return evidence;
 };
 
-const promoteWith = async (
+const promoteWith = (
   r: Rehearsal,
   evidence: string
 ): Promise<{ code: number; out: string }> =>

@@ -9,7 +9,9 @@ const { positionals } = parseScriptArgs({
 });
 const probe = probes.find((row) => String(row.id) === positionals[0]);
 if (!probe) {
-  console.error("scripts/gates/ts-probes.ts:1: expected probe id 1..62");
+  process.stderr.write(
+    "scripts/gates/ts-probes.ts:1: expected probe id 1..62\n"
+  );
   process.exitCode = 2;
 } else {
   const result = execSyncResult(
@@ -19,12 +21,17 @@ if (!probe) {
   );
   const isRg = probe.command[0] === "rg";
   if (result.code > 1) {
-    console.error(`scripts/gates/ts-probes.ts:1: ${result.stderr.trim()}`);
+    process.stderr.write(
+      `scripts/gates/ts-probes.ts:1: ${result.stderr.trim()}\n`
+    );
     process.exitCode = result.code;
-  } else if (isRg) process.stdout.write(result.stdout);
-  else
-    for (const row of JSON.parse(result.stdout || "[]"))
-      console.log(
-        `${row.file}:${row.range.start.line + 1}:${row.text.replaceAll(/\s*\n\s*/g, " ")}`
+  } else if (isRg) {
+    process.stdout.write(result.stdout);
+  } else {
+    for (const row of JSON.parse(result.stdout || "[]")) {
+      process.stdout.write(
+        `${row.file}:${row.range.start.line + 1}:${row.text.replaceAll(/\s*\n\s*/g, " ")}\n`
       );
+    }
+  }
 }

@@ -39,7 +39,7 @@ const checkClosingRefs = (refs: Set<string>, input: PrMergeInput): string[] =>
       return [`PR closes #${id}, which could not be read; refusing`];
     }
     const why = [
-      ...(input.retiringIssues?.has(Number(id))
+      ...(input.retiringIssues?.has(Number(id)) === true
         ? ["has entries in scripts/gates/retiring.json"]
         : []),
       ...(findUntickedCheckboxes(body ?? "").length > 0
@@ -151,8 +151,8 @@ export const issueReaderOf = (
     }
     const res = execGhWithRetry(["api", `repos/${repository}/issues/${id}`]);
     if (res.code !== 0 && isRateLimitError(res.stderr)) {
-      console.error(
-        `GitHub rate-limited while reading issue #${id}: ${res.stderr.trim()}`
+      process.stderr.write(
+        `GitHub rate-limited while reading issue #${id}: ${res.stderr.trim()}\n`
       );
       process.exit(1);
     }

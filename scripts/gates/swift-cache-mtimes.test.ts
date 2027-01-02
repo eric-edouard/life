@@ -27,7 +27,9 @@ interface SeededRepo {
 const runGitOk = (dir: string, args: string[]): void => {
   const result = git(dir, args);
   if (result.exitCode !== 0) {
-    throw new Error(`git ${args.join(" ")} failed: ${result.stderr}`);
+    throw new Error(
+      `git ${args.join(" ")} failed: ${result.stderr.toString()}`
+    );
   }
 };
 

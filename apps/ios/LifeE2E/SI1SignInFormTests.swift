@@ -88,6 +88,39 @@ import XCTest
         XCTAssertTrue(answers().isEmpty, "a solved CAPTCHA is no answer of his")
     }
 
+    /// SI2, on a slow network: a press that never reached the page says so, where the step's line stands, moving nothing;
+    /// one made while the computer still answers the last is taken and sent after it.
+    func testAPressThatDidNotLandSaysSoAndTheNextIsTakenMeanwhile() {
+        let ref = "dec_00000000ca9c"
+        launch("SI2")
+        appears(field, "the thread")
+        step(1)
+        openCard(ref)
+        let captcha = element(AID.signInCaptcha(ref))
+        appears(captcha, "the CAPTCHA")
+        poll("its picture, whole above Life's field") {
+            captcha.frame.height > captcha.frame.width && app.buttons["Skip this site"].isHittable
+        }
+        let (place, top) = (captcha.frame, captcha.coordinate(withNormalizedOffset: .init(dx: 0.3, dy: 0.01)))
+        top.tap()
+        poll("the computer still answering") { captcha.value as? String == "Your computer is still answering" }
+        keep("still answering")
+        top.tap()
+        appears(text("That tap didn’t land"), "what became of the first press")
+        XCTAssertEqual(captcha.frame, place, "the picture stays where it was")
+        poll("both presses, each sent once") { presses() == 2 }
+        poll("the next answer taking long too") { captcha.value as? String == "Your computer is still answering" }
+        keep("a tap that did not land")
+        poll("the computer to be done with them") { captcha.value as? String != "Your computer is still answering" }
+        captcha.tap()
+        appears(text("CAPTCHA solved"), "the card, settled")
+        XCTAssertEqual(presses(), 3)
+    }
+
+    private func presses() -> Int {
+        calls().filter { ($0["fields"] as? [String])?.contains("action") == true }.count
+    }
+
     private func keep(_ name: String) {
         let shot = XCTAttachment(screenshot: app.screenshot())
         (shot.name, shot.lifetime) = (name, .keepAlways)

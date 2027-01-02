@@ -1,6 +1,6 @@
+import { MIN } from "../../core/clock";
 import type { SourceEvent } from "../../records/source";
 import type { Descriptor, Holding, Newest } from "../shared/contract";
-import type { Copy } from "./assistants-exports";
 import {
   assistantExportDoor,
   exportCopiesOf,
@@ -23,20 +23,32 @@ interface IndexedTurn {
   event: SourceEvent;
 }
 
+const CACHE_IDLE_MS = 3 * MIN;
 const mergedMemo = new Map<
   string,
-  { copies: Copy[]; result: Conversation[]; turns: IndexedTurn[] }
+  { conversationCount: number; signature: string; turns: IndexedTurn[] }
 >();
+let mergedIdleTimer: ReturnType<typeof setTimeout> | undefined;
+const touchMergedMemo = () => {
+  clearTimeout(mergedIdleTimer);
+  if (mergedMemo.size === 0) {
+    mergedIdleTimer = undefined;
+    return;
+  }
+  mergedIdleTimer = setTimeout(() => {
+    mergedMemo.clear();
+    mergedIdleTimer = undefined;
+  }, CACHE_IDLE_MS);
+  mergedIdleTimer.unref();
+};
 
 function mergedOf(source: Assistant, dir = exportsDir(source)) {
   const copies = exportCopiesOf(source, dir);
   const key = `${source}\0${dir}`;
+  const signature = copies.map((c) => `${c.path}\0${c.hash}`).join("\n");
   const hit = mergedMemo.get(key);
-  if (
-    hit &&
-    hit.copies.length === copies.length &&
-    hit.copies.every((c, i) => c === copies[i])
-  ) {
+  if (hit?.signature === signature) {
+    touchMergedMemo();
     return hit;
   }
   const result = pruned(
@@ -60,8 +72,9 @@ function mergedOf(source: Assistant, dir = exportsDir(source)) {
       }))
     )
     .sort((a, b) => a.atMs - b.atMs || a.event.at.localeCompare(b.event.at));
-  const entry = { copies, result, turns };
+  const entry = { conversationCount: result.length, signature, turns };
   mergedMemo.set(key, entry);
+  touchMergedMemo();
   return entry;
 }
 
@@ -80,16 +93,32 @@ const turnLowerBound = (turns: readonly IndexedTurn[], targetMs: number) => {
 };
 
 /**
- * The conversations as memory reads them: each at its latest version, pruned. Merged again only when a copy was added
- * or changed (the copies are the memoised ones, so identity says so): status, search and every unit read this.
+ * The conversations as memory reads them: each at its latest version, pruned.
  */
 export const conversationsOf = (source: Assistant, dir = exportsDir(source)) =>
-  mergedOf(source, dir).result;
+  pruned(
+    [...latestVersions(exportCopiesOf(source, dir)).values()].map(
+      (v) => v.latest
+    )
+  );
 
 let lastRead: {
   conversation: Conversation;
   latest: Conversation;
 } | null = null;
+let lastReadIdleTimer: ReturnType<typeof setTimeout> | undefined;
+const touchLastRead = () => {
+  clearTimeout(lastReadIdleTimer);
+  if (lastRead === null) {
+    lastReadIdleTimer = undefined;
+    return;
+  }
+  lastReadIdleTimer = setTimeout(() => {
+    lastRead = null;
+    lastReadIdleTimer = undefined;
+  }, CACHE_IDLE_MS);
+  lastReadIdleTimer.unref();
+};
 /**
  * One conversation whole, every turn of its latest version (`<source>:<id>`, as search cites it), or none. Parsed on
  * demand from the copy holding it; the last one is kept, so paging through it does not read the copy again.
@@ -112,6 +141,7 @@ export function readImportedConversation(key: string, dir?: string) {
       .find((c) => c?.id === found.latest.id);
     lastRead = conversation ? { conversation, latest: found.latest } : null;
   }
+  touchLastRead();
   return lastRead?.conversation;
 }
 
@@ -137,11 +167,14 @@ export const readAssistant =
   };
 
 /** What an export holds: how many conversations and the first message among them. */
-export const readAssistantHolding = (source: Assistant): Holding => ({
-  count: conversationsOf(source).length,
-  earliest: mergedOf(source).turns[0]?.event.at ?? null,
-  noun: "conversations",
-});
+export const readAssistantHolding = (source: Assistant): Holding => {
+  const { conversationCount, turns } = mergedOf(source);
+  return {
+    count: conversationCount,
+    earliest: turns[0]?.event.at ?? null,
+    noun: "conversations",
+  };
+};
 
 /** When his newest imported message was. */
 export function newestAssistant(source: Assistant): Newest {

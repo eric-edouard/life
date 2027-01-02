@@ -7,7 +7,9 @@ import SwiftUI
 
 extension VaultOnePassword.Status {
     var facts: OnePasswordStage.Facts {
-        .init(isConnected: connected, hasTool: opFound, isToolSupported: opSupported, vault: vaultName)
+        .init(
+            isConnected: connected, hasTool: opFound, isToolSupported: opSupported, vault: vaultName,
+            isAutoSignIn: autoSignIn)
     }
 }
 
@@ -24,13 +26,16 @@ struct OnePasswordSheet: View {
     @State private var isChecking = false
     @State private var isDisconnecting = false
     @State private var failure: String?
+    /// His newest tap on the switch, until his computer answers.
+    @State private var pendingAutoSignIn: Bool?
 
     var body: some View {
         let stage = OnePasswordStage(
             facts: status?.facts, isReading: isReading, hasToken: hasToken, isChecking: isChecking)
         OnePasswordLook(
             stage: stage, token: $token, isBusy: isChecking || isDisconnecting || isReading && status != nil,
-            failure: failure
+            failure: failure, isAutoSignIn: pendingAutoSignIn ?? status?.autoSignIn == true,
+            setAutoSignIn: setAutoSignIn
         ) { act(stage) }
         .disabled(life.isOutOfReach)
         .sheetScroll { SheetHeader(close: close) }
@@ -72,6 +77,15 @@ struct OnePasswordSheet: View {
         }
     }
 
+    private func setAutoSignIn(_ enabled: Bool) {
+        guard pendingAutoSignIn == nil else { return }
+        (pendingAutoSignIn, failure) = (enabled, nil)
+        Task<Void, Never> {
+            await write { try await life.setOnePasswordAutoSignIn(enabled) }
+            pendingAutoSignIn = nil
+        }
+    }
+
     private func confirmDisconnect() {
         door.open(
             .confirm(
@@ -105,6 +119,8 @@ struct OnePasswordLook: View {
     @Binding var token: String
     var isBusy = false
     var failure: String?
+    var isAutoSignIn = false
+    var setAutoSignIn: (Bool) -> Void = { _ in /* previews */ }
     let act: () -> Void
     @FocusState private var isTyping: Bool
 
@@ -113,6 +129,11 @@ struct OnePasswordLook: View {
         .noTool: ("How to install it", "https://developer.1password.com/docs/cli/get-started/"),
         .toolTooOld: ("How to update it", "https://developer.1password.com/docs/cli/get-started/"),
     ]
+
+    private static let autoSignInDetail =
+        "For a task you started, Life reads a site with the one saved login that matches, in a one-time session. "
+        + "Codes, CAPTCHAs and anything beyond reading still ask you. A harmful page could make it ask for another "
+        + "login in this vault, so keep sensitive ones out. Turning this off stops its sign-ins in progress."
 
     var body: some View {
         let isPaste = stage.state == .paste
@@ -129,6 +150,11 @@ struct OnePasswordLook: View {
                 SettingsFailure(text: failure).frame(maxWidth: .infinity, alignment: .leading)
                 Button(stage.button ?? "", action: act).buttonStyle(.pill(.filled, isBusy: isBusy))
                     .disabled(isBusy).accessibilityIdentifier(AID.vaultConnect)
+            }
+            if stage.state == .connected {
+                SettingsSwitchLine(
+                    title: "Sign in without asking", detail: Self.autoSignInDetail, isOn: isAutoSignIn,
+                    set: setAutoSignIn)
             }
             if let guide = Self.guides[stage.state], let url = URL(string: guide.link) {
                 Link(destination: url) {

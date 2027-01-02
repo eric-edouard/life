@@ -348,7 +348,11 @@ public struct SavedLogin: Identifiable, Hashable, Sendable {
 
     /// Every item of the class (no other code in the app uses it), attributes and handles only.
     nonisolated static var listQuery: [String: Any] {
-        [
+        // Onboarding and status reads run at launch. Only an explicit password read can prompt.
+        let context = LAContext()
+        context.interactionNotAllowed = true
+        return [
+            kSecUseAuthenticationContext as String: context,
             kSecClass as String: kSecClassInternetPassword,
             kSecMatchLimit as String: kSecMatchLimitAll,
             kSecReturnAttributes as String: true,

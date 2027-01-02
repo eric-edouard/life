@@ -39,6 +39,7 @@ export type LogKind =
   | "requestForOwner.unscheduled"
   | "requestForOwner.draft_edited"
   | "backup.staging-cleanup-failed"
+  | "browser-turn.step"
   | "agent-service.arrivals"
   | "agent-service.asks"
   | "unlock.try"

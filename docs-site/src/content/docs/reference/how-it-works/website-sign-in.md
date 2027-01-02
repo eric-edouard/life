@@ -148,6 +148,8 @@ These limits apply to this route. An agent with full access can also use other p
 
    This is optional and off until the owner connects it. It needs the 1Password command-line program, version 2.18 or later, and an access token that can see exactly one vault. The token is stored on the computer. The owner should give it read-only access.
 
+   A second switch, **Sign in without asking**, is off by default and only the owner's phone or Mac app can change it. With it on, Life signs in without a tap when a task the owner started needs to read a site and one saved login matches. The card then reads "Signed in to" with an Undo. Turning the switch off stops these sign-ins in progress.
+
    The card first receives only titles and user names. After the tap, code fetches that one login and checks its address again. Nothing is written to 1Password. Disconnecting it closes every browser that was opened with it. A kept sign-in stays until the owner signs out of it.
 
 Privacy and security: [Website sign-in](../../agents-and-ai/website-sign-in.md#privacy-and-security).

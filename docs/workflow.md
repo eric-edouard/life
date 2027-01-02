@@ -105,7 +105,7 @@ flowchart TD
 ```
 
 The shared Mac runs the owner's live services, so suites go to hosted CI whether it is busy or not
-([What you can run](../CONTRIBUTING.md#what-you-can-run)). Dispatch `group=static` when the PR is submitted, and another group only when it answers a question the change still has. One dispatch per branch and group at a time: a new one of
+([What you can run](../CONTRIBUTING.md#what-you-can-run)). Dispatch `group=static` once as you hand the PR off for review (overlapping the single-VM run with review, with zero `pull_request` webhooks), and another group only when it answers a question the change still has. One dispatch per branch and group at a time: a new one of
 the same group cancels the running one; other groups keep running.
 
 ## Promotion: how production earns its tip
@@ -256,6 +256,7 @@ in its final message, and the thread settles.
 | 29 Dec | The owner: one automatic iPhone build an hour at most, and one at once when he asks (`tools/release-main.sh now phone`). Replaces the 15 minutes of 17 Dec: 38 builds in a day each took a Mac from other work. | `plan/2026-12-29-hourly-phone-builds.md` |
 | 29 Dec | The owner: every promoted version reaches his Mac without waiting for a public release, one tap each. Built and signed by CI, installed by Life's own updater: a local swap could put an older app over migrated data and needs the release key on his Mac. | `scripts/release/mac-feed.ts`, `plan/2026-12-29-mac-follows-production.md` |
 | 30 Dec | The owner: the host and mobile can each be released without the other. One tag and one version line stay; the tag says which side it ships. | `scripts/release/release-only.ts`, `plan/2026-12-30-separate-host-and-mobile-releases.md` |
+| 2 Jan | The owner: run branch `group=static` dispatches on a single Linux VM fast path (skipping `plan`, `pending`, `result`, full git history and `run-step`/`check-trees`, which stay in `application`), skip `Base / Static checks` on branch static failures (narrowing 17 Dec #3436 to rely on `Main Linux watch` and `isBaseShaStaticRed`), and overlap the single `workflow_dispatch -f group=static` with review handoff while keeping zero `pull_request` webhooks. | `.github/workflows/portable.yml`, `scripts/doors/static-gate.ts`, `CONTRIBUTING.md` |
 
 ## Approved, not built yet
 

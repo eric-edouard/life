@@ -195,7 +195,7 @@ export async function throughPass<T>(
   try {
     return await run(`http://127.0.0.1:${server.port}`);
   } finally {
-    server.stop(true);
+    await server.stop(true);
   }
 }
 
@@ -343,8 +343,15 @@ async function runRakazo(
   const { code: exitCode } = await task.finally(() => clearTimeout(timer));
   const refused = await stop;
   // A stopped turn ends its task cancelled (exit 1); any other failure, or a refused stop of a failed task, fails the wake.
-  if (exitCode !== 0 && !(stop && !refused)) {
-    throw refused ?? new Error(`Rakazo's task failed (exit ${exitCode})`);
+  if (exitCode !== 0 && !(stop !== undefined && refused === undefined)) {
+    if (refused instanceof Error) {
+      throw refused;
+    }
+    throw new Error(
+      refused === undefined
+        ? `Rakazo's task failed (exit ${exitCode})`
+        : Bun.inspect(refused)
+    );
   }
   const session = await newest();
   if (!session || session === before) {
@@ -379,7 +386,15 @@ if (import.meta.main) {
   }
   const env = process.env as Record<string, string | undefined>;
   const dir = env.LIFE_MACHINE_DIR ?? "";
-  if (!(env.LIFE_REPLAY_CLOCK && dir && env.LIFE_REPLAY_MCP_URL)) {
+  if (
+    !(
+      env.LIFE_REPLAY_CLOCK !== undefined &&
+      env.LIFE_REPLAY_CLOCK !== "" &&
+      dir !== "" &&
+      env.LIFE_REPLAY_MCP_URL !== undefined &&
+      env.LIFE_REPLAY_MCP_URL !== ""
+    )
+  ) {
     throw new Error("run by scripts/evals/replay.ts --run only");
   }
   const event = JSON.parse(await Bun.stdin.text()) as ReplayEvent;

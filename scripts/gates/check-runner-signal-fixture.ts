@@ -101,7 +101,8 @@ const signalResult = async (
     proc.kill("SIGTERM");
     const code = await proc.exited;
     await untilAnswers(
-      async (): Promise<true | undefined> => (isAlive(pid) ? undefined : true),
+      (): Promise<true | undefined> =>
+        Promise.resolve(isAlive(pid) ? undefined : true),
       "child killed on sigterm",
       POLL_LIMIT_MS,
       POLL_EVERY_MS

@@ -416,7 +416,11 @@ if (import.meta.main) {
     usage:
       "Usage: bun scripts/gates/swift-cache-mtimes.ts <save|restore> [--manifest <path>]",
   });
-  const manifestPath = values.manifest?.trim() || DEFAULT_MTIMES_PATH;
+  const trimmedManifest = values.manifest?.trim();
+  const manifestPath =
+    trimmedManifest !== undefined && trimmedManifest !== ""
+      ? trimmedManifest
+      : DEFAULT_MTIMES_PATH;
   if (mode === "save") {
     const { dirsSaved = 0, saved } = await saveSwiftCacheMtimes(
       ".",

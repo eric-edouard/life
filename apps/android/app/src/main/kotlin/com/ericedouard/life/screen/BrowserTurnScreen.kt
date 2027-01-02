@@ -269,7 +269,7 @@ private fun BrowserTurnOpen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     if (!isPopup) BrowserTurnCardParts(cardFill, scope, say, Modifier.padding(bottom = 8.dp))
-                    card.problem?.let { BrowserTurnRefusal(it.words) }
+                    (card.problem?.words ?: flow.notLanded)?.let { BrowserTurnRefusal(it) }
                 }
             }
             BrowserTurnControls(
@@ -435,7 +435,7 @@ private fun BrowserTurnVeil(looks: BrowserTurnLooks) {
     }
 }
 
-/** Why his answer was refused, word for word: the buttons are his again. */
+/** Why his answer was refused, word for word: the buttons are his again. Or what he did that never reached the page. */
 @Composable
 private fun BrowserTurnRefusal(why: String) {
     val brand = Brand.current

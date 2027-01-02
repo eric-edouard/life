@@ -51,7 +51,7 @@ const layoutProblemsOf = (files: string[], rows: Exemption[]) => {
     const elsewhere = files.find(
       (f) => basename(f) === script && dirname(f) !== dirname(file)
     );
-    if (elsewhere) {
+    if (elsewhere !== undefined && elsewhere !== "") {
       problems.push(`${file}: its script is ${elsewhere}`);
     }
   }

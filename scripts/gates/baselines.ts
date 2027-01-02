@@ -248,7 +248,7 @@ export function baselineRisesOf(
         .filter(([from]) => from in base.boundaries)
         .flatMap(([from, allow]) =>
           allow
-            .filter((to) => !base.boundaries[from]?.includes(to))
+            .filter((to) => base.boundaries[from]?.includes(to) !== true)
             .filter((to) => !isZoneSplit(base.boundaries, origins, from, to))
             .map((to) => `${from}->${to}`)
         ),
@@ -263,8 +263,8 @@ export function baselineRisesOf(
   const drift = both(read, APPROVED_DRIFT_PATH);
   if (drift) {
     const count = (raw: string) =>
-      (JSON.parse(raw) as { ruling?: string }[]).filter((line) =>
-        line.ruling?.startsWith(UNAUDITED)
+      (JSON.parse(raw) as { ruling?: string }[]).filter(
+        (line) => line.ruling?.startsWith(UNAUDITED) === true
       ).length;
     problems.push(
       ...risesOf(
@@ -319,7 +319,7 @@ export function datedProblemsOf(read: ReadAt, today: string): DatedProblems {
     const isNew =
       baseRetKeys !== undefined &&
       !baseRetKeys.has(retiringKey(e)) &&
-      !baseRetPats?.has(retiringPatternKey(e));
+      baseRetPats?.has(retiringPatternKey(e)) !== true;
     (isNew ? blocking : listed).push(msg);
   }
   return { blocking, listed };
@@ -332,7 +332,7 @@ export function readerOf(
   cwd = LIFE_CODE_DIR
 ): ReadAt {
   return (side, path) => {
-    if (side === "head" && !headRef) {
+    if (side === "head" && (headRef === undefined || headRef === "")) {
       const at = join(cwd, path);
       return existsSync(at) ? readFileSync(at, "utf-8") : undefined;
     }
@@ -351,7 +351,9 @@ export const filesOf = (ref?: string, cwd = LIFE_CODE_DIR) => {
     files ??= gitOut(
       cwd,
       // NUL-separated: git would quote a name with non-ASCII letters, and no pattern would match it.
-      ref ? ["ls-tree", "-r", "-z", "--name-only", ref] : ["ls-files", "-z"]
+      ref !== undefined && ref !== ""
+        ? ["ls-tree", "-r", "-z", "--name-only", ref]
+        : ["ls-files", "-z"]
     )
       .split("\0")
       .filter(Boolean);
@@ -415,7 +417,7 @@ if (import.meta.main) {
     ...dated.blocking,
   ];
   if (problems.length > 0) {
-    console.error(problems.join("\n"));
+    process.stderr.write(`${problems.join("\n")}\n`);
     process.exit(1);
   }
 }

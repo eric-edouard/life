@@ -20,6 +20,8 @@ struct AskInProgressState {
     /// Logins saved on this phone for the card's exact origin (Vault 3b), listed from attributes alone.
     var savedLogins: [SavedLogin] = []
     var selectedMatch: SignInPick?
+    /// An already-waiting code or CAPTCHA session on this card (for example from automatic sign-in).
+    var signInWaiting: SiteSignIn.Answer?
     /// Explicit opt-in to keep the browser session on his computer until signed out in Settings (default off).
     var staySignedIn = false
 }
@@ -169,6 +171,13 @@ struct AskActionsSection: View {
                     ref: ask.ref
                 )
                 .id(requestForOwner?.cardVersion)
+            }
+
+            if let signedIn = ask.autoSignInLine {
+                Text(signedIn)
+                    .font(.line)
+                    .foregroundStyle(Palette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             if isConfirmingUndo || (action.isRunning && ask.undoLine != nil) {
@@ -607,6 +616,7 @@ struct AskActionsSection: View {
                 saved: inProgress.savedLogins,
                 matchesError: inProgress.signInMatchesError, isLoadingMatches: inProgress.isLoadingMatches,
                 initialMatch: inProgress.selectedMatch,
+                waiting: inProgress.signInWaiting,
                 staySignedIn: $inProgress.staySignedIn,
                 onRefreshMatches: {
                     Task { await loadSignInMatches(for: requestForOwner, refresh: true) }
@@ -625,6 +635,10 @@ struct AskActionsSection: View {
                 SiteSignIn.MatchesRequest(ref: requestForOwner.ref, refresh: refresh ? true : nil), for: paired)
             inProgress.signInMatches = answer.matches
             inProgress.signInMatchesError = answer.error
+            inProgress.signInWaiting = answer.waiting
+            if answer.waiting != nil {
+                inProgress.isSigningIn = true
+            }
         } catch {
             let failure = MCPError.of(error)
             if failure != .cancelled {

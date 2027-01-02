@@ -1,7 +1,11 @@
 import { z } from "zod";
 
 import { SubmittedRequestId } from "../../memory/refs/refs";
-import { LOCAL_PORT } from "../connector/connector-http";
+import {
+  AGENT_TOOL_PORT,
+  AUTO_SIGN_IN_CHECK_PATH,
+  LOCAL_PORT,
+} from "../connector/connector-http";
 import { localKey } from "../connector/local-key";
 import { LINK_NAME } from "./file-elsewhere";
 
@@ -79,8 +83,99 @@ const SiteUseAnswer = z.union([
 ]);
 
 const USE_URL = `http://127.0.0.1:${LOCAL_PORT}/sign-in/use`;
+const AUTO_URL = `http://127.0.0.1:${LOCAL_PORT}/sign-in/auto`;
+const AUTO_CHECK_URL = `http://127.0.0.1:${AGENT_TOOL_PORT}${AUTO_SIGN_IN_CHECK_PATH}`;
 /** A save reads 10 MiB back in chunks: allow it its time. */
 const USE_MS = 120_000;
+const AUTO_CHECK_MS = 5000;
+
+/** Request from the agent tool server to attempt one automatic 1Password sign-in for a new read-only `signin` card. */
+const AutoSignInCall = z
+  .object({
+    assignmentId: z.string().min(1),
+    cardVersion: z.string().regex(/^[0-9a-f]{16}$/),
+    ref: SubmittedRequestId,
+    turnId: z.number().int().positive(),
+  })
+  .strict();
+type AutoSignInCall = z.infer<typeof AutoSignInCall>;
+
+const AutoSignInCheckAnswer = z.union([
+  z.object({ ok: z.literal(true) }),
+  z.object({ ok: z.literal(false), why: z.string().min(1) }),
+]);
+
+const readJsonOrUndefined = async (response: Response): Promise<unknown> => {
+  try {
+    return await response.json();
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * Re-verifies live turn provenance with `agent-service` over loopback before automatic sign-in types a password.
+ * Fails closed: any unreachable/invalid reply returns a refusal reason.
+ */
+const checkAutoSignInTurn = async (
+  input: Pick<AutoSignInCall, "assignmentId" | "turnId">
+): Promise<string | undefined> => {
+  try {
+    const response = await fetch(AUTO_CHECK_URL, {
+      body: JSON.stringify(input),
+      headers: new Headers([
+        ["authorization", `Bearer ${localKey()}`],
+        ["content-type", "application/json"],
+      ]),
+      method: "POST",
+      signal: AbortSignal.timeout(AUTO_CHECK_MS),
+    });
+    if (!response.ok) {
+      return `live turn check refused (HTTP ${response.status}).`;
+    }
+    const parsed = AutoSignInCheckAnswer.safeParse(
+      await readJsonOrUndefined(response)
+    );
+    if (!parsed.success) {
+      return "live turn check returned an unreadable answer.";
+    }
+    return parsed.data.ok ? undefined : parsed.data.why;
+  } catch {
+    return "could not verify live turn with agent-service.";
+  }
+};
+
+const AutoSignInAnswer = z.object({
+  attempted: z.boolean(),
+  outcome: z.string(),
+  why: z.string(),
+});
+
+/** Asks the gateway to attempt one automatic 1Password sign-in for `call`; returns skipped if the gateway is unreachable. */
+const callAutoSignIn = async (
+  call: AutoSignInCall
+): Promise<z.infer<typeof AutoSignInAnswer>> => {
+  const response = await fetch(AUTO_URL, {
+    body: JSON.stringify(call),
+    headers: new Headers([
+      ["authorization", `Bearer ${localKey()}`],
+      ["content-type", "application/json"],
+    ]),
+    method: "POST",
+    signal: AbortSignal.timeout(USE_MS),
+  });
+  const parsed = AutoSignInAnswer.safeParse(
+    await readJsonOrUndefined(response)
+  );
+  if (!parsed.success) {
+    return {
+      attempted: false,
+      outcome: "skipped",
+      why: `the gateway refused automatic sign-in (HTTP ${response.status}).`,
+    };
+  }
+  return parsed.data;
+};
 
 /** Asks the gateway for `use` of a signed-in browser; its refusal comes back as the error's words. */
 const callSignedInSite = async (
@@ -96,9 +191,7 @@ const callSignedInSite = async (
     signal: AbortSignal.timeout(USE_MS),
   });
   // A refusal before the route (the local key, the port) answers in plain words, not JSON.
-  const answer = SiteUseAnswer.safeParse(
-    await response.json().catch((): undefined => undefined)
-  );
+  const answer = SiteUseAnswer.safeParse(await readJsonOrUndefined(response));
   if (!answer.success) {
     throw new Error(
       `the gateway refused the signed-in site's use (HTTP ${response.status}).`
@@ -110,4 +203,12 @@ const callSignedInSite = async (
   return answer.data.page;
 };
 
-export { callSignedInSite, Save, SiteActSchema, SiteUse };
+export {
+  AutoSignInCall,
+  callAutoSignIn,
+  callSignedInSite,
+  checkAutoSignInTurn,
+  Save,
+  SiteActSchema,
+  SiteUse,
+};

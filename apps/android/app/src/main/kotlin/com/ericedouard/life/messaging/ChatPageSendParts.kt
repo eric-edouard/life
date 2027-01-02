@@ -202,8 +202,9 @@ internal fun DraftControlRow(
         val target = ((if (keepsStood) stood?.first else barState) as? DraftBarState.NotSent)?.automationTarget
         if (target != null) Box(Modifier.keepsRoomOnly(isFaded || keepsStood)) {
             WayOutLine(words, isTrouble, TextAlign.End, label = "Allow") { onAllow(target) }
-        } else if (held != null && holdsSend && !isHeld && !isFaded) HeldSendLine(held, words, isTrouble, TextAlign.End, onRecover)
-        else BasicText(
+        } else if (held != null && holdsSend && !isHeld) Box(Modifier.keepsRoomOnly(isFaded)) {
+            HeldSendLine(held, words, isTrouble, TextAlign.End, onRecover)
+        } else BasicText(
             words,
             Modifier.fillMaxWidth().keepsRoomOnly(isFaded || keepsStood),
             style = small(if (isTrouble) brand.flag else brand.muted).copy(textAlign = TextAlign.End),

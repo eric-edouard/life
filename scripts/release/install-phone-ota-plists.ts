@@ -247,7 +247,7 @@ export function parseOtaTarget(statusJson: string, port: number) {
     throw new Error("Tailscale returned no MagicDNS hostname (Self.DNSName)");
   }
   const ip = parsed.Self?.TailscaleIPs?.find(isIPv4);
-  if (!ip) {
+  if (ip === undefined || ip === "") {
     throw new Error("Missing Tailscale self IPv4 address");
   }
   return {

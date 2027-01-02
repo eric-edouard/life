@@ -8,7 +8,7 @@ import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { SOURCE_NAMES } from "../../apps/server/src/core/source-name";
 import { takesFrom, TEST_FILE } from "./gate-source.test";
 
-const listedTest = test.skipIf(!process.env.LIFE_LISTED);
+const listedTest = test.skipIf((process.env.LIFE_LISTED ?? "") === "");
 
 const FROM = /\bfrom\s+"(\.{1,2}\/[^"]+)"/g;
 const SPEC = /\bfrom\s+"([^"]+)"/g;
@@ -421,6 +421,7 @@ test("his settings have one writer: setSettings is imported by the gate and the 
     "apps/server/src/host/http/web-address.ts",
     "apps/server/src/host/settings/settings-gate.ts",
     "apps/server/src/host/setup/setup-reporting.ts",
+    "apps/server/src/host/site-sign-in/sign-in-by-his-word.ts",
     "apps/server/src/host/watcher/watch-jobs.ts",
   ]);
   expect(

@@ -173,7 +173,10 @@ await beginCheckAttempt({
   revision: readCleanTree("."),
   scope: initialScope,
 });
-if (!checkEnvironment.LIFE_CHECK_PREFLIGHT_DONE) {
+if (
+  checkEnvironment.LIFE_CHECK_PREFLIGHT_DONE === undefined ||
+  checkEnvironment.LIFE_CHECK_PREFLIGHT_DONE === ""
+) {
   if (lane !== "light") {
     const { baseRef, changed } = readCheckChanges(".");
     if (changed) {
@@ -239,7 +242,9 @@ if (!checkEnvironment.LIFE_CHECK_PREFLIGHT_DONE) {
           if (res.stderr) {
             process.stderr.write(res.stderr);
           }
-          console.error(`✗ preflight ${name} failed: fix it before queueing.`);
+          process.stderr.write(
+            `✗ preflight ${name} failed: fix it before queueing.\n`
+          );
           failed.push(name);
           isInterrupted &&= isInterruptedStep(
             name,
@@ -272,7 +277,11 @@ if (!checkEnvironment.LIFE_CHECK_PREFLIGHT_DONE) {
   }
   checkEnvironment.LIFE_CHECK_PREFLIGHT_DONE = "1";
 }
-if (process.platform === "darwin" && !checkEnvironment.HEAVY_HELD) {
+if (
+  process.platform === "darwin" &&
+  (checkEnvironment.HEAVY_HELD === undefined ||
+    checkEnvironment.HEAVY_HELD === "")
+) {
   // Keep landing coverage when an already-passed tree queues in light, even if it changes while waiting.
   checkEnvironment.LIFE_CHECK_LANDING = landing ? "1" : "";
   await inHeavyLane(lane, landing ? "land" : "");
@@ -365,13 +374,13 @@ if (proofMiss.length > 0) {
   process.stdout.write(`- proof miss: ${proofMiss}\n`);
 }
 if (scope && !hasProof) {
-  console.log(
-    `- scoped to the diff (not --full): ${Object.keys(steps).join(", ")}${scope.changed ? ` (changed vs ${baseRef.slice(0, 8)})` : ""}`
+  process.stdout.write(
+    `- scoped to the diff (not --full): ${Object.keys(steps).join(", ")}${scope.changed ? ` (changed vs ${baseRef.slice(0, 8)})` : ""}\n`
   );
 }
 if (hasProof) {
-  console.log(
-    `- matched proof for ${tree.slice(0, 8)}. Rechecking ${LIVE.filter((name) => steps[name]).join(", ")}`
+  process.stdout.write(
+    `- matched proof for ${tree.slice(0, 8)}. Rechecking ${LIVE.filter((name) => steps[name]).join(", ")}\n`
   );
   for (const name of Object.keys(steps)) {
     if (!LIVE.includes(name)) {
@@ -396,7 +405,7 @@ if (hasProof) {
   }
   for (const name of SWIFT_SERIAL) {
     if (!SERIAL.includes(name)) {
-      console.log(`- ${name}: skipped, untouched Swift target`);
+      process.stdout.write(`- ${name}: skipped, untouched Swift target\n`);
     }
   }
 } else {
@@ -414,7 +423,7 @@ if (hasProof) {
   }
   for (const name of Object.keys(macSteps)) {
     if (!steps[name]) {
-      console.log(`- ${name}: skipped, ${why}`);
+      process.stdout.write(`- ${name}: skipped, ${why}\n`);
     }
   }
 }

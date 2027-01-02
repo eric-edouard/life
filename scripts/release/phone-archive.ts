@@ -165,7 +165,7 @@ if (import.meta.main) {
     { options: { out: { type: "string" } } },
     process.argv.slice(2)
   );
-  if (!values.out) {
+  if (values.out === undefined || values.out === "") {
     throw new Error("--out <folder> is required");
   }
   const build = buildNumber();

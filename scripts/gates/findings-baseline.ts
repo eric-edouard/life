@@ -47,20 +47,19 @@ const writeShrunkBaseline = (
   next: Record<string, number>,
   shrunk: number
 ): void => {
-  Bun.write(file, `${JSON.stringify(next, undefined, 2)}\n`).then(
-    (): void => {
+  void Bun.write(file, `${JSON.stringify(next, undefined, 2)}\n`)
+    .then((): void => {
       process.stdout.write(
         `${file}: shrank ${shrunk} stale baseline entries\n`
       );
-    },
-    (error: unknown): void => {
+    })
+    .catch((error: unknown): void => {
       const msg = error instanceof Error ? error.message : String(error);
       process.stderr.write(
         `${file}:1: failed to write shrunk baseline: ${msg}\n`
       );
       process.exitCode = 1;
-    }
-  );
+    });
 };
 
 const maybeShrinkInventory = (opts: {
@@ -96,7 +95,7 @@ const reportFindingOutcome = (
     process.stdout.write(`listed: ${file}:1: ${item}\n`);
   }
   for (const problem of problems) {
-    console.error(`${file}:1: ${problem}`);
+    process.stderr.write(`${file}:1: ${problem}\n`);
   }
   if (problems.length > 0) {
     process.exitCode = 1;
@@ -108,7 +107,7 @@ const reportFindingOutcome = (
     if (stale > 0) {
       parts.push(`${stale} below ceiling`);
     }
-    console.log(`${file}: within ceiling (${parts.join(", ")})`);
+    process.stdout.write(`${file}: within ceiling (${parts.join(", ")})\n`);
   }
 };
 
@@ -209,7 +208,7 @@ export const splitKeyedProblemsOf = (
   const listed: string[] = [];
   for (const problem of problems) {
     if (
-      !problem.isInvalid &&
+      problem.isInvalid !== true &&
       tool !== undefined &&
       classOf(tool, problem.key) === "listed"
     ) {
@@ -252,7 +251,7 @@ const reportMembers = (
   actual: Record<string, number>,
   tool?: FindingTool
 ): void => {
-  if (!Bun.env.COMPARE_BASE) {
+  if (Bun.env.COMPARE_BASE === undefined || Bun.env.COMPARE_BASE === "") {
     return;
   }
   const lines = new Map<string, string[]>();
@@ -349,7 +348,7 @@ export const checkFindingBaseline = (
     if (tool !== undefined && classOf(tool, finding.key) === "listed") {
       process.stdout.write(`listed: ${line}\n`);
     } else {
-      console.error(line);
+      process.stderr.write(`${line}\n`);
     }
   }
   reportFindingOutcome(
@@ -365,8 +364,8 @@ export const runFindingGate = (run: () => void): void => {
   try {
     run();
   } catch (error) {
-    console.error(
-      `scripts/gates/findings-baseline.ts:1: ${error instanceof Error ? error.message : String(error)}`
+    process.stderr.write(
+      `scripts/gates/findings-baseline.ts:1: ${error instanceof Error ? error.message : String(error)}\n`
     );
     process.exitCode = 1;
   }

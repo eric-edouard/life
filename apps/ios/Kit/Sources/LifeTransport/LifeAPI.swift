@@ -535,6 +535,11 @@ public struct MCPLifeAPI: LifeAPI {
         try await client.disconnectOnePassword()
     }
 
+    public func setOnePasswordAutoSignIn(_ change: VaultOnePassword.AutoSignIn) async throws -> VaultOnePassword.Status
+    {
+        try await client.setOnePasswordAutoSignIn(change)
+    }
+
     public func readRetainedSessions() async throws -> [SiteSignIn.RetainedSession] {
         try await client.readRetainedSessions()
     }

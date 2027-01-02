@@ -512,7 +512,7 @@ The no-store reply carries the code, proof and connection details. Life never lo
 Possession of this link lets someone pair as a Mac app. A move excludes Mac clients and their refreshes in both directions.
 
 Phone, Mac app, satellite and agent claims exclude one another. The paired phone and Mac app (`isOwnersApp`) can act on
-requests, typed cards, chats, network and site sign-ins, 1Password, attachments and page previews, settings (including
+requests, typed cards, chats, network and site sign-ins, 1Password (including the opt-in, off-by-default "Sign in without asking" switch on `POST /vault/1password/auto-sign-in`, which lets Life automatically answer a worker's new read-only `signin` card with `via: "auto"` on an exact-origin unique 1Password login during an owner-initiated full-power turn, bounded to one attempt, one-time session, and a visible thread record with Undo; switching it off aborts in-progress automatic sign-ins without closing owner-tapped ones; a malicious page read during an owner-started task could still prompt the worker to ask for another site in the connected vault, so logins he wants kept out stay out of that vault), attachments and page previews, settings (including
 `phone.*`), AI accounts, sleep, connected apps and Lives, plugins, host updates, backup status, reminder Done, Later,
 Stop and Undo, and the Messages automation test. Tool declarations govern both discovery and calls.
 Only his paired Mac app (`appKindOfAuth === "macApp"`) may reach the overview door on the connector (`GET /status/overview`,
@@ -1151,9 +1151,11 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   on this computer. With the `gmail` source on, requests for each signed-in mailbox's messages (copied into
   `archive/gmail.sqlite`, `sources/mail/gmail-archive.ts`), a message's raw copy when Life reads one of its files
   (`readGmailFileBytes`), and for his Google Contacts' names and handles
-  (`sources/contacts/google-contacts.ts`). While any of these is set, and at each `connectGoogle`, one cheap read per service
-  (Gmail labels, calendars, task lists, one contact) per signed-in account every 5 minutes, proving Google granted what
-  was asked; the answers are dropped (his issue life#1667). Nothing goes to Life's developer.
+  (`sources/contacts/google-contacts.ts`). At sign-in Life checks Google’s grants with one read per service
+  (Gmail labels, calendars, task lists, one contact) and drops the answers. While a Google source or destination is set,
+  status reads reuse the account check for five minutes and the grant checks for six hours per account set and consent
+  revision. An explicit agent call to `read_integrations` repeats these checks for the signed-in accounts without
+  saving the results. Nothing goes to Life's developer.
 - Optional owner voice setup sends a confirmed pendant or iPhone clip to the paired Mac or Windows PC
   (`POST /owner-voice`, phone grant). Only the local speech service on loopback receives it for analysis.
   The separate setup clip has no cloud transcription, audio logs or retained copy. Ordinary pendant processing and backup still apply. The biometric reference, model revision, duration

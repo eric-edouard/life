@@ -223,7 +223,10 @@ const SCHEMA_OF: Record<string, (kind: string) => z.ZodType | undefined> = {
       (k: string) => parent.shape[k] as z.ZodType | undefined,
     ])
   ),
-  "answer block": (k) => BLOCKS[k as keyof typeof BLOCKS]?.body,
+  "answer block": (k) =>
+    Object.hasOwn(BLOCKS, k)
+      ? BLOCKS[k as keyof typeof BLOCKS].body
+      : undefined,
   "need kind": (k) => RequestNeed.options.find((o) => kindOf(o) === k),
   "push kind": (k) => Push.options.find((o) => kindOf(o) === k),
   "request line": (k) =>
@@ -268,7 +271,7 @@ const exampleOf = (list: string, k: string, objects: Json[]) => {
     return objects.map(fit).find(Boolean)?.[k];
   }
   if (SWIFT_ONLY.has(list)) {
-    return;
+    return undefined;
   }
   const schema = SCHEMA_OF[list]?.(k);
   const fit = (v: unknown) => (schema ? fitOf(schema, v) : v);

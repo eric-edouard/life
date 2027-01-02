@@ -133,7 +133,8 @@ export function earlierFor(
     lines.filter(
       (m) => m.day < day || (m.day === day && isState(m, corrections))
     ),
-    corrections
+    corrections,
+    { includeStale: true }
   ).filter((m) => m.day === day || daysOf(m)[1] >= since);
   return [...shown, ...hiddenOn(day, lines, corrections)];
 }
@@ -145,7 +146,9 @@ function correctedOf(
   lines: Episode[],
   c: Correction[]
 ) {
-  const standing = new Set(episodesNow(before, c).map((m) => m.id));
+  const standing = new Set(
+    episodesNow(before, c, { includeStale: true }).map((m) => m.id)
+  );
   const earlier = earlierFor(day, lines, c);
   return {
     corrections: c,
@@ -476,7 +479,6 @@ export async function episodes(evidence: Evidence, limit = Infinity) {
                 hidden,
                 id,
                 people,
-                place,
                 start,
                 // Told from words he deleted since: only its frame goes back to the model.
                 ...(isHiddenUntilRedone(
@@ -484,8 +486,8 @@ export async function episodes(evidence: Evidence, limit = Infinity) {
                   runAt(run),
                   deletionsNow()
                 )
-                  ? {}
-                  : { title, what }),
+                  ? { place: null }
+                  : { place, title, what }),
                 within,
               })
             ),

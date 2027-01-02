@@ -204,4 +204,66 @@ internal struct SignInChoicesTests {
         #expect(!page.isActive)
         #expect(page.view == nil)
     }
+
+    @Test("What became of an action is read, and nothing of it from an older or a later host")
+    internal func appliedIsReadTolerantly() throws {
+        let read: (String) throws -> BrowserTurn.Applied? = {
+            try JSONDecoder().decode(
+                BrowserTurn.Answer.self, from: Data(#"{"outcome":"waiting","why":""\#($0)}"#.utf8)
+            ).applied
+        }
+        #expect(try read("") == nil)
+        #expect(try read(#","applied":"sent""#) == .sent)
+        #expect(try read(#","applied":"stale""#) == .stale)
+        #expect(try read(#","applied":"missed""#) == .missed)
+        #expect(try read(#","applied":"of a later Life""#) == .unknown)
+    }
+
+    @Test("A tap that never reached the page is said until the next one does or the page is another")
+    internal func aTapThatDidNotLandIsSaid() {
+        let look: (BrowserTurn.Applied?, String) -> BrowserTurn.Answer = { applied, generation in
+            .init(
+                outcome: .waiting, why: "",
+                view: .init(generation: generation, width: 300, height: 400, picture: Data()), applied: applied)
+        }
+        var flow = BrowserTurn.Flow()
+        flow.finishLook(answer: look(nil, "a"), after: nil)
+        for applied in [BrowserTurn.Applied.missed, .stale] {
+            flow.press(x: 1, y: 1)
+            flow.press(x: 2, y: 2)
+            flow.finishLook(answer: look(applied, "a"), after: flow.actions[0])
+            #expect(flow.notLanded == "That tap didn’t land. Tap again.")
+            #expect(flow.actions.count == 1, "the next one still goes")
+            flow.finishLook(answer: look(nil, "a"), after: nil)
+            #expect(flow.notLanded != nil, "a look that only reads leaves it up")
+            flow.finishLook(answer: look(.sent, "a"), after: flow.actions[0])
+            #expect(flow.notLanded == nil)
+        }
+
+        // Tapped on a picture since replaced: never sent, so said too, until the page is another again.
+        flow.press(x: 1, y: 1)
+        flow.press(x: 2, y: 2)
+        flow.finishLook(answer: look(.sent, "b"), after: flow.actions[0])
+        #expect(flow.actions.isEmpty)
+        #expect(flow.notLanded == "That tap didn’t land. Tap again.")
+        flow.finishLook(answer: look(nil, "c"), after: nil)
+        #expect(flow.notLanded == nil)
+
+        flow.drag(fromX: 1, fromY: 1, toX: 9, toY: 1)
+        flow.finishLook(answer: look(.missed, "c"), after: flow.actions[0])
+        #expect(flow.notLanded == "That drag didn’t land. Try again.")
+        flow.scroll(x: 1, y: 1, dx: 0, dy: 9)
+        flow.finishLook(answer: look(.stale, "c"), after: flow.actions[0])
+        #expect(flow.notLanded == nil, "a scroll says nothing")
+    }
+
+    @Test("Only a look that reads gives way to what he does, never one that carries an action")
+    internal func onlyAnIdleLookGivesWay() {
+        let press = BrowserTurn.Action.press(generation: "a", x: 1, y: 1)
+        let idle = BrowserTurn.LookRequest(ref: "dec_1", cardVersion: "v1")
+        #expect(idle.givesWay(to: [press]))
+        #expect(!idle.givesWay(to: []))
+        let acting = BrowserTurn.LookRequest(ref: "dec_1", cardVersion: "v1", action: press)
+        #expect(!acting.givesWay(to: [press, press]))
+    }
 }

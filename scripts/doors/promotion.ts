@@ -455,6 +455,8 @@ const stepOf = (
       return followHostedRun(io, state);
     case "local":
       return runLocal(io, state);
+    case "escalated":
+      return Promise.resolve(state);
     default:
       return Promise.resolve(state);
   }

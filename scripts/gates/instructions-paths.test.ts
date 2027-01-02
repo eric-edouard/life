@@ -9,7 +9,7 @@ import { gitOut } from "@life/server/src/core/git";
 import { parseFrontmatter } from "@life/server/src/core/markdown-frontmatter";
 import { z } from "zod";
 
-const listedTest = it.skipIf(!process.env.LIFE_LISTED);
+const listedTest = it.skipIf((process.env.LIFE_LISTED ?? "") === "");
 
 const WHITESPACE = /\s+/u;
 const ROOTED =

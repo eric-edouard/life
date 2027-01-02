@@ -4,7 +4,13 @@ import type { Extracted } from "../../records/extracted";
 import type { Observation } from "../../records/observation";
 import type { Supersession } from "../../records/supersession";
 import type { Deletions } from "./deletions";
-import { deletionsOf, isObservationDeleted, NO_DELETIONS } from "./deletions";
+import {
+  deletionsOf,
+  isHiddenUntilRedone,
+  isObservationDeleted,
+  NO_DELETIONS,
+  shownKeyOf,
+} from "./deletions";
 
 // The status and deletion folds, pure: where an observation or an episode stands, from the ledgers a caller already
 // holds. Every reader composes these; none copies a rule about `wrong`, `not-important`, `deleted` or `outdated`.
@@ -35,18 +41,32 @@ export const hiding = (corrections: Correction[], id: string) => {
   return index.get(id) ?? [];
 };
 
-/** Each episode as it stands: its line from the latest day that read it, with the units (and copies) of every day's line, in day order; never one the owner said is wrong or unimportant (an episode is on no page: any such correction hides it). */
-export const episodesNow = (lines: Episode[], corrections: Correction[]) => {
-  const gone = deletionsOf(corrections).refs;
+const RUN_TIME = /T(\d\d)-(\d\d)-(\d\d)/;
+const runTimeOf = (run: string) => run.replace(RUN_TIME, "T$1:$2:$3");
+
+/** Each episode as it stands: its line from the latest day that read it, with the units (and copies) of every day's line, in day order; never one the owner said is wrong or unimportant (an episode is on no page: any such correction hides it), nor one told from words deleted since it was built (unless `includeStale` is set for callers that strip its prose). */
+export const episodesNow = (
+  lines: Episode[],
+  corrections: Correction[],
+  { includeStale = false }: { includeStale?: boolean } = {}
+) => {
+  const deletions = deletionsOf(corrections);
+  const gone = deletions.refs;
   return [...Map.groupBy(lines, (m) => m.id).values()].flatMap((ls) => {
     const m = ls.at(-1) as Episode;
     const all = (k: "copies" | "units") =>
       [...new Set(ls.flatMap((l) => l[k]))].filter((u) => !gone.has(u));
     const units = all("units");
-    // Gone: he deleted the episode, or every unit of it.
+    // Gone: he deleted the episode, every unit of it, or words its prose rests on (until redone after that deletion).
     return hiding(corrections, m.id).length > 0 ||
       gone.has(m.id) ||
-      units.length === 0
+      units.length === 0 ||
+      (!includeStale &&
+        isHiddenUntilRedone(
+          shownKeyOf.episode(m.id),
+          runTimeOf(m.madeBy.run),
+          deletions
+        ))
       ? []
       : [{ ...m, copies: all("copies"), units }];
   });

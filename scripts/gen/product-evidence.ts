@@ -25,7 +25,7 @@ const evidenceOf = (text: string, file: string): Map<string, Evidence> => {
   const result = new Map<string, Evidence>();
   for (const note of text.split(heading).slice(1)) {
     const [id] = note.split("\n");
-    if (!id || result.has(id)) {
+    if (id === undefined || id === "" || result.has(id)) {
       throw new Error(`Invalid or duplicate journey in ${file}`);
     }
     result.set(id, {
