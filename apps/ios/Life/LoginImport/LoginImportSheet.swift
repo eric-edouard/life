@@ -44,8 +44,8 @@ struct LoginImportSheet: View {
             words.isEmpty || $0.origin.text.localizedCaseInsensitiveContains(words)
                 || $0.account.localizedCaseInsensitiveContains(words)
         }
-        let cards = parsed.cards.map(\.face).filter {
-            words.isEmpty || $0.name.localizedCaseInsensitiveContains(words)
+        let cards = parsed.cards.indices.filter {
+            words.isEmpty || parsed.cards[$0].face.name.localizedCaseInsensitiveContains(words)
         }
         let isAll =
             !(found.isEmpty && cards.isEmpty) && found.allSatisfy { run.selected.contains($0.id) }
@@ -70,7 +70,7 @@ struct LoginImportSheet: View {
                     }
                 }
             }
-            ForEach(cards, id: \.self, content: cardRow)
+            ForEach(cards, id: \.self) { index in cardRow(index, parsed.cards) }
             ForEach(found, id: \.id, content: row)
         }
         .disabled(run.isSaving)
@@ -95,9 +95,12 @@ struct LoginImportSheet: View {
         }
     }
 
-    private func cardRow(_ card: PaymentCard.Face) -> some View {
+    private func cardRow(_ card: Int, _ cards: [PaymentCard]) -> some View {
+        let face = cards[card].face
+        let matches = cards.indices.filter { cards[$0].face == face }
+        let suffix = matches.count > 1 ? " · Card \((matches.firstIndex(of: card) ?? 0) + 1)" : ""
         let isSelected = run.selectedCards.contains(card)
-        return choice(card.name, card.expires, isSelected: isSelected) {
+        return choice(face.name + suffix, face.expires, isSelected: isSelected) {
             if isSelected { run.selectedCards.remove(card) } else { run.selectedCards.insert(card) }
         } mark: {
             Glyph(.card, size: 22).foregroundStyle(Palette.fg).frame(width: Metrics.Settings.rowTile)

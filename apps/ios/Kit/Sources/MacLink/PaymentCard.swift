@@ -2,7 +2,7 @@ import Foundation
 
 /// One payment card, checked: what a checkout asks for. `description` never exposes its number, name or code.
 public struct PaymentCard: Sendable, CustomStringConvertible {
-    /// What he may see of a card without Face ID, and what tells two apart: its brand, last four digits and expiry.
+    /// What he may see of a card without Face ID,: its brand, last four digits and expiry.
     public struct Face: Hashable, Sendable {
         public let brand: String
         public let lastFour: String

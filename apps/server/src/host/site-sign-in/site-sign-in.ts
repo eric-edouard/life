@@ -191,7 +191,8 @@ const typeInto = async (
   b: SiteBrowser,
   origin: string,
   which: FieldName,
-  text: string
+  text: string,
+  check: () => void
 ): Promise<void> => {
   const state = await readPage(b);
   if (originOf(state.url) !== origin) {
@@ -221,6 +222,7 @@ const typeInto = async (
   if (!result.value) {
     throw new Error(`the ${which} field lost focus before filling`);
   }
+  check();
   await b.send("Input.insertText", { text }, b.session);
 };
 
@@ -234,8 +236,9 @@ const markBefore = async (b: SiteBrowser): Promise<void> => {
 };
 
 /** Marks the document, then presses Enter in the focused field: the page submits its own form. */
-const pressEnter = async (b: SiteBrowser): Promise<void> => {
+const pressEnter = async (b: SiteBrowser, check: () => void): Promise<void> => {
   await markBefore(b);
+  check();
   const key = {
     code: "Enter",
     key: "Enter",
@@ -347,7 +350,8 @@ const attemptOf = (
   b: SiteBrowser,
   origin: string,
   account: string | undefined,
-  given: string
+  given: string,
+  check: () => void
 ): {
   resume: () => Promise<SiteSignInResult>;
   start: () => Promise<SiteSignInResult>;
@@ -357,7 +361,7 @@ const attemptOf = (
   const submit = async (): Promise<SiteSignInResult> => {
     step = "sent";
     password = undefined;
-    await pressEnter(b);
+    await pressEnter(b, check);
     return await settleOutcome(b, origin, afterPassword);
   };
   /** Fills the account (its own step first when the site asks for it alone) and the password, then submits. */
@@ -367,8 +371,8 @@ const attemptOf = (
     }
     let state = await readPage(b);
     if (!state.password && state.user && account !== undefined) {
-      await typeInto(b, origin, "user", account);
-      await pressEnter(b);
+      await typeInto(b, origin, "user", account, check);
+      await pressEnter(b, check);
       state =
         (await readSettledPage(
           b,
@@ -383,9 +387,9 @@ const attemptOf = (
       return { outcome: "unknown", why: "the site shows no password field" };
     }
     if (state.user && account !== undefined) {
-      await typeInto(b, origin, "user", account);
+      await typeInto(b, origin, "user", account, check);
     }
-    await typeInto(b, origin, "password", password);
+    await typeInto(b, origin, "password", password, check);
     step = "filled";
     // Some sites show one only as the form is filled: it needs a moment to load.
     await sleep(POLL_MS);
@@ -472,6 +476,11 @@ const signInOnSite = async ({
     b.close().catch((): undefined => undefined);
   }, sessionMs);
   try {
+    const check = (): void => {
+      if (browser.shouldAbort?.() === true)
+        throw new Error("sign-in cancelled");
+    };
+    check();
     await open(b, url);
     const landed = await readPage(b);
     if (originOf(landed.url) !== origin) {
@@ -482,7 +491,7 @@ const signInOnSite = async ({
       };
     }
     let isAfterCode = false;
-    const attempt = attemptOf(b, origin, account, password);
+    const attempt = attemptOf(b, origin, account, password, check);
     /**
      * Holds the page for him when a CAPTCHA waits: a phone's shape, and what it does from here is the CAPTCHA's answer.
      * Signed in, the browser is a worker's: the CAPTCHA companies' frames and posts are refused again, as his yes covers the sign-in alone.
@@ -532,8 +541,8 @@ const signInOnSite = async ({
         return { outcome: "unknown", why: "the sign-in browser closed" };
       }
       try {
-        await typeInto(b, origin, "code", code);
-        await pressEnter(b);
+        await typeInto(b, origin, "code", code, check);
+        await pressEnter(b, check);
         isAfterCode = true;
         return await hold(await settleOutcome(b, origin, afterCode));
       } catch (error: unknown) {

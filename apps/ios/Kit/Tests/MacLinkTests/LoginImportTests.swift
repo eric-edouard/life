@@ -58,15 +58,21 @@ private func dated(_ password: String, _ changed: TimeInterval?) -> ASImportable
         scope: .init(urls: [URL(string: "https://shop.example.test")!]), credentials: [basic("sam", password)])
 }
 
-@Test func theLastChangedPasswordOfOneLoginWins() {
+@Test func itemEditsDoNotProveAPasswordChanged() throws {
+    let cases = try String(contentsOf: fixtures.appending(path: "vault-item-edits.tsv"), encoding: .utf8)
     func kept(_ items: ASImportableItem...) -> String? {
         let parsed = LoginImport.parseTransfer([
             ASImportableAccount(id: Data([1]), userName: "", email: "", collections: [], items: items)
         ])
         #expect(parsed.candidates.count == 1 && parsed.duplicates == items.count - 1)
+        #expect(parsed.candidates.first?.changedAt == nil)
         return parsed.candidates.first?.password
     }
-    #expect(kept(dated("old", 100), dated("new", 200)) == "new")
+    for row in cases.split(separator: "\n") {
+        let values = row.components(separatedBy: "\t")
+        #expect(kept(dated("first", Double(values[0])), dated("second", Double(values[1]))) == values[2])
+    }
+    #expect(kept(dated("old", 100), dated("new", 200)) == "old")
     #expect(kept(dated("new", 200), dated("old", 100)) == "new")
     #expect(kept(dated("first", 100), dated("same day", 100)) == "first")
     // A missing date proves nothing.

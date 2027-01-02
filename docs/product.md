@@ -449,7 +449,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   (Vault 3b, his word of 19 Dec 2026). They go when he removes the phone's screen lock: Android then says so there and on a card's tap.
 - Your Vault (his pick of 31 Dec 2026, one name on the three apps) lists Cards, then Logins. A card shows its brand, last four
   digits and expiry ("Visa ending 4242", "Expires 08/29"), never more. Add a card takes it typed, filled by AutoFill, or from
-  his password app; the review of what an app sends lists cards above logins, all chosen. Nothing pays with a card yet.
+  his password app; the review of what an app sends lists cards above logins, all chosen. Matching labels get separate numbers. Fill card asks for authentication before filling the selected card on the computer.
 - An admin command card shows the whole command as Life wrote it, in the monospace face, wrapping, then the computer it
   runs on, the files it uses that other programs can change, and what the asker says it affects. Run once opens a
   "Computer password" field the first time; after that it asks Touch ID or Face ID alone. The card then says "Running on <computer>",

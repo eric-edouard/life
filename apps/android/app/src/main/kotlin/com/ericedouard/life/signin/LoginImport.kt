@@ -8,7 +8,6 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.longOrNull
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /** One validated website login ready to be written into [SavedLogins]. [toString] never exposes [password]. */
@@ -107,9 +106,8 @@ object LoginImport {
         val kept = Collector()
         for (item in accounts.flatMap { it["items"].list }) {
             val urls = item["scope"]["urls"].list.mapNotNull { it.text }
-            val changedAt = item["modifiedAt"].seconds ?: item["creationAt"].seconds
             val found = item["credentials"].list.filter { it["type"].text == "basic-auth" }.flatMap { basic ->
-                urls.mapNotNull { login(it, basic["username"]["value"].text.orEmpty(), basic["password"]["value"].text.orEmpty(), changedAt) }
+                urls.mapNotNull { login(it, basic["username"]["value"].text.orEmpty(), basic["password"]["value"].text.orEmpty()) }
             }.distinctBy { it.id } // Two pages of one site are one login, not a duplicate.
             val cards = item["credentials"].list.filter { it["type"].text == "credit-card" }.mapNotNull { sent ->
                 fun field(name: String) = sent[name]["value"].text
@@ -130,7 +128,6 @@ object LoginImport {
 
     private operator fun JsonElement?.get(key: String): JsonElement? = (this as? JsonObject)?.get(key)
     private val JsonElement?.list: List<JsonElement> get() = (this as? JsonArray).orEmpty()
-    private val JsonElement?.seconds: Long? get() = (this as? JsonPrimitive)?.longOrNull
     private val JsonElement?.text: String? get() = (this as? JsonPrimitive)?.contentOrNull
 
     /** One login Life may keep: an https site, an account and a password, each within bounds. An address without a scheme is
@@ -147,13 +144,13 @@ object LoginImport {
 
     private class Collector {
         private val held = LinkedHashMap<String, ImportCandidate>()
-        private val cards = LinkedHashMap<PaymentCard.Face, PaymentCard>()
+        private val cards = LinkedHashMap<Pair<String, java.time.YearMonth>, PaymentCard>()
         private var duplicates = 0
         var rejected = 0
         val size get() = held.size + cards.size
 
         fun add(card: PaymentCard) {
-            if (cards.putIfAbsent(card.face, card) != null) duplicates += 1
+            if (cards.putIfAbsent(card.number to card.expiry, card) != null) duplicates += 1
         }
 
         fun add(login: ImportCandidate) {

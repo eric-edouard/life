@@ -49,6 +49,7 @@ final class FakeSavedLoginItems: SavedLoginItems, Sendable {
         set { state.withLock { $0.password = newValue } }
     }
 
+    let unavailable = Mutex(false)
     var readFailure: OSStatus {
         get { state.withLock { $0.readFailure } }
         set { state.withLock { $0.readFailure = newValue } }
@@ -67,10 +68,12 @@ final class FakeSavedLoginItems: SavedLoginItems, Sendable {
         }
     }
     func delete(_ query: [String: Any]) -> OSStatus {
+        if unavailable.withLock({ $0 }) { return errSecInteractionNotAllowed }
         state.withLock { $0.deleted.append(query) }; return errSecSuccess
     }
     func copyMatching(_ query: [String: Any]) -> (OSStatus, AnyObject?) {
-        state.withLock {
+        if unavailable.withLock({ $0 }) { return (errSecInteractionNotAllowed, nil) }
+        return state.withLock {
             if query[kSecReturnData as String] as? Bool == true {
                 $0.reads.append(query)
                 return $0.password.map { (errSecSuccess, Data($0.utf8) as NSData) } ?? ($0.readFailure, nil)
@@ -89,7 +92,7 @@ final class FakeSavedLoginItems: SavedLoginItems, Sendable {
     }
 }
 
-private let fixtures = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+let fixtures = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
     .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     .appending(path: "fixtures")
 

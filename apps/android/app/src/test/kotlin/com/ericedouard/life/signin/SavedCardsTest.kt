@@ -47,7 +47,17 @@ class SavedCardsTest {
         assertEquals("made-up-pass", (vault.read(vault.list().single()) as SavedLogins.Read.Password).words)
         assertEquals(3, asked.size)
         assertEquals(1, vault.importBatch(emptyList(), listOf(visa)).cards?.skipped)
-        assertEquals(3, asked.size)
+        assertEquals(4, asked.size)
+    }
+
+    @Test fun matchingLabelsKeepTheirOwnNumbers() = runBlocking {
+        val other = PaymentCard.of("4000000000024242", "Test", "2031-04", null, now)!!
+        assertEquals(2, vault.importBatch(emptyList(), listOf(visa, other)).cards?.saved)
+        assertEquals(2, vault.importBatch(emptyList(), listOf(other, visa)).cards?.skipped)
+        val rows = vault.cards().sortedBy { it.position }
+        assertTrue(rows.first().name != rows.last().name)
+        assertTrue(vault.delete(rows.first()))
+        assertEquals(other.number, vault.card(vault.cards().single(), "Pay", now)?.number)
     }
 
     @Test fun aCardOpensOnlyAsItself() = runBlocking {

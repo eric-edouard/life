@@ -41,7 +41,7 @@ data class SavedLogin(
 
 /** One payment card saved on this phone: what he may see of it, and the rest sealed as an imported login's password is. */
 @Serializable
-data class SavedCard(val brand: String, val lastFour: String, val expiry: String, val sealed: String, val wrappedKey: String) {
+data class SavedCard(val brand: String, val lastFour: String, val expiry: String, val sealed: String, val wrappedKey: String, val position: Int = 1) {
     fun isFor(face: PaymentCard.Face) = brand == face.brand && lastFour == face.lastFour && expiry == face.expiry.toString()
 }
 
@@ -241,7 +241,14 @@ class SavedLogins(
             if (cards.isEmpty()) null else ImportBatchResult(cardsSaved, 0, cardsSkipped, cardsFailed)
         if (!hasScreenLock()) return ImportBatchResult(0, 0, 0, candidates.size, counts(0, 0, cards.size))
         val heldCards = cards()
-        val newCards = cards.distinctBy { it.face }.filter { card -> heldCards.none { it.isFor(card.face) } }
+        val known = mutableSetOf<Pair<String, java.time.YearMonth>>()
+        for (saved in heldCards) {
+            if (cards.none { saved.isFor(it.face) }) continue
+            val opened = card(saved, "Check for a matching card")
+                ?: return ImportBatchResult(0, 0, 0, candidates.size, counts(0, 0, cards.size))
+            known += opened.number to opened.expiry
+        }
+        val newCards = cards.filter { known.add(it.number to it.expiry) }
         val cardsSkipped = cards.size - newCards.size
         val existing = list().associateBy { "${it.site}|${it.account}" }
         val seen = mutableSetOf<String>()
@@ -281,9 +288,12 @@ class SavedLogins(
                 val sealedEntries = toWrite.map {
                     SavedLogin(it.site, it.account, seal(it.password, boundTo(it.site, it.account)), wrappedKey, it.changedAt)
                 }
-                val sealedCards = newCards.map {
-                    val face = SavedCard(it.face.brand, it.face.lastFour, it.expiry.toString(), sealed = "", wrappedKey)
-                    face.copy(sealed = seal(Json.encodeToString(CardSecret(it.number, it.holder, it.code)), boundTo(face)))
+                val assigned = mutableMapOf<PaymentCard.Face, Int>()
+                val sealedCards = newCards.map { card ->
+                    val position = (assigned[card.face] ?: heldCards.filter { it.isFor(card.face) }.maxOfOrNull { it.position } ?: 0) + 1
+                    assigned[card.face] = position
+                    val face = SavedCard(card.face.brand, card.face.lastFour, card.expiry.toString(), sealed = "", wrappedKey, position)
+                    face.copy(sealed = seal(Json.encodeToString(CardSecret(card.number, card.holder, card.code)), boundTo(face)))
                 }
                 var saved = 0
                 var updated = 0
@@ -301,7 +311,9 @@ class SavedLogins(
                         }
                     }
                     // One saved while he was asked stays, as any card already here.
-                    val added = newCards.zip(sealedCards).filter { (card, _) -> keptCards.none { it.isFor(card.face) } }.map { it.second }
+                    val added = newCards.zip(sealedCards).filter { (card, _) ->
+                        keptCards.filter { it.isFor(card.face) } == heldCards.filter { it.isFor(card.face) }
+                    }.map { it.second }
                     cardsAdded = added.size
                     current to keptCards + added
                 }

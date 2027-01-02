@@ -111,7 +111,7 @@ data class OnePassword(
     val connected: Boolean, val opFound: Boolean, val opSupported: Boolean, val opVersion: String? = null, val vaultName: String? = null,
 ) {
     val line: String
-        get() = if (connected) listOfNotNull("Connected", vaultName, opVersion?.let { "op $it" }).joinToString(", ") else "Not connected"
+        get() = if (connected && (!opFound || !opSupported)) "Needs attention" else if (connected) listOfNotNull("Connected", vaultName, opVersion?.let { "op $it" }).joinToString(", ") else "Not connected"
 }
 
 suspend fun LifeAPI.readOnePassword(): OnePassword = readable(phoneOnly("/vault/1password", null, OP_SECONDS))
