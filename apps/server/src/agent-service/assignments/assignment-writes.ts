@@ -373,11 +373,12 @@ export async function stopOpenRun(
   turn = openTurn(agentService.db, id)
 ) {
   revokeAgentTurnCredentials(agentService.db, id);
-  if ((turn?.session ?? "") === "") {
+  const session = turn?.session;
+  if (session === null || session === undefined || session === "") {
     return;
   }
   await runtimeFor(agentService, agentOf(agentService.db, id)?.runtime ?? "")
-    ?.stop(turn.session)
+    ?.stop(session)
     .catch((error: unknown) =>
       log("agent-service.runtime", {
         agent: id,

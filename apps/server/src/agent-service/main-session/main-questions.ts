@@ -208,7 +208,7 @@ export async function answerAssignmentQuestion(
   // replies to one question only the first is written.
   const isWritten = db.transaction(() => {
     blankDeletedThreadEntries(db);
-    if (!(done() > 0 && (checked?.text ?? "") !== "")) {
+    if (done() <= 0 || checked === null || checked.text === "") {
       return false;
     }
     if (q.entry === null) {

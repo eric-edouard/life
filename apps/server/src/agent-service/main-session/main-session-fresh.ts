@@ -271,9 +271,11 @@ export async function sessionForAsk(
     return { compaction: now && now.compaction, ref: a.session };
   }
   await runtime.stop(a.session).catch((error: unknown) => {
-    log("agent-service.main.stop_error", {
+    log("agent-service.runtime", {
       ...errorOf(error),
+      ok: false,
       session: a.session,
+      what: "stop",
     });
   });
   return { ref: null };

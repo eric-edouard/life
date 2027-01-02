@@ -212,7 +212,12 @@ async function servedOnce(
 ) {
   const close = () =>
     server.mcp.close().catch((error: unknown) => {
-      log("agent-service.mcp.close_error", { ...errorOf(error), clientId });
+      log("agent-service.runtime", {
+        ...errorOf(error),
+        clientId,
+        ok: false,
+        what: "mcp.close",
+      });
     });
   let res: Response;
   try {

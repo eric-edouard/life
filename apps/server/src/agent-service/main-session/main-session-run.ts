@@ -493,9 +493,11 @@ export async function runMainAsk(
           // Never waited on past its end: a runtime that ignores it has its session stopped (`endOfMainTurn`).
           await Promise.race([
             runtime.cancel(run.ref).catch((error: unknown) => {
-              log("agent-service.main.cancel_error", {
+              log("agent-service.runtime", {
                 ...errorOf(error),
+                ok: false,
                 ref: run.ref,
+                what: "cancel",
               });
             }),
             run.ended,

@@ -174,7 +174,8 @@ export function fakeRuntime() {
         return Promise.resolve();
       },
       async talk(agent, ref, message, onUpdate, signal) {
-        if (signal?.aborted === true) {
+        const isAborted = () => signal?.aborted === true;
+        if (isAborted()) {
           throw new PrePromptCancelled("cancelled");
         }
         if (
@@ -190,7 +191,7 @@ export function fakeRuntime() {
         if (fake.duringTalk) {
           await fake.duringTalk(signal);
         }
-        if (signal?.aborted === true) {
+        if (isAborted()) {
           throw new PrePromptCancelled("cancelled");
         }
         if (typeof ref !== "string" || ref === "") {

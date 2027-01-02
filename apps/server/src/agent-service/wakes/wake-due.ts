@@ -167,7 +167,8 @@ async function isRefusedOnItsMatter(
   found: NonNullable<ReturnType<typeof dueOf>>
 ): Promise<boolean> {
   if (
-    (found.s.matter_id ?? "") === "" ||
+    found.s.matter_id === null ||
+    found.s.matter_id === "" ||
     found.s.opened_by === "owner" ||
     found.rank === 0
   ) {

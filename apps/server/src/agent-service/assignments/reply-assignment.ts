@@ -55,7 +55,7 @@ export const isUnaskedReplyOf = (matter: MatterNow): boolean =>
 export const isUnaskedReplyAssignmentOf = (
   s: Pick<AssignmentRow, "matter_id" | "opened_by">
 ): boolean => {
-  if ((s.matter_id ?? "") === "" || s.opened_by === "owner") {
+  if (s.matter_id === null || s.matter_id === "" || s.opened_by === "owner") {
     return false;
   }
   const matter = readMatterById(readMergedInto()(s.matter_id));

@@ -138,8 +138,10 @@ async function leaveOutStrangers<
 /** Whether turn `t` may still take a steer: under way, no act has ended it (`set_assignment_wake_conditions`, `finish_assignment`), no reminder runs. */
 const isSteerableTurn = (db: AgentService["db"], id: number) => {
   const t = turnOf(db, id);
-  return Boolean(
-    (t?.begun_at ?? "") !== "" &&
+  return (
+    t !== null &&
+    t.begun_at !== null &&
+    t.begun_at !== "" &&
     (requestedWorkSince() === undefined ||
       assignmentOf(db, t.assignment_id)?.matter_id === t.matter_id) &&
     !hasSubjectChanged(db, t) &&

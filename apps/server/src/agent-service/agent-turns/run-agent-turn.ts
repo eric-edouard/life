@@ -322,10 +322,12 @@ async function finishLaunchedTurn(
         await runtimeFor(agentService, options.agent.runtime)
           ?.stop(ref)
           .catch((error: unknown) => {
-            log("agent-service.turn.stop_error", {
+            log("agent-service.runtime", {
               ...errorOf(error),
+              ok: false,
               ref,
               turn,
+              what: "stop",
             });
           });
       }
