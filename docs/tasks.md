@@ -61,7 +61,7 @@ When a default runtime is set, a worker waits for its configured runtime, model 
   before each write and its outcome after.
 - When the owner asks for a to-do item change, use `bun life change-todo-item '<json>'` (kinds, fields and `said`: `Change` in
   `apps/server/src/todo-list/contract.ts`), never Apple Reminders or `gog` directly: it logs what changed, from what, and why.
-- `changeTodoItem` refuses an add whose title an open item has (`duplicateOf`), for every caller. Google Tasks refuses timed due dates. "Remind me" alone never becomes an item: it is a reminder of Life's own ([product](product.md#a-reminder-he-asked-for)). Apple Reminders requests an alarm at a new timed due date in the Mac’s zone.
+- `changeTodoItem` refuses an add whose title an open item has (`duplicateOf`), for every caller. Google Tasks refuses timed due dates. "Remind me" alone never becomes an item: it is a reminder of Life's own ([product](product/phone-outside-and-updates.md#a-reminder-he-asked-for)). Apple Reminders requests an alarm at a new timed due date in the Mac’s zone.
   Readback can confirm the due date and alarm count. Existing alarms can have their own times. Delivery is unknown.
 - **One contract, `TodoListBackend`** (`apps/server/src/todo-list/contract.ts`): his lists (not groups) and whether one is shared, a
   list's items (open, or ticked too), the deleted ones, one item, add, edit, done, undone, remove, restore, sections,
@@ -331,7 +331,7 @@ permission. Each tool's description says what it is for, within 600 characters (
 
 ## The only sends
 
-What leaves the Mac, sends included, is listed once, in [SECURITY.md](SECURITY.md#what-leaves-the-mac). Each output
+What leaves the Mac, sends included, is listed once, in [SECURITY.md](security/what-leaves.md#what-leaves-the-mac). Each output
 Life can turn on or off (Reminders, the Past calendar, the appointments, the connector, the backup) is an entry in `OUTPUTS`
 (`apps/server/src/core/outputs.ts`): its name and its switch, asked with `isOn`, and `off` says why one does nothing. Its own module
 reads the rest of its settings. How the report and the alerts go out:
