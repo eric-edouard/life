@@ -177,7 +177,7 @@ export async function runMainAsk(
       return failOnRefusal({ reason: "memory_only" }, main.why);
     }
     if (main.why === NO_AGENT_CHOICE) {
-      return failBeforeTurn(main.why);
+      return failOnRefusal({ reason: "no_agent_choice" }, main.why);
     }
     if ("isHis" in main) {
       if (main.refusal !== undefined) {

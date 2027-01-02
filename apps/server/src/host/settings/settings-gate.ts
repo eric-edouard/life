@@ -3,7 +3,7 @@ import { z } from "zod";
 import { clock } from "../../core/clock";
 import type { EngineChoice } from "../../core/engine";
 import { FLASH_MODEL } from "../../core/model-selection";
-import { isOn, off } from "../../core/outputs";
+import { isAgentServiceEnabled, off } from "../../core/outputs";
 import { notDone, Refused } from "../../core/refused";
 import { readOpenRouterKey } from "../../core/secret";
 import {
@@ -501,11 +501,16 @@ async function changePartsOf(
     isolatedPreflight = await preflightIsolatedAccess(current);
   }
   const inFile = checked.filter(({ def }) => def.store === "settings");
+  const isAiSetup =
+    from === "setup" && confirmed?.by === "tap" && setupChoice !== undefined;
+  const skippedDefaults = new Set<string>();
   const nextOf = (now: Record<string, unknown>) => {
     const isRestored = (key: string) =>
       restored !== undefined && key.split(".")[0] === "agentService";
     const next = inFile
-      .filter(({ def }) => !isRestored(def.key))
+      .filter(
+        ({ def }) => !isRestored(def.key) && !skippedDefaults.has(def.key)
+      )
       .reduce<Record<string, unknown>>((all, { def, value }) => {
         const from = again.get(def.key);
         return settingsWithOf(
@@ -564,6 +569,20 @@ async function changePartsOf(
         if (isolatedPreflight !== undefined) {
           assertIsolatedPreflightCurrent(isolatedPreflight, now);
         }
+        // Setup proposed defaults before the lock. Keep any choices saved since then.
+        if (isAiSetup) {
+          if (
+            now.agentService !== undefined &&
+            inFile.some(
+              ({ def, value }) => def.key === "agentService" && value === true
+            )
+          ) {
+            skippedDefaults.add("agentService");
+            skippedDefaults.add("messaging.agentReplies");
+          }
+          if (now.budget !== undefined)
+            skippedDefaults.add("budget.monthlyUsd");
+        }
         const next = nextOf(now);
         // Only the writer that created this consent can announce Start.
         if (
@@ -603,11 +622,11 @@ async function changePartsOf(
         // The setup command precedes sign-in. Record only intent, never credentials or a guessed model.
         // Check the latest settings under the writer lock so a concurrent manual choice wins.
         if (
-          from === "setup" &&
-          confirmed?.by === "tap" &&
-          setupChoice !== undefined &&
+          isAiSetup &&
           isObject(next.agentService) &&
-          (now.agentService === undefined || isOn("agentService")) &&
+          (now.agentService === undefined || isAgentServiceEnabled(now)) &&
+          (!skippedDefaults.has("agentService") ||
+            now.agentService?.setupProvider === undefined) &&
           now.agentService?.defaultSelection === undefined
         ) {
           next.agentService = {
@@ -656,7 +675,9 @@ async function changePartsOf(
     checked.map(({ def }) => def),
     saved
   );
+  const written: ChangedSetting[] = [];
   for (const [i, { def, value }] of checked.entries()) {
+    if (skippedDefaults.has(def.key)) continue;
     const was = shownOf(before[i]);
     recordOwnerChange({
       act: "setting",
@@ -669,22 +690,19 @@ async function changePartsOf(
           : `${def.key} set to ${shownOf(after[i])} (was ${was})`,
     });
     reportSettingToggle(def.key, before[i], after[i]);
+    written.push({
+      changed: was !== shownOf(after[i]),
+      default: def.default,
+      key: def.key,
+      value: after[i],
+    });
   }
   const pluginResults = await applyPluginChanges();
   clearDisplayProbes();
   if (failed) {
     throw failed.error;
   }
-  return [
-    ...checked.map(({ def }, i) => ({
-      // Whether its value moved: a write receipt names only these.
-      changed: shownOf(before[i]) !== shownOf(after[i]),
-      default: def.default,
-      key: def.key,
-      value: after[i],
-    })),
-    ...pluginResults,
-  ];
+  return [...written, ...pluginResults];
 }
 
 /** Install the opt-out under the settings lock before the new owner folder becomes visible. */
