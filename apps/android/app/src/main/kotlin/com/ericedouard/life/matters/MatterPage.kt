@@ -67,6 +67,7 @@ import com.ericedouard.life.blocks.AnswerPart
 import com.ericedouard.life.blocks.AnswerParts
 import com.ericedouard.life.blocks.SealedVisualBlock
 import com.ericedouard.life.cards.CALENDAR_SETTING
+import com.ericedouard.life.cards.CardPage
 import com.ericedouard.life.cards.RechecksCalendar
 import com.ericedouard.life.cards.RequestCard
 import com.ericedouard.life.cards.RequestMediaPagerPage
@@ -620,6 +621,7 @@ private fun MatterInlineRequestRow(
                     isFaded = replacing != null,
                     replacing = replacing,
                     own = app.ownInPlaceOf(ask.ref),
+                    onCheckWho = { app.pages.open(CardPage(it)) },
                     held = app.heldSendOf(card),
                     onRecover = app::openRecovery,
                     googleSignIn = { address, close -> GoogleSignIn(app, address, isForDraft = true, close = close) },
