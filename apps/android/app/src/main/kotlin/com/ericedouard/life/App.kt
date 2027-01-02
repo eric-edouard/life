@@ -147,6 +147,7 @@ import com.ericedouard.life.thread.add
 import com.ericedouard.life.toasts.Toast
 import com.ericedouard.life.toasts.Toasts
 import com.ericedouard.life.ui.Design
+import com.ericedouard.life.unlock.UnlockPage
 import com.ericedouard.life.update.LaterVersion
 import com.ericedouard.life.update.installedVersion
 import com.ericedouard.life.watch.WatchSnapshotBuilder
@@ -300,6 +301,8 @@ class App(application: Application) : AndroidViewModel(application) {
         }
         refreshHomeEvent()
     }
+    /** The app's end ends the wait too, so nothing waits for ever. */
+    private val showUnlock: suspend () -> Unit = { viewModelScope.launch { pages.openUntilLeft(UnlockPage) }.join() }
     /** A push came: he reads it here, when his thread is in front. */
     private val showInFront: suspend () -> Boolean = {
         withContext(Dispatchers.Main) { thread.isInFront && thread.refresh() && pages.isThreadInFront && !setup.isShowing }
@@ -403,12 +406,13 @@ class App(application: Application) : AndroidViewModel(application) {
         reportProgress = store::reportProgress,
     ).resetWith { resetWalk() }
 
-    /** Setup fills the screen; chat sign-in (`ReconnectNetwork`), voice teaching (`RecordVoicePage`), and re-pairing (`PairPage`) punch through. */
+    /** Setup fills the screen; chat sign-in (`ReconnectNetwork`), voice teaching (`RecordVoicePage`), re-pairing (`PairPage`) and the computer's password (`UnlockPage`) punch through. */
     fun isInSetup(pairedWith: PairingStatus): Boolean {
         val top = pages.top.page
         val allowsOverSetup = (top is SettingsPathPage && top.path is SettingsPath.ReconnectNetwork) ||
             top is RecordVoicePage ||
-            top is PairPage
+            top is PairPage ||
+            top is UnlockPage
         return pairedWith.life != null && setup.isShowing && pairing.offer == null && !allowsOverSetup
     }
 
@@ -773,6 +777,7 @@ class App(application: Application) : AndroidViewModel(application) {
         store.stopInThread = stopInThread
         thread.onRead = chats::readThread
         store.showInFront = showInFront
+        store.showUnlock = showUnlock
         store.onForegroundPush = onForegroundPush
         store.onForegroundChat = onForegroundChat
         store.showsHiddenInLife = { hidden.showsHiddenInLife }
@@ -941,6 +946,7 @@ class App(application: Application) : AndroidViewModel(application) {
         if (store.readScreenInFront === screenInFront) store.readScreenInFront = null
         if (store.stopInThread === stopInThread) store.stopInThread = null
         if (store.showInFront === showInFront) store.showInFront = null
+        if (store.showUnlock === showUnlock) store.showUnlock = null
         if (store.onForegroundPush === onForegroundPush) store.onForegroundPush = null
         if (store.onForegroundChat === onForegroundChat) store.onForegroundChat = null
         if (store.faceBitmap === faceBitmap) store.faceBitmap = null

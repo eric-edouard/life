@@ -123,6 +123,9 @@ nonisolated public enum PhoneCopy {
     /// A sign-in fix card's pill: reconnect that network from this phone.
     public static func signInHere(_ device: String) -> String { "Sign in on this \(device)" }
     public static let runFromPhone = "Run this from Life on your phone."
+    public static let unlockFromPhone = "Unlock it from Life on your phone."
+    /// Under a card's Unlock on a phone that doesn't keep the computer's password.
+    public static let setUpUnlock = "Set up Unlock on this iPhone first. You type your computer’s password once."
     /// Continue a multi-step flow.
     public static let continueAction: String = "Continue"
     /// Attachment source: Photos library.

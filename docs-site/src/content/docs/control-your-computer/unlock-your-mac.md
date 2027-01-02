@@ -27,7 +27,7 @@ Life does not test the password when you save it. The first unlock shows whether
 2. Tap **Unlock** and pass biometrics.
 3. Your phone encrypts the password with a one-time key from your Mac. Life then types it into the lock screen.
 
-You can also tap **Unlock** from the screen viewer when your Mac is locked.
+You can also tap **Unlock** from the screen viewer when your Mac is locked, or on a card that asks for it. A phone that doesn't have the password yet asks for it there, then unlocks.
 
 ## What can go wrong
 
