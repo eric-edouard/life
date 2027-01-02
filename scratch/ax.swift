@@ -35,13 +35,18 @@ if args.count == 3, args[1] == "qr" {
     for image in [whole, middle.transformed(by: .init(scaleX: 4, y: 4)), middle] {
         let d = CIDetector(
             ofType: CIDetectorTypeQRCode, context: nil, options: [CIDetectorAccuracy: CIDetectorAccuracyHigh])
+        if let link = (d?.features(in: image) ?? []).compactMap({ ($0 as? CIQRCodeFeature)?.messageString }).first(
+            where: { $0.hasPrefix("life://pair?") })
+        {
+            print(link); exit(0)
+        }
         let r = VNDetectBarcodesRequest()
         r.symbologies = [.qr]
         try? VNImageRequestHandler(ciImage: image).perform([r])
         let read =
             (d?.features(in: image) ?? []).compactMap { ($0 as? CIQRCodeFeature)?.messageString }
             + (r.results ?? []).compactMap(\.payloadStringValue)
-        if let link = read.first(where: { $0.hasPrefix("life://pair?") }) { print(link); exit(0) }
+        if let link = read.first(where: { $0.hasPrefix("life://pair?") }) { print("\n" + link); exit(0) }
     }
     exit(1)
 }

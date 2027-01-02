@@ -31,7 +31,7 @@ MODE=open("scratch/mode").read().strip(); LATER=0
 def disk_key():
     try: return open(os.path.expanduser("~/Library/Application Support/Life/state/backup.key")).read().strip()
     except OSError: return ""
-def link_of(out): return next((l.strip() for l in out.splitlines() if l.startswith('life://pair?')),'')
+def link_of(out): return (re.search(r"life://pair\?[^\s\"]+",out) or [""])[0]
 def has(w,app=L): return ax("has",app,w)[0]==0
 def wait(w,secs=30,app=L):
     end=time.time()+secs
@@ -159,8 +159,8 @@ for i in range(60):
             continue
         dialogs(); sh("killall","System Settings"); sh("open","-b",L); time.sleep(6); p=OUT+"/qr.png"
         for n in range(6):
-            dialogs(); time.sleep(3); sh("screencapture","-x",p); link=link_of(sp.run([AX,"qr",p],capture_output=True,text=True).stdout); say("QR readable on screen",bool(link),"try",n+1)
-            if not link: continue
+            dialogs(); time.sleep(3); sh("screencapture","-x",p); q=sp.run([AX,"qr",p],capture_output=True,text=True); link=link_of(q.stdout); say("QR readable on screen",bool(link),"try",n+1)
+            if not link: print("raw:",q.returncode,repr(q.stdout[:600]),repr(q.stderr[:600])); continue
             r=sp.run(["bun","scratch/pair.ts",link,hashlib.sha256(disk_key().encode()).hexdigest()],capture_output=True,text=True,timeout=120); say("phone pairs",r.returncode); print(KEY.sub("<a key>",r.stdout[-2500:]+r.stderr[-1500:]),flush=True)
             if "paired over" in r.stdout: break
         time.sleep(5); see("after-pair",True)
