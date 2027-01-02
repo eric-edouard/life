@@ -11,9 +11,12 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -48,6 +51,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
@@ -62,10 +66,12 @@ import androidx.navigation3.scene.SinglePaneSceneStrategy
 import androidx.navigation3.ui.NavDisplay
 import com.ericedouard.life.answers.isDiscarded
 import com.ericedouard.life.connection.HostMovePausedBar
+import com.ericedouard.life.dictation.DICTATION_BAR_ROOM
 import com.ericedouard.life.dictation.DictationBar
 import com.ericedouard.life.dictation.FootRoom
 import com.ericedouard.life.dictation.LocalFootRoom
 import com.ericedouard.life.dictation.LocalSpeechSetup
+import com.ericedouard.life.dictation.isDictationBarShown
 import com.ericedouard.life.messaging.KeepChatsUpToDate
 import com.ericedouard.life.messaging.MessagingRoute
 import com.ericedouard.life.onboarding.SetupScreen
@@ -155,22 +161,26 @@ fun Shell(app: App, cameForward: suspend () -> Unit) {
         ) {
             val foot = remember { FootRoom() }
             val speechSetup = remember(app) { ComputerSpeechSetup(app) }
+            val isDictationAway = pairing.life != null && !isInSetup && !app.pages.isThreadOnTop
+            val isBackupOnTop = !isInSetup && app.pages.top.page == BackupPage
+            val dictationShown = isDictationBarShown(app.dictationHost.thread, app.dictationEnding, isDictationAway)
             Box(Modifier.fillMaxSize()) {
                 CompositionLocalProvider(LocalOpenLink provides opener(app), LocalFootRoom provides foot, LocalSpeechSetup provides speechSetup) {
                     if (isInSetup) SetupScreen(app) else Pages(app)
                     DictationBar(
                         app.dictationHost.thread, app.dictationEnding,
-                        isAway = pairing.life != null && !isInSetup && !app.pages.isThreadOnTop,
+                        isAway = isDictationAway,
                         onEnding = { app.dictationEnding = it },
                         open = { app.pages.closeAll(Tab.Life) },
                         Modifier.align(Alignment.BottomCenter),
                     )
                 }
-                // Under the top bar, so it never covers the way back.
+                // Under the top bar, so it never covers the way back; on Backup, above the foot so it never covers the key row.
                 ToastHost(
                     app.toasts,
-                    Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(top = 64.dp),
-                    saidOnPage = CONNECTION.takeIf { !isInSetup && app.pages.top.page == BackupPage && BackupPage.lossOf(app) != null },
+                    toastHostModifier(atBottom = isBackupOnTop, footRoom = foot.room, dictationShown = dictationShown),
+                    saidOnPage = CONNECTION.takeIf { isBackupOnTop && BackupPage.lossOf(app) != null },
+                    atBottom = isBackupOnTop,
                 ) {
                     if (pairing.life != null && !isInSetup && !app.setup.isShowing) SetupLineNotice(app)
                 }
@@ -201,6 +211,24 @@ fun Shell(app: App, cameForward: suspend () -> Unit) {
             isAtRest = { app.pages.isThreadInFront && !app.setup.isShowing && app.entryToShow == null && app.thread.isAtRest && app.draft("").text.isEmpty() },
         )
     }
+}
+
+/** Places `ToastHost` under the top bar, or above the page's foot (and any active dictation bar) when the top row must stay uncovered. */
+@Composable
+internal fun BoxScope.toastHostModifier(
+    atBottom: Boolean,
+    footRoom: Dp,
+    dictationShown: Boolean,
+): Modifier = if (atBottom) {
+    Modifier
+        .align(Alignment.BottomCenter)
+        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+        .padding(bottom = footRoom + (if (dictationShown) DICTATION_BAR_ROOM else 0.dp) + 8.dp)
+} else {
+    Modifier
+        .align(Alignment.TopCenter)
+        .windowInsetsPadding(WindowInsets.safeDrawing)
+        .padding(top = 64.dp)
 }
 
 /** A tab's words grow with his text size, up to what tabs side by side can hold. */

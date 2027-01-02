@@ -27,11 +27,7 @@ struct PairOtherOptionsSheet: View {
 
             // A computer that is gone: its backup opens with this, on the new one.
             BackupKeyRows()
-
-            Spacer(minLength: 0)
         }
-        .padding(.horizontal, Metrics.gutter)
-        .padding(.bottom, Metrics.Spacing.l)
-        .sheetBars { SheetHeader(title: PhoneCopy.pairWhereTitle, font: .header, close: onClose) }
+        .sheetScroll { SheetHeader(title: PhoneCopy.pairWhereTitle, font: .header, close: onClose) }
     }
 }
