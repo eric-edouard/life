@@ -52,6 +52,7 @@ import {
   optionProblemsOf,
   outgoingProblemOf,
   pageHintOf,
+  rawContextProblemsOf,
   requestInstructionsOf,
   withDraftPerson,
   requestSubmissionProblemsOf,
@@ -293,6 +294,8 @@ interface Held {
   alsoRefuses: (request: Record<string, unknown>) => string | false | undefined;
   /** The asking assignment: the task an off-matter card belongs to for his sign-in declines (`signInRefusalFor`), and the only asker of a `signin` card. */
   assignment: string;
+  /** Outside connector client label (`submitRequestAtConnector`), stamped on the asked line so that client sees its own open cards when it next asks. */
+  callerClient?: string;
   /** Bind agent permissions and evidence to the actual destination before submission. */
   checkAgent: (draft?: StoredDraft) => Promise<AgentChecks>;
   claim: Claim;
@@ -391,6 +394,7 @@ function parseAsk(
       : [
           ...timeAndQuestionProblemsOf(request, now),
           ...optionProblemsOf(request),
+          ...rawContextProblemsOf(request),
         ]),
     !verifiesOwner &&
       hasRawVerifiesOwner(request) &&
@@ -515,6 +519,7 @@ async function submitRequestForOwner(
     acknowledgeRecentMail,
     alsoRefuses,
     assignment,
+    callerClient,
     claim = (_subject, _matter, _id, _replacing, write) => write({}),
     checkAgent = async (): Promise<AgentChecks> => ({}),
     faceIdHeldUntil,
@@ -725,6 +730,9 @@ async function submitRequestForOwner(
         ...stamps,
         sourceVersions,
         ...(matter ? { matter: matter.id } : {}),
+        ...(callerClient !== undefined && callerClient !== ""
+          ? { callerClient }
+          : {}),
         ...(instructions.length > 0 ? { instructions } : {}),
         ...(contests !== undefined && contests !== "" ? { contests } : {}),
         ...(draft ? { draft } : {}),

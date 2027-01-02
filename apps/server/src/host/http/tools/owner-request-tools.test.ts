@@ -9,6 +9,8 @@ import {
 } from "bun:test";
 import { appendFileSync, rmSync } from "node:fs";
 
+import { z } from "zod";
+
 import * as clocks from "../../../core/clock";
 import { OWNER_ASKER } from "../../../core/life-names";
 import { mayHaveGone } from "../../../core/refused";
@@ -787,4 +789,84 @@ test("paired-agent-withdraw-refuses-owner-steered: a paired external agent canno
   expect(agentQuestionsNow(new Date()).find((d) => d.id === id)?.state).toBe(
     "open"
   );
+});
+
+test("connector-caller-own-open-cards: an outside connector client stamps callerClient and sees only its own open cards when it next asks", async () => {
+  const clientA = { agent: undefined, client_id: "coding-client-a" };
+  const clientB = { agent: undefined, client_id: "coding-client-b" };
+  const deadline = new Date(clocks.clock().getTime() + DAY).toISOString();
+  const baseCard = (title: string) => ({
+    ask: `Decide ${title}`,
+    context: "A made-up choice for testing.",
+    deadline,
+    options: [
+      { id: "yes", label: "Yes" },
+      { id: "no", label: "No" },
+    ],
+    push: "none",
+    question: `Proceed with ${title}?`,
+    recommended: "yes",
+    title,
+  });
+
+  const SubmitReply = z.object({
+    id: z.string(),
+    ownOpenCards: z
+      .array(
+        z.object({
+          age: z.string(),
+          id: z.string(),
+          pastDeadline: z.boolean(),
+          title: z.string(),
+        })
+      )
+      .optional(),
+  });
+  const parseResult = (res: { content: { text: string }[] }) =>
+    SubmitReply.parse(JSON.parse(res.content[0]?.text ?? "{}"));
+
+  const firstA = await call(
+    "submit_request_for_owner",
+    baseCard("Alpha"),
+    clientA
+  );
+  expect(firstA.isError, firstA.content[0]?.text).toBe(false);
+  const parsedFirstA = parseResult(firstA);
+  expect(parsedFirstA.ownOpenCards).toBeUndefined();
+
+  const firstB = await call(
+    "submit_request_for_owner",
+    baseCard("Beta"),
+    clientB
+  );
+  expect(firstB.isError, firstB.content[0]?.text).toBe(false);
+  const parsedFirstB = parseResult(firstB);
+  // Client B does not see Client A's card.
+  expect(parsedFirstB.ownOpenCards).toBeUndefined();
+
+  const secondA = await call(
+    "submit_request_for_owner",
+    baseCard("Gamma"),
+    clientA
+  );
+  expect(secondA.isError, secondA.content[0]?.text).toBe(false);
+  const parsedSecondA = parseResult(secondA);
+  expect(parsedSecondA.ownOpenCards).toHaveLength(1);
+  expect(parsedSecondA.ownOpenCards?.[0]).toMatchObject({
+    id: parsedFirstA.id,
+    pastDeadline: false,
+    title: "Alpha",
+  });
+  expect(typeof parsedSecondA.ownOpenCards?.[0]?.age).toBe("string");
+  expect(
+    agentQuestionsNow(new Date()).find((d) => d.id === parsedFirstA.id)
+      ?.callerClient
+  ).toBe("coding-client-a");
+
+  // D5: submit_request_for_owner help mentions read_life_status before asking to try a fix/release on a device.
+  const submitDef = CONNECTOR_TOOLS.find(
+    (t) => t.name === "submit_request_for_owner"
+  );
+  const [, submitPage] = saysOf(submitDef?.says ?? "");
+  expect(submitPage).toContain("read_life_status");
 });

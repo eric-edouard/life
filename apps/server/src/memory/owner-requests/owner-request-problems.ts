@@ -163,10 +163,22 @@ function optionRulesProblemsOf(part: OptionsPart): string[] {
   const ids = options.map((o) => o.id);
   const labels = options.map((o) => o.label.trim().toLowerCase());
   const most = part.multiSelect ? MOST_MULTI_SELECT_OPTIONS : MOST_OPTIONS;
+  const reservedIds = options
+    .filter((o) => RESERVED_LIFE_OPTION_IDS.has(o.id))
+    .map((o) => `\`${o.id}\``);
+  const lifeIcons = options
+    .filter((o) => o.icon && isLifeActIcon(o.icon))
+    .map((o) => `\`${o.icon}\` on \`${o.id}\``);
+  const iconOnAct = options
+    .filter(
+      (o) =>
+        o.icon !== undefined && hasOptionMarkWhere([o], (rule) => rule.iconFree)
+    )
+    .map((o) => `\`${o.id}\``);
   return [
     new Set(ids).size !== ids.length && "option ids repeat",
-    options.some((o) => RESERVED_LIFE_OPTION_IDS.has(o.id)) &&
-      'the option ids `discard`, `take-over`, `handle-it`, and `no-reply` are reserved for Life: Life adds "Discard" and "No reply needed" on draft cards itself (fetch("ask/options"))',
+    reservedIds.length > 0 &&
+      `remove reserved option id(s) ${reservedIds.join(", ")}: the option ids \`discard\`, \`take-over\`, \`handle-it\`, and \`no-reply\` are reserved for Life: Life adds "Discard" and "No reply needed" on draft cards itself (fetch("ask/options"))`,
     options.length > most && tooManyOptionsWordsOf(most),
     new Set(labels).size !== labels.length && "option labels repeat",
     options.some((o) => TELL.test(o.label.trim())) &&
@@ -174,15 +186,12 @@ function optionRulesProblemsOf(part: OptionsPart): string[] {
     options.some((o) => AGENT_CONTROL.test(o.label.trim())) &&
       "no option controls the agent (stop, pause, restart): that is his agent sheet's, and a pick of it only says the word",
     labelLengthProblemOf(part),
-    options.some((o) => o.icon && isLifeActIcon(o.icon)) &&
-      'the icons send, add_to_calendar, done and agent are Life\'s: it draws them on the options it acts on (fetch("ask/options"))',
+    lifeIcons.length > 0 &&
+      `omit \`icon\` (${lifeIcons.join(", ")}): the icons send, add_to_calendar, done and agent are Life's: it draws them on the options it acts on (fetch("ask/options"))`,
     options.some((o) => o.ends && o.icon && !DROP_ICONS.includes(o.icon)) &&
       'an `ends` option closes the step or matter: no icon (Life draws done), or `drop` or `no` (fetch("ask/options"))',
-    options.some(
-      (o) =>
-        o.icon !== undefined && hasOptionMarkWhere([o], (rule) => rule.iconFree)
-    ) &&
-      'an `outgoing`, `adds`, `looks`, `runsAdmin`, `showsComputer` or `verifiesOwner` option has no `icon`: Life draws its own (fetch("ask/options"))',
+    iconOnAct.length > 0 &&
+      `omit \`icon\` on ${iconOnAct.join(", ")}: an \`outgoing\`, \`adds\`, \`looks\`, \`runsAdmin\`, \`showsComputer\` or \`verifiesOwner\` option has no \`icon\`: Life draws its own (fetch("ask/options"))`,
   ].filter((p): p is string => typeof p === "string" && p !== "");
 }
 
@@ -281,24 +290,28 @@ function loadProblemOf(ask: z.infer<typeof Ask>) {
 
 /** Labels that fit their pill: the recommended one (each, on a multi-select card's rows) at most five words, the others short enough to share a row. */
 function labelLengthProblemOf(ask: OptionsPart) {
-  const isWordy = (o: { label: string }) =>
-    o.label.trim().split(WHITESPACE).length > 5;
+  const wordCount = (o: { label: string }) =>
+    o.label.trim().split(WHITESPACE).length;
+  const isWordy = (o: { label: string }) => wordCount(o) > 5;
   if (ask.multiSelect) {
+    const bad = ask.options.filter(isWordy);
     return (
-      ask.options.some(isWordy) && "each option's `label` is at most five words"
+      bad.length > 0 &&
+      `shorten ${bad.map((o) => `"${o.label.trim()}" (${wordCount(o)} words)`).join(", ")}: each option's \`label\` is at most five words`
     );
   }
   const first = ask.options.find(
     (o) => o.id === (ask.recommended ?? ask.options[0]?.id)
   );
   if (first !== undefined && isWordy(first)) {
-    return "the recommended option's `label` is at most five words";
+    return `shorten "${first.label.trim()}" (${wordCount(first)} words): the recommended option's \`label\` is at most five words`;
   }
+  const tooLong = ask.options.filter(
+    (o) => o !== first && o.label.trim().length > SHARED_ROW_CHARS
+  );
   return (
-    ask.options.some(
-      (o) => o !== first && o.label.trim().length > SHARED_ROW_CHARS
-    ) &&
-    `an option other than the recommended one is at most ${SHARED_ROW_CHARS} characters: they share the row below it`
+    tooLong.length > 0 &&
+    `shorten ${tooLong.map((o) => `"${o.label.trim()}" (${o.label.trim().length} chars)`).join(", ")}: an option other than the recommended one is at most ${SHARED_ROW_CHARS} characters: they share the row below it`
   );
 }
 
@@ -623,6 +636,25 @@ const isNumberedListOf = (context: string) =>
     .replace(CODE_BLOCK, "")
     .split("\n")
     .filter((l) => NUMBERED_LINE.test(l)).length >= 2;
+
+/** Context and plan problems read from raw fields so a card refused for its shape names them in the same refusal too. */
+export function rawContextProblemsOf(
+  request: Record<string, unknown>
+): string[] {
+  const context = typeof request.context === "string" ? request.context : "";
+  const readable = ownWordsOf(context);
+  const title = typeof request.title === "string" ? request.title : "";
+  const question = typeof request.question === "string" ? request.question : "";
+  const internal = INTERNAL.exec([title, question, readable].join("\n"));
+  return [
+    isNumberedListOf(context) &&
+      'a numbered list in `context` is a plan as text: give its steps as `plan` and keep `context` to what you found, as bullets (fetch("ask/plan")); a list that is not steps goes as bullets',
+    internal &&
+      `"${internal[0]}" is Life's inside: he reads no ids and no names of agents or roles; link Life's things as \`[words](life:<ref>)\``,
+    readable.length > CONTEXT_CHARS &&
+      `\`context\` holds ${readable.length} characters as he reads them (${CONTEXT_CHARS} at most): keep only what he needs to decide`,
+  ].filter((p): p is string => typeof p === "string");
+}
 
 /** What breaks the rules of a card's plan (`fetch("ask/plan")`): steps go in `plan`, never as a numbered list in `context` (his word of 22 Nov 2026), and `gathered` goes with `plan`; false when nothing does. */
 const planProblemOf = (ask: z.infer<typeof Ask>) =>

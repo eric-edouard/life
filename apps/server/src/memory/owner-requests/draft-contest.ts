@@ -1,5 +1,5 @@
 import { clipWords } from "../../core/clip-words";
-import { clock, MIN } from "../../core/clock";
+import { clock, DAY, HOUR, MIN } from "../../core/clock";
 import { AGENT_SERVICE_ID, OWNER_ASKER } from "../../core/life-names";
 import { notDone } from "../../core/refused";
 import type { MessagingReads } from "../../sources/shared/chat-contract";
@@ -41,6 +41,19 @@ type Asker = Pick<SubmittedRequestForOwner, "agent" | "asker">;
 /** Whether `d` is still to be settled: open, or waiting on another card. */
 export const isPending = (d: Pick<SubmittedRequestForOwner, "state">) =>
   d.state === "open" || d.state === "waiting";
+
+/** Compact human age of a card asked at `askedAt` relative to `now` (e.g. `<1m`, `15m`, `3h`, `2d`). */
+export function cardAgeOf(askedAt: string, now: Date): string {
+  const ms = Math.max(0, now.getTime() - Date.parse(askedAt));
+  if (ms >= DAY) {
+    return `${Math.floor(ms / DAY)}d`;
+  }
+  if (ms >= HOUR) {
+    return `${Math.floor(ms / HOUR)}h`;
+  }
+  const mins = Math.floor(ms / MIN);
+  return mins < 1 ? "<1m" : `${mins}m`;
+}
 
 /**
  * The cards whose askers hear card `d` settle (his answer, its lapse, its withdrawal), `d`'s own first: `d`, and the card
@@ -380,6 +393,29 @@ export function heldNowOf(
   return held;
 }
 
+/** Follows `withdrawn.replacedBy` / `supersededBy` to the latest card that replaced `id` (never silently revising it). */
+function replacedByOf(
+  list: readonly SubmittedRequestForOwner[],
+  id: string
+): SubmittedRequestForOwner | undefined {
+  const byId = new Map(list.map((x) => [x.id, x]));
+  let cur = byId.get(id);
+  const seen = new Set<string>();
+  while (cur && !seen.has(cur.id)) {
+    seen.add(cur.id);
+    const nextId = cur.withdrawn?.replacedBy ?? cur.supersededBy;
+    if (nextId === undefined || nextId === "") {
+      break;
+    }
+    const next = byId.get(nextId);
+    if (!next) {
+      break;
+    }
+    cur = next;
+  }
+  return cur && cur.id !== id ? cur : undefined;
+}
+
 /**
  * The card a revision (`revises`) by `asker` takes the place of:
  * - For a draft card: its own open card he asked to change (`revision`, with `changed: ["edit:words"]`).
@@ -423,6 +459,25 @@ function revisedOf(
     return d;
   }
   if (!(d && isOwn && d.state === "open" && d.revision)) {
+    if (d && isOwn && d.state !== "open") {
+      const latest = replacedByOf(list, id);
+      if (latest) {
+        throw notDone(
+          `${id} was replaced by ${latest.id} (${latest.state === "open" ? "still open" : `now ${latest.state}`}); read ${latest.id} before revising or asking a new card without \`revises\`.`
+        );
+      }
+      if (d.state === "withdrawn") {
+        const why = d.withdrawn?.why;
+        throw notDone(
+          `${id} is withdrawn${why !== undefined && why !== "" ? ` (${why})` : ""}; ask a new card without \`revises\` if still needed.`
+        );
+      }
+      if (d.state === "answered") {
+        throw notDone(
+          `${id} was already answered; ask a new card without \`revises\` if still needed.`
+        );
+      }
+    }
     throw notDone(
       `${id} is no open card of yours he asked to change; read it again.`
     );
@@ -546,6 +601,12 @@ function ownRevisedOf(list: SubmittedRequestForOwner[], id: string) {
     throw notDone(`${id} is a Face ID check and cannot be revised.`);
   }
   if (!(isPending(d) || d.state === "held" || d.state === "scheduled")) {
+    const latest = replacedByOf(list, id);
+    if (latest) {
+      throw notDone(
+        `${id} was replaced by ${latest.id} (${latest.state === "open" ? "still open" : `now ${latest.state}`}); read ${latest.id} and pass \`revises: "${latest.id}"\` or ask a new card without \`revises\`.`
+      );
+    }
     throw notDone(
       `${id} is ${d.state}, no longer open; ask a new card without \`revises\` if a message is still needed.`
     );
