@@ -361,9 +361,13 @@ class SettingsMapTest {
         assertNull(SettingsMap.openingOfLink("unknown", null))
     }
 
-    @Test fun agentAccessOpensTheSamePickerInBothModes() {
+    @Test fun agentAccessOpensTheSamePickerInAllModes() {
         val access = wireSettings().setting(SettingsMap.AGENT_ACCESS)!!
-        val modes = listOf(JsonPrimitive("full") to "Full Access", JsonPrimitive("isolated") to "Isolated")
+        val modes = listOf(
+            JsonPrimitive("full") to "Full Access",
+            JsonPrimitive("ask") to "Ask me first",
+            JsonPrimitive("isolated") to "Isolated",
+        )
         assertEquals(modes, access.choices?.map { it.value to it.label })
         for ((value, label) in modes) {
             val current = access.copy(value = value)
