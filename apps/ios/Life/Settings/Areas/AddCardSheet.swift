@@ -65,7 +65,11 @@ struct AddCardSheet: View {
             problem = "Check the card number, the expiry date and the security code."
             return
         }
-        let outcome = savedCards.add([card])
+        Task { await store(card) }
+    }
+
+    private func store(_ card: PaymentCard) async {
+        let outcome = await savedCards.add([card])
         if outcome.saved == 1 {
             onSaved()
             close()
@@ -81,4 +85,8 @@ extension PaymentCard.Face {
     var name: String { "\(brand) ending \(lastFour)" }
     /// "Expires 08/29", as the card itself says it.
     var expires: String { "Expires \(expiry.typed)" }
+}
+
+extension SavedCard {
+    var displayName: String { face.name + (position > 1 ? " · Card \(position)" : "") }
 }

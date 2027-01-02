@@ -207,6 +207,7 @@ class ChatPageModelTest {
             restarted.open(remove = true)
             assertFalse(restarted.pending)
             restarted.open(saved, remove = true)
+            assertTrue(restarted.checkingDeletions)
             assertTrue(restarted.unlocked && restarted.items.isEmpty())
         } finally {
             codes.lock()

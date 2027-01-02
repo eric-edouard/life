@@ -26,7 +26,7 @@ struct ComputerScreenFillCard: View {
             if cards.count > 1 {
                 Menu {
                     ForEach(cards) { card in
-                        Button(card.face.name) { use(card) }
+                        Button(card.displayName + " · " + card.face.expires) { use(card) }
                     }
                 } label: {
                     mark.foregroundStyle(isNext ? Palette.on : Palette.fg)
@@ -72,7 +72,7 @@ struct ComputerScreenFillCard: View {
         Task {
             let words = await fill.fill {
                 await savedCards.saved.card(
-                    saved, reason: "Fill \(saved.face.name) on this page", now: savedCards.now())
+                    saved, reason: "Fill \(saved.displayName) on this page", now: savedCards.now())
             } with: {
                 await view.fillCard($0, isTapped: $1)
             }

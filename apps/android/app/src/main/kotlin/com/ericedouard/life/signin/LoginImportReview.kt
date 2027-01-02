@@ -116,10 +116,10 @@ internal fun LoginImportReviewDialog(
     var query by remember { mutableStateOf("") }
     // He picked them in the other app a moment ago; a file holds whatever it holds.
     var selectedIds by remember { mutableStateOf(if (isFile) emptySet() else parsed.candidates.map { it.id }.toSet()) }
-    var selectedCards by remember { mutableStateOf(parsed.cards.map { it.face }.toSet()) }
+    var selectedCards by remember { mutableStateOf(parsed.cards.indices.toSet()) }
     var isSaving by remember { mutableStateOf(false) }
 
-    val filteredCards = parsed.cards.map { it.face }.filter { it.name.contains(query.trim(), ignoreCase = true) }
+    val filteredCards = parsed.cards.indices.filter { parsed.cards[it].face.name.contains(query.trim(), ignoreCase = true) }
     val filtered = remember(parsed, query) {
         val q = query.trim().lowercase()
         if (q.isEmpty()) parsed.candidates else parsed.candidates.filter {
@@ -173,7 +173,10 @@ internal fun LoginImportReviewDialog(
                 }
                 LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp)) {
                     items(filteredCards, key = { it.toString() }) { card ->
-                        Choice(card.name, card.expires, card in selectedCards, isEnabled = !isSaving) { isChecked ->
+                        val face = parsed.cards[card].face
+                        val matches = parsed.cards.indices.filter { parsed.cards[it].face == face }
+                        val suffix = if (matches.size > 1) " · Card ${matches.indexOf(card) + 1}" else ""
+                        Choice(face.name + suffix, face.expires, card in selectedCards, isEnabled = !isSaving) { isChecked ->
                             selectedCards = if (isChecked) selectedCards + card else selectedCards - card
                         }
                     }
@@ -192,7 +195,7 @@ internal fun LoginImportReviewDialog(
                 onClick = {
                     isSaving = true
                     scope.launch {
-                        val outcome = savedLogins.importBatch(selectedCandidates, parsed.cards.filter { it.face in selectedCards })
+                        val outcome = savedLogins.importBatch(selectedCandidates, parsed.cards.filterIndexed { index, _ -> index in selectedCards })
                         isSaving = false
                         onComplete(outcome)
                     }

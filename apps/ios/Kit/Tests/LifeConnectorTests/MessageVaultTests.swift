@@ -323,6 +323,7 @@ private func vaultJSON(
     let file = root.appendingPathComponent("copies")
     let device = SyntheticKey()
     let recovery = VaultRecovery()
+    _ = try VaultCopies.enroll(VaultRecovery(), key: device, at: file, reason: "abandoned")
     var copies = try VaultCopies.enroll(recovery, key: device, at: file, reason: "enable")
     let page = try vaultPage("Password: syntheticviolet")
     let item = try #require(page.messages.first)
@@ -548,6 +549,7 @@ private func vaultJSON(
     await restarted.remove(nil)
     #expect(!restarted.pending)
     await restarted.remove(saved)
+    #expect(restarted.checkingDeletions)
     #expect(restarted.unlocked && restarted.items.isEmpty)
     restarted.lock()
 }

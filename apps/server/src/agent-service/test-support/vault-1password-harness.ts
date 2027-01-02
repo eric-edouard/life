@@ -34,11 +34,17 @@ export const VAULT_UNAUTHORIZED = 401;
 export const VAULT_FORBIDDEN = 403;
 export const VAULT_CONFLICT = 409;
 
-export type VaultSiteHook = (input: {
-  account?: string | undefined;
-  password: string;
-  url: string;
-}) => Promise<unknown>;
+interface Launch {
+  onBrowserLaunched: (close: () => Promise<void>) => void;
+  shouldAbort: () => boolean;
+}
+export type VaultSiteHook = (
+  input: Launch & {
+    account?: string | undefined;
+    password: string;
+    url: string;
+  }
+) => Promise<unknown>;
 
 let siteHook: VaultSiteHook | undefined;
 let enterCodeHook: ((code: string) => Promise<unknown>) | undefined;
@@ -64,7 +70,9 @@ void mock.module("../../host/site-sign-in/site-sign-in", () => ({
     account,
     password,
     url,
-  }: {
+    onBrowserLaunched,
+    shouldAbort,
+  }: Launch & {
     account?: string;
     password: string;
     url: string;
@@ -75,7 +83,13 @@ void mock.module("../../host/site-sign-in/site-sign-in", () => ({
       url,
     });
     if (siteHook !== undefined) {
-      return await siteHook({ account, password, url });
+      return await siteHook({
+        account,
+        password,
+        url,
+        onBrowserLaunched,
+        shouldAbort,
+      });
     }
     if (password !== VAULT_PASSWORD) {
       return {

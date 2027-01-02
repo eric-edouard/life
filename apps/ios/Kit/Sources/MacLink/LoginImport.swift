@@ -120,7 +120,7 @@ public enum LoginImport {
                     guard
                         let login = login(
                             address: url.absoluteString, account: basic.userName?.value ?? "",
-                            password: basic.password?.value ?? "", changedAt: item.lastModified ?? item.created)
+                            password: basic.password?.value ?? "")
                     else { continue }
                     // Two pages of one site are one login, not a duplicate.
                     if !found.contains(where: { $0.id == login.id }) { found.append(login) }
@@ -178,7 +178,11 @@ public enum LoginImport {
         var count: Int { candidates.count + cards.count }
 
         mutating func add(_ card: PaymentCard) {
-            if cards.contains(where: { $0.face == card.face }) { duplicates += 1 } else { cards.append(card) }
+            if cards.contains(where: { $0.number == card.number && $0.expiry == card.expiry }) {
+                duplicates += 1
+            } else {
+                cards.append(card)
+            }
         }
 
         mutating func add(_ login: ImportCandidate) {

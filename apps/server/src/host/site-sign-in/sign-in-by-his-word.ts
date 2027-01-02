@@ -140,14 +140,16 @@ const closeSignInSession = async (
 };
 
 /** Closes every open browser 1Password signed in (Disconnect or a new Connect); his form's stay open, and so does a finished sign-in he chose to keep, until he signs out of it. */
+const opening = new Set<() => Promise<void>>();
 const closeOnePasswordSessions = async (): Promise<void> => {
-  await Promise.all(
-    [...sessions]
+  await Promise.all([
+    ...[...opening].map((close) => close()),
+    ...[...sessions]
       .filter(([, held]) => held.connectionGeneration !== undefined)
       .map(([ref, held]) =>
         closeSignInSession(ref, { signOut: held.state !== "signedIn" })
-      )
-  );
+      ),
+  ]);
 };
 
 /** Whether 1Password was disconnected or connected anew since a sign-in under `generation` began; never for his form's. */
@@ -373,6 +375,7 @@ const signInOnCard = async (
   }
   await closeSignInSession(ref, { signOut: true });
   let lease: ProfileLease | undefined;
+  let closeOpening: (() => Promise<void>) | undefined;
   let session: SiteSession | undefined;
   const release = async (): Promise<void> => {
     await lease?.release();
@@ -397,6 +400,10 @@ const signInOnCard = async (
       account,
       onBrowserLaunched: (close): void => {
         lease?.setRevoker(close);
+        if (generation !== undefined) {
+          closeOpening = close;
+          opening.add(close);
+        }
       },
       onClosed: (): void => {
         onClosed().catch((error: unknown): void => {
@@ -405,7 +412,8 @@ const signInOnCard = async (
       },
       password,
       profileDir: lease?.dir,
-      shouldAbort: (): boolean => lease?.isRevoked() === true,
+      shouldAbort: (): boolean =>
+        lease?.isRevoked() === true || isDisconnectedSince(generation),
       url: need.url,
     });
     session = opened;
@@ -432,6 +440,7 @@ const signInOnCard = async (
       state: result.outcome,
     };
     sessions.set(ref, held);
+    if (closeOpening) opening.delete(closeOpening);
     if (held.state === "signedIn") {
       await finishSignIn(ref, held);
     } else {
@@ -443,6 +452,8 @@ const signInOnCard = async (
     await release();
     await signOutOfCard(ref);
     throw error;
+  } finally {
+    if (closeOpening) opening.delete(closeOpening);
   }
 };
 

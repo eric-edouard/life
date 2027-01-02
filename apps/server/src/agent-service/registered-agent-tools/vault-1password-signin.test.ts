@@ -489,8 +489,15 @@ describe("POST /sign-in/1password end-to-end, validation, lock and generation re
       "https://accounts.example.com/login"
     );
     let cp2Closed = false;
-    setVaultSiteHook(async () => {
+    setVaultSiteHook(async ({ onBrowserLaunched, shouldAbort }) => {
+      let stopped = false;
+      onBrowserLaunched(async () => {
+        stopped = true;
+      });
+      expect(shouldAbort()).toBe(false);
       await req(app2, "POST", "/vault/1password/disconnect", "phone");
+      expect(stopped).toBe(true);
+      expect(shouldAbort()).toBe(true);
       return {
         outcome: "signedIn",
         session: {

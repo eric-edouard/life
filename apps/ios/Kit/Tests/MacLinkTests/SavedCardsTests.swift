@@ -43,7 +43,7 @@ private func card(_ number: String = visa, _ year: Int = 2031, _ month: Int = 4,
     let items = FakeSavedLoginItems()
     let cards = SavedCards(items: items, hasPasscode: { true })
     let made = try #require(card())
-    #expect(cards.add([made, made]) == ImportBatchResult(saved: 1, updated: 0, skipped: 1, failed: 0))
+    #expect(await cards.add([made, made]) == ImportBatchResult(saved: 1, updated: 0, skipped: 1, failed: 0))
     let item = try #require(items.added.first)
     #expect(item[kSecClass as String] as? String == kSecClassGenericPassword as String)
     #expect(
@@ -59,14 +59,19 @@ private func card(_ number: String = visa, _ year: Int = 2031, _ month: Int = 4,
     items.rows = [[kSecAttrAccount as String: account, kSecValuePersistentRef as String: Data("a".utf8)]]
     let saved = try #require(cards.list().first)
     #expect(saved.face == made.face)
-    #expect(cards.add([made]).skipped == 1)
 
     let secret = try #require(item[kSecValueData as String] as? Data)
     items.password = String(bytes: secret, encoding: .utf8)
+    #expect(await cards.add([made]).skipped == 1)
     let read = await cards.card(saved, reason: "Pay", now: now)
     #expect(read?.number == visa && read?.code == "123" && read?.holder == "Sam Made-Up")
     #expect(items.reads.first?[kSecUseAuthenticationContext as String] != nil)
 
+    items.unavailable.withLock { $0 = true }
+    #expect(!cards.delete(saved))
+    #expect(cards.available() == nil)
+    #expect(SavedLogins(items: items).available() == nil)
+    items.unavailable.withLock { $0 = false }
     #expect(cards.delete(saved))
     #expect(items.deleted.first?[kSecValuePersistentRef as String] as? Data == saved.ref)
 }
@@ -74,10 +79,10 @@ private func card(_ number: String = visa, _ year: Int = 2031, _ month: Int = 4,
 @MainActor @Test func noPasscodeOrACancelledFaceIDGivesNoCard() async throws {
     let items = FakeSavedLoginItems()
     let made = try #require(card())
-    #expect(SavedCards(items: items, hasPasscode: { false }).add([made]).failed == 1)
+    #expect(await SavedCards(items: items, hasPasscode: { false }).add([made]).failed == 1)
     #expect(items.added.isEmpty)
     items.readFailure = errSecUserCanceled
-    let saved = SavedCard(face: made.face, ref: Data("a".utf8))
+    let saved = SavedCard(face: made.face, ref: Data("a".utf8), position: 1)
     #expect(await SavedCards(items: items, hasPasscode: { true }).card(saved, reason: "Pay", now: now) == nil)
 }
 
@@ -105,6 +110,27 @@ private func card(_ number: String = visa, _ year: Int = 2031, _ month: Int = 4,
     #expect(parsed.cards.map(\.number) == [visa])
     #expect(parsed.cards.first?.code == nil)
     #expect(parsed.candidates.isEmpty && parsed.rejected == 2 && parsed.duplicates == 1)
+}
+
+@MainActor @Test func matchingCardLabelsHaveDistinctReferences() async throws {
+    let items = FakeSavedLoginItems()
+    let store = SavedCards(items: items, hasPasscode: { true })
+    let first = try #require(card())
+    let second = try #require(card("4000000000024242"))
+    let cards = [first, second]
+    #expect(await store.add(cards).saved == 2)
+    items.rows = items.added.enumerated().map { index, row in
+        [
+            kSecAttrAccount as String: row[kSecAttrAccount as String]!,
+            kSecValuePersistentRef as String: Data([UInt8(index)]),
+        ]
+    }
+    let rows = store.list()
+    #expect(rows.map(\.position) == [1, 2])
+    #expect(Set(rows.map(\.id)).count == 2)
+    let last = try #require(rows.last)
+    #expect(store.delete(last))
+    #expect(items.deleted.first?[kSecValuePersistentRef as String] as? Data == Data([1]))
 }
 
 @Test func anExpiryIsReadAsItIsTyped() throws {

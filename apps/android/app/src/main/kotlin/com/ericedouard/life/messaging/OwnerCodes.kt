@@ -87,6 +87,8 @@ internal class OwnerCodes(
         private set
     var needsKey by mutableStateOf(false)
         private set
+    var checkingDeletions by mutableStateOf(false)
+        private set
     var pending by mutableStateOf(false)
         private set
     var failure by mutableStateOf<String?>(null)
@@ -141,6 +143,7 @@ internal class OwnerCodes(
         linked = emptyList()
         hasRecoveryKey = false
         enabled = false
+        checkingDeletions = false
         pending = false
         failure = null
     }
@@ -178,6 +181,7 @@ internal class OwnerCodes(
                     if (journal != null) {
                         saved = journal.saves.records.mapNotNull { record -> journal.labels[record.id]?.let { Item(it, record) } }
                         pending = journal.pending != null
+                        checkingDeletions = journal.saves.deleted.isNotEmpty()
                     }
                 }
                 refresh(session)
@@ -375,14 +379,22 @@ internal class OwnerCodes(
                             check(item == null)
                             return@withContext
                         }
-                        if (host != null && local != null) check(host.vault == local.saves.vault)
-                        val journal = local ?: run {
+                        val journal = local?.takeUnless {
+                            val mismatch = host != null && host.vault != it.saves.vault
+                            check(!mismatch || it.isEmpty)
+                            mismatch
+                        } ?: run {
                             if (host != null && code == null) {
+                                recoveryCode = null
                                 needsKey = true
                                 return@withContext
                             }
                             if (host == null && !save) return@withContext
-                            val recovery = code?.let { VaultRecovery.from(it) } ?: VaultRecovery()
+                            if (host == null && !acknowledged) {
+                                recoveryCode = VaultRecovery().code
+                                return@withContext
+                            }
+                            val recovery = VaultRecovery.from(checkNotNull(if (host == null) recoveryCode else code))
                             if (host != null) {
                                 check(host.vault == recovery.identity)
                                 host.records.forEach { recovery.restore(it.decoded()) }
@@ -401,6 +413,7 @@ internal class OwnerCodes(
                             items = items.filterNot { it.id == item?.id }
                         }
                         pending = journal.pending != null
+                        checkingDeletions = journal.saves.deleted.isNotEmpty()
                         if (acknowledged || host != null) {
                             kept.writeText(key.identity)
                             recoveryCode = null
@@ -429,6 +442,7 @@ internal class OwnerCodes(
                                 }
                                 checkVisit()
                                 pending = journal.pending != null
+                                checkingDeletions = false
                             }
                             try {
                                 sync()

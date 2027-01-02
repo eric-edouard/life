@@ -164,7 +164,7 @@ private fun expires(month: YearMonth) = "Expires %02d/%02d".format(java.util.Loc
 
 internal val PaymentCard.Face.name get() = cardName(brand, lastFour)
 internal val PaymentCard.Face.expires get() = expires(expiry)
-internal val SavedCard.name get() = cardName(brand, lastFour)
+internal val SavedCard.name get() = cardName(brand, lastFour) + if (position > 1) " · Card $position" else ""
 internal val SavedCard.expires get() = expires(YearMonth.parse(expiry))
 
 /** "2 logins and 1 card", leaving out what there is none of. */
