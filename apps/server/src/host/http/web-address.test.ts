@@ -12,6 +12,7 @@ import { parseJsonlLine } from "../../core/jsonl";
 import { SECRET_DIRS, writePrivate } from "../../core/secret";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { SCOPE } from "../connector/oauth";
+import { readReachStep } from "../setup/shared-setup-facts";
 import type { Verify } from "./auth";
 import { admittedPort } from "./auth";
 import { createStatusReads, setupLines } from "./status-reads";
@@ -696,7 +697,17 @@ test("web-address-change: replay a lost reservation, repair a healthy single-nam
         .privateKey.export({ format: "pem", type: "pkcs8" })
         .toString()
     );
+    const origin = `https://${original}`;
+    expect(readReachStep(new Date(), origin).state).toBe("unknown");
     writePrivate(certPath, makeCert([original, domain]));
+    const expiry = new Date(webAddressStatus().expires ?? "");
+    expect(readReachStep(new Date(expiry.getTime() - 1), origin).state).toBe("done");
+    expect(readReachStep(expiry, origin).state).toBe("broken");
+    expect(readReachStep(expiry, "https://tunnel.example")).toEqual({
+      isTested: false,
+      state: "done",
+    });
+    expect(readReachStep(expiry, "http://127.0.0.1").state).toBe("needed");
     relay.mockResolvedValueOnce({ error: "malformed request" });
     expect(await change()).toEqual({ refused: "malformed request" });
     expect(readWebAddressState().pendingName).toBeUndefined();

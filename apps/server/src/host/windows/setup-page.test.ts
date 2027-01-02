@@ -1395,10 +1395,16 @@ test.skipIf(!browser)(
       status = {
         address: "https://abcdef2345.hostedbyme.app",
         canChange: true,
+        expires: new Date(Date.now() - 86_400_000).toISOString(),
       };
       answer = { refused: "too many requests" };
       await page.goto("about:blank");
       await page.goto(setupPageUrlOf(setup.url, "address"));
+      await says("Certificate expired.");
+      expect(await page.locator("[data-copy-text]").count()).toBe(0);
+      await captureOf(page, "windows-address-expired");
+      status = { ...status, expires: new Date(Date.now() + 86_400_000).toISOString() };
+      await page.locator("[data-retry-web]").click();
       await says("Current address. Nothing to do.");
       await page.getByText("Pick my own").click();
       await page.keyboard.type("meadow");

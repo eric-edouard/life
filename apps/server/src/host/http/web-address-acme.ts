@@ -12,6 +12,7 @@ import { errorOf } from "../../core/log-line";
 import { SECRET_DIRS, writePrivate } from "../../core/secret";
 import { thrownErrorOf } from "../../core/thrown-error";
 import { acmeAnswers, askWebRelay } from "../connector/mac-link";
+import { WEB_ADDRESS_CERT, WEB_ADDRESS_STATE } from "../connector/web-address-status";
 import type { ParsedRelayAnswer, WebAddressState } from "./web-address-rules";
 import {
   certificateCoversNames,
@@ -25,19 +26,17 @@ import {
 const DIR = SECRET_DIRS.webAddress;
 const ACCOUNT_KEY = join(DIR, "account.key");
 const TLS_KEY = join(DIR, "tls.key");
-export const WEB_ADDRESS_CERT = join(DIR, "cert.pem");
-const STATE = join(DIR, "state.json");
 const CERT_SPOTTER = "https://api.certspotter.com/v1/issuances";
 const TRANSPARENCY_TIMEOUT_MS = 15_000;
 export const TLS_PORT_FAILED = "the TLS port: ";
 
 export const readWebAddressState = (): WebAddressState =>
-  existsSync(STATE)
-    ? State.parse(JSON.parse(readFileSync(STATE, "utf-8")))
+  existsSync(WEB_ADDRESS_STATE)
+    ? State.parse(JSON.parse(readFileSync(WEB_ADDRESS_STATE, "utf-8")))
     : {};
 
 export const writeWebAddressState = (next: WebAddressState) =>
-  writePrivate(STATE, JSON.stringify(next, null, 2));
+  writePrivate(WEB_ADDRESS_STATE, JSON.stringify(next, null, 2));
 
 const BASE32 = "abcdefghijklmnopqrstuvwxyz234567";
 
@@ -111,11 +110,6 @@ export const coversNames = (pem: string, names: string[]): boolean => {
     return false;
   }
 };
-
-export const readWebAddressCertInfo = () =>
-  existsSync(WEB_ADDRESS_CERT)
-    ? acmeCrypto.readCertificateInfo(readFileSync(WEB_ADDRESS_CERT, "utf-8"))
-    : undefined;
 
 const tlsOf = () => ({
   cert: readFileSync(WEB_ADDRESS_CERT, "utf-8"),

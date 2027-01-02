@@ -21,6 +21,7 @@ import { Overview } from "../../wire/overview";
 import { FIXED_MAC_STEPS } from "../../wire/settings/mac-step-catalog";
 import { readOrCreateHostId } from "../backups/move-lease";
 import { bridgeChecksNow } from "../bridges/bridge-check";
+import { remoteOf } from "../connector/web-address-status";
 import { integrationHealthOf } from "../integrations/integration-health";
 import type {
   Integration,
@@ -45,7 +46,6 @@ import {
   coveredMsOf,
   createOverview,
   OVERVIEW_READS,
-  remoteOf,
   watcherOf,
 } from "./read-overview";
 
@@ -519,7 +519,8 @@ test("outside access is on only at Life's own address with a live certificate", 
     remoteOf("https://made-up.example", own, now),
     remoteOf("https://made-up.example", { ...own, expires: ago(24) }, now),
     remoteOf("https://another.example", own, now),
-  ]).toEqual(["none", "none", "on", "stopped", undefined]);
+    remoteOf(own.address, { ...own, expires: "unreadable" }, now),
+  ]).toEqual(["none", "none", "on", "stopped", undefined, undefined]);
 });
 
 /** What a Windows PC shows, from its own descriptors through the builders Life runs: only its saved counts are made up. */

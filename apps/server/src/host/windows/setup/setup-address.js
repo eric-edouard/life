@@ -34,20 +34,15 @@ const hasAddress = (/** @type {WebState} */ S) => isSet(S.web?.address);
 /** Whether a web address is absent, still provisioning, live, or has an expired certificate.
  * @param {WebStatus | null | undefined} web
  * @param {number} [now]
- * @returns {"absent" | "expired" | "pending" | "ready"} */
+ * @returns {"absent" | "expired" | "pending" | "ready" | "unknown"} */
 export function webAddressStateOf(web, now = pageNow()) {
-  const address = isSet(web?.address) ? (web?.address ?? null) : null;
-  const pendingName = isSet(web?.pendingName)
-    ? (web?.pendingName ?? null)
-    : null;
-  if (address === null) {
-    return pendingName !== null ? "pending" : "absent";
+  if (!isSet(web?.address)) {
+    return isSet(web?.pendingName) ? "pending" : "absent";
   }
-  if (!isSet(web?.expires)) {
-    return "pending";
-  }
-  const expiresAt = Date.parse(web?.expires ?? "");
-  return Number.isFinite(expiresAt) && expiresAt > now ? "ready" : "expired";
+  if (!isSet(web?.expires)) return "pending";
+  const until = Date.parse(web?.expires ?? "");
+  if (!Number.isFinite(until)) return "unknown";
+  return until > now ? "ready" : "expired";
 }
 /** The address once it has a live certificate, so it answers from outside. */
 const readyAddress = (/** @type {WebState} */ S) =>
@@ -61,8 +56,9 @@ const isPicking = (/** @type {WebState} */ S) =>
   S.web !== null &&
   S.webPhase === "picking" &&
   !isPending(S) &&
-  webAddressStateOf(S.web) !== "expired" &&
-  (!hasAddress(S) || S.web.canChange === true);
+  (!hasAddress(S) ||
+    (S.web.canChange === true &&
+      (S.webOwn || webAddressStateOf(S.web) === "ready")));
 
 /** The address is on its way, or its first read failed (Life restarts for a few seconds after a source is added): its
  * status is worth reading again. */
@@ -89,7 +85,7 @@ const isWellFormed = (name) =>
 
 export const addressAnswerOf = (/** @type {WebState} */ S) => {
   if (!isPicking(S)) {
-    return "Done";
+    return webAddressStateOf(S.web) === "expired" ? "Close" : "Done";
   }
   if (!S.webOwn) {
     return hasAddress(S) ? "Done" : "Continue";
@@ -277,16 +273,16 @@ const afterHtml = (/** @type {WebState} */ S) => {
   const status = webAddressStateOf(S.web);
   if (isPending(S)) {
     const address = S.web?.address ?? "";
-    const hasActive = address !== "" && status !== "expired";
+    const hasActive = status === "ready";
     // The address that works now stays at hand: only it can be copied.
     return `${top("Finishing your new address", `Setting up ${S.web?.pendingName}${SUFFIX} in the background.${hasActive ? " Your existing address stays active." : ""}`)}${hasActive ? `<div class="tile">${addressLine(nameHtml(labelOf(address)))}<div class="web-status">${good("Current address.")}${copyChip(address)}</div></div>` : ""}`;
   }
   if (status === "expired") {
     const address = S.web?.address ?? "";
-    return `${top("Web address stopped", "This address’s certificate expired, so apps can’t reach this PC from outside. Life renews it automatically when it can.")}<div class="tile">${addressLine(nameHtml(labelOf(address)))}<div class="web-status">${bad("Certificate expired.")}<button type="button" class="chip" data-retry-web>Check again</button></div>${whyLine(S.web?.renewFailed)}</div>`;
+    return `${top("Web address stopped", "This address’s certificate expired. Life renews it automatically while this PC is online.")}<div class="tile">${addressLine(nameHtml(labelOf(address)))}<div class="web-status">${bad("Certificate expired.")}<button type="button" class="chip" data-retry-web>Check again</button></div></div>`;
   }
   const ready = readyAddress(S);
-  if (S.webPhase === "later" && hasAddress(S) && S.web?.canChange === true) {
+  if (S.webPhase === "later" && ready && S.web?.canChange === true) {
     return `${top("Couldn’t finish the rename yet", "Your existing address still works. You can try again now or come back later.")}<div class="chips chips-start">${chip("again", "Try again")}</div>`;
   }
   if (ready !== null && ready !== undefined) {
@@ -305,8 +301,8 @@ const afterHtml = (/** @type {WebState} */ S) => {
 
 /** The page's body under its mark. */
 export const addressHtml = (/** @type {WebState} */ S) => {
-  if (S.web === null) {
-    const isFailed = S.webState === "failed";
+  if (S.web === null || webAddressStateOf(S.web) === "unknown") {
+    const isFailed = S.web !== null || S.webState === "failed";
     return `${top("Your Life’s web address", "You can close this page and choose an address later from setup.")}<div class="tile"><div class="web-status" role="status">${isFailed ? `${bad("Life couldn’t read the address.")}<button type="button" class="chip" data-retry-web>Try again</button>` : spin + say("Checking…")}</div></div>`;
   }
   return isPicking(S) ? pickingHtml(S) : afterHtml(S);

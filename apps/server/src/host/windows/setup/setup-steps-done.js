@@ -55,7 +55,7 @@ export function doneStepHtml({ S, aiIntegration, hasEnabledSources }) {
   } else if (webExpired) {
     webRow =
       '<div class="kv"><span>Web address</span><span class="web-val"><span class="flag">Certificate expired</span><button type="button" class="chip sm" data-retry-web>Check again</button></span></div>';
-  } else if (state.webState === "failed") {
+  } else if (webStatus === "unknown" || state.webState === "failed") {
     webRow =
       '<div class="kv"><span>Web address</span><span class="web-val"><span class="flag">Couldn’t check</span><button type="button" class="chip sm" data-retry-web>Retry</button></span></div>';
   } else if (state.webState === "loaded") {
@@ -115,7 +115,7 @@ export function doneStepHtml({ S, aiIntegration, hasEnabledSources }) {
               step: "backup",
               title: "Turn on encrypted backup",
             }
-          : !webExpired &&
+          : webStatus === "ready" &&
               state.web?.canChange === true &&
               (state.web.pendingName ?? "") === ""
             ? {

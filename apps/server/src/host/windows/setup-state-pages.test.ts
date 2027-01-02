@@ -497,6 +497,7 @@ test("a name on its way sits beside the address that works, and only that one ca
   const renaming = openAddress({
     address: "https://abcdef2345.hostedbyme.app",
     canChange: true,
+    expires: futureExpiry(),
     pendingName: "garden",
   });
   expect(renaming).toContain("Setting up garden.hostedbyme.app");
@@ -516,55 +517,24 @@ test("a name on its way sits beside the address that works, and only that one ca
 
 test("expired web address certificates never claim online or ready, never spin, and recover on recheck", async () => {
   const fixedNow = Date.parse("2027-01-02T12:00:00Z");
+  const address = "https://garden.hostedbyme.app";
   expect(webAddressStateOf(null, fixedNow)).toBe("absent");
-  expect(
-    webAddressStateOf({ address: null, name: "abc.hostedbyme.app" }, fixedNow)
-  ).toBe("absent");
-  expect(
-    webAddressStateOf({ address: null, pendingName: "garden" }, fixedNow)
-  ).toBe("pending");
-  expect(
-    webAddressStateOf(
-      { address: "https://garden.hostedbyme.app", expires: null },
-      fixedNow
-    )
-  ).toBe("pending");
-  expect(
-    webAddressStateOf(
-      {
-        address: "https://garden.hostedbyme.app",
-        expires: "2027-01-02T12:00:01Z",
-      },
-      fixedNow
-    )
-  ).toBe("ready");
-  expect(
-    webAddressStateOf(
-      {
-        address: "https://garden.hostedbyme.app",
-        expires: "2027-01-02T12:00:00Z",
-      },
-      fixedNow
-    )
-  ).toBe("expired");
-  expect(
-    webAddressStateOf(
-      {
-        address: "https://garden.hostedbyme.app",
-        expires: "2027-01-01T00:00:00Z",
-      },
-      fixedNow
-    )
-  ).toBe("expired");
-  expect(
-    webAddressStateOf(
-      {
-        address: "https://garden.hostedbyme.app",
-        expires: "not-a-date",
-      },
-      fixedNow
-    )
-  ).toBe("expired");
+  expect(webAddressStateOf({ address: null, name: "abc.hostedbyme.app" }, fixedNow)).toBe("absent");
+  expect(webAddressStateOf({ address: null, pendingName: "garden" }, fixedNow)).toBe("pending");
+  const statusOf = (expires: string | null) =>
+    webAddressStateOf({ address, expires }, fixedNow);
+  expect(statusOf(null)).toBe("pending");
+  expect(statusOf("2027-01-02T12:00:01Z")).toBe("ready");
+  expect(statusOf("2027-01-02T12:00:00Z")).toBe("expired");
+  expect(statusOf("2027-01-01T00:00:00Z")).toBe("expired");
+  expect(statusOf("not-a-date")).toBe("unknown");
+  const unread = openAddress({ address, expires: "not-a-date" });
+  expect(unread).toContain("Life couldn’t read the address.");
+  expect(unread).not.toContain("Certificate expired.");
+  expect(unread).not.toContain("data-copy-text");
+  const awaiting = openAddress({ address, expires: null, canChange: true });
+  expect(awaiting).not.toContain("data-copy-text");
+  expect(awaiting).not.toContain("Current address.");
 
   const expiredAt = pastExpiry();
   // Fixed custom address with expired certificate cannot claim online or spin.
@@ -575,13 +545,13 @@ test("expired web address certificates never claim online or ready, never spin, 
   });
   expect(expiredFixed).toContain("Web address stopped");
   expect(expiredFixed).toContain("Certificate expired.");
-  expect(expiredFixed).toContain("ACME server unreachable");
+  expect(expiredFixed).not.toContain("ACME server unreachable");
   expect(expiredFixed).toContain("data-retry-web");
   expect(expiredFixed).not.toContain("Your Life is online");
   expect(expiredFixed).not.toContain("Secure and reachable.");
   expect(expiredFixed).not.toContain('<span class="spin">');
   expect(expiredFixed).not.toContain("data-copy-text");
-  expect(stepAnswerOf("address", { S })).toBe("Done");
+  expect(stepAnswerOf("address", { S })).toBe("Close");
   expect(isWebAddressSettling(S)).toBe(true);
 
   // Random address (canChange: true) with expired certificate cannot claim Current address / Nothing to do.

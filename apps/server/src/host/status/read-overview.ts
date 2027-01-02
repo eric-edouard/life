@@ -22,6 +22,8 @@ import {
   readSatelliteDesiredPaused,
   readSatelliteStatus,
 } from "../connector/satellite-status";
+import type { ReadWebAddress } from "../connector/web-address-status";
+import { remoteOf } from "../connector/web-address-status";
 import { HALF_STARTED, hasGatewayStartFailed } from "../health/gateway-start";
 import type { Integration } from "../integrations/integrations";
 import { isPendantPaired, pendantChoiceOf } from "../integrations/integrations";
@@ -52,8 +54,8 @@ import {
   sourceControlOf,
 } from "./overview-controls";
 import { headlineOf } from "./overview-headline";
-import type { OverviewReads, ReadWebAddress } from "./overview-reads";
-import { OVERVIEW_READS, remoteOf } from "./overview-reads";
+import type { OverviewReads } from "./overview-reads";
+import { OVERVIEW_READS } from "./overview-reads";
 import { satelliteOverviewOf } from "./overview-satellite";
 import {
   durationWordsOf,
@@ -68,7 +70,6 @@ export {
   connectionsOf,
   coveredMsOf,
   OVERVIEW_READS,
-  remoteOf,
   watcherOf,
 } from "./overview-reads";
 export { satelliteOverviewOf } from "./overview-satellite";

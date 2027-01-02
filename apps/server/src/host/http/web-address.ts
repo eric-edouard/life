@@ -13,6 +13,10 @@ import { setSettings } from "../../core/settings";
 import { thrownErrorOf } from "../../core/thrown-error";
 import { text } from "../connector/connector-http";
 import { macLinkAddress } from "../connector/mac-link";
+import {
+  readWebAddressCertInfo,
+  WEB_ADDRESS_CERT,
+} from "../connector/web-address-status";
 import { recordOwnerChange } from "../health/owner-changes";
 import { writeConnectorOriginPolicy } from "../health/update-checks-policy";
 import { isBeforeWriteBoundary } from "../updates/recovery-handshake";
@@ -27,13 +31,11 @@ import {
   nameToAsk,
   randomNameOf,
   readAccountUri,
-  readWebAddressCertInfo,
   readWebAddressState,
   serveSafely,
   setWebAddressServer,
   TLS_PORT_FAILED,
   watchTransparencyIfDue,
-  WEB_ADDRESS_CERT,
   withCertificate,
   writeWebAddressState,
 } from "./web-address-acme";

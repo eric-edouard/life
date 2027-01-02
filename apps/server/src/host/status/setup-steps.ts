@@ -352,7 +352,7 @@ const readFacts = async (
         ? { state: "skipped", undo: { key: "host.neverSleep", value: true } }
         : done(true),
     // No `unlock`: it is set up on the phone, which keeps the password, so nothing here is left undone or broken.
-    reach: readReachStep(),
+    reach: readReachStep(now),
     backup: backup ?? unknown,
     how_far_back: howFarBackStepOf(
       current.backfillFrom,
