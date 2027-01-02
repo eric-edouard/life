@@ -9,7 +9,7 @@ code:
   - apps/server/src/host/http/live-voice-routes.ts
 ---
 
-When a paired phone or Mac app opens `GET /live-voice/conversation` over the Mac link, Life opens one connection to the provider the owner chose, Google Gemini or OpenAI, with his own key. It passes Life's voice prompt (`prompts/live-voice.v4.md`) and the last six exchanges of the Life chat, and closes the connection when the conversation ends. The phone never holds the key.
+When a paired phone or Mac app opens `GET /live-voice/conversation` over the Mac link, Life opens one connection to the provider the owner chose, Google Gemini or OpenAI, with his own key. It passes Life's voice prompt (`prompts/live-voice.v5.md`) and the last six exchanges of the Life chat, and closes the connection when the conversation ends. The phone never holds the key.
 
 One conversation runs at a time. Opening another replaces the current one.
 

@@ -22,7 +22,7 @@ import { readLifeConversation } from "../life-thread/life-thread";
 // It leaves for the voice's provider (SECURITY.md): nothing here but his prompt, his recent chat with
 // Life and the names one he said aloud sounds like (`lookUpNameForVoice`): never a list of his contacts.
 
-export const LIVE_VOICE_PROMPT = "live-voice.v4";
+export const LIVE_VOICE_PROMPT = "live-voice.v5";
 
 const CONTEXT_TIMEOUT_MS = 1_500;
 const MAX_EXCHANGES = 6;
