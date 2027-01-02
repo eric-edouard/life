@@ -39,6 +39,7 @@ import { hostPlatform } from "../platform/host-platform";
 import * as neverSleep from "../platform/never-sleep";
 import * as unlockMac from "../platform/unlock-mac";
 import * as voice from "../processes/voice";
+import { retryFailedSpeech } from "../processes/voice-recognition";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
 import { readSettingsView } from "../setup/settings-view";
 import { clearDisplayProbes } from "./display-probes";
@@ -690,6 +691,31 @@ test("settings-backup-restarts-voice: pausing the backup and taking it up again 
     started.mockRestore();
     jobs.mockRestore();
     writeSettings(SETTINGS, before);
+  }
+});
+
+test("settings-speech-try-again: only his yes asks voice start to retry failed speech", async (): Promise<void> => {
+  const started = spyOn(voice, "voiceStart").mockResolvedValue({});
+  const jobs = spyOn(voice, "hasVoiceJobs").mockReturnValue(true);
+  try {
+    const save = (value: boolean) =>
+      changeSetting(
+        [{ key: "voice.speechModelsConsent", value }],
+        "test",
+        "tap",
+        { by: "tap" }
+      );
+    await save(true);
+    await save(true);
+    await save(false);
+    expect(started.mock.calls.map(([, o]) => o?.retryFailedSpeech)).toEqual([
+      retryFailedSpeech,
+      retryFailedSpeech,
+      undefined,
+    ]);
+  } finally {
+    started.mockRestore();
+    jobs.mockRestore();
   }
 });
 

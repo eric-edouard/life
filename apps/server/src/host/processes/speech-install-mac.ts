@@ -16,7 +16,8 @@ import {
 } from "../platform/speech-install";
 
 // The speech service's install on the Mac, inside its own launchd job: every start runs it, both steps no-ops once
-// done, offline too. launchd starts a job that stopped again, which is what retries a failure; a new choice restarts it.
+// done, offline too. launchd starts a job that stopped again, which is what retries a failure; a new choice or his Try again
+// (`retryFailedSpeech`) restarts it.
 
 const GB = 1024 ** 3;
 /** What `app.py download` fetches, in bytes, from the pinned revisions: the speaker model alone, or also the language,
