@@ -2,13 +2,13 @@ package com.ericedouard.life.cards
 
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import com.ericedouard.life.answers.CardNotices
 import com.ericedouard.life.answers.CardsSnapshot
 import com.ericedouard.life.answers.DraftReadyNotification
 import com.ericedouard.life.answers.PushLevel
 import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.answers.SaidOutcome
 import com.ericedouard.life.connector.TokenStore
-import com.ericedouard.life.push.CardNotices
 import kotlinx.serialization.json.Json
 
 /** The cards this phone has seen decided, on disk among what belongs to the pairing (`PairingStore.OF_PAIRING`): refs, never

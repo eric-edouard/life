@@ -51,8 +51,8 @@ import com.ericedouard.life.settings.ComputerState
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.TryAgain
+import com.ericedouard.life.settings.isMyConversationsChosen
 import com.ericedouard.life.settings.phone.PendantSettingsRows
-import com.ericedouard.life.settings.phone.isMyConversationsChosen
 import com.ericedouard.life.shell.Page
 import kotlinx.coroutines.delay
 import com.ericedouard.life.thread.GroupedThreadRequestRow

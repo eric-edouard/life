@@ -1,6 +1,5 @@
-package com.ericedouard.life.connection
+package com.ericedouard.life.connector
 
-import com.ericedouard.life.connector.LifeError
 import kotlinx.serialization.Serializable
 
 /**

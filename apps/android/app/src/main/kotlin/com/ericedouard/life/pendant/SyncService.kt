@@ -20,7 +20,7 @@ import android.os.PowerManager
 import com.ericedouard.life.connector.MainScreenIntent
 import com.ericedouard.life.R
 import com.ericedouard.life.Store
-import com.ericedouard.life.connection.ComputerReach
+import com.ericedouard.life.connector.ComputerReach
 import com.ericedouard.life.location.LocationRecorder
 import com.ericedouard.life.location.mayLocate
 import com.ericedouard.life.connector.HeartbeatConstants

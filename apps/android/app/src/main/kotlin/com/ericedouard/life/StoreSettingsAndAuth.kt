@@ -9,8 +9,8 @@ import com.ericedouard.life.answers.HostUnlock
 import com.ericedouard.life.answers.answerRequestForOwner
 import com.ericedouard.life.answers.submitTypedMessage
 import com.ericedouard.life.cards.CardTaps
-import com.ericedouard.life.connection.ComputerReach
 import com.ericedouard.life.connection.ReachStore
+import com.ericedouard.life.connector.ComputerReach
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.livevoice.LifeLiveVoiceTransport
@@ -20,10 +20,10 @@ import com.ericedouard.life.push.FirebaseToken
 import com.ericedouard.life.push.PushToken
 import com.ericedouard.life.push.hasPlayServices
 import com.ericedouard.life.settings.hub.LiveVoiceCache
+import com.ericedouard.life.settings.DiagnosticConsent
 import com.ericedouard.life.settings.SettingsMap
 import com.ericedouard.life.settings.SettingsModel
 import com.ericedouard.life.settings.items
-import com.ericedouard.life.settings.phone.DiagnosticConsent
 import com.ericedouard.life.connector.PhoneReport
 import com.ericedouard.life.settings.text
 import com.ericedouard.life.signin.AdminRuns

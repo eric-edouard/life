@@ -66,7 +66,7 @@ import java.time.ZoneId
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.ericedouard.life.settings.privacy.BACKUP
-import com.ericedouard.life.settings.phone.isMyConversationsChosen
+import com.ericedouard.life.settings.isMyConversationsChosen
 
 /** How long a toast with Undo stays. */
 private const val UNDO_MILLIS = 8_000L

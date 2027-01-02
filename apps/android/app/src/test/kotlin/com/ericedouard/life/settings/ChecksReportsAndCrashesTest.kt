@@ -28,8 +28,6 @@ import com.ericedouard.life.shell.Tab
 import com.ericedouard.life.shell.TabbedPages
 import com.ericedouard.life.settings.phone.AndroidDeviceSignals
 import com.ericedouard.life.settings.phone.CrashAndErrorReporter
-import com.ericedouard.life.settings.phone.CrashOutbox
-import com.ericedouard.life.settings.phone.DiagnosticConsent
 import com.ericedouard.life.settings.phone.DiagnosticSanitizer
 import com.ericedouard.life.settings.phone.DiagnosticsReport
 import com.ericedouard.life.settings.phone.HeartbeatBuild

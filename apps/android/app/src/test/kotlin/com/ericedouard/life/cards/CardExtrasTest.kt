@@ -9,7 +9,11 @@ import com.ericedouard.life.answers.RatingMark
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.RequestForOwnerGroup
 import com.ericedouard.life.answers.RequestThreadItem
+import com.ericedouard.life.answers.TypedName
 import com.ericedouard.life.answers.answer
+import com.ericedouard.life.answers.namingPeople
+import com.ericedouard.life.answers.partyDisambiguationLine
+import com.ericedouard.life.answers.typedName
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.MCPClient

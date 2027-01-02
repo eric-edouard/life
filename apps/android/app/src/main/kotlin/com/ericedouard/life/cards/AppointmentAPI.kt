@@ -15,8 +15,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import com.ericedouard.life.answers.Appointment
 import com.ericedouard.life.connector.LifeAPI
-import com.ericedouard.life.push.Appointment
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.failingAsLifeError
 

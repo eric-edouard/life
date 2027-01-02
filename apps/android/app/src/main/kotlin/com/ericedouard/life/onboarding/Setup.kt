@@ -6,9 +6,9 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.ericedouard.life.App
-import com.ericedouard.life.settings.phone.DiagnosticConsent
+import com.ericedouard.life.settings.DiagnosticConsent
 import com.ericedouard.life.connector.PhoneReport
-import com.ericedouard.life.settings.phone.RecordingPrivacyChoice
+import com.ericedouard.life.settings.RecordingPrivacyChoice
 
 /** One thing the phone asks for at setup. A feature adds its own: a class in its package, listed in `App.setup`. */
 interface SetupStep {

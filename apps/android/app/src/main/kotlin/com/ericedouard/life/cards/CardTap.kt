@@ -1,9 +1,9 @@
 package com.ericedouard.life.cards
 
-import com.ericedouard.life.push.CardNotices
-
+import android.net.Uri
 import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.Answers
+import com.ericedouard.life.answers.CardNotices
 import com.ericedouard.life.answers.CardNotification
 import com.ericedouard.life.answers.CardsSnapshot
 import com.ericedouard.life.answers.DraftReadyNotification
@@ -16,8 +16,17 @@ import kotlinx.coroutines.delay
 
 /** A button tapped on a card's notification: under which pairing it was made, and the version of the card it showed. */
 data class CardTap(val pairingId: String, val ref: String, val version: String, val action: String) {
-    companion object
+    companion object {
+        const val WORDS = "words"
+    }
 }
+
+/** All a tap is, in its intent's address: two taps never share one, so none is ever answered with another's version. */
+val CardTap.uri: Uri
+    get() = Uri.Builder().scheme("life-card").authority("tap").appendPath(pairingId).appendPath(ref).appendPath(version).appendPath(action).build()
+
+fun CardTap.Companion.of(uri: Uri): CardTap? =
+    uri.pathSegments.takeIf { uri.scheme == "life-card" && it.size == 4 }?.let { (pairingId, ref, version, action) -> CardTap(pairingId, ref, version, action) }
 
 /**
  * Whether the phone is unlocked, or is so within three seconds: a button tapped on the lock screen reaches the app as his PIN

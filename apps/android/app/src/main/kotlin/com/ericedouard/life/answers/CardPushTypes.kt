@@ -1,13 +1,5 @@
-package com.ericedouard.life.push
+package com.ericedouard.life.answers
 
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import com.ericedouard.life.answers.DraftReadyNotification
-import com.ericedouard.life.answers.Party
-import com.ericedouard.life.answers.PushLevel
-import com.ericedouard.life.answers.RequestThreadItem
-import com.ericedouard.life.answers.SaidOutcome
-import com.ericedouard.life.answers.WireInstant
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -43,16 +35,6 @@ interface CardNotices {
         /** In a version's place: his answer left, and the phone ended the app before it heard how it went. */
         const val UNDER_WAY = ""
     }
-}
-
-/** One per loudness, so each is his to change in Android's settings, Do Not Disturb included. */
-internal fun cardChannel(manager: NotificationManager, level: PushLevel): String {
-    val (name, importance) = when (level) {
-        PushLevel.NONE, PushLevel.PASSIVE -> "Needs you, quietly" to NotificationManager.IMPORTANCE_LOW
-        PushLevel.ACTIVE -> "Needs you" to NotificationManager.IMPORTANCE_DEFAULT
-        PushLevel.TIME_SENSITIVE -> "Needs you now" to NotificationManager.IMPORTANCE_HIGH
-    }
-    return "card-${level.wire}".also { manager.createNotificationChannel(NotificationChannel(it, name, importance)) }
 }
 
 /**

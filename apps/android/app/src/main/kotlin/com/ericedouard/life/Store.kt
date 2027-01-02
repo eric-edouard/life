@@ -5,7 +5,6 @@ import com.ericedouard.life.answers.AnswerStore
 import com.ericedouard.life.answers.HostUnlock
 import com.ericedouard.life.cards.CardsTold
 import com.ericedouard.life.cards.OwnerPrompt
-import com.ericedouard.life.cards.SystemCardNotices
 import com.ericedouard.life.connection.HostMoveState
 import com.ericedouard.life.connection.PhoneNetwork
 import com.ericedouard.life.connection.SystemComputerNotice
@@ -95,7 +94,6 @@ import com.ericedouard.life.settings.privacy.PairedApps
 import com.ericedouard.life.share.SharedInbox
 import com.ericedouard.life.signin.KeystoreAesGcmKey
 import com.ericedouard.life.signin.VaultKeyRetention
-import com.ericedouard.life.spokenask.HeyLifeAskTransport
 import com.ericedouard.life.spokenask.HeyLifeThreadUpdate
 import com.ericedouard.life.thread.DismissedAppearancesStore
 import com.ericedouard.life.thread.DismissedThreadAppearances

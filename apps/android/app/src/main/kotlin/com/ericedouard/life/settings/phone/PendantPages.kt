@@ -103,6 +103,8 @@ import com.ericedouard.life.settings.Setting
 import com.ericedouard.life.settings.SettingEditorOf
 import com.ericedouard.life.settings.SettingLine
 import com.ericedouard.life.settings.SettingsAlert
+import com.ericedouard.life.settings.isMyConversationsChosen
+import com.ericedouard.life.settings.recordingPrivacyRowDetail
 import com.ericedouard.life.settings.SettingsArea
 import com.ericedouard.life.settings.SettingsHeading
 import com.ericedouard.life.settings.SettingsMap
