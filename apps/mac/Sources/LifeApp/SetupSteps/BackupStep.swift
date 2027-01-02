@@ -91,7 +91,7 @@ struct BackupStep: View {
                         }
                     }
                 }
-                Part(at: 3) { PrivacyLine("You’ll save a recovery key before the first backup.") }
+                Part(at: 3) { PrivacyLine("Only a locked copy goes there, never its key.") }
             } else {
                 Part(at: 2) { folders.disabled(setup.startingBackup || setup.isBackupInFlight) }
                 Part(at: 3) {
@@ -127,7 +127,7 @@ struct BackupStep: View {
                 }
                 Part(at: 5) {
                     PrivacyLine(
-                        "Only a locked copy goes there. Its key stays with you. You can also skip this now and set up backup from Life on your phone after pairing."
+                        "Only a locked copy goes there, never its key. You can also skip this now and set up backup from Life on your phone after pairing."
                     )
                 }
             }

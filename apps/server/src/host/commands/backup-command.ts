@@ -8,6 +8,8 @@ import {
   saidKeySaved,
   startBackup,
 } from "../backups/backup";
+import { mustSetupShowKey } from "../backups/setup-key-page";
+import { stopWaitingForPairing } from "../platform/backup-target";
 import type { ExitSlot } from "./cli-output";
 import { addSub, refusingCommand } from "./cli-output";
 
@@ -34,11 +36,29 @@ export const buildBackupCommand = (slot: ExitSlot): Command => {
       cmd: { hidden: true, isDefault: true },
     }
   );
-  addSub(cmd, "start <folder>", slot, (folder: string) =>
-    printKey(() => startBackup(folder))
+  // Prints the key for him to save, or an empty line when a phone keeps it.
+  addSub(
+    cmd,
+    "start <folder>",
+    slot,
+    (folder: string, options: { untilPaired?: true }) =>
+      printKey(() => {
+        const key = startBackup(folder, "terminal", options.untilPaired);
+        return mustSetupShowKey() ? key : "";
+      }),
+    {
+      // Setup pairs a phone next, which keeps the key.
+      options: ["--until-paired"],
+    }
   );
   // Setup's window on this computer alone: refused to agents (`OWNER_WRITES`), and no connector tool reaches them.
-  addSub(cmd, "unsaved-key", slot, () => printKey(readUnsavedKey));
+  addSub(cmd, "unsaved-key", slot, () =>
+    printKey(() => {
+      // Asked for while it waits for a phone: he left pairing for later, and setup shows it from now on.
+      stopWaitingForPairing();
+      return readUnsavedKey();
+    })
+  );
   addSub(cmd, "key-saved", slot, () => {
     saidKeySaved();
     return 0;

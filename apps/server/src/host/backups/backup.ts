@@ -54,6 +54,7 @@ import {
   KEY_UNSAVED,
   isBackupKeyUnsaved,
   isRecoveryKeyUnconfirmed,
+  UNTIL_PAIRED,
   readBackupTarget,
 } from "../platform/backup-target";
 import { freeSpaceOf } from "../platform/computer-facts";
@@ -172,7 +173,8 @@ function recoveryKeyForNewInstall(): string {
  */
 function startBackup(
   folder: string,
-  from: "tap" | "terminal" = "terminal"
+  from: "tap" | "terminal" = "terminal",
+  untilPaired = false
 ): string {
   const dir = resolve(folder);
   const { repository } = backupSettingsOf(dir);
@@ -188,7 +190,7 @@ function startBackup(
   mkdirSync(MACHINE_DIR, { recursive: true });
   // The key first: one that can't be read leaves no mark behind.
   const key = recoveryKeyOf();
-  writeFileSync(KEY_UNSAVED, "");
+  writeFileSync(KEY_UNSAVED, untilPaired ? UNTIL_PAIRED : "");
   setSettings({ backup: backupSettingsOf(dir) });
   recordOwnerChange({
     act: "setting",

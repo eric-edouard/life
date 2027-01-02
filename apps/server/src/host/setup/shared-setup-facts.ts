@@ -1,15 +1,13 @@
 import type { Settings } from "../../core/settings";
 import { isBackupOn } from "../../core/settings";
+import { mustSetupShowKey } from "../backups/setup-key-page";
 import {
   connectorAddressOf,
   connectorOrigin,
 } from "../connector/connector-http";
 import type { BackupProblem } from "../health/backup-status";
 import { backupProblemOf, readBackup } from "../health/backup-status";
-import {
-  isBackupKeyUnsaved,
-  readBackupTarget,
-} from "../platform/backup-target";
+import { readBackupTarget } from "../platform/backup-target";
 
 // Where a step stands both among the setup steps (`../status/setup-steps.ts`) and at the computer (`mac-steps.ts`): one
 // fact each, so the card that says a thing stopped never opens a page that says it is on.
@@ -89,7 +87,7 @@ export const readBackupStep = async (
     isBackupOn({ backup }) && (await readBackupTarget()) !== undefined,
     readBackup(),
     now,
-    isBackupKeyUnsaved()
+    mustSetupShowKey()
   );
 
 /** An address from outside that is set, not one Life has reached. */

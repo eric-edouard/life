@@ -53,11 +53,11 @@ The same backup moves Life to another computer. “Move to another computer…�
 
    The cloud drive's own program uploads the files. Life only writes to the folder.
 
-2. **Backup key** (Stored on your computer): Creates a random key on the computer, and shows it until the owner confirms it is saved.
+2. **Backup key** (Stored on your computer): Creates a random key on the computer. The paired phone keeps it, or the owner saves it.
 
    The key is made from 32 random bytes. Life stores it in a file that only the owner's computer account may read, because the daily run needs it.
 
-   Setup shows the key until the owner chooses “I saved it”. Each phone the owner pairs also gets the key by itself and keeps it: an iPhone in Keychain (with optional iCloud Keychain sync), an Android phone on that phone alone. Either can show it again after authenticating. The key is not in the backup itself, and the developer has no copy.
+   Setup pairs a phone next, and each phone the owner pairs gets the key by itself and keeps it: an iPhone in Keychain (with optional iCloud Keychain sync), an Android phone on that phone alone. Either can show it again after authenticating. If the owner chooses to pair later, or the phone was paired before phones kept the key, setup shows the key until the owner chooses “I saved it”. The key is not in the backup itself, and the developer has no copy.
 
 3. **Daily memory staging** (Computer): Copies the memory, settings, agent work and saved chats to a temporary folder, once a day.
 

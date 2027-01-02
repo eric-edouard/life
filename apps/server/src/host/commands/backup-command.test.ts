@@ -1,6 +1,12 @@
 import { describe, expect, test as it, spyOn } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
+import { SECRETS } from "../../core/secret";
+import { setSettings, settings } from "../../core/settings";
 import * as backups from "../backups/backup";
+import { mustSetupShowKey } from "../backups/setup-key-page";
 import { buildBackupCommand } from "./backup-command";
 import { runCommander } from "./cli-output";
 
@@ -22,6 +28,29 @@ describe("commands backup-command", (): void => {
     } finally {
       run.mockRestore();
       output.mockRestore();
+    }
+  });
+
+  it("backup start --until-paired prints no key, and asking for it makes setup show it from then on", async (): Promise<void> => {
+    const before = settings().backup;
+    const folder = mkdtempSync(join(tmpdir(), "life-backup-command-"));
+    const output = spyOn(console, "log").mockImplementation(() => undefined);
+    setSettings({ backup: null });
+    const run = async (...args: string[]) => {
+      expect(await runCommander(buildBackupCommand, args)).toBe(0);
+      return String(output.mock.calls.at(-1)?.[0]);
+    };
+    try {
+      expect(await run("start", folder, "--until-paired")).toBe("");
+      expect(mustSetupShowKey()).toBe(false);
+      expect(await run("unsaved-key")).toHaveLength(43);
+      expect(mustSetupShowKey()).toBe(true);
+    } finally {
+      output.mockRestore();
+      backups.saidKeySaved();
+      rmSync(SECRETS.backupKey, { force: true });
+      rmSync(folder, { force: true, recursive: true });
+      setSettings({ backup: before ?? null });
     }
   });
 });

@@ -72,6 +72,7 @@ extension Setup {
             return
         }
         paired = true
+        madeKeyForPhone = false
         pairCheckNote = nil
         hideCode()
         if explicit == nil, live.contains(.unlock) {
@@ -106,6 +107,10 @@ extension Setup {
         explicit = nil
         inSourceFlow = false
         keep(.pair)
+        if isKeyWaitingForPhone {
+            Task { await showWaitingKey() }
+            return
+        }
         end(.pairLater)
     }
 

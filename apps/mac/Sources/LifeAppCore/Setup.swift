@@ -165,6 +165,10 @@ public final class Setup {
     internal var backupCancelled = false
     /// He said he saved the key shown: a read under way must not bring it back.
     internal var saidKeySaved = false
+    /// This setup's backup made its key for the phone paired next (`backup start --until-paired`).
+    internal var madeKeyForPhone = false
+    /// Setup ends once the key shown after "Pair later" is saved.
+    internal var endsAfterKey = false
     internal var readingUnsavedKey = false
     /// The last read of a key he hasn't saved failed: the page says so, and every refresh asks again.
     public internal(set) var isKeyReadFailed = false

@@ -444,6 +444,9 @@ export function isSetupCommand(
   if (args.length === 5 && isSetupSetting(args)) {
     return true;
   }
+  if (args.length === 4 && args[3] === "--until-paired") {
+    return command === "backup" && args[1] === "start" && !!args[2];
+  }
   const one = ONE_ARG[args.slice(0, -1).join(" ")];
   return one?.(args.at(-1) ?? "") === true;
 }

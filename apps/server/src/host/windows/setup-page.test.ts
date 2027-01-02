@@ -4395,6 +4395,78 @@ for (const cursor of ["sources", "backup", "recovery"]) {
 }
 
 test.skipIf(!browser)(
+  "A first-run backup goes on to Pair with no key page; Pair later shows the key, and saving it ends setup",
+  async () => {
+    if (!browser) return;
+    const page = await newSetupPage(browser, undefined, "backup");
+    const app = {
+      backupKeyUnsaved: false,
+      backupKeyWaitsForPhone: false,
+      phonePaired: false,
+      started: true,
+    };
+    const settings: { aiDeferred: boolean; backup?: object } = {
+      aiDeferred: true,
+    };
+    const ran: string[] = [];
+    let isReadable = false;
+    try {
+      page.setDefaultTimeout(4500);
+      await page.route("**/app", (route) => route.fulfill({ json: app }));
+      await page.route("**/settings", (route) =>
+        route.fulfill({ json: settings })
+      );
+      await page.route("**/integrations", (route) =>
+        route.fulfill({ json: [] })
+      );
+      await page.route("**/run", (route) => {
+        const args = runBodyOf(route.request().postDataJSON())?.args ?? [];
+        if (args[0] !== "backup") {
+          return route.fulfill({ body: "{}\nexit: 0" });
+        }
+        ran.push(args.slice(1).join(" "));
+        if (args[1] === "folders") {
+          return route.fulfill({
+            body: `${JSON.stringify([DRIVE])}\nexit: 0`,
+          });
+        }
+        if (args[1] === "start") {
+          app.backupKeyWaitsForPhone = true;
+          settings.backup = { repository: DRIVE.path };
+          return route.fulfill({ body: "\nexit: 0" });
+        }
+        if (args[1] === "unsaved-key") {
+          if (!isReadable) return route.fulfill({ body: "exit: 1" });
+          app.backupKeyWaitsForPhone = false;
+          app.backupKeyUnsaved = true;
+          return route.fulfill({ body: "sample-recovery-key\nexit: 0" });
+        }
+        if (args[1] === "key-saved") app.backupKeyUnsaved = false;
+        return route.fulfill({ body: "{}\nexit: 0" });
+      });
+      await page.goto(setup.url);
+      await page.locator('[data-bk][role="radio"]').click();
+      await page.locator("#go:enabled").click();
+      const pairLater = page.locator(".foot [data-pair-later]");
+      await pairLater.waitFor();
+      expect(ran).toContain(`start ${DRIVE.path} --until-paired`);
+      expect(ran).not.toContain("unsaved-key");
+
+      await pairLater.click();
+      await page.getByText("Life couldn’t show your recovery key.").waitFor();
+      isReadable = true;
+      await pairLater.click();
+      await page.getByText("sample-recovery-key").waitFor();
+      await page.locator("#go:enabled", { hasText: "I saved it" }).click();
+      await page.locator("#go", { hasText: "Show Life" }).waitFor();
+    } finally {
+      await page.close();
+    }
+  },
+  15000
+);
+
+test.skipIf(!browser)(
   "Resume past completed History skips Backup with one click",
   async () => {
     if (!browser) return;

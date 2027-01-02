@@ -851,7 +851,7 @@ export function createStepsUI(ctx) {
           folderState.checkingFolders === true ||
           folderState.checkedFolders !== true
             ? '<div class="tile"><div class="num"><span class="spin"></span>Looking for cloud folders…</div></div>'
-            : `<div class="tile">${folderState.backupWhy !== undefined && folderState.backupWhy !== "" ? whyLine(folderState.backupWhy) : '<div class="say">No cloud folder found yet.</div>'}<div class="say">Sign in to either service on this PC. Life checks again automatically.</div>${cloudServices}<div class="chips chips-start"><button type="button" class="chip" data-refresh-folders>Check again</button></div></div><div class="priv">You’ll save a recovery key before the first backup. Or skip now and set up backup later in Life on your phone after pairing.</div>`;
+            : `<div class="tile">${folderState.backupWhy !== undefined && folderState.backupWhy !== "" ? whyLine(folderState.backupWhy) : '<div class="say">No cloud folder found yet.</div>'}<div class="say">Sign in to either service on this PC. Life checks again automatically.</div>${cloudServices}<div class="chips chips-start"><button type="button" class="chip" data-refresh-folders>Check again</button></div></div><div class="priv">Only a locked copy goes there, never its key. Or skip now and set up backup later in Life on your phone after pairing.</div>`;
         return `${mark()}<h2 class="q">Where should Life keep a copy?</h2><p class="lead">Choose a folder for encrypted backups. Backups run while this PC is awake, with normal sleep left on.</p>${body}${whyLine(S.saveWhy)}`;
       }
       const folders = /** @type {{ name: string, path: string }[]} */ (
@@ -869,7 +869,7 @@ export function createStepsUI(ctx) {
           })
         )
         .join("");
-      return `${mark()}<h2 class="q">Where should Life keep a copy?</h2><p class="lead">Choose a folder for encrypted backups. Backups run while this PC is awake, with normal sleep left on.</p><div class="opts" role="radiogroup" aria-label="Backup folder"${savingLook(S)}>${cards}</div>${savingLook(S) !== "" ? '<div class="kv"><div class="num"><span class="spin"></span>Creating encrypted backup…</div><button type="button" class="chip sm" data-stop-backup>Stop waiting</button></div>' : ""}<div class="tile"><div class="say">Life writes an encrypted copy locally first, then your cloud folder syncs only the locked files.</div></div><div class="priv">Only a locked copy goes there. Its key stays with you. Or skip now and set up backup later in Life on your phone after pairing.</div>${whyLine(S.saveWhy)}`;
+      return `${mark()}<h2 class="q">Where should Life keep a copy?</h2><p class="lead">Choose a folder for encrypted backups. Backups run while this PC is awake, with normal sleep left on.</p><div class="opts" role="radiogroup" aria-label="Backup folder"${savingLook(S)}>${cards}</div>${savingLook(S) !== "" ? '<div class="kv"><div class="num"><span class="spin"></span>Creating encrypted backup…</div><button type="button" class="chip sm" data-stop-backup>Stop waiting</button></div>' : ""}<div class="tile"><div class="say">Life writes an encrypted copy locally first, then your cloud folder syncs only the locked files.</div></div><div class="priv">Only a locked copy goes there, never its key. Or skip now and set up backup later in Life on your phone after pairing.</div>${whyLine(S.saveWhy)}`;
     },
     computer() {
       const pc = S.computer;

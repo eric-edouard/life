@@ -31,11 +31,11 @@ import {
   readComputerHandoffs,
 } from "../../memory/asks/computer-handoff";
 import { hasParkedMarker } from "../backups/move-lease";
+import { mustSetupShowKey } from "../backups/setup-key-page";
 import { hasPairedPhone } from "../connector/oauth-store";
 import { readStorageEncryptionEligibility } from "../health/storage-encryption-gate";
 import { integrationsNow } from "../integrations/integrations";
 import { runningImport } from "../integrations/unfinished-imports";
-import { isBackupKeyUnsaved } from "../platform/backup-target";
 import { readRestartAsked } from "../platform/bridge-restart";
 import {
   onLines,
@@ -262,7 +262,7 @@ export function readStartupSetupState(
     usesLocalSpeech(settings().voice?.transcriber) &&
     speechToRecheck() !== undefined;
   return {
-    isBackupKeyUnsaved: isBackupKeyUnsaved(),
+    isBackupKeyUnsaved: mustSetupShowKey(),
     moveParked: hasParkedMarker(machineDir),
     needsSpeechRecheck,
     phonePaired,

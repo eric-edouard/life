@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { isOn } from "../../core/outputs";
@@ -15,7 +15,19 @@ export const KEY_UNSAVED = join(MACHINE_DIR, "backup-key-unsaved");
 export const isRecoveryKeyUnconfirmed = (): boolean =>
   existsSync(KEY_UNSAVED) && existsSync(SECRETS.backupKey);
 
-/** Whether setup must show that key again: only a backup needs it kept before he goes on. */
+/** What the mark holds while setup still has a phone to pair, which then keeps the key by itself. */
+export const UNTIL_PAIRED = "until-paired";
+
+/** Whether that key waits for the phone setup pairs next: not shown before he leaves pairing for later. */
+export const isKeyWaitingForPairing = (): boolean =>
+  isBackupKeyUnsaved() && readFileSync(KEY_UNSAVED, "utf-8") === UNTIL_PAIRED;
+
+/** A phone paired, or he left that for later: the key waits for no other. */
+export const stopWaitingForPairing = (): void => {
+  if (isKeyWaitingForPairing()) writeFileSync(KEY_UNSAVED, "");
+};
+
+/** Whether a backup's key is kept by nobody yet: only a backup needs it kept before he goes on. */
 export const isBackupKeyUnsaved = (): boolean =>
   settings().backup?.repository !== undefined && isRecoveryKeyUnconfirmed();
 

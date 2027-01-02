@@ -14,6 +14,7 @@ import {
   isMoveParked,
 } from "../backups/move-lease";
 import { readMoveReceipt } from "../backups/move-receipt";
+import { mustSetupShowKey } from "../backups/setup-key-page";
 import { HOMESERVER_YAML } from "../bridges/bridges";
 import {
   connectorAddressOf,
@@ -28,7 +29,7 @@ import {
   isUpdateDownloadsAllowed,
 } from "../health/update-checks-policy";
 import { runningImport } from "../integrations/unfinished-imports";
-import { isBackupKeyUnsaved } from "../platform/backup-target";
+import { isKeyWaitingForPairing } from "../platform/backup-target";
 import { setupLanguageNamesOf } from "../platform/computer";
 import { speechModeOf } from "../platform/computer-facts";
 import { hostPlatform } from "../platform/host-platform";
@@ -157,7 +158,9 @@ export function appAnswer() {
       words: hostPlatform.words,
     }),
     // Whether, never the key: setup alone fetches it (`backup unsaved-key`).
-    backupKeyUnsaved: isBackupKeyUnsaved(),
+    backupKeyUnsaved: mustSetupShowKey(),
+    // Made in this setup, for the phone it pairs next: shown only if he leaves pairing for later.
+    backupKeyWaitsForPhone: isKeyWaitingForPairing(),
     connectorAddress:
       connectorAddressOf(connectorOrigin()).connectorAddress ?? null,
     fullDiskAccess: readFullDiskAccessBootstrap(),

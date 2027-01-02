@@ -19,6 +19,7 @@ import claudeMark from "../../../../../../assets/marks/providers/claude.svg" wit
 import openaiMark from "../../../../../../assets/marks/providers/openai.svg" with { type: "file" };
 import { clock, MIN, SECOND } from "../../../core/clock";
 import { OverviewAction } from "../../../wire/overview";
+import { mustSetupShowKey } from "../../backups/setup-key-page";
 import {
   connector,
   connectorOrigin,
@@ -33,7 +34,6 @@ import {
   detectFriendlyComputerName,
   encodeSatellitePairKey,
 } from "../../connector/satellite-pair-key";
-import { isBackupKeyUnsaved } from "../../platform/backup-target";
 import { hostPlatform } from "../../platform/host-platform";
 import type {
   HostPlatform,
@@ -181,7 +181,7 @@ async function readBody(req: Request): Promise<unknown> {
 /** The overview's routes. The host server has checked the key and the `Host`; `isOwnPage` checks a POST's origin. */
 export function overviewRoutes({
   host: {
-    isKeyUnsaved = isBackupKeyUnsaved,
+    isKeyUnsaved = mustSetupShowKey,
     open,
     platform = hostPlatform,
     read = readGateway,

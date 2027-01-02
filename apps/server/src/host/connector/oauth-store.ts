@@ -517,6 +517,22 @@ export function mayAskForRecoveryKey(clientId: string): boolean {
   );
 }
 
+/** Whether a paired phone is still to take the recovery key by itself, so nobody has to save it. */
+export function isPhoneDueRecoveryKey(now = clock().getTime()): boolean {
+  const s = readOAuthState();
+  return Object.entries(s.clients).some(
+    ([id, client]) =>
+      client.awaitsRecoveryKey === true &&
+      isPhoneClient(s, id) &&
+      // Paired a moment ago, its sign-in not made yet, or signed in.
+      ((s.grants?.[id]?.codeExpires ?? 0) >= now ||
+        Object.values(s.refresh).some(
+          (r) =>
+            r.client === id && r.agent === undefined && isUsableRefresh(r, now)
+        ))
+  );
+}
+
 /** This phone keeps the key: its pairing is told it no more. */
 export const recordRecoveryKeyKept = (clientId: string) =>
   updateOAuthState((s) => {

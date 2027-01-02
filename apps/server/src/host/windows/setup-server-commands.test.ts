@@ -149,6 +149,18 @@ test("the unsaved key and its I saved it are setup's, with nothing after them", 
   }
 });
 
+test("a backup may wait for the phone paired next, and takes no other flag", () => {
+  expect(isSetupCommand(["backup", "start", "G:\\Drive"])).toBe(true);
+  for (const [args, allowed] of [
+    [["start", "G:\\Drive", "--until-paired"], true],
+    [["start", "G:\\Drive", "--other"], false],
+    [["start", "", "--until-paired"], false],
+    [["folders", "x", "--until-paired"], false],
+  ] as const) {
+    expect(isSetupCommand(["backup", ...args])).toBe(allowed);
+  }
+});
+
 test("Windows backup check command is allowlisted with zero extra arguments", () => {
   expect(isSetupCommand(["backup", "check"])).toBe(true);
   expect(isSetupCommand(["backup", "check", "extra"])).toBe(false);
