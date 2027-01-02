@@ -736,3 +736,68 @@ test("stops the embedded T3 server and clears admissionSecret if registerTurnAdm
   expect(stopped).toBe(1);
   expect(rts.admissionSecret()).toBeUndefined();
 });
+
+test("an updated brief reaches an already-running T3 session via setInstructions before message.dispatch", async () => {
+  const f = fakeT3();
+  const seen: {
+    kind: string;
+    revision?: number;
+    text?: string;
+    threadId?: string;
+  }[] = [];
+  const origSet = f.client.setInstructions.bind(f.client);
+  f.client.setInstructions = async (inst) => {
+    seen.push({
+      kind: "setInstructions",
+      revision: inst.revision,
+      text: inst.text,
+      threadId: inst.threadId,
+    });
+    await origSet(inst);
+  };
+  const origDispatch = f.client.dispatch.bind(f.client);
+  f.client.dispatch = async (cmd) => {
+    if (cmd.type === "message.dispatch") {
+      seen.push({ kind: "dispatch", threadId: String(cmd.threadId) });
+    }
+    return await origDispatch(cmd);
+  };
+
+  const rt = t3RuntimeOf(f.deps);
+  const first = await rt.talk(
+    agent({ rules: "Standing brief v1." }),
+    null,
+    "First turn",
+    () => undefined
+  );
+  f.run(first.ref, "id_2", "completed");
+  await first.ended;
+
+  const second = await rt.talk(
+    agent({ rules: "Standing brief v2." }),
+    first.ref,
+    "Second turn on same thread",
+    () => undefined
+  );
+  expect(second.ref).toBe(first.ref);
+  f.run(second.ref, "id_3", "completed");
+  await second.ended;
+
+  const insts = seen.filter((s) => s.kind === "setInstructions");
+  expect(insts).toHaveLength(2);
+  expect(insts[0]?.threadId).toBe(first.ref);
+  expect(insts[1]?.threadId).toBe(first.ref);
+  expect(insts[0]?.text).toContain("Standing brief v1.");
+  expect(insts[1]?.text).toContain("Standing brief v2.");
+  expect(insts[1]?.text).not.toContain("Standing brief v1.");
+  expect(insts[1]?.revision).toBeGreaterThan(insts[0]?.revision ?? 0);
+  // Updated instructions must be delivered before the resumed turn's message.dispatch.
+  const secondInstIdx = seen.findIndex(
+    (s) =>
+      s.kind === "setInstructions" &&
+      s.text?.includes("Standing brief v2.") === true
+  );
+  const dispatchIdx = seen.findIndex((s) => s.kind === "dispatch");
+  expect(secondInstIdx).toBeGreaterThan(-1);
+  expect(dispatchIdx).toBeGreaterThan(secondInstIdx);
+});

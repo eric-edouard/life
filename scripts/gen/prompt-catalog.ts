@@ -74,7 +74,7 @@ export const CATALOG: Record<string, Entry> = {
   "agent-service-brief": {
     frame: "brief",
     input:
-      "Parts on: own Life or a second one (`ownLife`, `otherLife`), `workerSubject` for workers. Fills: its `id` and the `recipientRule`. Before it, the agent's own brief.",
+      "Parts on: full own Life (`ownLife`), read-only (`reads`) or a second one (`otherLife`), `workerSubject` for workers. Fills: its `id` and the `recipientRule`. Before it, the agent's own brief.",
     subgroup: "Briefs",
     when: "Every registered worker session, including forwarded quotes and host access on full turns, after its own brief (`contractOf`, `rulesOf`, `agent-service/assignments/agent-packet.ts`).",
   },
@@ -181,7 +181,8 @@ export const CATALOG: Record<string, Entry> = {
   },
   "host-access": {
     frame: "brief",
-    input: "Fills: the `host` (macOS or Windows).",
+    input:
+      "Parts on: `main` or `worker`. Fills: the `host` (macOS or Windows).",
     subgroup: "Briefs",
     when: "On the owner's own Life, in the instructions of every full turn, main session and workers alike, never a read-only one (`instructionsOf`, `agent-service/runtimes/t3/t3-runtime.ts`).",
   },

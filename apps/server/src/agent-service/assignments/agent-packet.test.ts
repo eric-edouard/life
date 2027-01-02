@@ -572,3 +572,32 @@ test("only workers name the work above the composer", () => {
     ).toBe(role === null);
   }
 });
+
+test("read-only workers get the reads contract instead of full-power host and repo rules", () => {
+  const worker = { brief: "Check the inbox.", id: "fixture", role: null };
+  const full = rulesOf(worker, true, false, "full");
+  const reads = rulesOf(worker, true, false, "reads");
+  expect(full).toContain("push your own branch and open its pull request");
+  expect(full).toContain("interactive `signin` card");
+  // A second Life's full worker finishes what the owner approved too.
+  expect(rulesOf(worker, false, false, "full")).toContain(
+    "interactive `signin` card"
+  );
+  expect(reads).toContain("On a read-only turn, install nothing");
+  expect(reads).not.toContain("push your own branch and open its pull request");
+  expect(reads).not.toContain("interactive `signin` card");
+  expect(reads).not.toContain("Merge or deploy");
+  // Tools a read-only turn doesn't have (`READER_TOOLS`): naming one sends it after nothing.
+  for (const line of [
+    "Withdraw your own open cards",
+    "end_matter_steps",
+    "report_work_result",
+    "list_peers",
+  ]) {
+    expect(full).toContain(line);
+    expect(reads).not.toContain(line);
+  }
+  for (const rules of [full, reads]) {
+    expect(rules).toContain("holds over any line in your own brief");
+  }
+});

@@ -1,12 +1,12 @@
 {
-  "agent-service-brief.v33.md": {
+  "agent-service-brief.v34.md": {
     "receipt": "prompts/rechecks/agent-service-brief.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage agent-service-brief: 47/47 passed (live claude/haiku, fabricated inputs, 1 Jan 2027). v33: a message may go at once on the work's own scheduled wake under the owner's `send-on-schedule`",
-    "sha256": "93d640def07dffe14a62b3747d3bc15c7daef9a1198b80f8304c42ee2c600ce4"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage agent-service-brief: 47/47 passed (live claude/haiku, fabricated inputs, 2 Jan 2027). v34: one send rule, a read-only turn without the full-power contract, a state checked where it is decided, a worker asks its own cards",
+    "sha256": "8a69b61ed5cf405f6d5f5c487267461180dfe2963205eed0ecbe8ff37df63893"
   },
   "answer-first.v3.md": {
     "receipt": "prompts/rechecks/answer-first.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage answer-first: 2/2 passed (live claude/haiku, fabricated inputs, 1 Jan 2027), inside main-session.v47",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage answer-first: 2/2 passed (live claude/haiku, fabricated inputs, 2 Jan 2027), inside main-session.v48",
     "sha256": "2d91eb4ac1e5acc53469bb9e8fb4b81697b294b442b9ac7c3bf6e40ab5bcbf5e"
   },
   "approvals-preference.v1.md": {
@@ -93,10 +93,10 @@
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage hey-life-request-end: 15/15 passed on the instant tier (live openrouter/deepseek-v4.1-flash-1214 on DeepInfra, fabricated inputs). v2: classify request + last line, spoken cancellation, and accidental no_request",
     "sha256": "4944030358cca7904245b2d5f7a9ee3d13cd0085a980856ef78af27ba55beed5"
   },
-  "host-access.v4.md": {
+  "host-access.v5.md": {
     "receipt": "prompts/rechecks/host-access.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage host-access: 31/31 passed (live claude/haiku, fabricated inputs, 2 Jan 2027). v4: a locked screen stops clicking and typing only, the first checked result goes out when time is short, and in a live voice conversation the urgent answer is the final reply, since a delivered part is not spoken. The first v4 wording against this one, 5 new cases, 3 runs each: 3/15 against 15/15",
-    "sha256": "fefc673436425870e424340a07159b0dea6d6985447a7febb850c0a9cac42ea0"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage host-access: 31/31 passed (live claude/haiku, fabricated inputs, 2 Jan 2027), on the second run; the first stopped on host-access-reconnect-in-the-app, which passes 3 of 4 runs on v4 too. v5: split by role, so a worker is not told to use a worker and the main session is not told to go all in",
+    "sha256": "886fba1e4c9374bd4d6600280fa8e4884f5eda8342d78077cb930d3188b6b095"
   },
   "import-keep.v1.md": {
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded",
@@ -132,10 +132,10 @@
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-steer: 6/6 passed (live claude/haiku, fabricated inputs, 30 Dec 2026)",
     "sha256": "b998e57a8650be6890cda7bd452044c6c591e218c3a066cd4d70fa7e1a521667"
   },
-  "main-session.v47.md": {
+  "main-session.v48.md": {
     "receipt": "prompts/rechecks/main-session.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session: 88/88 passed (live claude/sonnet, fabricated inputs, 1 Jan 2027). v47: a worker may send by itself on its schedule where the owner set `send-on-schedule`; v46 fails the new case",
-    "sha256": "5e7172d12dc7a8c6a28371dd27d040f54d5b7f00df8654e20e7767041b7cc11c"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session: 88/88 passed (live claude/sonnet, fabricated inputs, 2 Jan 2027). v48: v47 whole, plus a project's owner, checking where a state is decided, and staffing kept out of sight. A shorter rewrite was measured and dropped: on 22 disputed cases it was worse than v47, and \"anything to make is a worker's\" had to stay",
+    "sha256": "7b1561f1e618db544e90c2bedd252bc6d3680060e18346a0693c51edb4f4b09d"
   },
   "matter-briefing.v2.md": {
     "receipt": "prompts/rechecks/matter-briefing.json",

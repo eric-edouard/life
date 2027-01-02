@@ -193,7 +193,7 @@ export async function instructionsForTurn(
         ? await readAssignmentPower(copyDbHandle, assignment)
         : "full";
   const isMainSession = row.role === "main";
-  const rules = rulesOf(row, true);
+  const rules = rulesOf(row, true, false, power);
   const inForce = readInForce(
     isMainSession ? "main" : "agent",
     undefined,

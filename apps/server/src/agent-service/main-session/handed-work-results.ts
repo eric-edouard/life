@@ -1,4 +1,6 @@
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
+import { handedAsksOf } from "../../agent-service-reads/handed-work-reads";
+import { currentSubjectOf } from "../../agent-service-reads/requested-work";
 import { keepSound } from "../../core/notification-sounds";
 import { notDone } from "../../core/refused";
 import type { AgentService } from "../store/agent-service-writes";
@@ -91,11 +93,17 @@ export async function reportWorkResult(
     });
     return { stillOwed: owedAsks(), to: delivered };
   });
+  const hasOwnerHandedAsk =
+    to === undefined
+      ? handedAsksOf(db, s.id, currentSubjectOf(db, s.id)?.handed).length > 0
+      : true;
   if (to === undefined) {
     throw notDone(
-      update
-        ? "no live owner ask on this assignment to post an update to."
-        : "no ask handed to you still waits for a result: it was delivered, deleted or never handed. Pass `update: true` for a follow-up or recurring post."
+      !hasOwnerHandedAsk
+        ? "this work was not handed on by the owner; use `submit_request_for_owner` for cards."
+        : update
+          ? "no live owner ask on this assignment to post an update to."
+          : "no ask handed to you still waits for a result: it was delivered, deleted or never handed. Pass `update: true` for a follow-up or recurring post."
     );
   }
   return {

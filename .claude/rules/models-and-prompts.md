@@ -18,6 +18,8 @@ Moved from the root `AGENTS.md`. `apps/server/src/models/prompt-parts.test.ts` c
   file goes once nothing names it. `scripts/evals/prompt-versions.test.ts` checks; `memory-matter-*` is its one counted
   exception until the matters rebuild lands.
 
+- **Tuning a prompt against its cases** uses `/claude-api hillclimb`.
+
 - **Prompts and what they write name the owner, never a pronoun** (his words): a prompt says `{{owner}}`, which
   `promptText` fills with `readOwnerName` (`models/prompt-parts.ts`, from `truth/`), and states the rule first; never he, him, his,
   she, her or "the owner" for him (`prompt-parts.test.ts` checks). A reading written for his own screen (the situations: a person's, a
