@@ -392,10 +392,8 @@ public actor AppleThenHost {
                 case .phone(let heard?):
                     let doubt: Doubt = .of(heard, pcm16kMono: pcm)
                     let phoneWritten: Dictation.Written = .init(text: heard.text, isUnsure: doubt != .sure)
-                    if !phoneWritten.isUnsure || kept == nil
-                        || (doubt == .mild
-                            && (keptDoubt == .strong
-                                || Self.wordCount(phoneWritten.text) >= Self.wordCount(kept?.text ?? "")))
+                    if !phoneWritten.isUnsure || kept == nil || keptDoubt == .strong
+                        || (doubt == .mild && Self.wordCount(phoneWritten.text) >= Self.wordCount(kept?.text ?? ""))
                     {
                         kept = phoneWritten
                         keptDoubt = doubt

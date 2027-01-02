@@ -534,5 +534,17 @@ internal struct AppleThenHostTests {
                 prepare: { ["fr"] },
                 hear: { _ in longStrong }))
         #expect(try await computerFirst.words(Self.voice) == .init(text: mildPhone.text, isUnsure: true))
+
+        // With no host, an arriving model that yields different strong-doubt words replaces the stale initial ones.
+        let improvedStrong = Heard(
+            text: "bonjour demain",
+            words: [.init(start: 0, end: 1.5, confidence: 0.4), .init(start: 1.5, end: 3.0, confidence: 0.4)])
+        let noHostArrivingStrong = AppleThenHost(
+            host: nil,
+            phone: .init(
+                hearOnceReady: { _, _, _ in improvedStrong },
+                prepare: { ["fr"] },
+                hear: { _ in Self.strong }))
+        #expect(try await noHostArrivingStrong.words(Self.voice) == .init(text: improvedStrong.text, isUnsure: true))
     }
 }
