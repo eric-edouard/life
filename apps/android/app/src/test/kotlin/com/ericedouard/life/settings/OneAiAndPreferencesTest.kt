@@ -1,9 +1,15 @@
 package com.ericedouard.life.settings
 
+import com.ericedouard.life.settings.hub.SETTINGS_HOME_PREFERENCES_CARD
+
+import com.ericedouard.life.settings.ai.OneAIPick
+import com.ericedouard.life.settings.ai.countCustomAgentScopes
+import com.ericedouard.life.settings.ai.differentAiSummary
+import com.ericedouard.life.settings.ai.hasOpenRouterAccount
+
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.MCPClient
-import com.ericedouard.life.settings.agents.AISelection
 import com.ericedouard.life.settings.ai.AiAccountAct
 import com.ericedouard.life.settings.ai.AiAccountActs
 import com.ericedouard.life.settings.ai.changeAiAccount

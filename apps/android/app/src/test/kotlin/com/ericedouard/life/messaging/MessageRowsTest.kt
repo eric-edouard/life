@@ -1,5 +1,7 @@
 package com.ericedouard.life.messaging
 
+import com.ericedouard.life.ui.dayLine
+
 import com.ericedouard.life.answers.HisClock
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.LifeAPI

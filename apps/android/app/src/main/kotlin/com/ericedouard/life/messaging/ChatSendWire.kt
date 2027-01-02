@@ -1,5 +1,6 @@
 package com.ericedouard.life.messaging
 
+import com.ericedouard.life.answers.TypedMessageCard
 import com.ericedouard.life.files.ThreadFile
 import java.security.MessageDigest
 import kotlinx.serialization.Serializable
@@ -125,10 +126,13 @@ data class ComposerBubble(
 data class OwnerComposedMessage(
     val draft: Draft,
     val seenUpTo: MessageRef? = null,
-    val sameSecond: List<String>? = null,
+    override val sameSecond: List<String>? = null,
     /** Never sent on the wire: what returns to the composer if the send does not go. */
     val composed: List<ComposerBubble> = emptyList(),
-) {
+) : TypedMessageCard {
+    override val hasSeenUpTo: Boolean get() = seenUpTo != null
+    override val hasFiles: Boolean get() = !draft.files.isNullOrEmpty()
+    override fun withSameSecond(ids: List<String>): OwnerComposedMessage = copy(sameSecond = ids)
     data class Draft(
         val channel: String,
         val to: String,
@@ -209,7 +213,7 @@ data class OwnerComposedMessage(
         )
 
     /** The `typed` object sent to `submit_request_for_owner` (omits `composed` and empty/null optional fields). */
-    fun toTypedJson(): JsonObject = buildJsonObject {
+    override fun toTypedJson(): JsonObject = buildJsonObject {
         put("draft", buildJsonObject {
             put("channel", draft.channel)
             put("to", draft.to)
@@ -242,7 +246,7 @@ data class OwnerComposedMessage(
 
     companion object {
         const val MOST_BUBBLES = 6
-        const val SEND = "send"
+        const val SEND = TypedMessageCard.SEND
 
         fun create(
             chat: ChatRef,
@@ -325,9 +329,6 @@ object ForwardDigest {
     private fun sha256Hex(bytes: ByteArray): String =
         MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 }
-
-/** `submit_request_for_owner`'s answer to a typed card: its ref and `cardVersion`. */
-@Serializable data class OwnerMessageSubmission(val ref: String, val cardVersion: String)
 
 /** One content-free chat act (`act_in_chat`). */
 data class ChatAct(

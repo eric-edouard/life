@@ -5,13 +5,13 @@ import {
   newestArchived,
   openArchiveReadOnly,
 } from "../archive/archived";
-import { MAX_CALL } from "../bridges/bridged-reads";
 import {
   handleKey,
   readContacts,
   writtenContactKeyOf,
 } from "../contacts/contacts";
 import type { Descriptor, MessageAt, Newest } from "../shared/contract";
+import { MAX_CALL } from "../shared/source-windows";
 import { Call, copyPhone, hasCopiedPhone } from "./phone-copy";
 
 /** Explicit remote participant sets name groups; a group UUID alone says nothing about who joined. */

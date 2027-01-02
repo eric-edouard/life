@@ -4,7 +4,7 @@ import com.ericedouard.life.cards.CardPage
 import com.ericedouard.life.matters.MatterPage
 import com.ericedouard.life.shell.Tab
 import com.ericedouard.life.shell.TabbedPages
-import com.ericedouard.life.thread.AskedFrom
+import com.ericedouard.life.connector.AskedFrom
 import com.ericedouard.life.thread.ThreadEntry
 import com.ericedouard.life.thread.ThreadTimeline.Line
 import com.ericedouard.life.thread.threadRefsInView

@@ -4,12 +4,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.ericedouard.life.LifePairing
-import com.ericedouard.life.PairLink
-import com.ericedouard.life.Pairing
+import com.ericedouard.life.maclink.LifePairing
+import com.ericedouard.life.maclink.PairLink
+import com.ericedouard.life.maclink.Pairing
 import com.ericedouard.life.voiceHttp
 import com.ericedouard.life.connector.MCPClient
-import com.ericedouard.life.addressWords
+import com.ericedouard.life.maclink.addressWords
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.LifeOAuth
 import com.ericedouard.life.maclink.MacLink

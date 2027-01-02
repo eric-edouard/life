@@ -5,10 +5,6 @@ import SwiftUI
 import UIKit
 import UserNotifications
 
-#if !NOTIFICATION_SERVICE
-    import LifeUI
-#endif
-
 /// A chat's notification with its picture in front, as the iPhone's extension and the Mac app both show it.
 nonisolated enum ChatNotificationPicture {
     /// `written` with the chat's picture in front, or beside its words when the system refuses. `outcome` is where the
@@ -30,9 +26,10 @@ nonisolated enum ChatNotificationPicture {
     /// The chat's picture and where it came from: this device's copy, else Life's (never kept here: `PictureCache` alone
     /// keeps them, with its rule for hidden people), else its initial.
     static func find(
-        for payload: ChatMessageNotificationPayload, from api: any LifeAPI, target: PairingTarget
+        for payload: ChatMessageNotificationPayload, from api: any LifeAPI, target: PairingTarget,
+        fallbackColor: Color
     ) async -> (picture: Data, origin: String) {
-        func drawn() -> Data { DrawnFace.png(name: payload.name, isGroup: payload.isGroup) }
+        func drawn() -> Data { DrawnFace.png(name: payload.name, isGroup: payload.isGroup, background: fallbackColor) }
         guard let id = payload.chatPicture?.oneID, Party.Picture.isID(id) else { return (drawn(), "initial") }
         let kept = FileManager.default.contents(atPath: Party.Picture.file(id, in: AppGroup.pictures).path)
         if let square = kept.flatMap(NotificationFace.square) { return (square, "phone") }
@@ -51,10 +48,10 @@ nonisolated enum ChatNotificationPicture {
 /// What stands in front of a chat's notification when Life has no picture of it: the app's own picture-less face (its
 /// hue, its initial, people for a group), drawn solid since iOS shows one image in light and dark alike.
 nonisolated enum DrawnFace {
-    static func png(name: String, isGroup: Bool) -> Data {
+    static func png(name: String, isGroup: Bool, background: Color) -> Data {
         let side = CGFloat(216)
         let light = UITraitCollection(userInterfaceStyle: .light)
-        let hue = UIColor(Palette.faceHues[Palette.faceHueIndex(of: name)].color).resolvedColor(with: light)
+        let hue = UIColor(background).resolvedColor(with: light)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         return UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).pngData { context in

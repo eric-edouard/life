@@ -2,10 +2,6 @@ import Foundation
 import Glance
 import SwiftUI
 
-#if os(iOS) && !WIDGET_EXTENSION
-    import LifeUI
-#endif
-
 // Compiled into the app, its widgets, and the Watch app and complications: words and marks that need only a
 // `RecordingGlance`, never the Pendant's full status.
 
@@ -171,11 +167,12 @@ struct StatusDot: View {
 
     let state: State
     var size: CGFloat = 10
+    var liveColor: Color = .red
 
     var body: some View {
         ZStack {
             switch state {
-            case .live: Circle().fill(Palette.flag)
+            case .live: Circle().fill(liveColor)
             case .paused: Circle().strokeBorder(.secondary, lineWidth: 2)
             case .waiting: Circle().trim(from: 0, to: 0.7).stroke(.secondary, lineWidth: 2)
             case .unknown: Circle().strokeBorder(.secondary, style: StrokeStyle(lineWidth: 1.5, dash: [2.5, 2]))

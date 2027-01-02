@@ -1,5 +1,7 @@
 package com.ericedouard.life.settings.ai
 
+import com.ericedouard.life.settings.AiOverview
+
 import java.math.BigDecimal
 import kotlin.math.abs
 import kotlin.math.max
@@ -10,7 +12,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import com.ericedouard.life.settings.OpenRouterRetention
 import com.ericedouard.life.settings.Setting
 import com.ericedouard.life.settings.amount
-import com.ericedouard.life.settings.privacy.listed
+import com.ericedouard.life.settings.listed
 import com.ericedouard.life.settings.parts
 import com.ericedouard.life.settings.text
 
@@ -94,18 +96,4 @@ fun spendingAmounts(own: Double?): List<Double> {
     if (own == null || own in usual) return usual
     val nearest = usual.minBy { abs(it - own) }
     return usual.map { if (it == nearest) own else it }.sorted()
-}
-
-/** A number as he types it, with a point or a comma before its cents; null when it isn't one, or could be read two ways ("1,000"). */
-fun typedNumber(words: String): Double? {
-    val bare = words.trim().removePrefix("$").removeSuffix("%").trim()
-    if (!Regex("""\d{1,12}([.,]\d{1,2})?""").matches(bare)) return null
-    return BigDecimal(bare.replace(',', '.')).toDouble()
-}
-
-/** One tap less (-1) or more (1): tenths below 1 where a value goes there, a quarter hour for minutes. */
-fun stepped(value: Double, by: Int, range: ClosedFloatingPointRange<Double>): Double {
-    val isFine = range.start > 0 && range.start < 1 && (if (by > 0) value < 1 else value <= 1)
-    val size = if (isFine) 0.1 else if (range.endInclusive >= 1000) 15.0 else 1.0
-    return (Math.round((value + by * size) * 10) / 10.0).coerceIn(range)
 }

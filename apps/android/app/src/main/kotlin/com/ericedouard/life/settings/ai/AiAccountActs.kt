@@ -1,5 +1,7 @@
 package com.ericedouard.life.settings.ai
 
+import com.ericedouard.life.settings.AiAccount
+
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf

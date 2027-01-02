@@ -11,7 +11,7 @@ import com.ericedouard.life.answers.RequestForOwner.PluginCard
 import com.ericedouard.life.answers.RequestForOwnerGroup
 import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.answers.wireJson
-import com.ericedouard.life.thread.ThreadRequestPresentation
+import com.ericedouard.life.ui.RequestVerb
 import kotlinx.serialization.decodeFromString
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -146,7 +146,7 @@ class PluginCardTest {
 
         assertEquals(ThreadRequestPresentation.Row, ThreadRequestPresentation.evaluate(pluginItem, pluginItem.ref))
         assertEquals(
-            ThreadRequestPresentation.Verb.REVIEW,
+            RequestVerb.REVIEW,
             ThreadRequestPresentation.verb(pluginItem, ThreadRequestPresentation.Row),
         )
         assertTrue(ThreadRequestPresentation.evaluate(ordinaryItem, ordinaryItem.ref) is ThreadRequestPresentation.InlineAction)

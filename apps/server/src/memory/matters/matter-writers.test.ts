@@ -12,14 +12,15 @@ import { appendMatterEvent } from "./matter-writer";
 // Every write to the matter log: the exact callers of the one writer, and the lifecycle each of them can't break.
 const SERVER = join(import.meta.dir, "../..");
 const WRITERS: Record<string, number> = {
-  "agent-service/assignments/assignment-writes.ts": 4,
+  "agent-service/assignments/assignment-wake-writes.ts": 1,
+  "agent-service/assignments/assignment-writes.ts": 3,
   "agent-service/registered-agent-tools/create-matter.ts": 2,
   "host/matters/matter-waits.ts": 2,
   "memory/matters/close-junked-matters.ts": 1,
   "memory/observer/matter-arrival.ts": 1,
   "memory/matters/matter-controls.ts": 1,
   "memory/observer/matter-sweep.ts": 1,
-  "memory/observer/owner-step-look.ts": 1,
+  "memory/observer/owner-step-look-parts.ts": 1,
   "memory/matters/matter-writer.ts": 2,
 };
 const CALL = /appendMatterEvents?\(/gu;

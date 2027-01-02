@@ -30,7 +30,6 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import org.junit.Test
 
 /** The one door his answers leave by: what it refuses, what it keeps, and what it never does twice. */
@@ -800,22 +799,22 @@ class AnswersTest {
         val called = CardAnswer("dec_call", "v1", "called", "I called", "Call the bike shop", null)
         val other = called.copy(option = null, label = "Something else")
         store.openAnswer(called)
-        store.field(called.target).setTextAndPlaceCursorAtEnd("Left a voicemail")
+        store.setAnswerWords(called.target, "Left a voicemail")
         store.closeAnswer()
         store.openAnswer(other)
-        assertEquals("", store.field(other.target).text.toString())
-        store.field(other.target).setTextAndPlaceCursorAtEnd("Friday")
+        assertEquals("", store.answerWords(other.target))
+        store.setAnswerWords(other.target, "Friday")
         store.cardVersionChanged(called.ref, "v2")
         assertNull(store.answer)
         val revised = other.copy(cardVersion = "v2")
         store.openAnswer(revised)
-        assertEquals("", store.field(revised.target).text.toString())
-        assertEquals("", store.field(other.copy(ref = "dec_other").target).text.toString())
+        assertEquals("", store.answerWords(revised.target))
+        assertEquals("", store.answerWords(other.copy(ref = "dec_other").target))
         store.openAnswer(other)
-        assertEquals("Friday", store.field(other.target).text.toString())
+        assertEquals("Friday", store.answerWords(other.target))
         store.closeAnswer(sent = true)
-        assertEquals("", store.field(other.target).text.toString())
-        assertEquals("Left a voicemail", store.field(called.target).text.toString())
+        assertEquals("", store.answerWords(other.target))
+        assertEquals("Left a voicemail", store.answerWords(called.target))
 
         // 5. "Something else" eligibility: true on agent question with no draft; false on excluded kinds.
         val agentQ = card("""[{"id":"called","label":"I called","takes":"note"}]""")

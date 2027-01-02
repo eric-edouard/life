@@ -27,8 +27,8 @@ import {
   PENDING_CLIENT_TTL_MS,
   readPendingOAuthClients,
   savePendingOAuthClient,
-  Stored,
-} from "../connector/oauth-store";
+} from "../connector/oauth-handoff";
+import { Stored } from "../connector/oauth-store";
 import { WebAddressState } from "../http/web-address-rules";
 import { saveManualOpenRouterKey } from "../setup/provider-sign-in";
 import {

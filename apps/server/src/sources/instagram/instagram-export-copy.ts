@@ -16,6 +16,7 @@ import {
   withBridgeDb,
 } from "../matrix/matrix-homeserver";
 import type { ExportDoor } from "../shared/contract";
+import { SAME_WITHIN } from "../shared/source-windows";
 import type { ChatMessage, ExportChat } from "./instagram-export";
 import {
   isInstagramExport,
@@ -23,7 +24,6 @@ import {
   readExportChatParts,
   readExportFileEvents,
   SAME_CHAT_AT,
-  SAME_WITHIN,
 } from "./instagram-export";
 import type { ExportStage } from "./instagram-export-stage";
 import { withExportStage } from "./instagram-export-stage";

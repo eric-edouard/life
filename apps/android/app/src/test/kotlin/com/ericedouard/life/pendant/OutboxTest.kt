@@ -3,7 +3,7 @@ package com.ericedouard.life.pendant
 import com.ericedouard.life.press.Presses
 
 import com.ericedouard.life.FakePreferences
-import com.ericedouard.life.Pairing
+import com.ericedouard.life.maclink.Pairing
 import com.ericedouard.life.connector.LifeOAuth
 import com.ericedouard.life.pairing.FlipSeal
 import com.ericedouard.life.pairing.PairingStore

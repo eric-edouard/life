@@ -9,26 +9,12 @@
 // picked from main (promotion-candidate.ts), so main's later work never enters it. A failure leaves production alone;
 // promotion-repair.ts repairs the batch.
 // A healthy batch makes no model call except a required independent approval.
-import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import process from "node:process";
 
 import { parseScriptArgs } from "../shared/script-cli";
-import type { ApprovalScope } from "./promotion-approval";
-import {
-  approvalBriefOf,
-  approvalScopeOf,
-  approve,
-  isApproved,
-  tokenHashOf,
-} from "./promotion-approval";
-import {
-  dropPickedRef,
-  heldCaseFixesOf,
-  pinCandidate,
-  promotionRecheckOf,
-  pushCandidate,
-} from "./promotion-candidate";
+import { approve } from "./promotion-approval";
+import { pinCandidate, promotionRecheckOf } from "./promotion-candidate";
 import type { Io } from "./promotion-io";
 import { commandOf, realIo } from "./promotion-io";
 import type { FailureKind } from "./promotion-repair";
@@ -52,23 +38,28 @@ import {
   isSwiftQueuedFor,
   isSwiftStarved,
   isUnpassed,
-  latestRunOf,
-  PROMOTION_GROUPS,
   readJobs,
   readRun,
   MAC_PACKAGED_LABEL,
   settledByOutsideProof,
   STATIC_JOB_LABEL,
-  startRunOn,
   SWIFT_JOB_LABEL,
   verifyRunOf,
   writeRunEvidence,
 } from "./promotion-run";
 import { followSpare, withdrawSpare } from "./promotion-spare";
 import type { PromotionState } from "./promotion-state";
-import { evidenceDirOf, readState, save, shortOf } from "./promotion-state";
+import { readState, save, shortOf } from "./promotion-state";
+import {
+  reconcileWrites,
+  repinAfterHotfix,
+  resumePublishing,
+  runLocal,
+  dispatchHostedRun,
+  approveOrDispatch,
+} from "./promotion-steps";
 import { readSwiftReceipt, SWIFT_WAIT_MS } from "./promotion-swift";
-import { hasVersionTag, promotionThreadTitleOf } from "./promotion-version";
+import { hasVersionTag } from "./promotion-version";
 
 const MINUTE = 60_000;
 const DEFAULT_INTERVAL_MINUTES = 10;
@@ -79,13 +70,8 @@ const RUN_LOOKUP_MINUTES = 10;
 const RUN_LOOKUP_MS: number = RUN_LOOKUP_MINUTES * MINUTE;
 const UNCERTAIN_WRITE_MINUTES = 30;
 const UNCERTAIN_WRITE_MS: number = UNCERTAIN_WRITE_MINUTES * MINUTE;
-const MAX_PUBLISH_RETRIES = 2;
 const MAX_RERUNS = 6;
 const JSON_INDENT = 2;
-const AWAITING_APPROVAL = "awaiting approval";
-const APPROVAL_WAIT_MINUTES = 10;
-const APPROVAL_WAIT_MS: number = APPROVAL_WAIT_MINUTES * MINUTE;
-const MAX_APPROVAL_LAUNCHES = 3;
 const SWIFT_QUEUE_GRACE_MINUTES = 2;
 const SWIFT_QUEUE_GRACE_MS: number = SWIFT_QUEUE_GRACE_MINUTES * MINUTE;
 
@@ -94,7 +80,6 @@ interface Tips {
   production: string;
 }
 
-const evidenceDir = (io: Io): string => evidenceDirOf(io.common);
 const pausedPath = (common: string): string =>
   join(common, "life-promotion-paused");
 const releasePausedPath = (common: string): string =>
@@ -136,359 +121,6 @@ const fail = (
   failCandidate(io, state, why, detail, kind, heldCaseFixes);
 
 /** Reconciles an interrupted promotion or sync write once against the remote. */
-const PUBLICATION_RECORDS: Record<string, string> = {
-  main: "life-publication.json",
-  production: "life-publication-production.json",
-};
-
-/** The blocked write's identity: its branch and its record's attempt id, never the error text, which can vary. */
-const writeKeyOf = async (io: Io, target: string): Promise<string> => {
-  const file = Bun.file(join(io.common, PUBLICATION_RECORDS[target] ?? ""));
-  const record: { attempt?: string; target?: string } = await file
-    .json()
-    .catch((): object => ({}));
-  return `${target} ${record.attempt ?? record.target ?? "unreadable record"}`;
-};
-
-const reconcileWrites = async (
-  io: Io,
-  targets: string[] = ["production", "main"]
-): Promise<{ key: string; what: string } | undefined> => {
-  const [target, ...rest] = targets;
-  if (target === undefined) {
-    return undefined;
-  }
-  const res = await io.publication(["reconcile", target]);
-  return res.code === 0
-    ? reconcileWrites(io, rest)
-    : {
-        key: await writeKeyOf(io, target),
-        what: `${target}: ${res.out.trim()}`,
-      };
-};
-
-const finishPromotion = async (
-  io: Io,
-  state: PromotionState
-): Promise<PromotionState> => {
-  const base = state.base ?? "";
-  const head = state.candidate ?? "";
-  await io.log(
-    `promoted ${shortOf(base)}..${shortOf(head)} (run ${state.run})`
-  );
-  await hasVersionTag(io, head, state.version);
-  dropPickedRef(io);
-  return save(io, {
-    lastGreen: head,
-    lastPromoted: {
-      at: new Date(io.now()).toISOString(),
-      base,
-      head,
-      run: state.run ?? 0,
-    },
-    lastStart: state.lastStart,
-    phase: "idle",
-  });
-};
-
-/** Pushes production P→C through the publisher with the promoter's evidence; every remote outcome is reconciled. */
-const publish = async (
-  io: Io,
-  state: PromotionState
-): Promise<PromotionState> => {
-  const candidate = state.candidate ?? "";
-  const pushed = await io.publication([
-    "promote",
-    state.base ?? "",
-    candidate,
-    state.evidence ?? "",
-  ]);
-  await io.log(
-    `promote ${shortOf(state.base)}..${shortOf(candidate)}: ${pushed.out.trim()}`
-  );
-  if (pushed.code === 0) {
-    return finishPromotion(io, state);
-  }
-  const tips = fetchBoth(io);
-  if (tips.production === state.candidate) {
-    // The push landed but its response was lost: the next step reconciles the publisher's record first.
-    return state;
-  }
-  return reconcilePublishing(io, state, tips, pushed.out.trim());
-};
-
-/** Rechecks must still contain the repaired snapshot after folding an emergency fix. */
-const repinAfterHotfix = async (
-  io: Io,
-  state: PromotionState,
-  production: string
-): Promise<PromotionState> => {
-  await io.log(
-    `production moved to ${shortOf(production)} during ${state.phase}: re-pinning ${shortOf(state.candidate)} after the fold`
-  );
-  if (state.phase === "hosted") {
-    deleteBranch(io, state.branch);
-  }
-  await withdrawSpare(io, state.candidate);
-  const isRecheck =
-    state.repair !== undefined || state.autofixedFrom !== undefined;
-  return save(io, {
-    ...state,
-    approval: undefined,
-    evidence: undefined,
-    lastStart: isRecheck ? state.lastStart : undefined,
-    note: "production moved; re-pin after the fold",
-    phase: "idle",
-    recheck: isRecheck ? state.candidate : undefined,
-  });
-};
-
-/** Reconcile a lost write, retry an unchanged base, or fold a new production tip. */
-const reconcilePublishing = (
-  io: Io,
-  state: PromotionState,
-  tips: Tips,
-  why: string
-): Promise<PromotionState> => {
-  if (tips.production === state.candidate) {
-    return finishPromotion(io, state);
-  }
-  if (tips.production !== state.base) {
-    return repinAfterHotfix(io, state, tips.production);
-  }
-  const retries = (state.publishRetries ?? 0) + 1;
-  if (retries > MAX_PUBLISH_RETRIES) {
-    return fail(io, state, "the promotion push kept failing", why, "infra");
-  }
-  return save(io, { ...state, note: why, publishRetries: retries });
-};
-
-/** Runs the private checks on the candidate locally, then fast-forwards production through the publisher. */
-const runLocal = async (
-  io: Io,
-  current: PromotionState
-): Promise<PromotionState> => {
-  const candidate = current.candidate ?? "";
-  const local = await io.localCheck(candidate, [...PROMOTION_GROUPS]);
-  const logPath = join(evidenceDir(io), `${candidate}-local.log`);
-  await mkdir(evidenceDir(io), { recursive: true });
-  await writeFile(logPath, local.log);
-  if (local.isInterrupted === true) {
-    const why = "local private checks interrupted without findings";
-    await io.log(`FAILED ${shortOf(candidate)} (infra): ${why}`);
-    if (current.localRetried === true) {
-      return escalate(io, current, `${why} twice: ${logPath}`);
-    }
-    return save(io, {
-      ...current,
-      localRetried: true,
-      note: `${why}; retrying once`,
-    });
-  }
-  if (!local.isPassed) {
-    return fail(
-      io,
-      current,
-      local.isInfra === true
-        ? "could not prepare the candidate checkout"
-        : "local private checks failed",
-      logPath,
-      local.isInfra === true ? "infra" : "check",
-      heldCaseFixesOf(local.log)
-    );
-  }
-  const evidencePath = join(evidenceDir(io), `${candidate}.json`);
-  await writeFile(
-    evidencePath,
-    JSON.stringify({
-      at: new Date(io.now()).toISOString(),
-      base: current.base,
-      branch: current.branch,
-      candidate,
-      local: logPath,
-      run: current.run,
-      verdict: "green",
-    })
-  );
-  const publishing = await save(io, {
-    ...current,
-    evidence: evidencePath,
-    phase: "publishing",
-    publishRetries: 0,
-  });
-  if ((await isPaused(io.common)) === "release") {
-    await io.log(
-      `holding production push for ${shortOf(candidate)}: paused by active release`
-    );
-    return publishing;
-  }
-  return publish(io, publishing);
-};
-
-/** Resumes publishing after a restart or a lost response: the publisher reconciled its own write before this step. */
-const resumePublishing = async (
-  io: Io,
-  state: PromotionState,
-  tips: Tips
-): Promise<PromotionState> => {
-  if (tips.production === state.candidate) {
-    return finishPromotion(io, state);
-  }
-  if (tips.production !== state.base || state.evidence === undefined) {
-    return reconcilePublishing(io, state, tips, "resumed");
-  }
-  if ((await isPaused(io.common)) === "release") {
-    await io.log(
-      `holding production push for ${shortOf(state.candidate)}: paused by active release`
-    );
-    return state;
-  }
-  return publish(io, state);
-};
-
-/** Launches one independent approver for C with a fresh one-time token; one relaunch if it never answers. */
-const requestApproval = async (
-  io: Io,
-  state: PromotionState,
-  scope: ApprovalScope
-): Promise<PromotionState> => {
-  const { trust, prior } = scope;
-  const base = state.base ?? "";
-  const candidate = state.candidate ?? "";
-  const current =
-    state.approval?.candidate === candidate && state.approval.prior === prior
-      ? state.approval
-      : undefined;
-  // A launch that failed outright (no thread) retries on the next step; a live approver gets its wait.
-  if (
-    current !== undefined &&
-    current.thread?.startsWith("failed") !== true &&
-    io.now() - current.launchedAt < APPROVAL_WAIT_MS
-  ) {
-    return state;
-  }
-  const launches = (current?.launches ?? 0) + 1;
-  if (launches > MAX_APPROVAL_LAUNCHES) {
-    return escalate(
-      io,
-      state,
-      `no independent approval of ${trust.length} verifier files for ${shortOf(candidate)}`
-    );
-  }
-  const token = crypto.randomUUID();
-  const pending = await save(io, {
-    ...state,
-    approval: {
-      prior,
-      candidate,
-      launchedAt: io.now(),
-      launches,
-      tokenHash: tokenHashOf(tokenHashOf(token)),
-    },
-    note: AWAITING_APPROVAL,
-  });
-  const thread = await io
-    .agent(
-      approvalBriefOf(io, { base, candidate, token, ...scope }),
-      promotionThreadTitleOf(pending, "approve test changes"),
-      "approve"
-    )
-    .catch((error: unknown): string => `failed: ${String(error)}`);
-  await io.log(
-    `awaiting approval of ${trust.length} verifier files for ${shortOf(candidate)} (${thread})`
-  );
-  return save(io, {
-    ...pending,
-    approval: {
-      ...(pending.approval ?? {
-        candidate,
-        launchedAt: io.now(),
-        launches,
-        tokenHash: "",
-      }),
-      thread,
-    },
-  });
-};
-
-const dispatchHostedRun = async (
-  io: Io,
-  state: PromotionState
-): Promise<PromotionState> => {
-  const candidate = state.candidate ?? "";
-  const latestRun = latestRunOf(io, state);
-  if (latestRun === undefined) {
-    return fail(
-      io,
-      state,
-      "could not read the branch's earlier runs",
-      state.branch ?? "",
-      "infra"
-    );
-  }
-  const priorRun = Math.max(latestRun, state.run ?? 0);
-  const receipt = io.hasSwiftMac
-    ? await readSwiftReceipt(io.common, candidate)
-    : undefined;
-  const isSwiftExhausted =
-    receipt?.outcome === "unproven" ||
-    (state.swift?.candidate === candidate &&
-      receipt === undefined &&
-      io.now() - state.swift.requestedAt >= SWIFT_WAIT_MS);
-  const group =
-    io.hasSwiftMac && !isSwiftExhausted ? "all-without-apple" : "all";
-  const started = startRunOn(io, {
-    branch: state.branch ?? "",
-    candidate,
-    group,
-    push:
-      state.pinned === undefined
-        ? undefined
-        : (): string => pushCandidate(io, candidate, state.branch ?? ""),
-    title: state.title,
-  });
-  if (started !== "") {
-    return fail(io, state, "could not start the hosted run", started, "infra");
-  }
-  await io.log(`dispatched ${state.branch} for ${shortOf(candidate)}`);
-  return save(io, {
-    ...state,
-    lastStart: io.now(),
-    note: undefined,
-    phase: "hosted",
-    priorRun,
-    reruns: undefined,
-    run: undefined,
-    unreadableSince: undefined,
-  });
-};
-
-/** Require a candidate-bound receipt for uncovered verifier changes before dispatch. */
-const approveOrDispatch = async (
-  io: Io,
-  state: PromotionState
-): Promise<PromotionState> => {
-  const candidate = state.candidate ?? "";
-  const scope = await approvalScopeOf(io, state);
-  if (scope.trust.length === 0) {
-    return dispatchHostedRun(io, state);
-  }
-  const { approval, base } = state;
-  if (
-    !approval ||
-    approval.prior !== scope.prior ||
-    !(await isApproved(io.common, candidate, approval))
-  ) {
-    return requestApproval(io, state, scope);
-  }
-  const approved = {
-    base: base ?? "",
-    candidate,
-    tokenHash: approval.tokenHash,
-  };
-  return dispatchHostedRun(io, await save(io, { ...state, approved }));
-};
-
 const isBatchDue = (
   io: Io,
   state: PromotionState,

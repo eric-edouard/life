@@ -2,10 +2,10 @@ package com.ericedouard.life.pairing
 
 import android.content.SharedPreferences
 import androidx.core.content.edit
-import com.ericedouard.life.MacLinkAddress
-import com.ericedouard.life.PairLink
-import com.ericedouard.life.Pairing
-import com.ericedouard.life.addressWords
+import com.ericedouard.life.maclink.MacLinkAddress
+import com.ericedouard.life.maclink.PairLink
+import com.ericedouard.life.maclink.Pairing
+import com.ericedouard.life.maclink.addressWords
 import com.ericedouard.life.answers.AnswerStore
 import com.ericedouard.life.cards.CardsTold
 import com.ericedouard.life.connection.HostMoveState
@@ -17,7 +17,7 @@ import com.ericedouard.life.health.HealthCursorStore
 import com.ericedouard.life.livevoice.LiveVoicePresenceStore
 import com.ericedouard.life.maclink.Seal
 import com.ericedouard.life.onboarding.SetupWalkCursor
-import com.ericedouard.life.settings.phone.SettingsStore
+import com.ericedouard.life.settings.SettingsStore
 import com.ericedouard.life.push.NotificationSounds
 import com.ericedouard.life.push.NotificationWordingStore
 import com.ericedouard.life.thread.ReplyStore

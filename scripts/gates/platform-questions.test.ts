@@ -21,8 +21,8 @@ const HOME_OF_THE_QUESTION =
 
 /** The files that still ask, only ever fewer (`baselines.ts`). A fixed file leaves this list in the same change. */
 const ASKS_THE_PLATFORM: string[] = [
-  "apps/server/src/agent-service/runtimes/t3/t3-runtime.ts",
   "apps/server/src/agent-service/runtimes/t3/t3-server.ts",
+  "apps/server/src/agent-service/runtimes/t3/t3-thread-pool.ts",
   "apps/server/src/core/chrome.ts",
   "apps/server/src/core/git.ts",
   "apps/server/src/core/helper-environment.ts",

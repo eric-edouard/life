@@ -1,5 +1,7 @@
 package com.ericedouard.life.messaging
 
+import com.ericedouard.life.connector.ChatPicture
+
 import com.ericedouard.life.answers.wireJson
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.LifeAPI

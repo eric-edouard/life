@@ -1,5 +1,8 @@
+import LifeSettingsMeta
+
 #if DEBUG
     import LifeNavigation
+    import LifeSettingsMeta
     import LifeReadState
     import LifeUI
     import LifeWire

@@ -1,6 +1,9 @@
 package com.ericedouard.life.thread
 
+import com.ericedouard.life.connector.AskedFrom
+
 import com.ericedouard.life.answers.RequestForOwner
+import com.ericedouard.life.answers.CardsSnapshot
 import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.answers.WireInstant
 import com.ericedouard.life.answers.WireWord
@@ -112,7 +115,7 @@ fun LifeAPI.Companion.parseThread(text: String): ThreadPage = failingAsLifeError
 /** One page of `read_life_conversation`: his thread's entries and the cards Life asks him, the newest with every open one. */
 data class ThreadPage(
     val entries: List<WireEntry>,
-    val cards: List<RequestThreadItem> = emptyList(),
+    override val cards: List<RequestThreadItem> = emptyList(),
     /** Where the page before this one starts; null: nothing is older. */
     val earlier: HistoryCursor? = null,
     val deleted: List<DeletedEntry> = emptyList(),
@@ -125,11 +128,11 @@ data class ThreadPage(
     val matchedEntryId: Int? = null,
     /** Main session status snapshot on the first page (`#5398`). */
     val mainSession: MainSessionStatus? = null,
-) {
+) : CardsSnapshot {
     private val byRef = cards.associateBy { it.ref }
     private val remainderByParent = cards.mapNotNull { c -> (c.card ?: c.asked)?.remainderOf?.let { it to c.ref } }.toMap()
 
-    fun card(ref: String): RequestThreadItem? = byRef[ref]
+    override fun card(ref: String): RequestThreadItem? = byRef[ref]
 
     fun remainderChild(ref: String): String? = remainderByParent[ref]
 

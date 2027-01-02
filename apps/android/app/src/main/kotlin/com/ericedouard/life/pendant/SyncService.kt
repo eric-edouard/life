@@ -21,7 +21,7 @@ import com.ericedouard.life.Store
 import com.ericedouard.life.connection.ComputerReach
 import com.ericedouard.life.location.LocationRecorder
 import com.ericedouard.life.location.mayLocate
-import com.ericedouard.life.settings.phone.HeartbeatSchedule
+import com.ericedouard.life.connector.HeartbeatConstants
 import com.ericedouard.life.shell.Shortcuts
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
@@ -259,7 +259,7 @@ class SyncService : Service() {
         scope.launch {
             store.pendant.status
                 .map {
-                    val isPhoneLow = (it.phoneFree ?: Long.MAX_VALUE) < HeartbeatSchedule.PHONE_LOW_BYTES
+                    val isPhoneLow = (it.phoneFree ?: Long.MAX_VALUE) < HeartbeatConstants.PHONE_LOW_BYTES
                     listOf(it.link, it.failure, isPhoneLow, it.recording, it.hasLinkBattery)
                 }
                 .distinctUntilChanged()
@@ -267,7 +267,7 @@ class SyncService : Service() {
         }
         while (true) {
             store.maybeSendHeartbeat()
-            delay(HeartbeatSchedule.PERIOD_MILLIS)
+            delay(HeartbeatConstants.PERIOD_MILLIS)
         }
     }
 
