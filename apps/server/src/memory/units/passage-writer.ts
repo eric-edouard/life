@@ -127,7 +127,8 @@ function edgeOf(
     .sort((a, b) => a.at.localeCompare(b.at));
   let last = (direction < 0 ? ordered[0] : ordered.at(-1))?.at;
   while (
-    last &&
+    typeof last === "string" &&
+    last !== "" &&
     Math.abs(Date.parse(last) - edge) <= PASSAGE_GAP &&
     edge > 0 &&
     edge < clock().getTime()
@@ -235,9 +236,12 @@ function refreshedOf(
           "select min(run_start) first,max(run_end) last from passages where source = ? and run_end >= ? and run_start < ?"
         )
         .get(source, from, to);
-      const start = old?.first && old.first < from ? old.first : from;
+      const start =
+        (old?.first ?? "") !== "" && old.first < from ? old.first : from;
       const end =
-        old?.last && old.last >= to ? iso(Date.parse(old.last) + 1) : to;
+        (old?.last ?? "") !== "" && old.last >= to
+          ? iso(Date.parse(old.last) + 1)
+          : to;
       intervals.set(source, { from: start, to: end });
     }
   } finally {
@@ -335,7 +339,14 @@ function preparePassages(
   const ranges = windowRanges(window, readZones());
   const from = ranges[0]?.from;
   const to = ranges.at(-1)?.to;
-  if (!(from && to)) {
+  if (
+    !(
+      typeof from === "string" &&
+      from !== "" &&
+      typeof to === "string" &&
+      to !== ""
+    )
+  ) {
     return Object.assign(() => undefined, { window });
   }
   const sources = readers ?? {
@@ -453,7 +464,7 @@ function preparePassageTexts(db: Database): boolean {
     } catch {
       return false;
     }
-    if (!earliest) {
+    if (typeof earliest !== "string" || earliest === "") {
       return true;
     }
     let edge = earliest;

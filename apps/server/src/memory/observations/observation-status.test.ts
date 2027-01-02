@@ -297,7 +297,7 @@ async function view(f: typeof fixture) {
       x.id,
       s.state,
       s.correction ?? s.by,
-      on.length > 0 && `hiddenOn ${on}`,
+      on.length > 0 && `hiddenOn ${on.join(",")}`,
     ]
       .filter(Boolean)
       .join(" ");
@@ -485,7 +485,7 @@ test("a claim he rated outdated is retired by itself, as history, not wrong; an 
   ).toMatchObject({ by: "obs_b", state: "retired" });
 });
 
-test("an observation month is read once, then its new lines, and a rewrite whole", async () => {
+test("an observation month is read once, then its new lines, and a rewrite whole", () => {
   const monthLine = (id: string, text: string) =>
     `${JSON.stringify({
       area: null,
@@ -509,15 +509,14 @@ test("an observation month is read once, then its new lines, and a rewrite whole
       when: null,
     })}\n`;
   const file = join(OBSERVATIONS, "2026-10.jsonl");
-  const texts = async () =>
-    readAppendedList(file, Observation).map((o) => o.text);
+  const texts = () => readAppendedList(file, Observation).map((o) => o.text);
   mkdirSync(OBSERVATIONS, { recursive: true });
   try {
     writeFileSync(file, monthLine("obs_00000000000a", "one"));
-    expect(await texts()).toEqual(["one"]);
-    expect(await texts()).toEqual(["one"]);
+    expect(texts()).toEqual(["one"]);
+    expect(texts()).toEqual(["one"]);
     appendFileSync(file, monthLine("obs_00000000000b", "two"));
-    expect(await texts()).toEqual(["one", "two"]);
+    expect(texts()).toEqual(["one", "two"]);
     // Same size, other content, rewritten as a rewrite is (`writeWhole`): read again whole.
     writeWhole(
       file,
@@ -526,7 +525,7 @@ test("an observation month is read once, then its new lines, and a rewrite whole
         monthLine("obs_00000000000b", "dos"),
       ].join("")
     );
-    expect(await texts()).toEqual(["uno", "dos"]);
+    expect(texts()).toEqual(["uno", "dos"]);
   } finally {
     rmSync(OBSERVATIONS, { force: true, recursive: true });
   }

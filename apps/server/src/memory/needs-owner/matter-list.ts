@@ -186,7 +186,9 @@ function rowOf(
   return {
     areas: some(v.areas.map((id) => nameIn(truth.areas, id))),
     dueOn: v.openSteps
-      .flatMap((s) => (s.when ? [s.when] : []))
+      .flatMap((s) =>
+        typeof s.when === "string" && s.when !== "" ? [s.when] : []
+      )
       .toSorted()
       .at(0),
     endedAt: end?.at,
@@ -248,8 +250,10 @@ export const isInScope = (
 ) => {
   const of = projectOf(truth);
   return (v: Pick<MatterView, "areas" | "projects">) =>
-    (!s.area || v.areas.includes(s.area)) &&
-    (!s.project || v.projects.includes(s.project)) &&
+    (typeof s.area !== "string" || s.area === "" || v.areas.includes(s.area)) &&
+    (typeof s.project !== "string" ||
+      s.project === "" ||
+      v.projects.includes(s.project)) &&
     (s.noProject !== true || of(v) === undefined);
 };
 
@@ -290,18 +294,40 @@ export async function rankedMatters<R extends { book: MatterView[] }>(
 ) {
   const people = given ?? (await readPeople());
   const { truth } = people;
-  const known = q.person ? meant(q.person, people).known : undefined;
-  const area = q.area ? namedIdOf(truth.areas, q.area) : undefined;
-  const project = q.project ? namedIdOf(truth.projects, q.project) : undefined;
+  const known =
+    typeof q.person === "string" && q.person !== ""
+      ? meant(q.person, people).known
+      : undefined;
+  const area =
+    typeof q.area === "string" && q.area !== ""
+      ? namedIdOf(truth.areas, q.area)
+      : undefined;
+  const project =
+    typeof q.project === "string" && q.project !== ""
+      ? namedIdOf(truth.projects, q.project)
+      : undefined;
   const missing = [
-    q.person && !known ? "person" : "",
-    q.area && !area ? "area" : "",
-    q.project && !project ? "project" : "",
+    typeof q.person === "string" &&
+    q.person !== "" &&
+    (typeof known !== "string" || known === "")
+      ? "person"
+      : "",
+    typeof q.area === "string" &&
+    q.area !== "" &&
+    (typeof area !== "string" || area === "")
+      ? "area"
+      : "",
+    typeof q.project === "string" &&
+    q.project !== "" &&
+    (typeof project !== "string" || project === "")
+      ? "project"
+      : "",
   ].find(Boolean);
-  if (missing) {
+  if (typeof missing === "string" && missing !== "") {
     throw new Error(`No ${missing} goes by that name.`);
   }
-  const ref = known && `person:${known}`;
+  const ref =
+    typeof known === "string" && known !== "" ? `person:${known}` : undefined;
   const today = dayNow();
   const read0 = await read(people, today);
   const r = { ...read0, book: visibleMatterBookOf(read0.book) };
@@ -310,17 +336,22 @@ export async function rankedMatters<R extends { book: MatterView[] }>(
   const picked = r.book.filter(
     (v) =>
       isInState(v) &&
-      (!ref || ROLES.some((role) => v[role].includes(ref))) &&
+      (typeof ref !== "string" ||
+        ref === "" ||
+        ROLES.some((role) => v[role].includes(ref))) &&
       isIn(v)
   );
   const requestsForOwner = openAgentQuestions();
   const base = { ...r, requestsForOwner, people, project };
   if (q.state === "closed") {
     const [at, id] = (q.before ?? "").split("|");
-    const before = at ? closedKeyOf(at, id) : undefined;
+    const before =
+      typeof at === "string" && at !== "" ? closedKeyOf(at, id) : undefined;
     const ended = picked
       .map((v) => ({ key: closedKeyOf(matterEndOf(v)?.at ?? 0, v.id), v }))
-      .filter((e) => !before || e.key < before)
+      .filter(
+        (e) => typeof before !== "string" || before === "" || e.key < before
+      )
       .toSorted((a, b) => b.key.localeCompare(a.key));
     const page = ended.slice(0, CLOSED_PAGE);
     return {
@@ -374,11 +405,16 @@ export async function openMatters(
         ...rowOf(v, people, requestsForOwner, picks, isVisible),
         agent: agentOf(v.id),
         // Same form as `read_matter`: `control` ("life" | "owner") + `heldSince` when he holds it.
-        control: heldSince ? ("owner" as const) : ("life" as const),
-        ...(heldSince ? { heldSince } : {}),
+        control:
+          typeof heldSince === "string" && heldSince !== ""
+            ? ("owner" as const)
+            : ("life" as const),
+        ...(typeof heldSince === "string" && heldSince !== ""
+          ? { heldSince }
+          : {}),
       };
     }),
-    ...(nextBefore && { nextBefore }),
+    ...(typeof nextBefore === "string" && nextBefore !== "" && { nextBefore }),
   };
 }
 
@@ -450,7 +486,7 @@ export function automaticAssignmentBlockOf(
   if (f.isParked(v.id)) {
     return "project_parked";
   }
-  if (f.isMoveHidden?.(v.id)) {
+  if (f.isMoveHidden?.(v.id) === true) {
     return "move_hidden";
   }
   if (f.dismissed.has(v.id)) {
@@ -459,16 +495,16 @@ export function automaticAssignmentBlockOf(
   if (f.isHeld(v)) {
     return "held";
   }
-  if (f.isOwnerHolding?.(v.id)) {
+  if (f.isOwnerHolding?.(v.id) === true) {
     return "owner_holds";
   }
-  if (f.isWaiting?.(v.id)) {
+  if (f.isWaiting?.(v.id) === true) {
     return "waiting";
   }
   if (!f.isHis(v.id)) {
     return "not_his";
   }
-  return !f.agentFor || f.agentFor(v) ? null : "no_agent";
+  return !f.agentFor || (f.agentFor(v) ?? "") !== "" ? null : "no_agent";
 }
 
 /** Rank indexed automatic assignment candidates and compute the shared gates; assignment holds remain the agent service's. A caller may supply an already-read book. */
@@ -508,7 +544,13 @@ export async function readMattersForAutomaticAssignment(
   return {
     facts: {
       requestsForOwner: result.requestsForOwner,
-      dismissed: new Set(stored.filter((m) => m.dismissedAt).map((m) => m.id)),
+      dismissed: new Set(
+        stored
+          .filter(
+            (m) => typeof m.dismissedAt === "string" && m.dismissedAt !== ""
+          )
+          .map((m) => m.id)
+      ),
       isHis: (id: string) => his.has(id),
       isMoveHidden: (id: string) => hidden.has(id),
       isOwnerHolding: (id: string) => owned.has(id),
@@ -573,7 +615,7 @@ export async function oneMatter<A, S = undefined>(
   );
   const v = find(refs, prefer);
   if (!v) {
-    return;
+    return undefined;
   }
   const row = rowOf(
     v,
@@ -587,7 +629,7 @@ export async function oneMatter<A, S = undefined>(
   const stored = readMatterById(v.id);
   return {
     ...row,
-    ...(context && row.nextStep
+    ...(typeof context === "string" && context !== "" && row.nextStep
       ? { nextStep: { ...row.nextStep, context } }
       : {}),
     agents: agentsOf(v.id, people),
@@ -596,7 +638,7 @@ export async function oneMatter<A, S = undefined>(
       people.nameOf
     ),
     situation:
-      stored?.body && !stored.bodySuppressed
+      (stored?.body ?? "") !== "" && !stored.bodySuppressed
         ? [
             {
               cites: sourcesOfMatter(stored).map((s) => s.ref),
@@ -618,7 +660,9 @@ function stepsWithUndoOf(v: MatterView, people: People) {
   );
   return v.steps.filter(matterRefFilterOf(d)).map((s) => ({
     ...s,
-    ...(s.with ? { with: people.partyOf(s.with) } : {}),
+    ...(typeof s.with === "string" && s.with !== ""
+      ? { with: people.partyOf(s.with) }
+      : {}),
     ...(hasEnds &&
     moveEndToUndoOf(corrections, `move:${v.id}/${s.ref}`, isMoveEndBack, d.refs)
       ? { undo: { line: null } }
@@ -630,13 +674,15 @@ function stepsWithUndoOf(v: MatterView, people: People) {
 export const waitingIdsOf = (stored: readonly GateMatter[], now: Date) =>
   new Set(
     stored.flatMap((m) => {
-      const watch = m.nextStep?.kind !== "do" && m.watch;
+      const watch = m.nextStep?.kind !== "do" ? m.watch : undefined;
       const look = nextLookOfMatter(m);
       const due = Math.min(
-        look ? Date.parse(look) : Number.POSITIVE_INFINITY,
+        typeof look === "string" && look !== ""
+          ? Date.parse(look)
+          : Number.POSITIVE_INFINITY,
         askLookOf(m, PREFERENCE_DEFAULTS) ?? Number.POSITIVE_INFINITY
       );
-      return watch && due > now.getTime() ? [m.id] : [];
+      return watch !== undefined && due > now.getTime() ? [m.id] : [];
     })
   );
 

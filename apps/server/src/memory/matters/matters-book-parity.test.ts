@@ -511,7 +511,7 @@ describe("matters-indexed-book-parity", () => {
     const people = await readPeople();
     const whole = await readMatterBook(people, TODAY);
     const instructions = readLedger().flatMap((l) =>
-      l.instruction?.ref ? [l.id, l.instruction.ref] : []
+      (l.instruction?.ref ?? "") !== "" ? [l.id, l.instruction.ref] : []
     );
     const ids = new Set([
       ...whole.flatMap((m) => [m.id, ...m.steps.map((s) => s.ref)]),

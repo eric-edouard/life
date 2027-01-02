@@ -24,8 +24,13 @@ export function tiesNow({
   truth: { people: { id: string; relation?: string }[] };
 }): Tie[] {
   return truth.people.flatMap((p) => {
-    const word = p.relation && relationWordOf(firstClause(p.relation));
+    const word =
+      typeof p.relation === "string" && p.relation !== ""
+        ? relationWordOf(firstClause(p.relation))
+        : undefined;
     const of = canon(`person:${p.id}`);
-    return word && of !== OWNER ? [{ by: OWNER, of, word }] : [];
+    return typeof word === "string" && word !== "" && of !== OWNER
+      ? [{ by: OWNER, of, word }]
+      : [];
   });
 }

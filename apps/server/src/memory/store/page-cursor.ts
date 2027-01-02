@@ -14,7 +14,7 @@ export function decode<T>(
   shape: z.ZodType<T>,
   empty?: T
 ): T {
-  if (!s && empty !== undefined) {
+  if ((typeof s !== "string" || s === "") && empty !== undefined) {
     return empty;
   }
   try {

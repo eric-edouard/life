@@ -142,6 +142,7 @@ test("order: newest first; earlier pages 30 at a time with no gap or duplicate, 
   indexChatsOnce([source], NO_DELETIONS, path);
   const seen: string[] = [];
   let before: { at: string; id: string } | undefined;
+  let lastEarlier: unknown;
   for (let page = 0; page < 3; page += 1) {
     const r = searchChatIndex(
       "word",
@@ -157,10 +158,9 @@ test("order: newest first; earlier pages 30 at a time with no gap or duplicate, 
       indexChatsOnce([source], NO_DELETIONS, path);
     }
     before = r.earlier ?? undefined;
-    if (page === 2) {
-      expect(r.earlier).toBeNull();
-    }
+    lastEarlier = r.earlier;
   }
+  expect(lastEarlier).toBeNull();
   const all = Array.from(
     { length: 70 },
     (_, i) => `m${String(i).padStart(2, "0")}`

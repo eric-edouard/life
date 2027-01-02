@@ -58,7 +58,7 @@ export function exchangeCountsOf(list: SourceEvent[]): ExchangeCounts[] {
     };
     let last: SourceEvent | undefined;
     for (const e of exchange) {
-      const deleted = e.deleted ? 1 : 0;
+      const deleted = e.deleted === true ? 1 : 0;
       if (e.fromMe) {
         row.sent += 1;
         row.sentDeleted += deleted;

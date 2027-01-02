@@ -26,7 +26,7 @@ function visibleStint(
 ) {
   const [event] = deletedEventsOf("screen", [original], deleted);
   if (!event) {
-    return;
+    return undefined;
   }
   const opened = event.id.slice(event.id.lastIndexOf("/") + 1);
   const at =
@@ -51,7 +51,7 @@ export function screenDayStintRuns(
     if (!event) {
       return [];
     }
-    if (!event.until) {
+    if (typeof event.until !== "string" || event.until === "") {
       const day = localDate(event.at);
       return [{ day, event, start: event.at }];
     }
@@ -64,9 +64,17 @@ export function screenDayStintRuns(
         ranges = windowRanges({ from: day, to: day }, readZones());
         dates.set(day, ranges);
       }
-      const range = ranges.find((r) => (!r.from || r.from <= at) && at < r.to);
+      const currentAt = at;
+      const range = ranges.find(
+        (r) =>
+          (r.from === undefined || r.from === "" || r.from <= currentAt) &&
+          currentAt < r.to
+      );
       const end = range?.to;
-      const until = end && end < event.until ? end : event.until;
+      const until =
+        typeof end === "string" && end !== "" && end < event.until
+          ? end
+          : event.until;
       const fragment = { ...event, at, until };
       if (!isGone(dayUnitId(fragment), deleted)) {
         intervals.push({ day, event: fragment, start: range?.from ?? at });
@@ -139,13 +147,16 @@ function photoLine(group: SourceEvent[]) {
   const first = group[0] as SourceEvent;
   const last = group.at(-1) as SourceEvent;
   const photos = group.flatMap((e) => (e.photo ? [e.photo] : []));
-  const located = photos.find((p) => p.point || p.address);
+  const located = photos.find(
+    (p) =>
+      p.point !== undefined || (p.address !== undefined && p.address !== "")
+  );
   const names = photos.flatMap((p) => p.pictured.map((x) => x.name));
   const favorites = photos.filter((p) => p.favorite).length;
   // Photos names a zone "GMT+0700", never as Life does: it shows only when its offset is not the one Life dated the day in.
   const zones = new Set(
     group.flatMap((e) =>
-      e.photo?.zone &&
+      (e.photo?.zone ?? "") !== "" &&
       e.photo.offset !== undefined &&
       e.photo.offset * 1000 !== offsetAt(e.at)
         ? [e.photo.zone]
@@ -170,7 +181,11 @@ function photoLine(group: SourceEvent[]) {
     names.length > 0 && `with ${[...new Set(names)].join(", ")}`,
     favorites > 0 && `★ ${favorites}`,
     zones.size > 0 && `zone ${[...zones].join(", ")}`,
-    ...photos.flatMap((p) => (p.caption ? [`"${p.caption}"`] : [])),
+    ...photos.flatMap((p) =>
+      typeof p.caption === "string" && p.caption !== ""
+        ? [`"${p.caption}"`]
+        : []
+    ),
     words && `text: ${words}`,
     ...[...descriptions].map((d) => `described: ${d}`),
   ]

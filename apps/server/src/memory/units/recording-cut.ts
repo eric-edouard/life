@@ -35,8 +35,8 @@ export const headOf = (
 export const moreOf = (id: string, span: Within | null) =>
   [
     id,
-    ...(span?.at ? [`--at ${span.at}`] : []),
-    ...(span?.until ? [`--until ${span.until}`] : []),
+    ...((span?.at ?? "") !== "" ? [`--at ${span.at}`] : []),
+    ...((span?.until ?? "") !== "" ? [`--until ${span.until}`] : []),
   ].join(" ");
 
 /** The later and the earlier of instants as `iso` writes them, the absent ones left out. */
@@ -48,8 +48,8 @@ const given = (...t: (string | undefined)[]) =>
  * writes them: the store's are compared as text. A side not given stays open.
  */
 export function spanOf(within: Within, unit?: Unit): Within {
-  const [at, until] = [within.at, within.until].map(
-    (t) => t && iso(Date.parse(t))
+  const [at, until] = [within.at, within.until].map((t) =>
+    typeof t === "string" && t !== "" ? iso(Date.parse(t)) : undefined
   );
   return {
     at: given(unit?.start, at).at(-1),
@@ -59,7 +59,13 @@ export function spanOf(within: Within, unit?: Unit): Within {
 
 /** Whether a span holds no instant: its start at or after its end. */
 export const isEmptySpan = ({ at, until }: Within) =>
-  Boolean(at && until && at >= until);
+  Boolean(
+    typeof at === "string" &&
+    at !== "" &&
+    typeof until === "string" &&
+    until !== "" &&
+    at >= until
+  );
 
 /** Mask over complete visible turns before clipping. Only page rows go to the renderer. */
 export function pageTranscript(
@@ -78,7 +84,11 @@ export function pageTranscript(
     if (!span) return deletedWordsOf(ref, turn.text, deletions);
     const timing = turn.captureTiming;
     if (timing?.text === "") return "";
-    if (!isCut(ref, deletions) && timing?.at && timing.words.length)
+    if (
+      !isCut(ref, deletions) &&
+      (timing?.at ?? "") !== "" &&
+      timing.words.length
+    )
       return timing.text;
     const visible = deletedWordsOf(ref, turn.text, deletions);
     if (visible.trim()) prompts.set(i, visible);
@@ -137,12 +147,18 @@ export const NOT_TIMED = "(turn omitted because capture timing is unavailable)";
 
 /** A clip's words that lie wholly inside `span`, as its text spells them; "" with no timings. */
 export function wordsWithin(timed: Timed | null, span: Within) {
-  if (!timed?.at) {
+  if ((timed?.at ?? "") === "") {
     return "";
   }
   const start = Date.parse(timed.at);
-  const from = span.at ? Date.parse(span.at) : Number.NEGATIVE_INFINITY;
-  const until = span.until ? Date.parse(span.until) : Number.POSITIVE_INFINITY;
+  const from =
+    typeof span.at === "string" && span.at !== ""
+      ? Date.parse(span.at)
+      : Number.NEGATIVE_INFINITY;
+  const until =
+    typeof span.until === "string" && span.until !== ""
+      ? Date.parse(span.until)
+      : Number.POSITIVE_INFINITY;
   let offset = 0;
   let kept = "";
   for (const [begins = 0, ends = 0, length = 0] of timed.words) {

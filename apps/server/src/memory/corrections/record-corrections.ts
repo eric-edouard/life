@@ -9,12 +9,12 @@ export const recordCorrections = (list: Correction[], file = CORRECTIONS) =>
   appendJsonl(file, WritableCorrection, list);
 
 /** Stamps and checks what the owner said (the CLI's `correct` and the connector's) and appends it; throws when invalid. */
-export async function recordCorrection(said: unknown) {
+export function recordCorrection(said: unknown) {
   const correction = WritableCorrection.parse({
     ...(said as object),
     at: clock().toISOString(),
     schemaVersion: 1,
   });
-  await recordCorrections([correction]);
-  return correction;
+  recordCorrections([correction]);
+  return Promise.resolve(correction);
 }

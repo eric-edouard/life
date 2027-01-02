@@ -130,7 +130,9 @@ export function doneSeenVersionOf(
     return undefined;
   }
   return {
-    ...(d.doneSeen.eventId ? { eventId: d.doneSeen.eventId } : {}),
+    ...(typeof d.doneSeen.eventId === "string" && d.doneSeen.eventId !== ""
+      ? { eventId: d.doneSeen.eventId }
+      : {}),
     state: d.doneSeen.state,
   };
 }
@@ -238,6 +240,9 @@ export const agentQuestionCheckOf = (
 
 /** His words the card `d` answered, when it `revises` the card he asked to change. */
 const revisedWordsOf = (d: Pick<SubmittedRequestForOwner, "revises">) => {
-  const r = d.revises ? readAll().get(d.revises)?.revision : undefined;
+  const r =
+    typeof d.revises === "string" && d.revises !== ""
+      ? readAll().get(d.revises)?.revision
+      : undefined;
   return r ? { at: r.at, words: r.words } : null;
 };

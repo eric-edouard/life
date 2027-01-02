@@ -69,7 +69,9 @@ export function pageHintOf(request: { needs?: unknown }, error: z.ZodError) {
       ? request.needs[Number(i)]?.kind
       : undefined;
   const page = NEED_KINDS.includes(kind) ? kind : PAGE_OF_FIELD[String(field)];
-  return page ? ` Read fetch("ask/${page}").` : "";
+  return typeof page === "string" && page !== ""
+    ? ` Read fetch("ask/${page}").`
+    : "";
 }
 
 /** What breaks a card's draft rules: `edits` only with a `draft`. */
@@ -88,7 +90,7 @@ export function outgoingProblemOf(
   draft: StoredDraft | undefined
 ) {
   const outgoing = options.filter((o) => o.outgoing).length;
-  if (!draft?.sendBlocked) {
+  if ((draft?.sendBlocked ?? "") === "") {
     return (
       draft !== undefined &&
       outgoing !== 1 &&
@@ -166,7 +168,10 @@ function optionRulesProblemsOf(part: OptionsPart): string[] {
     .filter((o) => RESERVED_LIFE_OPTION_IDS.has(o.id))
     .map((o) => `\`${o.id}\``);
   const lifeIcons = options
-    .filter((o) => o.icon && isLifeActIcon(o.icon))
+    .filter(
+      (o) =>
+        typeof o.icon === "string" && o.icon !== "" && isLifeActIcon(o.icon)
+    )
     .map((o) => `\`${o.icon}\` on \`${o.id}\``);
   const iconOnAct = options
     .filter(
@@ -187,7 +192,13 @@ function optionRulesProblemsOf(part: OptionsPart): string[] {
     labelLengthProblemOf(part),
     lifeIcons.length > 0 &&
       `omit \`icon\` (${lifeIcons.join(", ")}): the icons send, add_to_calendar, done and agent are Life's: it draws them on the options it acts on (fetch("ask/options"))`,
-    options.some((o) => o.ends && o.icon && !DROP_ICONS.includes(o.icon)) &&
+    options.some(
+      (o) =>
+        o.ends === true &&
+        typeof o.icon === "string" &&
+        o.icon !== "" &&
+        !DROP_ICONS.includes(o.icon)
+    ) &&
       'an `ends` option closes the step or matter: no icon (Life draws done), or `drop` or `no` (fetch("ask/options"))',
     iconOnAct.length > 0 &&
       `omit \`icon\` on ${iconOnAct.join(", ")}: an \`outgoing\`, \`adds\`, \`looks\`, \`runsAdmin\`, \`showsComputer\` or \`verifiesOwner\` option has no \`icon\`: Life draws its own (fetch("ask/options"))`,
@@ -366,7 +377,7 @@ export function askFieldsProblemOf(ask: {
   return (
     (missing.length > 0 &&
       `a card writes ${missing.map((k) => `\`${k}\``).join(", ")}: \`ask\` what he does in one short imperative line, \`push\` how to tell him (\`now\`, \`good_moment\` or \`none\`), \`recommended\` the id of the option you recommend`) ||
-    (!ask.options?.some((o) => o.id === ask.recommended) &&
+    (ask.options?.some((o) => o.id === ask.recommended) !== true &&
       "`recommended` is one of the options' ids")
   );
 }
@@ -412,7 +423,7 @@ function repeatProblemOf(
     d: Pick<SubmittedRequestForOwner, "at" | "sourceVersions">
   ) => {
     if (!sources) {
-      return !ask.changed?.some((c) => !isRedraftOf([c]));
+      return ask.changed?.some((c) => !isRedraftOf([c])) !== true;
     }
     return d.sourceVersions === undefined
       ? !sources.some((s) => Date.parse(s.at) > Date.parse(d.at))
@@ -535,7 +546,10 @@ export function requestInstructionsAt(
   },
   instructionsAt = readInstructionsAt()
 ) {
-  const m = c.matter ? readMatterById(readMergedInto()(c.matter)) : undefined;
+  const m =
+    typeof c.matter === "string" && c.matter !== ""
+      ? readMatterById(readMergedInto()(c.matter))
+      : undefined;
   const of = m ? matterSubjectOf(m) : { matter: c.matter ?? undefined };
   const subject = {
     ...of,
@@ -548,13 +562,13 @@ export function requestInstructionsAt(
     ],
     people: [
       ...(of.people ?? []),
-      ...(c.draft?.to?.startsWith("person:") ? [c.draft.to] : []),
+      ...(c.draft?.to?.startsWith("person:") === true ? [c.draft.to] : []),
       ...(c.people ?? []),
     ],
     projects: [
       ...(of.projects ?? []),
       ...(c.projects ?? []),
-      ...(c.project ? [c.project] : []),
+      ...(typeof c.project === "string" && c.project !== "" ? [c.project] : []),
     ],
   };
   return (now: Date) => instructionsOn(instructionsAt(now), subject);
@@ -587,18 +601,23 @@ export function agentRequestOf(
   earlier: Parameters<typeof repeatProblemOf>[1],
   on: AskedOn
 ) {
-  const matter = on.matter
-    ? readMatterById(readMergedInto()(on.matter))
-    : undefined;
+  const matter =
+    typeof on.matter === "string" && on.matter !== ""
+      ? readMatterById(readMergedInto()(on.matter))
+      : undefined;
   const inForce = requestInstructionsOf({
     draft: ask.draft && { ...ask.draft, chat: on.chat },
     matter: on.matter,
   });
+  const fieldsProblem = askFieldsProblemOf(ask);
+  const draftsProblem = draftsProblemOf(ask, inForce);
   return {
     instructions: inForce.map((i) => i.id),
     problem:
-      askFieldsProblemOf(ask) ||
-      draftsProblemOf(ask, inForce) ||
+      (typeof fieldsProblem === "string" && fieldsProblem !== ""
+        ? fieldsProblem
+        : undefined) ??
+      (typeof draftsProblem === "string" ? draftsProblem : undefined) ??
       repeatProblemOf(ask, earlier, on, matter ?? undefined),
     sourceVersions: matter ? sourceVersionsOfMatter(matter) : undefined,
   };

@@ -55,7 +55,7 @@ export function contactPeopleOf(
   const holder = new Map<string, { card: string; name: string }>();
   const hold = (nameOrHandle: string, card: string, name: string) => {
     const key = contactKeyOf(nameOrHandle);
-    if (key && !holder.has(key)) {
+    if (typeof key === "string" && key !== "" && !holder.has(key)) {
       holder.set(key, { card, name });
     }
   };
@@ -68,7 +68,11 @@ export function contactPeopleOf(
     hold(key, c.id, c.name);
   }
   const named = cards
-    .flatMap((c) => (c.name ? [{ ...c, name: c.name }] : []))
+    .flatMap((c) =>
+      typeof c.name === "string" && c.name !== ""
+        ? [{ ...c, name: c.name }]
+        : []
+    )
     .toSorted((a, b) => a.id.localeCompare(b.id));
   const now = new Map<
     string,
@@ -82,7 +86,7 @@ export function contactPeopleOf(
     const kept = c.handles.filter((h) => {
       const who = holderOf(h);
       return (
-        who &&
+        who !== undefined &&
         (isKept
           ? who.card === c.id
           : nameKey(c.name) !== "" && nameKey(who.name) === nameKey(c.name))
@@ -92,8 +96,10 @@ export function contactPeopleOf(
       ? c.id
       : (kept
           .map((h) => holderOf(h)?.card)
-          .find((id) => id && before.has(id)) ?? holderOf(kept[0] ?? "")?.card);
-    if (!card) {
+          .find(
+            (id) => typeof id === "string" && id !== "" && before.has(id)
+          ) ?? holderOf(kept[0] ?? "")?.card);
+    if (typeof card !== "string" || card === "") {
       continue;
     }
     const person = now.get(card) ?? {
@@ -107,7 +113,13 @@ export function contactPeopleOf(
       person.name = c.name;
     }
     // The birthday is picked the way the name is: the person's own card first, else the first joined card with one.
-    if (c.birthday && (c.id === card || !person.birthday)) {
+    if (
+      typeof c.birthday === "string" &&
+      c.birthday !== "" &&
+      (c.id === card ||
+        typeof person.birthday !== "string" ||
+        person.birthday === "")
+    ) {
       person.birthday = c.birthday;
     }
     now.set(card, person);

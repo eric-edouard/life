@@ -1,8 +1,9 @@
 import { isAbsolute } from "node:path";
 
-import { readEndOf } from "../../core/clock";
+import { abortableWait, readEndOf } from "../../core/clock";
 import { isThere } from "../../core/files";
 import { sha256Of } from "../../core/hash";
+import { log } from "../../core/log";
 import type { Refused } from "../../core/refused";
 import { notSent, refusalWordsOf } from "../../core/refused";
 import { thrownErrorOf } from "../../core/thrown-error";
@@ -33,7 +34,7 @@ export const outgoingOf = (
   paths: string[] = [],
   options?: { preserveLiteral?: boolean }
 ): Outgoing => ({
-  ...(d.cc ? { cc: d.cc } : {}),
+  ...(typeof d.cc === "string" && d.cc !== "" ? { cc: d.cc } : {}),
   chat: d.chat ?? d.to,
   ...(d.files
     ? {
@@ -46,15 +47,23 @@ export const outgoingOf = (
       }
     : {}),
   ...(d.formatting ? { formatting: d.formatting } : {}),
-  ...(d.from ? { from: d.from, to: d.to } : {}),
+  ...(typeof d.from === "string" && d.from !== ""
+    ? { from: d.from, to: d.to }
+    : {}),
   ...(d.mentions ? { mentions: d.mentions } : {}),
-  ...(d.onMessage ? { onMessage: d.onMessage } : {}),
+  ...(typeof d.onMessage === "string" && d.onMessage !== ""
+    ? { onMessage: d.onMessage }
+    : {}),
   ...(options?.preserveLiteral !== undefined
     ? { preserveLiteral: options.preserveLiteral }
     : {}),
-  ...(d.reaction ? { reaction: d.reaction } : {}),
-  ...(d.subject ? { subject: d.subject } : {}),
-  ...(d.text ? { text: d.text } : {}),
+  ...(typeof d.reaction === "string" && d.reaction !== ""
+    ? { reaction: d.reaction }
+    : {}),
+  ...(typeof d.subject === "string" && d.subject !== ""
+    ? { subject: d.subject }
+    : {}),
+  ...(typeof d.text === "string" && d.text !== "" ? { text: d.text } : {}),
 });
 
 /**
@@ -153,15 +162,20 @@ export interface BubbleStop {
 }
 
 /** Waits `ms` (a timer: a test's fake clock moves it). */
-const waitMs = (ms: number) =>
-  new Promise<void>((resolve) => setTimeout(resolve, ms));
+const waitMs = (ms: number) => abortableWait(ms);
 
 /** The wait before a bubble after the first: the later of `BUBBLE_GAP_MS` and `channel`'s freshen, capped at `FRESHEN_MS`. */
 const gapBefore = (channel: string, freshen?: Freshen) =>
   Promise.all([
     waitMs(BUBBLE_GAP_MS),
     Promise.race([
-      freshen?.(channel).catch(() => undefined),
+      freshen?.(channel).catch((error: unknown) => {
+        log("draft.send", {
+          channel,
+          error: error instanceof Error ? error.message : String(error),
+          freshenFailed: true,
+        });
+      }),
       waitMs(FRESHEN_MS),
     ]),
   ]);
@@ -187,7 +201,7 @@ function stopOf(thrown: unknown, ids: string[], of: number, sent: number) {
  * bubbles stops the rest: the error is `laterPartFailed`'s, with `stopped` and the check's `wrote`. Returns every id
  * sent, in order.
  */
-export async function sendBubbles(
+export async function deliverBubbles(
   draft: StoredDraft,
   txn: string,
   {
@@ -215,7 +229,10 @@ export async function sendBubbles(
   }
 ) {
   const ownerEdited = new Set(bubblesByOwner);
-  if (draft.replacesMessage) {
+  if (
+    typeof draft.replacesMessage === "string" &&
+    draft.replacesMessage !== ""
+  ) {
     const preserveLiteral =
       isTyped === true || Boolean(draft.forwards) || ownerEdited.has(0);
     return [
@@ -234,7 +251,7 @@ export async function sendBubbles(
       if (i > 0) {
         await gapBefore(draft.channel ?? "", freshen);
         const block = await path.block();
-        if (block) {
+        if (typeof block === "string" && block !== "") {
           throw notSent(block);
         }
         await check(ids);
@@ -318,12 +335,16 @@ export async function readPathRefusal(
   path: SendPath,
   d: StoredDraft
 ): Promise<string | Refused | undefined> {
-  if (d.replacesMessage && !path.takes(d.chat ?? "").edit) {
+  if (
+    typeof d.replacesMessage === "string" &&
+    d.replacesMessage !== "" &&
+    path.takes(d.chat ?? "").edit === false
+  ) {
     return "this chat allows no editing";
   }
   for (const part of bubbleDraftsOf(d)) {
     const refusal = await path.refusal(outgoingOf(part));
-    if (refusal) {
+    if (refusal !== undefined && refusal !== "") {
       return refusal;
     }
   }

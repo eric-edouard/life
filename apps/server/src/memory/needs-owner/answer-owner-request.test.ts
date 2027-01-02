@@ -488,21 +488,23 @@ test("a voice's answer goes to lifelog for every turn of it: a known person is a
   const guesses = spyOn(
     await import("../people/voice-guesses"),
     "withVoiceGuesses"
-  ).mockImplementation(async (items) =>
-    items.map((i) => ({
-      ...i,
-      consensus:
-        i.personId === DANA_ID
-          ? ({
-              confidence: "likely",
-              kind: "person",
-              person: "person:dana",
-            } as const)
-          : ({ kind: "none" } as const),
-      guessed: i.personId === DANA_ID ? ["person:dana"] : [],
-      names: {},
-      whys: {},
-    }))
+  ).mockImplementation((items) =>
+    Promise.resolve(
+      items.map((i) => ({
+        ...i,
+        consensus:
+          i.personId === DANA_ID
+            ? ({
+                confidence: "likely",
+                kind: "person",
+                person: "person:dana",
+              } as const)
+            : ({ kind: "none" } as const),
+        guessed: i.personId === DANA_ID ? ["person:dana"] : [],
+        names: {},
+        whys: {},
+      }))
+    )
   );
   const voices = [{ jobId: "job-1", speakerLabel: "A" }];
   try {

@@ -231,7 +231,8 @@ export function chatLines(b: Built, resolve: Resolve): SourceLine[] {
             quoted: {
               ref: m.reaction.onId,
               text: redact(quoteText),
-              ...(m.reaction.onSender
+              ...(typeof m.reaction.onSender === "string" &&
+              m.reaction.onSender !== ""
                 ? {
                     speaker: speakerOf(
                       b.unit.source,
@@ -251,7 +252,9 @@ export function chatLines(b: Built, resolve: Resolve): SourceLine[] {
           }
         : {}),
       speaker,
-      ...(speaker.startsWith(UNKNOWN) && name ? { speakerName: name } : {}),
+      ...(speaker.startsWith(UNKNOWN) && typeof name === "string" && name !== ""
+        ? { speakerName: name }
+        : {}),
       text: redact(m.text),
     };
   });
@@ -260,7 +263,7 @@ export function chatLines(b: Built, resolve: Resolve): SourceLine[] {
 /** Where a voice's author came from (`authorOf`); not the owner. */
 const fromOf = (t: VoiceTurn) => {
   const from = authorOf(t);
-  return from ? { from } : {};
+  return typeof from === "string" && from !== "" ? { from } : {};
 };
 
 /** How a voice no one named was heard, when not in the room talking with him (`readVoiceKinds`): its words' prefix. */
@@ -297,7 +300,7 @@ export function voiceLines(
   );
   return turns.flatMap((t, i) => {
     const turn = jobs.get(t.jobId)?.[t.turnIndex];
-    if (!turn?.text.trim()) {
+    if ((turn?.text.trim() ?? "") === "") {
       return [];
     }
     const unnamed = t.owner
@@ -305,7 +308,13 @@ export function voiceLines(
       : `${UNKNOWN}${turn.speakerId ?? "speaker"}`;
     const voice = voiceKey(t.jobId, turn.speakerId);
     const kind = kinds.get(voice);
-    if (!(t.name || t.owner || keep(kind, voice))) {
+    if (
+      !(
+        (typeof t.name === "string" && t.name !== "") ||
+        t.owner ||
+        keep(kind, voice)
+      )
+    ) {
       return [];
     }
     const isAsked = asked.has(voice) && kind?.kind === "live";
@@ -319,10 +328,11 @@ export function voiceLines(
         at: t.at,
         ...fromOf(t),
         ref: turnRef(t.jobId, t.turnIndex, t.at),
-        speaker: t.name
-          ? (resolve(t.name, undefined, inConversation) ??
-            `${UNKNOWN}${t.name}`)
-          : unnamed,
+        speaker:
+          typeof t.name === "string" && t.name !== ""
+            ? (resolve(t.name, undefined, inConversation) ??
+              `${UNKNOWN}${t.name}`)
+            : unnamed,
         ...(isRecognized ? { voiceMatch: true } : {}),
         text: `${ownerConfirmed || isAsked ? "" : heardAs(kind)}${safe[i] ?? ""}`,
         voice: turn.speakerId ?? "speaker",

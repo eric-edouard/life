@@ -96,7 +96,12 @@ export function voiceUnitsOf(
           text: "",
           unit: {
             date,
-            end: endOfDay && c.endedAt > endOfDay ? endOfDay : c.endedAt,
+            end:
+              typeof endOfDay === "string" &&
+              endOfDay !== "" &&
+              c.endedAt > endOfDay
+                ? endOfDay
+                : c.endedAt,
             hash: contentHash(
               [
                 ...turns.map(turnKey),
@@ -113,12 +118,14 @@ export function voiceUnitsOf(
                   if (t.owner) {
                     return [OWNER];
                   }
-                  return t.name ? [`${UNKNOWN}${t.name}`] : [];
+                  return typeof t.name === "string" && t.name !== ""
+                    ? [`${UNKNOWN}${t.name}`]
+                    : [];
                 })
               ),
             ].sort(),
             refs: [...new Set([refs[0], refs.at(-1)])].filter(
-              (r): r is string => !!r
+              (r): r is string => typeof r === "string" && r !== ""
             ),
             schemaVersion: 1,
             source: "voice",
@@ -130,7 +137,11 @@ export function voiceUnitsOf(
             },
             title: conversationLabel(
               first.at,
-              turns.flatMap((t) => (t.owner || !t.name ? [] : [t.name]))
+              turns.flatMap((t) =>
+                t.owner || typeof t.name !== "string" || t.name === ""
+                  ? []
+                  : [t.name]
+              )
             ),
           },
         };
@@ -143,6 +154,6 @@ export const voiceNames = (truth: Truth) =>
   new Map(
     truth.people.flatMap((p) => {
       const id = p.handles.voice;
-      return id ? [[id, p.name]] : [];
+      return typeof id === "string" && id !== "" ? [[id, p.name]] : [];
     })
   );

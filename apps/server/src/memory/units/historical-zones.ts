@@ -43,7 +43,7 @@ type Run = Required<Pick<Zone, "source" | "tz">> & { from: string };
  */
 export function fixedZoneOf(minutes: number) {
   if (minutes % 15) {
-    return;
+    return undefined;
   }
   if (minutes % 60) {
     return null;
@@ -75,7 +75,9 @@ export function mailEvidenceOf(sent: { date?: string }[]) {
       (offset[1] === "+" ? 1 : -1);
     const zone =
       offset[1] === "-" && minutes === 0 ? null : fixedZoneOf(minutes);
-    return zone ? [{ day: dayAt(instant, minutes), zone }] : [];
+    return typeof zone === "string" && zone !== ""
+      ? [{ day: dayAt(instant, minutes), zone }]
+      : [];
   });
 }
 
@@ -127,10 +129,16 @@ export function historicalZonesOf(
   const verdictOf = (day: string) => {
     const photo = agreed(photos.get(day));
     if (photo !== undefined) {
-      return photo && { source: "photos" as const, tz: photo };
+      return typeof photo === "string" && photo !== ""
+        ? { source: "photos" as const, tz: photo }
+        : null;
     }
     const tz = agreed(mail.get(day));
-    return tz && { source: "mail" as const, tz };
+    return typeof tz === "string" && tz !== ""
+      ? { source: "mail" as const, tz }
+      : tz === null
+        ? null
+        : undefined;
   };
   const known = [...new Set([...photos.keys(), ...mail.keys()])]
     .sort()
@@ -153,11 +161,11 @@ export function historicalZonesOf(
       : after;
   /** A gap day whose own mail names both the zone of the known day before it and of the one after, and they differ. */
   const isTravelDay = (day: string, before?: Known, after?: Known) =>
-    before &&
-    after &&
+    before !== undefined &&
+    after !== undefined &&
     before.tz !== after.tz &&
-    mail.get(day)?.has(before.tz) &&
-    mail.get(day)?.has(after.tz);
+    mail.get(day)?.has(before.tz) === true &&
+    mail.get(day)?.has(after.tz) === true;
   let next = 0;
   for (let day = window.from; day <= window.to; day = daysBefore(day, -1)) {
     const verdict = verdictOf(day);
@@ -281,7 +289,7 @@ export async function settledDays(
   for (const day of days) {
     if (
       cited.has(day) ||
-      (first && day >= first) ||
+      (typeof first === "string" && first !== "" && day >= first) ||
       (holding.has(day) && deferred.includes(day))
     ) {
       for (const d of [daysBefore(day, 1), day, daysBefore(day, -1)]) {
@@ -311,7 +319,9 @@ export function supersedingRuns(
     settled.has(wall(new Date(t).toISOString(), storedTz(t)).day);
   const edges = [...settled].flatMap((day) =>
     windowRanges({ from: day, to: day }, stored).flatMap(({ from, to }) =>
-      from ? [Date.parse(from), Date.parse(to)] : [Date.parse(to)]
+      typeof from === "string" && from !== ""
+        ? [Date.parse(from), Date.parse(to)]
+        : [Date.parse(to)]
     )
   );
   const boundaries = [
@@ -369,7 +379,9 @@ export async function prepareHistoricalZones(
           report.deferred,
           new Set(files)
         ),
-        era.from ? Date.parse(era.from) : undefined
+        typeof era.from === "string" && era.from !== ""
+          ? Date.parse(era.from)
+          : undefined
       )
     );
   }

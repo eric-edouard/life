@@ -37,7 +37,7 @@ export function isHeldOf(holds: readonly AgentHold[]) {
     steps: readonly { at: string }[];
   }): AgentHold | undefined => {
     const newest = v.steps.at(-1)?.at ?? "";
-    return v.id
+    return typeof v.id === "string" && v.id !== ""
       ? (byMatter.get(v.id) ?? []).find((h) => isHolding(h, newest))
       : undefined;
   };

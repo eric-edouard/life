@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { daysBefore } from "../../core/clock";
+import { log } from "../../core/log";
 import type { Episode } from "../../records/episode";
 import { LocalTime } from "../../records/episode";
 import { EpisodeId, UnitId } from "../../records/fields";
@@ -116,7 +117,7 @@ export function recordingPartOf(
 /** A unit's lines by their refs: a recording's turns (`spokenLines`), a chat's or mail's messages; none when gone. */
 async function unitLinesNow(unitId: string) {
   const found = await findUnit(unitId);
-  if ("why" in found || !found.unit) {
+  if ("why" in found) {
     return undefined;
   }
   const { unit } = found;
@@ -212,15 +213,29 @@ const episodeRead = (ep: Episode): FreshRead => ({
 export const readSourceAgain = (
   cited: Pick<RawRef, "at" | "ref">
 ): Promise<FreshRead | undefined> =>
-  readSourceNow(cited).catch(() => undefined);
+  readSourceNow(cited).catch((error: unknown) => {
+    log("source.read", {
+      error: error instanceof Error ? error.message : String(error),
+      ref: cited.ref,
+    });
+    return undefined;
+  });
 
 async function readObservationNow(id: string): Promise<FreshRead | undefined> {
   const corrections = readCorrections();
   const o = findIndexedObservation(id);
-  if (o === undefined || hiding(corrections, o.id).some((c) => !c.page)) {
+  if (
+    o === undefined ||
+    hiding(corrections, o.id).some(
+      (c) => typeof c.page !== "string" || c.page === ""
+    )
+  ) {
     return undefined;
   }
-  const lines = o.unit ? (await unitLinesNow(o.unit))?.lines : undefined;
+  const lines =
+    typeof o.unit === "string" && o.unit !== ""
+      ? (await unitLinesNow(o.unit))?.lines
+      : undefined;
   if (!(lines && lines.length > 0)) {
     return undefined;
   }
@@ -268,7 +283,7 @@ async function readSourceNow({
   }
   if (key.kind === "message") {
     const found = readMessageById(key);
-    return found.found && found.kind === "message"
+    return found.found
       ? { at: found.event.at, text: found.event.text }
       : undefined;
   }

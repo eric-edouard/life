@@ -66,14 +66,19 @@ export const ownerRequestsHearingOf = (
 ) => {
   let first: SubmittedRequestForOwner | undefined = d;
   const seen = new Set<string>();
-  while (first?.revises && !first.merges && !seen.has(first.id)) {
+  while (
+    (first?.revises ?? "") !== "" &&
+    (typeof first.merges !== "string" || first.merges === "") &&
+    !seen.has(first.id)
+  ) {
     seen.add(first.id);
     const id: string = first.revises;
     first = list.find((x) => x.id === id);
   }
-  const merged = first?.merges
-    ? list.find((x) => x.id === first?.merges)
-    : undefined;
+  const merged =
+    (first?.merges ?? "") !== ""
+      ? list.find((x) => x.id === first.merges)
+      : undefined;
   return merged ? [d, merged] : [d];
 };
 
@@ -123,11 +128,12 @@ export const chatKeyOf = (
   },
   sources: Descriptor[] = enabledSources()
 ) =>
-  d.draft?.chat &&
-  `${d.draft.channel} ${canonicalOf(
-    sources.find((s) => s.name === d.draft?.channel),
-    d.draft.chat
-  )}`;
+  typeof d.draft?.chat === "string" && d.draft.chat !== ""
+    ? `${d.draft.channel} ${canonicalOf(
+        sources.find((s) => s.name === d.draft?.channel),
+        d.draft.chat
+      )}`
+    : undefined;
 
 /** The ids of each running send whose messages the network has all taken, by card: his own before their outcome line (this process's). */
 export const handedIds = new Map<string, readonly string[]>();
@@ -153,7 +159,12 @@ export function ownIdsOf(
         ...(handedIds.get(x.id) ?? []),
         ...(x.send && Date.parse(x.send.at) >= from ? eventIdsOf(x.send) : []),
       ];
-      return key && chat && ids.length > 0 && chatKeyOf(x, sources) === key
+      return typeof key === "string" &&
+        key !== "" &&
+        typeof chat === "string" &&
+        chat !== "" &&
+        ids.length > 0 &&
+        chatKeyOf(x, sources) === key
         ? ids.map((id) => path?.messageIdOf?.(chat, id) ?? id)
         : [];
     })
@@ -168,7 +179,11 @@ export function openCardsByChat(list: readonly SubmittedRequestForOwner[]) {
   const byChat = new Map<string, SubmittedRequestForOwner[]>();
   for (const d of list) {
     const key = chatKeyOf(d);
-    if (key && (isPending(d) || d.state === "scheduled")) {
+    if (
+      typeof key === "string" &&
+      key !== "" &&
+      (isPending(d) || d.state === "scheduled")
+    ) {
       byChat.set(key, [...(byChat.get(key) ?? []), d]);
     }
   }
@@ -306,7 +321,9 @@ export function heldChatOf(
       !merging.includes(d.id) &&
       // A card waiting on one a revision replaces waits on the revision next (`heldNowOf`).
       !(
-        d.contests && merging.includes(heldNowOf(byId, d.contests)?.id ?? "")
+        typeof d.contests === "string" &&
+        d.contests !== "" &&
+        merging.includes(heldNowOf(byId, d.contests)?.id ?? "")
       ) &&
       isSameChat(d, { draft }) &&
       // Its asker's own card past its deadline: the new one takes its place once it reaches him (`withSupersededOf`).
@@ -346,7 +363,7 @@ export function editReplacesOf(
   now: Date
 ) {
   if (!isRedraftOf(changed)) {
-    return;
+    return undefined;
   }
   const same = list.filter((d) => isSameChat(d, { draft }));
   // Its own card past its deadline stays his until the redraft reaches him (`withSupersededOf`): never withdrawn here.
@@ -384,7 +401,8 @@ export function heldNowOf(
   const seen = new Set<string>();
   while (
     held?.withdrawn?.why === CHANGED_DRAFT &&
-    held.withdrawn.replacedBy &&
+    typeof held.withdrawn.replacedBy === "string" &&
+    held.withdrawn.replacedBy !== "" &&
     !seen.has(held.id)
   ) {
     seen.add(held.id);
@@ -479,7 +497,7 @@ function revisedOf(
       `${id} is no open card of yours he asked to change; read it again.`
     );
   }
-  if (!changed?.includes("edit:words")) {
+  if (changed?.includes("edit:words") !== true) {
     throw notDone('a revision says `changed: ["edit:words"]`.');
   }
   return d;
@@ -525,16 +543,25 @@ export function contestOfAskIn(
   // His typed card holds its chat only while its send runs (chats-tab spec §5.1): open, it holds nothing.
   const all = cards.filter((d) => !isOwnerComposedMessage(d) || isSending(d));
   const by = { agent: ask.agent, asker };
-  if (ask.revises && ask.merges) {
+  if (
+    typeof ask.revises === "string" &&
+    ask.revises !== "" &&
+    typeof ask.merges === "string" &&
+    ask.merges !== ""
+  ) {
     throw notDone("a revision merges nothing; ask it alone.");
   }
-  const revised = ask.revises
-    ? revisedOf(all, ask.revises, ask.changed, by)
-    : undefined;
+  const revised =
+    typeof ask.revises === "string" && ask.revises !== ""
+      ? revisedOf(all, ask.revises, ask.changed, by)
+      : undefined;
   if (revised && isSending(revised)) {
     throw notDone(`${revised.id} is already being sent; wait until it ends.`);
   }
-  const merged = ask.merges ? waitingOnOf(all, ask.merges, by) : undefined;
+  const merged =
+    typeof ask.merges === "string" && ask.merges !== ""
+      ? waitingOnOf(all, ask.merges, by)
+      : undefined;
   refuseShapedMerge(merged);
   // A merge withdraws the held card at once: past its deadline it stays his until a new card reaches him instead.
   if (merged && Date.parse(merged.held.deadline) <= now.getTime()) {
@@ -773,7 +800,7 @@ export function waitingOnOf(
     (asker.asker === AGENT_SERVICE_ID
       ? held.asker === AGENT_SERVICE_ID
       : isSameAsker(held, asker));
-  if (!(waiting && isHolder && held?.state === "open")) {
+  if (!(waiting && isHolder === true && held.state === "open")) {
     throw notDone(`${id} is no request waiting on one of yours.`);
   }
   return { held, waiting };

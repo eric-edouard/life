@@ -47,7 +47,15 @@ async function readCalendarDay(
   const cal = settings().appointmentsCalendar;
   const sorted = [...dates].sort();
   const [first, last] = [sorted[0], sorted.at(-1)];
-  if (!(cal && first && last)) {
+  if (
+    !(
+      cal &&
+      typeof first === "string" &&
+      first !== "" &&
+      typeof last === "string" &&
+      last !== ""
+    )
+  ) {
     return [];
   }
   const days = dates.map(
@@ -66,15 +74,17 @@ async function readCalendarDay(
       dayStart(daysBefore(last, -1)).toISOString()
     );
     return listed.flatMap((e) =>
-      e.start?.dateTime &&
-      e.end?.dateTime &&
+      (e.start?.dateTime ?? "") !== "" &&
+      (e.end?.dateTime ?? "") !== "" &&
       isOnADay(e.start.dateTime, e.end.dateTime) &&
       e.extendedProperties?.private?.lifeOutput === undefined
         ? [
             {
               at: iso(Date.parse(e.start.dateTime)),
               guests: (e.attendees ?? []).flatMap((a) =>
-                a.self || a.resource || a.responseStatus === "declined"
+                a.self === true ||
+                a.resource === true ||
+                a.responseStatus === "declined"
                   ? []
                   : [{ email: a.email, name: a.displayName }]
               ),

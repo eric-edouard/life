@@ -165,7 +165,9 @@ export function pageDiffs(shas: string[]) {
         lines
           .filter(
             (l, i) =>
-              !hidden[i] && l.startsWith(sign) && !l.startsWith(sign.repeat(3))
+              hidden[i] !== true &&
+              l.startsWith(sign) &&
+              !l.startsWith(sign.repeat(3))
           )
           .map((l) => l.slice(1))
           .filter((l) => l.trim() !== "" && l !== "---" && !FRONT_KEY.test(l));
@@ -218,10 +220,12 @@ const indexed = () =>
 async function readContext() {
   // The page files are read once: the pages and what only a frozen section cites both come from them.
   const parsed = await readParsedPages();
-  const [statusInputs, inferred] = await Promise.all([
-    readReaderStatusInputs(readCorrections(), undefined, parsed),
-    readInferred(),
-  ]);
+  const statusInputs = await readReaderStatusInputs(
+    readCorrections(),
+    undefined,
+    parsed
+  );
+  const inferred = readInferred();
   // The latest record for a name as written wins (who.ts): its line number.
   const inferredLatest = new Map<string, number>();
   for (const [n, p] of inferred.entries()) {
@@ -246,12 +250,14 @@ function reflected(c: Correction, ctx: Context) {
   const h = hides(c);
   if (h) {
     const cited = (id: string) =>
-      (ctx.pages.cites.get(id) ?? []).some((p) => !h.page || p.page === h.page);
+      (ctx.pages.cites.get(id) ?? []).some(
+        (p) => typeof h.page !== "string" || h.page === "" || p.page === h.page
+      );
     return {
       index:
-        h.page || !ctx.index
+        (typeof h.page === "string" && h.page !== "") || !ctx.index
           ? null
-          : !h.observations.some((id) => ctx.index?.has(id)),
+          : !h.observations.some((id) => ctx.index?.has(id) === true),
       pages: !h.observations.some(cited),
     };
   }
@@ -347,7 +353,12 @@ function itemOf(
   if (source === "inferred") {
     const p = InferredPerson.parse(raw);
     return {
-      about: refs([`person:${p.id}`, p.area && `area:${p.area}`]),
+      about: refs([
+        `person:${p.id}`,
+        typeof p.area === "string" && p.area !== ""
+          ? `area:${p.area}`
+          : undefined,
+      ]),
       // The latest record for a name as written wins: an older one no longer decides any name.
       current: p.namesAndHandles.some((s) => ctx.inferredLatest.get(s) === n),
       happenedAt: null,
@@ -397,7 +408,13 @@ function itemOf(
   }
   const status = observationStatusOf(o, ctx);
   return {
-    about: refs([...o.subjects, o.speaker, o.area && `area:${o.area}`]),
+    about: refs([
+      ...o.subjects,
+      o.speaker,
+      typeof o.area === "string" && o.area !== ""
+        ? `area:${o.area}`
+        : undefined,
+    ]),
     happenedAt: o.at,
     id,
     // He deleted its words: the item says so by its ids alone, never his words.
@@ -461,12 +478,17 @@ export const matchesFilter = (
   it: Pick<Item, "about" | "recordedAt" | "run" | "type">,
   f: ChangeFilter
 ) =>
-  (!f.types?.length ||
-    f.types.some((t) => it.type === t || it.type.startsWith(`${t}.`))) &&
+  ((f.types?.length ?? 0) === 0 ||
+    f.types?.some((t) => it.type === t || it.type.startsWith(`${t}.`)) ===
+      true) &&
   // A run id as `read_processing_runs` gives it (`memory.extract/<run>`) or bare.
-  (!f.run || it.run === f.run.slice(f.run.lastIndexOf("/") + 1)) &&
-  (!f.since || it.recordedAt >= new Date(f.since).toISOString()) &&
-  (!f.about || it.about.includes(f.about));
+  (typeof f.run !== "string" ||
+    f.run === "" ||
+    it.run === f.run.slice(f.run.lastIndexOf("/") + 1)) &&
+  (typeof f.since !== "string" ||
+    f.since === "" ||
+    it.recordedAt >= new Date(f.since).toISOString()) &&
+  (typeof f.about !== "string" || f.about === "" || it.about.includes(f.about));
 
 const monthName = (file: string) =>
   `observations/${file.replace(".jsonl", "")}`;
@@ -569,7 +591,9 @@ export async function changeFeed(f: ChangeFilter = {}) {
         : {
             ...it,
             record: recordNow(it),
-            ...(it.status ? { status: whyNow(it.status, gone) } : {}),
+            ...(it.status !== undefined && it.status !== null
+              ? { status: whyNow(it.status, gone) }
+              : {}),
           };
     }),
     observedAt: clock().toISOString(),
@@ -687,7 +711,7 @@ export async function readObservation(id: string) {
     read: unit
       ? [
           { id: unit.id, tool: "fetch" },
-          ...(chat
+          ...(chat === true
             ? [
                 {
                   chat: unit.key,

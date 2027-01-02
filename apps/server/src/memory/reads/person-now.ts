@@ -75,8 +75,10 @@ export const rowOf = (
   const deepLink = deepLinkOf(party.ref);
   return {
     ...party,
-    ...(deepLink ? { deepLink } : {}),
-    ...(last ? { lastExchangeAt: last } : {}),
+    ...(typeof deepLink === "string" && deepLink !== "" ? { deepLink } : {}),
+    ...(typeof last === "string" && last !== ""
+      ? { lastExchangeAt: last }
+      : {}),
     ...(l ? { level: closerOf(l), levels: l } : {}),
     needsYou: hasAsk || matters.some((m) => m.needsYou && isIn(m, party.ref)),
   };
@@ -141,8 +143,9 @@ export function reachPageOf(all: Reach[], skip: number, subject: string) {
           ? {
               ...x.account,
               title:
-                [...(x.account.title ?? "")].slice(0, -cut).join("") ||
-                undefined,
+                Array.from(x.account.title ?? "")
+                  .slice(0, -cut)
+                  .join("") || undefined,
             }
           : x.account,
     }));
@@ -170,7 +173,10 @@ export function reachPageOf(all: Reach[], skip: number, subject: string) {
   // escaped character can weigh more than one. A page over with no title left is as small as it gets.
   let trim = 0;
   let page = pageOf(n);
-  while (size(page) > PART_CHARS && page.reach[0]?.accounts[0]?.title) {
+  while (
+    size(page) > PART_CHARS &&
+    (page.reach[0]?.accounts[0]?.title ?? "") !== ""
+  ) {
     trim += size(page) - PART_CHARS;
     page = pageOf(n, trim);
   }
@@ -324,7 +330,9 @@ export function firstSentenceOf(lines: string[]) {
         !l.endsWith(":")
     );
   const text = line?.replace(LEAD, "");
-  return text ? (SENTENCE.exec(text)?.[1] ?? text).slice(0, 300) : undefined;
+  return typeof text === "string" && text !== ""
+    ? (SENTENCE.exec(text)?.[1] ?? text).slice(0, 300)
+    : undefined;
 }
 
 /** `knows` from the reads `now` offers: each part that holds something, its ref and the first sentence of its content (its next reads left out). */
@@ -338,7 +346,9 @@ export const knowsOf = (
     const first = firstSentenceOf(
       navigation === -1 ? lines : lines.slice(0, navigation)
     );
-    return first ? [{ first, part: ref.part, ref: readPartRefOf(ref) }] : [];
+    return typeof first === "string" && first !== ""
+      ? [{ first, part: ref.part, ref: readPartRefOf(ref) }]
+      : [];
   });
 
 /** One exchange of `latest`: where, when it started, the link that opens its chat, and its lines, his and theirs. */
@@ -369,12 +379,12 @@ const LATEST_LINE = 500;
  * none for a group's, or for a thread another wrote in (the index leaves out a mail's senders no one knows): every
  * other writer must read as `ref`.
  */
-async function readLatestPersonExchanges(
+function readLatestPersonExchanges(
   u: Unit,
   direct: boolean,
   ref: string,
   people: People
-): Promise<(LatestExchange | LatestHeard)[]> {
+): (LatestExchange | LatestHeard)[] {
   if (kindOf(u.source) === "voice") {
     return [
       {
@@ -388,7 +398,7 @@ async function readLatestPersonExchanges(
   if (!direct) {
     return [];
   }
-  const messages = (await unitLines(u, people))?.built.messages ?? [];
+  const messages = unitLines(u, people)?.built.messages ?? [];
   const senders = messages.filter((m) => !m.fromMe).map((m) => m.sender);
   const held = {
     chat: u.key,
@@ -410,7 +420,9 @@ async function readLatestPersonExchanges(
       by: m.fromMe ? ("him" as const) : ("them" as const),
       text: redact(m.text).slice(0, LATEST_LINE),
     })),
-    ...(url ? { open: { lands: "chat" as const, url } } : {}),
+    ...(typeof url === "string" && url !== ""
+      ? { open: { lands: "chat" as const, url } }
+      : {}),
   }));
 }
 
@@ -420,7 +432,7 @@ async function readLatestPersonExchanges(
  * conversation in person as one item. Read through their units (`readPersonUnitFiles`), a round of days at a time,
  * never a source whole.
  */
-export async function readLatest(
+export function readLatest(
   ref: string,
   before: string | undefined,
   people: People
@@ -436,10 +448,8 @@ export async function readLatest(
     });
     more = listed.length > 0;
     day = listed.at(-1)?.date;
-    const round = await Promise.all(
-      units.map(({ direct, unit }) =>
-        readLatestPersonExchanges(unit, direct, ref, people)
-      )
+    const round = units.map(({ direct, unit }) =>
+      readLatestPersonExchanges(unit, direct, ref, people)
     );
     items.push(...round.flat());
   }
@@ -451,7 +461,12 @@ export async function readLatest(
   const oldest = taken.at(-1);
   const nextBefore =
     next ?? (more && oldest ? localDate(oldest.at) : undefined);
-  return { latest: taken, ...(nextBefore ? { nextBefore } : {}) };
+  return Promise.resolve({
+    latest: taken,
+    ...(typeof nextBefore === "string" && nextBefore !== ""
+      ? { nextBefore }
+      : {}),
+  });
 }
 
 /** The owner is never on his own list of people. */

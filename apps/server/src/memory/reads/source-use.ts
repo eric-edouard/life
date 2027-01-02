@@ -64,7 +64,10 @@ function stepNamesOf(events: LogEvent[]) {
   const name = (step: string) => step.replace("memory.", "");
   return new Map(
     list.map((r) => {
-      const within = r.processingRun && byId.get(r.processingRun);
+      const within =
+        typeof r.processingRun === "string" && r.processingRun !== ""
+          ? byId.get(r.processingRun)
+          : undefined;
       return [
         r.id.slice(r.step.length + 1),
         `${name(r.step)} (${within ? name(within.step) : "alone"})`,

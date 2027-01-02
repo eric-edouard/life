@@ -56,7 +56,7 @@ const deletionsStampOf = () =>
   Bun.hash(JSON.stringify(deletionsNow(), setsAsLists)).toString(16);
 const setsAsLists = (_key: string, v: unknown) => {
   if (v instanceof Set) {
-    return [...v].sort();
+    return [...v].toSorted((a, b) => String(a).localeCompare(String(b)));
   }
   return v instanceof Map ? [...v] : v;
 };
@@ -225,7 +225,7 @@ function sourceMoves(s: PeriodSource, was: SourceCursor | undefined) {
     if (!was) {
       return { months, next: { at: s.messaging.end(), stamp }, whole: true };
     }
-    if (stamp && stamp === was.stamp) {
+    if (typeof stamp === "string" && stamp !== "" && stamp === was.stamp) {
       return { months, next: was, whole: false };
     }
     const delta = s.messaging.changed(was.at as Record<string, number>);
@@ -268,7 +268,9 @@ function refreshDirectory(db: Database, deps: PeriodDeps) {
       const moved = sourceMoves(s, was);
       const isWhole = moved.whole || isDeleted;
       if (!isWhole && moved.months.size === 0) {
-        work.push(() => writeCursor(db, DIRECTORY, s.name, moved.next));
+        work.push(() => {
+          writeCursor(db, DIRECTORY, s.name, moved.next);
+        });
       } else {
         const fold = foldMoved(db, s, deps, {
           isWhole,
@@ -419,10 +421,11 @@ const prepareChangedPeriods = (
   deps: PeriodDeps = livePeriodDeps()
 ): PreparedPeriods => {
   // A dry read (an estimate while the add-on is off) works on a copy: the store stays as it was, byte for byte.
-  const path = o.dry
-    ? join(mkdtempSync(join(tmpdir(), "periods-")), "p.sqlite")
-    : deps.path;
-  if (o.dry && existsSync(deps.path)) {
+  const path =
+    o.dry === true
+      ? join(mkdtempSync(join(tmpdir(), "periods-")), "p.sqlite")
+      : deps.path;
+  if (o.dry === true && existsSync(deps.path)) {
     copyFileSync(deps.path, path);
   }
   const db = openPeriodCursors(path);
@@ -432,9 +435,12 @@ const prepareChangedPeriods = (
     db,
     failed,
     files,
-    isDry: !!o.dry,
-    commit: (top: number, state?: unknown) =>
-      o.dry || commitPeriodRead(db, consumer, { top, state }, advances),
+    isDry: o.dry === true,
+    commit: (top: number, state?: unknown) => {
+      if (o.dry !== true) {
+        commitPeriodRead(db, consumer, { top, state }, advances);
+      }
+    },
   };
 };
 

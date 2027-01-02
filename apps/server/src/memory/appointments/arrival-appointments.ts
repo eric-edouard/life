@@ -67,7 +67,9 @@ export interface PublishedMeeting {
 const publishedMetaOf = (e: CalendarEvent | undefined) => {
   const props = e?.extendedProperties?.private;
   const zone =
-    props?.lifeZone && isTimeZone(props.lifeZone) ? props.lifeZone : undefined;
+    (props?.lifeZone ?? "") !== "" && isTimeZone(props.lifeZone)
+      ? props.lifeZone
+      : undefined;
   return {
     start: props?.lifeStart,
     timing: props?.lifeTiming,
@@ -80,15 +82,19 @@ export function publishedMeetingOf(
   arrivalId?: string
 ): PublishedMeeting | undefined {
   if (!e) {
-    return;
+    return undefined;
   }
   const { start, timing, zone } = publishedMetaOf(e);
   const meta = {
     arrivalId,
     timing,
-    ...(zone ? { zone } : {}),
+    ...(typeof zone === "string" && zone !== "" ? { zone } : {}),
   };
-  if (e.start?.date && e.end?.date && e.start.date < e.end.date) {
+  if (
+    (e.start?.date ?? "") !== "" &&
+    (e.end?.date ?? "") !== "" &&
+    e.start.date < e.end.date
+  ) {
     return { ...meta, allDay: true, from: e.start.date, to: e.end.date };
   }
   const from = Date.parse(e.start?.dateTime ?? "");
@@ -97,7 +103,7 @@ export function publishedMeetingOf(
     ? {
         ...meta,
         from: new Date(from).toISOString(),
-        ...(start ? { start } : {}),
+        ...(typeof start === "string" && start !== "" ? { start } : {}),
         to: new Date(to).toISOString(),
       }
     : undefined;
@@ -125,7 +131,12 @@ function preservedPublishedTimeOf(
     };
   }
   // An end-only edit on an unzoned event keeps its confirmed start and resolves the new end in its publication zone.
-  if (!(a.zone || a.allDay) && published.start === a.start && published.zone) {
+  if (
+    !((typeof a.zone === "string" && a.zone !== "") || a.allDay) &&
+    published.start === a.start &&
+    typeof published.zone === "string" &&
+    published.zone !== ""
+  ) {
     const resolved = span({ ...a, day: a.start }, published.zone);
     return {
       allDay: false,
@@ -172,7 +183,7 @@ const resolvedStartOf = (a: Meeting) =>
  * start, which no move of his changes.
  */
 export const meetingKeyOf = (a: Meeting) => {
-  if (!a.zone) {
+  if (typeof a.zone !== "string" || a.zone === "") {
     return `${a.start} `;
   }
   const start = resolvedStartOf(a);
@@ -200,19 +211,24 @@ export const isSameMeeting = (
           b,
           here,
           publishedB ??
-            (b.zone && a.arrivalId === arrivalIdOf(b) ? a : undefined)
+            (typeof b.zone === "string" &&
+            b.zone !== "" &&
+            a.arrivalId === arrivalIdOf(b)
+              ? a
+              : undefined)
         ).from
     ) {
       return false;
     }
-    if (!(a.allDay && b.zone)) {
+    if (!(a.allDay === true && typeof b.zone === "string" && b.zone !== "")) {
       return true;
     }
     const day = { ...b, end: daysBefore(a.to, 1), start: a.from };
     const unzoned = { ...day, zone: null };
-    return a.arrivalId
+    return typeof a.arrivalId === "string" && a.arrivalId !== ""
       ? [arrivalIdOf(day), arrivalIdOf(unzoned)].includes(a.arrivalId)
-      : !a.timing ||
+      : typeof a.timing !== "string" ||
+          a.timing === "" ||
           [meetingTimingOf(day), meetingTimingOf(unzoned)].includes(a.timing);
   }
   if (a.allDay !== b.allDay) {
@@ -224,7 +240,14 @@ export const isSameMeeting = (
     );
   }
   return (
-    a.start === b.start && (!(a.zone && b.zone) || dayAtOf(a) === dayAtOf(b))
+    a.start === b.start &&
+    (!(
+      typeof a.zone === "string" &&
+      a.zone !== "" &&
+      typeof b.zone === "string" &&
+      b.zone !== ""
+    ) ||
+      dayAtOf(a) === dayAtOf(b))
   );
 };
 
@@ -240,7 +263,7 @@ export function matchingArrivalsOf(
     if (bounds) {
       meetings.set(
         id,
-        bounds.allDay && meetings.has(id)
+        bounds.allDay === true && meetings.has(id)
           ? { ...bounds, arrivalId: id }
           : bounds
       );
@@ -252,7 +275,9 @@ export function matchingArrivalsOf(
         isSameMeeting(
           arrival,
           meeting,
-          nightId ? published?.get(nightId) : undefined
+          typeof nightId === "string" && nightId !== ""
+            ? published?.get(nightId)
+            : undefined
         )
       )
       .map(([id]) => id);
@@ -567,7 +592,12 @@ const urlsOf = (lines: string[]) =>
 
 /** A link kept only when the lines hold that https address whole and it parses; else none (the appointment kept). */
 const linkOf = (link: string | null, lines: string[]) =>
-  link && URL.canParse(link) && urlsOf(lines).includes(link) ? link : null;
+  typeof link === "string" &&
+  link !== "" &&
+  URL.canParse(link) &&
+  urlsOf(lines).includes(link)
+    ? link
+    : null;
 
 /** Why a reply that agrees is not kept, or null: its quote, its days and times, its zone. */
 function problemOf(

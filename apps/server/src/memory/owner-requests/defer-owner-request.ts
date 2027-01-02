@@ -99,7 +99,7 @@ export const laterKeyOf = (ref: string, matterNow = readMergedInto()) => {
 /** The key his "Not yet" holds on: exact step (`move:<matter>/<step>`, following matter merges) or ending matter (`matter_<id>`). */
 export const stepNotYetKeyOf = (ref: string, matterNow = readMergedInto()) => {
   const parts = MOVE_PARTS.exec(ref);
-  if (parts?.[1] && parts[2]) {
+  if ((parts?.[1] ?? "") !== "" && (parts[2] ?? "") !== "") {
     return `${MOVE}${matterNow(parts[1])}/${parts[2]}`;
   }
   return ref.startsWith("matter_") ? matterNow(ref) : ref;
@@ -158,7 +158,7 @@ export const laterMatterOf = (ref: string, matterNow = readMergedInto()) => {
   const named = readRawCardLaters().latest.get(
     requestSubjectOf(ref.replace(MOVE_STEP, "$1"))
   )?.matter;
-  return named
+  return typeof named === "string" && named !== ""
     ? matterNow(named)
     : matterIdOfRef(laterKeyOf(ref, matterNow), matterNow);
 };
@@ -207,10 +207,14 @@ function matterHoldUntil(
 ): string | undefined {
   const mark = marks === undefined ? baselineMarkOf(m, now) : marks[m.id];
   const holds = deliveredHoldsOf(m, mark);
-  if (holds.snoozedUntil && Date.parse(holds.snoozedUntil) > now.getTime()) {
+  if (
+    typeof holds.snoozedUntil === "string" &&
+    holds.snoozedUntil !== "" &&
+    Date.parse(holds.snoozedUntil) > now.getTime()
+  ) {
     return holds.snoozedUntil;
   }
-  if (holds.deferredAt) {
+  if (typeof holds.deferredAt === "string" && holds.deferredAt !== "") {
     const deferUntil =
       nextLookOfMatter(m) ??
       new Date(Date.parse(holds.deferredAt) + 14 * DAY).toISOString();
@@ -239,7 +243,10 @@ export function readLaterUntil(now = clock()) {
   return (ref: string, deadline?: string | null) => {
     const key = laterKeyOf(ref, matterNow);
     const matterId = matterIdOfRef(key, matterNow);
-    const m = matterId ? openMatters.get(matterId) : undefined;
+    const m =
+      typeof matterId === "string" && matterId !== ""
+        ? openMatters.get(matterId)
+        : undefined;
     const deadlineMs = currentDeadlineMsOf(ref, m, deadline, nowMs);
     const notYetKey = stepNotYetKeyOf(ref, matterNow);
     const notYetUntil = cards.stepNotYet.get(notYetKey);
@@ -248,7 +255,7 @@ export function readLaterUntil(now = clock()) {
     }
     // An ending card's "Not yet" (`matter_<id>`) also holds its reopened `move:<id>/*` step until its return time (capped by that step's own current deadline).
     const matterNotYetUntil =
-      matterId && ref.startsWith(MOVE)
+      typeof matterId === "string" && matterId !== "" && ref.startsWith(MOVE)
         ? cards.stepNotYet.get(matterId)
         : undefined;
     if (
@@ -258,9 +265,13 @@ export function readLaterUntil(now = clock()) {
       return capHoldByDeadline(matterNotYetUntil, deadlineMs, nowMs);
     }
     const until = cards.deferred.get(key);
-    if (until && Date.parse(until) > nowMs) {
+    if (
+      typeof until === "string" &&
+      until !== "" &&
+      Date.parse(until) > nowMs
+    ) {
       const home = cards.deferredHome.get(key);
-      if (home && arrived > home) {
+      if (typeof home === "string" && home !== "" && arrived > home) {
         if (!m || m.snoozedUntil === until) {
           return undefined;
         }

@@ -67,7 +67,12 @@ const hasReplyChatViolation = (
   );
   const prior = existing?.watch?.triggers.map((e) => e.chat) ?? [];
   return watch.triggers.some(
-    (e) => e.from_me && e.chat && !cited.has(e.chat) && !prior.includes(e.chat)
+    (e) =>
+      e.from_me === true &&
+      typeof e.chat === "string" &&
+      e.chat !== "" &&
+      !cited.has(e.chat) &&
+      !prior.includes(e.chat)
   );
 };
 
@@ -182,7 +187,7 @@ const readingRefsOf = (e: MatterEvent): RawRef[] => {
 const writerOfRef = (r: RawRef): NonNullable<MatterNow["writers"]>[number] => {
   const read = parseSourcedRef(r.ref);
   return {
-    ...(r.by && { by: r.by }),
+    ...(typeof r.by === "string" && r.by !== "" && { by: r.by }),
     ...("source" in read && read.kind === "message" && { source: read.source }),
   };
 };

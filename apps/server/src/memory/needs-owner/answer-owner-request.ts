@@ -88,7 +88,12 @@ export {
 const correct = (said: object[], a: OwnerAnswer) =>
   Promise.all(
     said.map((s) =>
-      recordCorrection({ ...s, ...(a.note ? { note: a.note } : {}) })
+      recordCorrection({
+        ...s,
+        ...(typeof a.note === "string" && a.note !== ""
+          ? { note: a.note }
+          : {}),
+      })
     )
   );
 
@@ -127,7 +132,11 @@ const deferOf = (c: RequestForOwner, a: OwnerAnswer) => {
       laterOf(on, now, instruction)
   );
   // A matter's own card (`move:<id>/…`, `matter_<id>`) keeps its Later in the matter log alone (unless waiting for home).
-  if (written && isMatterCardRef(c.ref) && !(isHome && !a.until)) {
+  if (
+    written &&
+    isMatterCardRef(c.ref) &&
+    !(isHome && (typeof a.until !== "string" || a.until === ""))
+  ) {
     return Promise.resolve([written]);
   }
   return correct(
@@ -136,8 +145,12 @@ const deferOf = (c: RequestForOwner, a: OwnerAnswer) => {
         kind: "deferred",
         ref: c.ref,
         until,
-        ...(isHome && !a.until ? { home: true } : {}),
-        ...(matterId ? { matter: matterId } : {}),
+        ...(isHome && (typeof a.until !== "string" || a.until === "")
+          ? { home: true }
+          : {}),
+        ...(typeof matterId === "string" && matterId !== ""
+          ? { matter: matterId }
+          : {}),
       },
     ],
     a
@@ -177,8 +190,8 @@ const notYetOf = (c: RequestForOwner, a: OwnerAnswer) => {
  * none while nothing holds it.
  */
 export async function liftLaterOf(ref: string) {
-  if (!laterUntilOf(ref)) {
-    return;
+  if ((laterUntilOf(ref) ?? "") === "") {
+    return undefined;
   }
   const at = clock().toISOString();
   const cards = readCardLaters();
@@ -192,7 +205,12 @@ export async function liftLaterOf(ref: string) {
     );
   }
   const matterId = laterMatterOf(ref);
-  if (ref.startsWith("move:") && matterId && cards.stepNotYet.has(matterId)) {
+  if (
+    ref.startsWith("move:") &&
+    typeof matterId === "string" &&
+    matterId !== "" &&
+    cards.stepNotYet.has(matterId)
+  ) {
     written.push(
       ...(await correct([{ kind: "step-not-yet", ref: matterId, until: at }], {
         options: [],
@@ -207,7 +225,9 @@ export async function liftLaterOf(ref: string) {
     );
   }
   const lifted =
-    matterId && (written.length === 0 || cards.deferred.has(laterKeyOf(ref)))
+    typeof matterId === "string" &&
+    matterId !== "" &&
+    (written.length === 0 || cards.deferred.has(laterKeyOf(ref)))
       ? recordMatterControl(matterId, { kind: "snooze", until: at })
       : undefined;
   if (lifted?.now) {
@@ -392,7 +412,12 @@ const WRITERS: {
       })),
     // "Yes" to the guess in use: the person the voice server suggests (the check's `subject`).
     "is-them": (c, a, { voice }) => {
-      if (a.name || (a.person && a.person !== c.subject)) {
+      if (
+        (typeof a.name === "string" && a.name !== "") ||
+        (typeof a.person === "string" &&
+          a.person !== "" &&
+          a.person !== c.subject)
+      ) {
         throw notDone(
           `"Yes" names the person on ${c.ref}; another person or a name goes with "Someone else…".`
         );

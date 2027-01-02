@@ -25,7 +25,9 @@ export function normalizeTopics(raw: string[] | null | undefined) {
   const tags = (raw ?? []).flatMap((t) => {
     const words = normalize(t).split(" ").filter(Boolean);
     const last = words.pop();
-    return last ? [[...words, singular(last)].join("-")] : [];
+    return typeof last === "string" && last !== ""
+      ? [[...words, singular(last)].join("-")]
+      : [];
   });
   return [...new Set(tags)].slice(0, TOPICS_MAX);
 }
@@ -38,4 +40,5 @@ export const areaLookup = (areas: { id: string; name: string }[]) =>
 
 /** The area id for what the model said (id or name, any case), or null when it names none. */
 export const areaOf = (said: string | null, lookup: Map<string, string>) =>
-  (said && lookup.get(normalize(said))) || null;
+  (said !== null && said !== "" ? lookup.get(normalize(said)) : undefined) ??
+  null;

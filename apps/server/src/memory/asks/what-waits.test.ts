@@ -58,7 +58,10 @@ const ask = (
     day: more.day ?? "2026-11-01",
     deadline: more.deadline ?? null,
     group,
-    matter: more.matter ? { id: more.matter, important: more.important } : null,
+    matter:
+      typeof more.matter === "string" && more.matter !== ""
+        ? { id: more.matter, important: more.important }
+        : null,
     ref,
     ridesOn: {
       matterIds: more.matterIds ?? [],

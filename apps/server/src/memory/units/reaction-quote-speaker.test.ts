@@ -68,21 +68,31 @@ test("reaction-quote-speaker: target words keep their real speaker and message r
         ]),
       }
     );
-    if (!onSender) {
-      expect(result.observations).toEqual([]);
-      expect(result.rejects[0]?.reason).toBe("quote-speaker-unknown");
-      continue;
-    }
-    expect(result.rejects).toEqual([]);
-    expect(result.observations[0]?.speaker).toBe(
-      onSender === "me" ? "person:me" : "person:alex"
-    );
-    expect(result.observations[0]?.source.ref).toBe("original");
-    expect(result.observations[0]?.speakerFrom).toBe(
-      onSender === "me" ? undefined : "target"
-    );
-    expect(built.text).toContain(
-      `to ${onSender === "me" ? "me" : "alex"}: “${quote}”`
-    );
+    const summary =
+      onSender === undefined
+        ? {
+            observations: result.observations,
+            reason: result.rejects[0]?.reason,
+          }
+        : {
+            hasQuote: built.text.includes(
+              `to ${onSender === "me" ? "me" : "alex"}: “${quote}”`
+            ),
+            rejects: result.rejects,
+            sourceRef: result.observations[0]?.source.ref,
+            speaker: result.observations[0]?.speaker,
+            speakerFrom: result.observations[0]?.speakerFrom,
+          };
+    const expected =
+      onSender === undefined
+        ? { observations: [], reason: "quote-speaker-unknown" }
+        : {
+            hasQuote: true,
+            rejects: [],
+            sourceRef: "original",
+            speaker: onSender === "me" ? "person:me" : "person:alex",
+            speakerFrom: onSender === "me" ? undefined : "target",
+          };
+    expect(summary).toEqual(expected);
   }
 });

@@ -142,7 +142,7 @@ function ambiguousChatErrorOf(
   return new Error(
     chats.length > 0
       ? `Not done: ${to} has ${chats.length} chats on ${sourceName}: give one as \`to\` (${chats.join(", ")}).`
-      : `Not done: no chat of ${to} on ${sourceName} that it can send into: give a chat key from \`read_chat_history\` or a person's name${opensHint ? `, or ${opensHint}` : ""}.`
+      : `Not done: no chat of ${to} on ${sourceName} that it can send into: give a chat key from \`read_chat_history\` or a person's name${typeof opensHint === "string" && opensHint !== "" ? `, or ${opensHint}` : ""}.`
   );
 }
 
@@ -186,7 +186,7 @@ export async function resolveDraftChat(
           `${s.name} couldn't say whether ${to} exists: ${error instanceof Error ? error.message : String(error)}.`
         );
       });
-  if (opened) {
+  if (typeof opened === "string" && opened !== "") {
     // The name its owner gave himself, never the account's id: the draft's `chat` keeps the id.
     chat = to;
     name = shownChatNameOf(opened) ?? opened;
@@ -402,11 +402,11 @@ export function forwardedOf(
     (x) => x.name === message?.source && x.kind === "chat"
   );
   const found = s && message && findMessageIn(s, message.message);
-  if (!s || !found?.found || found.event.deleted) {
+  if (!s || found?.found !== true || found.event.deleted === true) {
     throw notAsked("that message was deleted.");
   }
   const files = found.event.files ?? [];
-  const away = files.find((f) => !f.path);
+  const away = files.find((f) => typeof f.path !== "string" || f.path === "");
   if (away) {
     throw notAsked(
       `that message's file ${away.name ?? away.ref} isn't on this Mac.`
@@ -423,7 +423,11 @@ export function forwardedOf(
     ...draft,
     ...(text ? { text } : {}),
     ...(files.length
-      ? { files: files.flatMap((f) => (f.path ? [f.path] : [])) }
+      ? {
+          files: files.flatMap((f) =>
+            typeof f.path === "string" && f.path !== "" ? [f.path] : []
+          ),
+        }
       : {}),
   });
   if (!copied.success) {
@@ -451,7 +455,9 @@ export function checkForwardDigest(
 export function chatTakesLinesOf(chat?: string, sources = enabledSources()) {
   const lines = sources.flatMap((s) => {
     try {
-      return chat && s.send?.holds([chat]).length
+      return typeof chat === "string" &&
+        chat !== "" &&
+        (s.send?.holds([chat]).length ?? 0) > 0
         ? [`${s.label}: ${takesWordsOf(s.send.takes(chat))}`]
         : [];
     } catch {
@@ -476,8 +482,12 @@ export function draftPersonOf(people: ResolvesHandle, d: StoredDraft) {
   const channel = SourceName.safeParse(d.channel);
   const source = channel.success ? sourceOf(channel.data) : undefined;
   const handle =
-    source?.kind === "mail" ? d.to : d.chat && source?.handleOf?.(d.chat);
-  return handle && channel.success
+    source?.kind === "mail"
+      ? d.to
+      : typeof d.chat === "string" && d.chat !== ""
+        ? source?.handleOf?.(d.chat)
+        : undefined;
+  return typeof handle === "string" && handle !== "" && channel.success
     ? people.resolve(handle, channel.data)
     : null;
 }
@@ -505,7 +515,10 @@ export function withDraftConfirms<
   );
   return cards.map((x) => {
     const person = x.draft && draftPersonOf(people, x.draft);
-    const guess = person && guessed.get(people.refOf(person));
+    const guess =
+      typeof person === "string" && person !== ""
+        ? guessed.get(people.refOf(person))
+        : undefined;
     return { ...x, confirm: guess ? [guess] : [] };
   });
 }

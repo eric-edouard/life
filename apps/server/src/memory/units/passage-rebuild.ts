@@ -29,7 +29,7 @@ export async function rebuildPassages(
       }));
   const from = requested.from ?? (await filesIn(UNITS)).sort()[0]?.slice(0, 10);
   const to = requested.to ?? dayNow();
-  if (!from) {
+  if (typeof from !== "string" || from === "") {
     return { failed: 0, messages: 0, months: 0 };
   }
   if (!(isDay(from) && isDay(to) && from <= to && to <= dayNow())) {

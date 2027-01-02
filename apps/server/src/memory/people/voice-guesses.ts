@@ -69,7 +69,9 @@ export function voiceGuessesOf(line: ModelAnalysisResult): VoiceGuess[] {
   const tokens = voiceTokensOf(unnamed.filter(Boolean));
   const tokenOf = (n: number) => {
     const key = unnamed[n];
-    return key ? tokens.get(voiceOfKey(key)) : undefined;
+    return typeof key === "string" && key !== ""
+      ? tokens.get(voiceOfKey(key))
+      : undefined;
   };
   return line.reply.voices.flatMap((v) => {
     const e = NamedVoice.safeParse(v).data;
@@ -86,7 +88,9 @@ export function voiceGuessesOf(line: ModelAnalysisResult): VoiceGuess[] {
             person: e.person,
             prompt: line.madeBy.prompt,
             voice: voiceOfKey(keys[0] as string),
-            ...(e.why ? { why: e.why } : {}),
+            ...(typeof e.why === "string" && e.why !== ""
+              ? { why: e.why }
+              : {}),
           },
         ]
       : [];
@@ -222,7 +226,8 @@ const shownSpeaker = (
   people: Pick<People, "nameOf">
 ) => {
   const g =
-    line.speaker.startsWith(UNKNOWN) && !line.from
+    line.speaker.startsWith(UNKNOWN) &&
+    (typeof line.from !== "string" || line.from === "")
       ? guesses.get(unnamedTurnKey(line.ref, line.voice ?? "speaker"))
       : undefined;
   return g && !NON_PERSON.has(g.person) && g.confidence !== "weak"
@@ -249,7 +254,7 @@ export function withGuessesShown<
   }
   const ats = lines.flatMap((l) => {
     const [, at] = l.ref.split("@");
-    return at ? [at] : [];
+    return typeof at === "string" && at !== "" ? [at] : [];
   });
   const guesses =
     ats.length > 0
@@ -332,9 +337,11 @@ function consensusFromClaim(
       ? ("sure" as const)
       : ("likely" as const);
   if (entry.kind === "media" || entry.kind === "stranger") {
-    return soundRef ? { kind: "conflict" } : { confidence, kind: entry.kind };
+    return typeof soundRef === "string" && soundRef !== ""
+      ? { kind: "conflict" }
+      : { confidence, kind: entry.kind };
   }
-  return soundRef && soundRef !== id
+  return typeof soundRef === "string" && soundRef !== "" && soundRef !== id
     ? { kind: "conflict" }
     : { confidence, kind: "person", person: id };
 }
@@ -376,7 +383,7 @@ export function voiceGroupConsensusOf(
     runner &&
     ((top[1].hasSure && !runner[1].hasSure) ||
       top[1].voices.size >= runner[1].voices.size * 2);
-  return clearWinner
+  return clearWinner === true
     ? consensusFromClaim(top[0], top[1], false, soundRef)
     : { kind: "conflict" };
 }
@@ -464,7 +471,9 @@ const itemWhysOf = (
   Object.fromEntries(
     voices.flatMap((v) =>
       (byVoice.get(voiceKey(v.jobId, v.speakerLabel)) ?? []).flatMap((g) =>
-        isNamedGuess(g) && g.why ? [[guessRefOf(g.person), g.why] as const] : []
+        isNamedGuess(g) && typeof g.why === "string" && g.why !== ""
+          ? [[guessRefOf(g.person), g.why] as const]
+          : []
       )
     )
   );
@@ -528,12 +537,16 @@ export async function withVoiceGuesses<I extends NamingQueueItem>(
       ...i,
       consensus,
       guessed:
-        consensus.kind === "person" && consensus.person
+        consensus.kind === "person" &&
+        typeof consensus.person === "string" &&
+        consensus.person !== ""
           ? [consensus.person]
           : [],
       // Each item's own ids only, so the open requests key (`checksKeyOf`) changes with them.
       names: Object.fromEntries(
-        idsOf(i).flatMap((id) => (names[id] ? [[id, names[id]]] : []))
+        idsOf(i).flatMap((id) =>
+          (names[id] ?? "") !== "" ? [[id, names[id]]] : []
+        )
       ),
       whys: itemWhysOf(i.voices, byVoice),
     };
@@ -554,7 +567,14 @@ export function conversationOf(
   const conversation = voices.find(
     (v) => v.jobId === clip.audio?.jobId
   )?.conversationId;
-  if (!(conversation && clip.at)) {
+  if (
+    !(
+      typeof conversation === "string" &&
+      conversation !== "" &&
+      typeof clip.at === "string" &&
+      clip.at !== ""
+    )
+  ) {
     return null;
   }
   const day = localDate(clip.at);
@@ -564,14 +584,22 @@ export function conversationOf(
     if (
       !(
         e.units.includes(unit) &&
-        e.start?.includes(" ") &&
-        e.end?.includes(" ")
+        e.start?.includes(" ") === true &&
+        e.end?.includes(" ") === true
       )
     ) {
       return [];
     }
     const { from, to } = episodeSpanOf({ ...e, day }, units);
-    if (!(from && to && from <= to)) {
+    if (
+      !(
+        typeof from === "string" &&
+        from !== "" &&
+        typeof to === "string" &&
+        to !== "" &&
+        from <= to
+      )
+    ) {
       return [];
     }
     const start = Date.parse(from);
@@ -594,7 +622,9 @@ export function withConversations<I extends NamingQueueItem>(
       ...new Set(
         items.flatMap((i) =>
           i.clips.flatMap((c) =>
-            c.at ? [localDate(c.at), daysBefore(localDate(c.at), 1)] : []
+            typeof c.at === "string" && c.at !== ""
+              ? [localDate(c.at), daysBefore(localDate(c.at), 1)]
+              : []
           )
         )
       ),
@@ -649,7 +679,9 @@ export function voiceSuggestionOf(
   }
   const isKnown = (r: string) => r === OWNER || people.names.has(r);
   const sound =
-    item.isLikely && item.personId
+    item.isLikely === true &&
+    typeof item.personId === "string" &&
+    item.personId !== ""
       ? voicePersonOf(
           people.resolve,
           item.personId,
@@ -657,15 +689,22 @@ export function voiceSuggestionOf(
         )
       : null;
   const raw =
-    c?.kind === "person" && c.person ? [c.person] : (item.guessed ?? []);
+    c?.kind === "person" && typeof c.person === "string" && c.person !== ""
+      ? [c.person]
+      : (item.guessed ?? []);
   const guessed = new Set(
     raw.map((g) => (g === "me" ? OWNER : people.refOf(g))).filter(isKnown)
   );
   const [one] = guessed;
-  if (guessed.size === 1 && one) {
+  if (guessed.size === 1 && typeof one === "string" && one !== "") {
     return sound === null || sound === one ? one : null;
   }
-  return guessed.size === 0 && sound && isKnown(sound) ? sound : null;
+  return guessed.size === 0 &&
+    typeof sound === "string" &&
+    sound !== "" &&
+    isKnown(sound)
+    ? sound
+    : null;
 }
 
 /** The voice server's person id a voice answer naming `ref` assigns: the card's own first, else the sole matching id in `elsewhere`. */
@@ -678,7 +717,8 @@ export function voiceIdOf(
   const isRef = (id: string, name?: string) =>
     voicePersonOf(people.resolve, id, name) === ref;
   const own = [item.personId, ...item.likely].find(
-    (id): id is string => !!id && isRef(id, item.names?.[id])
+    (id): id is string =>
+      typeof id === "string" && id !== "" && isRef(id, item.names?.[id])
   );
   const other = Object.entries(elsewhere).filter(([id, name]) =>
     isRef(id, name)
@@ -698,7 +738,7 @@ export const voiceConfirmationRefOf = (
     ...new Set(item.voices.map((v) => voiceKey(v.jobId, v.speakerLabel))),
   ].sort();
   const suggested = voiceSuggestionOf(people, item);
-  return `voice:${item.id}~${digest("sha256", voices.join("\n"), 8)}${suggested ? `~${suggested}` : ""}`;
+  return `voice:${item.id}~${digest("sha256", voices.join("\n"), 8)}${typeof suggested === "string" && suggested !== "" ? `~${suggested}` : ""}`;
 };
 
 /** What a card asks about, its ref less what binds it to the question shown: a voice card's group (`voiceConfirmationRefOf`), else the ref. A push notifies once per subject (`pushNewRequestsForOwner`). */

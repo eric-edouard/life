@@ -102,7 +102,7 @@ export function unsupportedOf(
     return { reason: "derived_only" };
   }
   if (!write) {
-    return;
+    return undefined;
   }
   const numbers = unsupportedNumbersOf(
     writtenLinesOfMatter(write.next),
@@ -175,12 +175,14 @@ export function withSendersOf<E extends Pick<MatterEvent, "by">>(
     (m
       ? [...sourcesOfMatter(m), ...m.steps.flatMap((s) => s.refs)]
       : []
-    ).flatMap((r) => (r.by ? [[r.ref, r.by] as const] : []))
+    ).flatMap((r) =>
+      typeof r.by === "string" && r.by !== "" ? [[r.ref, r.by] as const] : []
+    )
   );
   const of = ({ by: given, ...r }: RawRef): RawRef => {
     const by =
       (e.by === "model" ? kept.get(r.ref) : given) ?? messageSenderOf(r.ref);
-    return by ? { ...r, by } : r;
+    return typeof by === "string" && by !== "" ? { ...r, by } : r;
   };
   return {
     ...e,
@@ -199,7 +201,7 @@ export function unsupportedEventOf(
   evidence: ReadonlyMap<string, FreshRead> | undefined
 ): "derived_only" | "number_not_in_source" | "unverified" | undefined {
   if (e.by !== "model") {
-    return;
+    return undefined;
   }
   if (!evidence) {
     return "unverified";

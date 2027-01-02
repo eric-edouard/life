@@ -28,7 +28,7 @@ import {
   readPathRefusal,
   readRaw,
   STEP,
-  sendBubbles,
+  deliverBubbles,
 } from "./draft-send-parts";
 import { readEditOriginal } from "./edit-original";
 import { cloneToSend, newSendFolder, removeSendFolder } from "./send-files";
@@ -91,11 +91,11 @@ export function wroteSince(
     const keys = events && keysOrLog(draft, sources);
     return keys
       ? events
-          ?.filter(
+          .filter(
             (e) =>
               keys.has(e.chat) &&
               e.isReaction !== true &&
-              !ownIds?.has(e.id) &&
+              ownIds?.has(e.id) !== true &&
               isPastCursor(e, since)
           )
           .toSorted((a, b) => a.at.localeCompare(b.at))
@@ -331,7 +331,7 @@ export async function sendDraft(
     );
     await steps.beforeHandOff?.();
     handedOff = true;
-    const ids = await sendBubbles(draft, txn, {
+    const ids = await deliverBubbles(draft, txn, {
       bubblesByOwner: steps.bubblesByOwner,
       check: (sentSoFar) => checkNextBubble(draft, s, steps, sentSoFar),
       // The catch-up is the check's alone.

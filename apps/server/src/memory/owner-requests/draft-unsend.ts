@@ -22,10 +22,11 @@ const unsendingOf = (draft: StoredDraft, sources: Descriptor[]) => {
  * his unreact), an edit card's the edit (the message stays, edited); none for a card that sent messages.
  */
 export const actUndoRefusalOf = (draft: StoredDraft) => {
-  if (draft.reaction) {
+  if (typeof draft.reaction === "string" && draft.reaction !== "") {
     return "Not undone: remove the reaction from its message.";
   }
-  return draft.replacesMessage
+  return typeof draft.replacesMessage === "string" &&
+    draft.replacesMessage !== ""
     ? "Not undone: edit the message again."
     : undefined;
 };
@@ -37,7 +38,9 @@ export function unsendLineOf(
   now = clock(),
   sources = enabledSources()
 ) {
-  return draft.chat && !actUndoRefusalOf(draft)
+  return typeof draft.chat === "string" &&
+    draft.chat !== "" &&
+    !actUndoRefusalOf(draft)
     ? unsendingOf(draft, sources)?.unsendLine(draft.chat, sentAt, now)
     : undefined;
 }
@@ -71,7 +74,13 @@ export async function unsendDraft(
   }
   const path = unsendingOf(draft, sources);
   const { chat } = draft;
-  if (!(chat && path?.unsendLine(chat, sentAt, clock()))) {
+  if (
+    !(
+      typeof chat === "string" &&
+      chat !== "" &&
+      (path?.unsendLine(chat, sentAt, clock()) ?? "") !== ""
+    )
+  ) {
     throw notDeleted("this chat allows no delete now");
   }
   const gone = eventIds.filter((id) => deleted.includes(id));

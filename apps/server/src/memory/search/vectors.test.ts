@@ -65,7 +65,10 @@ test("embedderNow works when Voice is off and respects search.semanticModel", ()
 
 test("a hung embedder costs a search its query timeout, not the batch's 120 s", async () => {
   const hung = Bun.serve({
-    fetch: () => new Promise<Response>(() => undefined),
+    fetch: () =>
+      new Promise<Response>(() => {
+        // intentionally unresolved
+      }),
     port: 0,
   });
   try {
@@ -75,7 +78,7 @@ test("a hung embedder costs a search its query timeout, not the batch's 120 s", 
     });
     expect(performance.now() - started).toBeLessThan(2000);
   } finally {
-    hung.stop(true);
+    await hung.stop(true);
   }
 });
 
@@ -122,7 +125,7 @@ test("embedding caps a tick at 256 missing texts and reselects newest arrivals",
     Math.f16round(0.6),
     Math.f16round(0.8),
   ]);
-  expect(row?.partition).toBe(0);
+  expect(row.partition).toBe(0);
   expect(
     db.query<{ user_version: number }, []>("pragma user_version").get()
       ?.user_version

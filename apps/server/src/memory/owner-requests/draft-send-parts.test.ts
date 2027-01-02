@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import type { SendPath } from "../../sources/shared/chat-contract";
 import { NO_MESSAGE_ACTS } from "../../sources/shared/chat-takes";
 import type { StoredDraft } from "../asks/draft";
-import { readPathRefusal, sendBubbles } from "./draft-send-parts";
+import { deliverBubbles, readPathRefusal } from "./draft-send-parts";
 
 // His edit card's send (`replacesMessage`): the new text through the path's `edit`, never a new message.
 
@@ -44,10 +44,12 @@ test("an edit card goes as one edit of his message, its id the send's; a chat th
   const { calls, path } = pathWith(true);
   const steps: string[] = [];
   expect(
-    await sendBubbles(draft, "dec_1", {
+    await deliverBubbles(draft, "dec_1", {
       paths: [],
       check: () => Promise.resolve(),
-      onStep: (s) => steps.push(s),
+      onStep: (s) => {
+        steps.push(s);
+      },
       path,
     })
   ).toEqual(["line:!mai/7"]);
@@ -84,7 +86,7 @@ test("every id is told once, when the last bubble's last message is taken", asyn
       return Promise.resolve(ids);
     },
   });
-  await sendBubbles(
+  await deliverBubbles(
     {
       bubbles: ["Hi", "See you at 8"],
       channel: "line",
@@ -116,7 +118,7 @@ test("draft-shown-twice: a bubble's id goes with its handed step, before the pat
       return Promise.resolve(["line:!mai/8"]);
     },
   } as unknown as SendPath;
-  await sendBubbles(
+  await deliverBubbles(
     {
       channel: "line",
       chat: "!mai",
@@ -127,7 +129,9 @@ test("draft-shown-twice: a bubble's id goes with its handed step, before the pat
     {
       paths: [],
       check: () => Promise.resolve(),
-      onStep: (s, detail) => steps.push([s, detail]),
+      onStep: (s, detail) => {
+        steps.push([s, detail]);
+      },
       path,
     }
   );

@@ -110,9 +110,11 @@ export function samePersonPairsOf(
   const refused = new Set(
     people.corrections.flatMap((c) => {
       const reads =
-        c.kind === "not-this-person" && people.resolve(c.nameOrHandle);
+        c.kind === "not-this-person" ? people.resolve(c.nameOrHandle) : null;
       const to = c.kind === "not-this-person" ? canon(c.person) : "";
-      return reads ? [`${reads}|${to}`, `${to}|${reads}`] : [];
+      return typeof reads === "string" && reads !== ""
+        ? [`${reads}|${to}`, `${to}|${reads}`]
+        : [];
     })
   );
   const isAskedOf = (first: string, second: string) => {
@@ -210,9 +212,10 @@ export const samePersonAsksOf = (
 ) =>
   pairs.map((p) => ({
     about: p.handles,
-    ...(p.called && {
-      context: `Life knows ${people.nameOf(p.other)} by the name “${p.called}” too; no handle joins them.`,
-    }),
+    ...(typeof p.called === "string" &&
+      p.called !== "" && {
+        context: `Life knows ${people.nameOf(p.other)} by the name “${p.called}” too; no handle joins them.`,
+      }),
     likelyPeople: [people.partyOf(p.other)],
     /** The kept lines about either of them, each once. */
     linesOf: <L>(byRef: ReadonlyMap<string, L[]>) => [

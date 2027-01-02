@@ -13,7 +13,9 @@ test("a Between us line shows the days of its first and latest evidence", () => 
   const was = settings().personal;
   setSettings({ personal: { aboutMe: {}, relationships: {} } });
   try {
-    spans();
+    expect(spans()).toContain(
+      "agreed to keep money apart. [obs_aaaaaaaaaaaa, obs_bbbbbbbbbbbb] (since 2026-03-01 · last evidence 2026-09-12)"
+    );
   } finally {
     setSettings({ personal: was ?? null });
   }
@@ -47,9 +49,7 @@ const spans = () => {
     obs_aaaaaaaaaaaa: "2026-03-01",
     obs_bbbbbbbbbbbb: "2026-09-12",
   };
-  expect(withSpans(text, (id) => (day[id] ? [day[id]] : []))).toContain(
-    "agreed to keep money apart. [obs_aaaaaaaaaaaa, obs_bbbbbbbbbbbb] (since 2026-03-01 · last evidence 2026-09-12)"
-  );
+  return withSpans(text, (id) => ((day[id] ?? "") !== "" ? [day[id]] : []));
 };
 
 // deleted-means-gone (audit 2026-12-19 #2): a page line resting on an observation he deleted leaves at read, before

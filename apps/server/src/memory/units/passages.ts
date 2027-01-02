@@ -193,7 +193,7 @@ function deletionNeedlesFor(
   const sourceSet = new Set(sources);
   const byKey = new Map<string, DeletionNeedle>();
   const relevantRefs: string[] = [];
-  let hasEmptyNeedle = false;
+  const state = { hasEmptyNeedle: false };
   const consider = (ref: string) => {
     if (parseThreadEntryRef(ref) !== undefined) {
       return;
@@ -213,7 +213,7 @@ function deletionNeedlesFor(
     relevantRefs.push(ref);
     const needle = jsonInnerOf(rawId);
     if (needle.length === 0) {
-      hasEmptyNeedle = true;
+      state.hasEmptyNeedle = true;
       return;
     }
     byKey.set(`${source ?? ""}\0${needle}`, { needle, source });
@@ -237,7 +237,7 @@ function deletionNeedlesFor(
       (d.cuts.get(ref) ?? []).map((c) => [c.from, c.to, c.digest]),
     ])
   );
-  if (hasEmptyNeedle) {
+  if (state.hasEmptyNeedle) {
     return { key, needles: null };
   }
   const needles = [...byKey.entries()]

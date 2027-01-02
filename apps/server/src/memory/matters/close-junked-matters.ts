@@ -49,7 +49,8 @@ export async function closeJunkedMatters(
     .filter((m) => isOpenMatter(m) || isClosingMatter(m))
     .map((m) => ({ m, refs: rawRefsOf(m) }))
     .filter(
-      ({ refs }) => refs.length > 0 && refs.every((r) => mailIdOfRef(r.ref))
+      ({ refs }) =>
+        refs.length > 0 && refs.every((r) => (mailIdOfRef(r.ref) ?? "") !== "")
     );
   const ids = resting.flatMap(({ refs }) =>
     refs.map((r) => mailIdOfRef(r.ref) ?? "")
