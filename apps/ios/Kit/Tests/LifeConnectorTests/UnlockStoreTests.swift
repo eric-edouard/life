@@ -3,6 +3,7 @@ import Foundation
 import LifeThreadState
 import LifeTransport
 import LifeWire
+import LocalAuthentication
 import MacLink
 import Observation
 import Security
