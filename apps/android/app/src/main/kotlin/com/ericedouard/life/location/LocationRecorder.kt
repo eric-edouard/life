@@ -38,9 +38,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 
-private suspend inline fun <T> attempt(block: () -> T): Result<T> =
-    runCatching(block).onFailure { if (it is CancellationException) currentCoroutineContext().ensureActive() }
-
 /** Whether he allowed his exact location, at least while he uses the app. An approximate one records nothing. */
 fun Context.mayLocate() = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
