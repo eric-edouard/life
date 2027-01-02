@@ -1295,7 +1295,10 @@ describe("live-voice routes and conversation manager", () => {
     const lines = spyOn(logs, "log");
     const voice = heldVoice({
       askLife: (_ask, report) => {
+        report({ kind: "words", text: " " });
         report({ kind: "step", verb: "Read", what: "notes" });
+        report({ kind: "words", text: "Up" });
+        report({ kind: "words", text: "stairs." });
         return Promise.resolve({
           kind: "reply",
           text: "Upstairs.",
@@ -1327,6 +1330,10 @@ describe("live-voice routes and conversation manager", () => {
         [
           "live-voice.timing",
           { conversation: call.id, ask: 1, phase: "dispatched" },
+        ],
+        [
+          "live-voice.timing",
+          { conversation: call.id, ask: 1, phase: "first-words" },
         ],
         [
           "live-voice.timing",
