@@ -1,7 +1,7 @@
-# Agents see what works right now [BUILDING]
+# Agents see what works right now [DONE]
 
 Created: 2027-01-01
-Updated: 2027-01-01
+Updated: 2027-01-02
 Branch: t3/agents-see-what-works-now
 
 ## Objective
@@ -92,3 +92,4 @@ fix, above; its build hazards (`reader`, steers, failed reads cached 5 min, a la
 - Live prompt cases, all passed: host-access 16, agent-service-brief 45, approvals-preference 10, worker-brief 3 (claude/haiku).
 - Live on the host: 32 ms a turn, the lock read right, connections settled by the second read.
 - Replays in the made-up Life (Sonnet 5.6): see the pull request.
+- Landed 1 Jan as #6896 (bfce9dcfd2). Installed 2 Jan with 1.11.1: real full turns carried the note, with the screen both locked and unlocked.
