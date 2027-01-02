@@ -4,6 +4,7 @@ import LifeAppWire
 import MacRecovery
 import ServiceManagement
 import SwiftUI
+import UnlockRules
 import os
 
 /// Life.app: starts Life when it launches (at login too), shows what needs him in its menu (`MenuBar`), and opens its window
@@ -13,6 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var workspaceObservers: [any NSObjectProtocol] = []
     private var loginChange: Task<Void, Never>?
     private var unlockDaemonChange: Task<Void, Never>?
+    private var unlockDaemonRepair = UnlockDaemonRepair()
     private static let unlockDaemonPlist = "com.ericedouard.life.unlock.plist"
     private static let supersededUnlockDaemonPlist = "com.ericedouard.life.unlock.daemon.plist"
     let supervisor: Supervisor
@@ -445,6 +447,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
             let service = SMAppService.daemon(plistName: Self.unlockDaemonPlist)
+            let isStopped =
+                on && service.status == .enabled
+                && !FileManager.default.fileExists(atPath: UnlockDaemonConstants.socketPath)
+            if unlockDaemonRepair.isDue(isStopped: isStopped) {
+                Logger(subsystem: "app.life.mac", category: "login")
+                    .notice("Registering the stopped unlock daemon again")
+                do {
+                    try await service.unregister()
+                } catch {
+                    Logger(subsystem: "app.life.mac", category: "login")
+                        .error("Could not unregister the stopped unlock daemon")
+                }
+                // Unlock may have been turned off meanwhile.
+                guard Self.shouldApplyHostSetting(on, role: role, desired: supervisor.info?.unlockFromPhone) else {
+                    return
+                }
+            }
             let needsApproval = await Self.syncLoginItem(
                 enabled: on,
                 status: { service.status },

@@ -1,4 +1,4 @@
-# The Unlock helper repairs itself [DRAFTING]
+# The Unlock helper repairs itself [REVIEWING]
 
 Created: 2027-01-02
 Updated: 2027-01-02
@@ -43,6 +43,6 @@ Setup's own registration acts only on a helper that is not registered, while Unl
 
 ## Milestones
 
-- [ ] Review · plan
-- [ ] Build · app and tests
+- [x] Review · plan
+- [x] Build · app and tests
 - [ ] Proof · hosted repair, review, landing

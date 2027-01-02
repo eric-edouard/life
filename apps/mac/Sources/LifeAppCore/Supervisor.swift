@@ -358,7 +358,8 @@ public final class Supervisor {
                 }
                 let prevUnlock = previous?.unlockFromPhone ?? false
                 let nextUnlock = loaded.unlockFromPhone ?? false
-                if first || prevUnlock != nextUnlock || (nextUnlock && unlockDaemonNeedsApproval) {
+                // While on, every time: that is how a helper that stopped is noticed.
+                if first || nextUnlock || prevUnlock != nextUnlock {
                     onUnlockFromPhone?(nextUnlock)
                 }
                 if first || previous?.updateChecks != loaded.updateChecks { onUpdateChecks?(loaded.updateChecks) }
