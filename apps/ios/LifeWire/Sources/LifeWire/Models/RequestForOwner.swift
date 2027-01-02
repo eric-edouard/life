@@ -676,6 +676,8 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
         public let wrote: BlockedBy?
         /// Google refused this account, the draft's own sender: the one to sign in to again.
         public let googleAddress: String?
+        /// macOS won't let Life use this app, the one the draft goes through: the one to allow.
+        public let automationTarget: AnswerResult.AutomationTarget?
 
         /// "Not sent: WhatsApp isn't connected right now", as the card says it the moment it fails.
         public var line: String {
@@ -936,13 +938,25 @@ extension RequestForOwner {
 
     /// His answer by one tap on `option`: nil when that option needs more than the tap (a person, a name or his words).
     /// A your move card's "Hand over" hands over the goal it shows, as the agent's goal.
+    /// An event with no calendar to go in can't be added yet.
     public func answer(_ option: Option) -> AnswerRequest? {
-        guard option.takes == nil else { return nil }
+        guard option.takes == nil, !needsCalendar(option) else { return nil }
         let goal = isHandOver(option) ? self.goal : nil
         let isLater = option.role == .later || option.role == .putOff
         return AnswerRequest(
             ref: ref, options: [option.id], note: goal, cardVersion: isLater ? nil : cardVersion)
     }
+
+    /// No calendar is set for the card's event: only Life's typed word for it, never the event's line.
+    public var isMissingCalendar: Bool {
+        needs?.contains { $0.kind == .event && $0.missingCalendar == true } ?? false
+    }
+
+    /// The card's event has a calendar to go in.
+    public var hasCalendar: Bool { !isMissingCalendar && needs?.contains { $0.kind == .event } == true }
+
+    /// Whether `option` adds an event that has no calendar yet: its button chooses one, and answers nothing.
+    public func needsCalendar(_ option: Option) -> Bool { option.adds == true && isMissingCalendar }
 
     /// Whether `option` starts an agent on the card's matter: a your move's Hand over.
     public func isHandOver(_ option: Option) -> Bool {

@@ -8,6 +8,7 @@ import com.ericedouard.life.spokenask.HeyLifeSession
 import com.ericedouard.life.spokenask.HeyLifeThreadUpdate
 import com.ericedouard.life.spokenask.HeyLifeVerified
 import com.ericedouard.life.spokenask.HeyLifeVerifiedSend
+import com.ericedouard.life.spokenask.HeyLifeWait
 import com.ericedouard.life.spokenask.SpokenAskState
 import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
@@ -87,6 +88,7 @@ class HeyLifeLiveCoordinator(
 
     private var silenceJob: Job? = null
     private var noNewsJob: Job? = null
+    private var recordingWaitJob: Job? = null
     private var capJob: Job? = null
     private var liveJob: Job? = null
     private data class SpeculativeOutcome(
@@ -120,6 +122,9 @@ class HeyLifeLiveCoordinator(
     private var closedThroughMs: Long? = null
     private var continuationStartMs: Long? = null
 
+    /** Where the audio of the words on screen ends. */
+    private var previewToMs: Long? = null
+
     /** Handles a detected "Hey Life" wake candidate. */
     fun onWake(wakeStartMs: Long, wakeEndMs: Long): SpokenAskState? {
         val activePairing = pairingId() ?: return null
@@ -130,6 +135,7 @@ class HeyLifeLiveCoordinator(
             requestEnd.reset()
             closedThroughMs = null
             continuationStartMs = null
+            previewToMs = null
             stopping = null
             activeAskId = ask.id
             onAskHeard(ask.id)
@@ -155,6 +161,7 @@ class HeyLifeLiveCoordinator(
     fun onSpeechFrame(frameStartMs: Long, isVoice: Boolean, frameMs: Long) {
         val activePairing = pairingId() ?: return
         val current = session.state ?: return
+        if (current.waitingOn == HeyLifeWait.NeedsSend) return
         if (current.phase is SpokenAskState.Phase.Transcribing && isVoice && current.sent == null && !current.isClosed) {
             verifyJob?.cancel()
             verifyJob = null
@@ -210,8 +217,14 @@ class HeyLifeLiveCoordinator(
         val current = session.state ?: return
         val isSpokenCancelled = (current.phase as? SpokenAskState.Phase.Ended)?.reason == HeyLifeEnd.SpokenCancelled
         if (current.isFinal && !isSpokenCancelled) return
+        val wakes = session.activeWakeStartsMs()
         val match = entries
-            .filter { abs(it.wakeStartMs - current.wakeStartMs) <= SpokenAskState.SAME_WAKE_WITHIN_MS }
+            .filter { update ->
+                // The recording may start the request from a wake that joined this one; only its own wake's end ends it.
+                val its = if (update.error == null) wakes else listOf(current.wakeStartMs)
+                its.any { abs(update.wakeStartMs - it) <= SpokenAskState.SAME_WAKE_WITHIN_MS }
+            }
+            .filter { it.entry != current.refusedEntry }
             .maxByOrNull { it.entry } ?: return
         when {
             match.error != null -> {
@@ -228,6 +241,60 @@ class HeyLifeLiveCoordinator(
                 session.onAnswering(current.id, match.entry, match.step, activePairingId)
                 publish(session.state)
             }
+        }
+    }
+
+    /** His tap on Send: the words he sees go as his ask, stamped with the audio they were heard in. */
+    fun sendPreview(): Boolean {
+        val activePairing = pairingId() ?: return false
+        val current = session.state ?: return false
+        val throughMs = maxOf(current.wakeEndMs, previewToMs ?: session.lastVoiceMs ?: current.wakeEndMs)
+        val words = session.onPreviewSent(current.id, activePairing, throughMs) ?: return false
+        cancelJobs()
+        publish(session.state)
+        val payload = HeyLifeVerifiedSend(
+            askId = current.id,
+            text = words,
+            wakeStartMs = current.wakeStartMs,
+            speechStartMs = current.wakeStartMs,
+            wroteAtMs = throughMs,
+            isClosed = current.isClosed,
+            isPartlyUnconfirmed = false,
+        )
+        verifyJob = scope.launch {
+            val outcome = sendNow(payload, activePairing)
+            if (outcome is HeyLifeSendOutcome.Held && pairingId() == activePairing) {
+                val line = outcome.reason.takeIf { it != NO_CONNECTION } ?: "Couldn’t reach your computer."
+                session.onPreviewHeld(current.id, line, activePairing)
+                publish(session.state)
+            } else {
+                applySendOutcome(current.id, activePairing, outcome)
+            }
+        }
+        return true
+    }
+
+    private suspend fun sendNow(payload: HeyLifeVerifiedSend, activePairing: String): HeyLifeSendOutcome = try {
+        sendVerified(payload) { progress -> applySendOutcome(payload.askId, activePairing, progress) }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Throwable) {
+        HeyLifeSendOutcome.Held(NO_CONNECTION)
+    }
+
+    /** Words still waiting for the recording `RECORDING_WAIT_LIMIT_MS` past his speech wait for his tap instead. */
+    private fun leaveToRecording(askId: String, activePairing: String, why: String?) {
+        session.onVerdict(askId, HeyLifeVerified(why = why), activePairing)
+        publish(session.state)
+        val current = session.state ?: return
+        val deadline = (session.lastVoiceMs ?: current.wakeEndMs) + RECORDING_WAIT_LIMIT_MS
+        recordingWaitJob?.cancel()
+        recordingWaitJob = scope.launch {
+            delay((deadline - nowMs()).coerceAtLeast(0L))
+            if (pairingId() != activePairing || session.state?.waitingOn != HeyLifeWait.Recording) return@launch
+            if (!session.onRecordingTimedOut(askId, HeyLifeWait.recordingLine(why), activePairing)) return@launch
+            noNewsJob?.cancel()
+            publish(session.state)
         }
     }
 
@@ -519,6 +586,7 @@ class HeyLifeLiveCoordinator(
                 val clean = words.text.trim()
                 if (clean.isEmpty()) continue
                 session.onWords(askId, clean, isContinuation = snap.isContinuation)
+                previewToMs = snap.toMs
                 _state.value = session.state
                 if (snap.isContinuation || isDictating()) continue
                 val timed = words.words.orEmpty().map {
@@ -621,7 +689,9 @@ class HeyLifeLiveCoordinator(
             if (pairingId() != activePairing || current.id != askId ||
                 current.phase != SpokenAskState.Phase.Transcribing || current.sent != null
             ) return@launch
-            session.onEnded(askId, HeyLifeEnd.NoNews, activePairing)
+            if (!session.onRecordingTimedOut(askId, HeyLifeWait.recordingLine(null), activePairing)) {
+                session.onEnded(askId, HeyLifeEnd.NoNews, activePairing)
+            }
             publish(session.state)
             cancelJobs()
         }
@@ -681,8 +751,11 @@ class HeyLifeLiveCoordinator(
             } else {
                 if (isDictating()) return@launch
                 val startAfter = if (isContinuation) continuationStartMs else null
-                val fresh = audioWindow(startAfter, windowEndMs) ?: return@launch
-                if (fresh.ogg.isEmpty()) return@launch
+                val fresh = audioWindow(startAfter, windowEndMs)?.takeIf { it.ogg.isNotEmpty() }
+                if (fresh == null) {
+                    leaveToRecording(askId, activePairing, why = null)
+                    return@launch
+                }
                 if (isQuiet(fresh.fromMs, maxOf(fresh.toMs, windowEndMs ?: fresh.toMs))) return@launch
                 snap = fresh
                 result = try {
@@ -722,8 +795,11 @@ class HeyLifeLiveCoordinator(
                 return@launch
             }
             val sentWords = session.onVerdict(askId, verdict, activePairing, snap.toMs)
+            if (sentWords == null) {
+                leaveToRecording(askId, activePairing, if (result == null) "timeout" else verdict.why)
+                return@launch
+            }
             publish(session.state)
-            if (sentWords == null) return@launch
             val sendPayload = HeyLifeVerifiedSend(
                 askId = askId,
                 text = sentWords,
@@ -733,13 +809,7 @@ class HeyLifeLiveCoordinator(
                 isClosed = current.isClosed,
                 isPartlyUnconfirmed = verdict.isPartlyUnconfirmed == true,
             )
-            val outcome = try {
-                sendVerified(sendPayload) { progress -> applySendOutcome(askId, activePairing, progress) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Throwable) {
-                HeyLifeSendOutcome.Held("Waiting for a connection")
-            }
+            val outcome = sendNow(sendPayload, activePairing)
             if (byButton && outcome !is HeyLifeSendOutcome.Held && outcome != HeyLifeSendOutcome.Rejected) {
                 onClosedWake(activePairing, current.wakeStartMs)
             }
@@ -788,6 +858,7 @@ class HeyLifeLiveCoordinator(
     private fun cancelJobs() {
         cancelSpeculative()
         noNewsJob?.cancel(); noNewsJob = null
+        recordingWaitJob?.cancel(); recordingWaitJob = null
         silenceJob?.cancel(); silenceJob = null
         capJob?.cancel(); capJob = null
         liveJob?.cancel(); liveJob = null
@@ -797,6 +868,10 @@ class HeyLifeLiveCoordinator(
 
     companion object {
         private const val NO_NEWS_AFTER_MS = 180_000L
+
+        /** `SpokenAskState.recordingWaitLimit` on iOS. */
+        const val RECORDING_WAIT_LIMIT_MS = 30_000L
+        private const val NO_CONNECTION = "Waiting for a connection"
         private const val NO_WAKE = "no_wake"
         private const val FALSE_ALARM_AT = 2
         const val SPEECH_PADDING_MS = 1_000L

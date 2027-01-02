@@ -1,3 +1,4 @@
+import FieldDictation
 import LifeNavigation
 import LifeReadState
 import LifeUI
@@ -37,7 +38,7 @@ struct SpeechModelsRow: View {
         case "failed":
             SettingsRowButton(
                 title: "Speech",
-                detail: state.reason ?? "Download failed",
+                detail: state.reason ?? "Not ready",
                 isFlagged: true,
                 id: "settings.speechModels.row",
                 zooming: { _ in open() }
@@ -61,7 +62,10 @@ struct SpeechModelsSheet: View {
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(LifeSettingsActions.self) private var settingsActions
     @Environment(LifeReachability.self) private var reachability
+    @Environment(OutsideThreadDoor.self) private var door
     @State private var isStarting = false
+    /// A first read ended, whatever came of it.
+    @State private var hasAsked = false
     @State private var failure: String?
 
     private var state: SettingsView.SpeechModelsState? { settings.value?.speechModels }
@@ -72,10 +76,10 @@ struct SpeechModelsSheet: View {
                 .padding(.top, Metrics.Spacing.s)
             if let state {
                 content(for: state)
+            } else if hasAsked {
+                unread
             } else {
-                Text("Speech is ready")
-                    .font(.settingsFigure).foregroundStyle(Palette.fg).multilineTextAlignment(.center)
-                Button("Done", action: close).buttonStyle(.pill(.filled))
+                Spinner()
             }
             SettingsFailure(text: failure)
         }
@@ -89,6 +93,7 @@ struct SpeechModelsSheet: View {
     private func pollWhileDownloading() async {
         while !Task.isCancelled {
             await settingsActions.refreshSettings()
+            hasAsked = true
             guard state?.state == "downloading" || isStarting else { break }
             do {
                 try await Task.sleep(for: .seconds(2))
@@ -153,23 +158,51 @@ struct SpeechModelsSheet: View {
                 .font(.titleLight).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
             Button("Close", action: close).buttonStyle(.pill(.quiet))
         case "failed":
-            let reason = state.reason ?? "The speech download didn’t finish."
-            let isSpace = reason.localizedCaseInsensitiveContains("free ") || reason.contains("GB")
-            Text(isSpace ? "Not enough space" : "Download failed")
-                .font(.settingsFigure).foregroundStyle(Palette.fg).multilineTextAlignment(.center)
-                .accessibilityAddTraits(.isHeader)
-            Text(reason)
-                .font(.titleLight).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-            Button("Close", action: close).buttonStyle(.pill(.quiet))
-        default:
-            Text("Speech is ready")
-                .font(.settingsFigure).foregroundStyle(Palette.fg).multilineTextAlignment(.center)
-                .accessibilityAddTraits(.isHeader)
-            Text("New recordings are written out on your computer.")
-                .font(.titleLight).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
+            words("Speech isn’t ready", state.reason ?? "Your computer didn’t say why.")
+            switch SpeechFailureStep(settings.value) {
+            case .tryAgain:
+                closeOr(isStarting ? "Starting…" : "Try again") { Task { await startDownload() } }
+            case .checkAgain:
+                closeOr(isStarting ? "Checking…" : "Check again") { Task { await checkAgain() } }
+            case .setUp(let isRepair):
+                closeOr("Set up") {
+                    door.open(.setupStep(.init(id: "transcription", isRepair: isRepair)), zoom: .system)
+                }
+            }
+        case "ready":
+            words("Speech is ready", "New recordings are written out on your computer.")
             Button("Done", action: close).buttonStyle(.pill(.filled))
+        case "off":
+            words("Voice recognition is off", "Life doesn’t tell who is speaking.")
+            Button("Close", action: close).buttonStyle(.pill(.quiet))
+        default: unread
+        }
+    }
+
+    /// Nothing was read of it: neither ready nor failed.
+    @ViewBuilder private var unread: some View {
+        words("Couldn’t check speech", "Life doesn’t know how it stands on your computer.")
+        closeOr(isStarting ? "Checking…" : "Check again") { Task { await checkAgain() } }
+    }
+
+    @ViewBuilder private func words(_ title: String, _ detail: String) -> some View {
+        Text(title)
+            .font(.settingsFigure).foregroundStyle(Palette.fg).multilineTextAlignment(.center)
+            .accessibilityAddTraits(.isHeader)
+        Text(detail)
+            .font(.titleLight).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func closeOr(_ title: String, act: @escaping () -> Void) -> some View {
+        HStack(spacing: Metrics.Spacing.s) {
+            Button("Close", action: close)
+                .buttonStyle(.pill(.quiet))
+                .frame(maxWidth: .infinity)
+            Button(title, action: act)
+                .buttonStyle(.pill(.filled))
+                .frame(maxWidth: .infinity)
+                .disabled(isStarting || reachability.isOutOfReach)
         }
     }
 
@@ -181,7 +214,15 @@ struct SpeechModelsSheet: View {
         }
     }
 
+    private func checkAgain() async {
+        guard !isStarting else { return }
+        (isStarting, failure) = (true, nil)
+        if await !settingsActions.rereadSettings() { failure = "Your computer didn’t answer. Try again." }
+        isStarting = false
+    }
+
     private func startDownload() async {
+        guard !isStarting else { return }
         guard let setting = settings.value?.setting("voice.speechModelsConsent") else {
             failure = "Your computer isn’t ready for this setting yet."
             return

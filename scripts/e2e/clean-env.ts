@@ -158,7 +158,10 @@ export function createCleanEnv(options: CleanEnvOptions = {}): CleanEnv {
   writeFileSync(
     join(stateDir, "settings.json"),
     `${JSON.stringify(
-      { reporting: { analytics: false, diagnostics: false, setup: false } },
+      {
+        phone: { siri: false },
+        reporting: { analytics: false, diagnostics: false, setup: false },
+      },
       null,
       2
     )}\n`,

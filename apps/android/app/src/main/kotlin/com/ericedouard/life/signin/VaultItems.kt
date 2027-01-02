@@ -2,6 +2,7 @@ package com.ericedouard.life.signin
 
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.messaging.CodeSaves
+import java.security.MessageDigest
 import java.security.SecureRandom
 import java.time.Instant
 import java.time.YearMonth
@@ -10,6 +11,7 @@ import javax.crypto.Cipher
 import javax.crypto.Mac
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -56,81 +58,173 @@ internal sealed class VaultItem {
     }
 }
 
+/** One authenticated live record, retaining its exact wire id and ciphertext so untouched entries never re-encrypt. */
+internal class OpenedRecord(val record: CodeSaves.Record, val item: VaultItem)
+
 internal class VaultProblem(val words: String) : Exception(words)
 
-internal class VaultItemsKey private constructor(private val bytes: ByteArray) {
-    val vault = Mac.getInstance("HmacSHA256").run {
-        init(SecretKeySpec(bytes, "HmacSHA256"))
-        doFinal("life-items-id-v1".toByteArray()).hex()
+/** Compares two snapshots whole, including record order, ciphertext and deletion history order. */
+internal fun sameSnapshot(a: CodeSaves?, b: CodeSaves?): Boolean {
+    if (a == null || b == null) return a == null && b == null
+    return a.vault == b.vault && a.records == b.records && a.deleted == b.deleted
+}
+
+/** Explicit atomic replacement payload. `expected` has no default so JSON `null` is always emitted when absent. */
+@Serializable
+internal class VaultReplace(val expected: CodeSaves?, val replacement: CodeSaves)
+
+internal class VaultItemsKey private constructor(private val master: ByteArray, val isV2: Boolean) {
+    private val idKey: ByteArray = if (isV2) hkdfSha256(master, V2_SALT, V2_INFO_ID) else master
+    private val encKey: ByteArray = if (isV2) hkdfSha256(master, V2_SALT, V2_INFO_ENCRYPTION) else master
+
+    val vault: String = if (isV2) {
+        idKey.hex()
+    } else {
+        hmacSha256(master, "life-items-id-v1".toByteArray()).hex()
     }
+
+    val text: String get() = if (isV2) formatV2(master) else base64Url(master)
+
+    private fun aad(id: String): ByteArray = (if (isV2) "life-items-v2/$id" else "life-items-v1/$id").toByteArray()
 
     fun seal(item: VaultItem): CodeSaves.Record {
         val id = ByteArray(16).also(random::nextBytes).hex()
+        val iv = ByteArray(12).also(random::nextBytes)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(bytes, "AES"))
-        cipher.updateAAD("life-items-v1/$id".toByteArray())
+        cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(encKey, "AES"), GCMParameterSpec(128, iv))
+        cipher.updateAAD(aad(id))
         val clear = json.encodeToString<VaultItem>(item).toByteArray()
         try {
-            require(cipher.iv.size == 12 && clear.size <= 65536 - 28)
-            return CodeSaves.Record(id, Base64.getEncoder().encodeToString(cipher.iv + cipher.doFinal(clear)))
+            require(clear.size <= MAX_RECORD_PLAIN)
+            return CodeSaves.Record(id, Base64.getEncoder().encodeToString(iv + cipher.doFinal(clear)))
         } finally {
             clear.fill(0)
         }
     }
 
-    fun open(saves: CodeSaves?): Map<String, VaultItem> {
-        if (saves == null) return emptyMap()
+    /** Authenticates and validates every record including deletion markers; returns live records in snapshot order. */
+    fun openRecords(saves: CodeSaves?): List<OpenedRecord> {
+        if (saves == null) return emptyList()
         if (saves.vault != vault) throw VaultProblem("That key doesn’t match this computer’s Vault. Check your recovery key.")
         val ids = saves.deleted + saves.records.map { it.id }
         require(ids.all { idPattern.matches(it) } && ids.toSet().size == ids.size)
         val removed = saves.deleted.toSet()
-        return buildMap {
-            for ((id, sealed) in saves.records) {
+        return buildList {
+            for (record in saves.records) {
+                val (id, sealed) = record
                 require(sealed.length in 40..87384)
                 val data = Base64.getDecoder().decode(sealed)
                 require(data.size in 28..65536 && Base64.getEncoder().encodeToString(data) == sealed)
                 val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-                cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(bytes, "AES"), GCMParameterSpec(128, data, 0, 12))
-                cipher.updateAAD("life-items-v1/$id".toByteArray())
+                cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(encKey, "AES"), GCMParameterSpec(128, data, 0, 12))
+                cipher.updateAAD(aad(id))
                 val clear = cipher.doFinal(data, 12, data.size - 12)
                 val item = try {
                     json.decodeFromString<VaultItem>(clear.decodeToString(throwOnInvalidSequence = true))
                 } finally {
                     clear.fill(0)
                 }
-                if (item is VaultItem.Deleted) require(item.previous in removed) else put(id, item)
+                if (item is VaultItem.Deleted) require(item.previous in removed) else add(OpenedRecord(record, item))
             }
         }
     }
+
+    fun open(saves: CodeSaves?): Map<String, VaultItem> = openRecords(saves).associate { it.record.id to it.item }
 
     companion object {
         private val json = Json { classDiscriminator = "kind" }
         private val random = SecureRandom()
         private val idPattern = Regex("[0-9a-f]{32}")
+        private val v2Pattern = Regex("^LV2\\.([A-Za-z0-9_-]{8}\\.){5}[A-Za-z0-9_-]{8}$")
+        private val V2_SALT = "life-items-v2".toByteArray()
+        private val V2_INFO_ID = "id".toByteArray()
+        private val V2_INFO_ENCRYPTION = "encryption".toByteArray()
+        private const val MAX_RECORD_PLAIN = 65536 - 28
+
         private fun ByteArray.hex() = joinToString("") { "%02x".format(it) }
-        private fun text(bytes: ByteArray) = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
-        fun generate() = text(ByteArray(32).also(random::nextBytes))
+        private fun base64Url(bytes: ByteArray) = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
+
+        private fun hmacSha256(key: ByteArray, data: ByteArray): ByteArray = Mac.getInstance("HmacSHA256").run {
+            init(SecretKeySpec(key, "HmacSHA256"))
+            doFinal(data)
+        }
+
+        private fun hkdfSha256(ikm: ByteArray, salt: ByteArray, info: ByteArray): ByteArray {
+            val prk = hmacSha256(salt, ikm)
+            return hmacSha256(prk, info + byteArrayOf(1))
+        }
+
+        private fun checksum(key: ByteArray): ByteArray = MessageDigest.getInstance("SHA-256").digest(key).copyOf(4)
+
+        internal fun formatV2(key: ByteArray): String {
+            require(key.size == 32)
+            val encoded = base64Url(key + checksum(key))
+            require(encoded.length == 48)
+            return "LV2." + encoded.chunked(8).joinToString(".")
+        }
+
+        /** New enrollment and rotation always generate versioned, checksummed v2 recovery text. */
+        fun generate(): String = formatV2(ByteArray(32).also(random::nextBytes))
+
+        fun fromRawV2(bytes: ByteArray): VaultItemsKey {
+            require(bytes.size == 32)
+            return VaultItemsKey(bytes.copyOf(), isV2 = true)
+        }
+
         fun parse(words: String): VaultItemsKey {
-            val bytes = if (words.length == 43) runCatching { Base64.getUrlDecoder().decode(words) }.getOrNull() else null
-            if (bytes == null || bytes.size != 32 || text(bytes) != words) throw VaultProblem("Check all 43 characters of your recovery key.")
-            return VaultItemsKey(bytes)
+            val trimmed = words.trim()
+            if (trimmed.startsWith("LV2.")) {
+                if (!v2Pattern.matches(trimmed)) throw VaultProblem("Check your LV2 recovery key.")
+                val joined = trimmed.removePrefix("LV2.").replace(".", "")
+                val decoded = runCatching { Base64.getUrlDecoder().decode(joined) }.getOrNull()
+                if (decoded == null || decoded.size != 36 || base64Url(decoded) != joined) {
+                    throw VaultProblem("Check your LV2 recovery key.")
+                }
+                val key = decoded.copyOf(32)
+                val check = decoded.copyOfRange(32, 36)
+                if (!checksum(key).contentEquals(check)) throw VaultProblem("Check your LV2 recovery key for typos.")
+                return VaultItemsKey(key, isV2 = true)
+            }
+            val bytes = if (trimmed.length == 43) runCatching { Base64.getUrlDecoder().decode(trimmed) }.getOrNull() else null
+            if (bytes == null || bytes.size != 32 || base64Url(bytes) != trimmed) {
+                throw VaultProblem("Check your recovery key.")
+            }
+            return VaultItemsKey(bytes, isV2 = false)
         }
     }
 }
 
-private const val PATH = "/vault/items"
+internal const val VAULT_ITEMS_MAX_SNAPSHOT_BYTES = 8 * 1024 * 1024L
+internal const val VAULT_ITEMS_MAX_REPLACE_BYTES = 2 * VAULT_ITEMS_MAX_SNAPSHOT_BYTES + 4096L
+private const val READ_PATH = "/vault/items"
+private const val REPLACE_PATH = "/vault/items/replace"
 
-internal suspend fun LifeAPI.readVaultItems(): CodeSaves? = exchange(PATH, { get() }, cancelCallOnCancel = true) {
+@OptIn(ExperimentalSerializationApi::class)
+private val replaceJson = Json {
+    explicitNulls = true
+    encodeDefaults = true
+}
+
+internal fun encodeVaultReplace(expected: CodeSaves?, replacement: CodeSaves): ByteArray {
+    require(replacement.deleted.isEmpty()) { "Replacement snapshot must not include deleted ids." }
+    val bytes = replaceJson.encodeToString(VaultReplace(expected, replacement)).toByteArray()
+    if (bytes.size > VAULT_ITEMS_MAX_REPLACE_BYTES) {
+        throw VaultProblem("Your computer’s Vault is full. Delete a computer copy before adding more.")
+    }
+    return bytes
+}
+
+internal suspend fun LifeAPI.readVaultItems(): CodeSaves? = exchange(READ_PATH, { get() }, cancelCallOnCancel = true) {
     val source = it.body.source()
-    require(!source.request(8 * 1024 * 1024L + 1))
+    require(!source.request(VAULT_ITEMS_MAX_SNAPSHOT_BYTES + 1))
     Json.decodeFromString<CodeSaves?>(source.readUtf8())
 }
 
 @Serializable private class Saved(val ok: Boolean)
 
-internal suspend fun LifeAPI.changeVaultItems(change: CodeSaves.Change) {
-    val body = Json.encodeToString(change).toRequestBody("application/json".toMediaType())
-    exchange(PATH, { post(body) }, cancelCallOnCancel = true) {
+internal suspend fun LifeAPI.replaceVaultItems(expected: CodeSaves?, replacement: CodeSaves) {
+    val body = encodeVaultReplace(expected, replacement).toRequestBody("application/json".toMediaType())
+    exchange(REPLACE_PATH, { post(body) }, cancelCallOnCancel = true) {
         require(!it.body.source().request(1025))
         require(Json.decodeFromString<Saved>(it.body.string()).ok)
     }

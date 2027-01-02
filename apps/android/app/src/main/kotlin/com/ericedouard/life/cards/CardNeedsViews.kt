@@ -90,7 +90,8 @@ fun splitEventRows(rows: List<NeedRow>): EventContent {
         ?.text?.removePrefix("Reminders: ")?.split(", ")?.filter { it.isNotBlank() }.orEmpty()
     val nonReminders = rows.filterNot { it.text.startsWith("Reminders: ") }
     val deduped = nonReminders.mapIndexedNotNull { i, row ->
-        if (nonReminders.subList(0, i).any { it.text.contains(row.text) }) null
+        // The first line's title alone says a place: its calendar may share the place's name.
+        if (nonReminders.subList(0, i).withIndex().any { (j, said) -> (if (j == 0) said.text.substringBefore(" · ") else said.text).contains(row.text) }) null
         else if (i == 0) row.text.withoutRawDate() else row.text
     }
     return EventContent(deduped, reminders)

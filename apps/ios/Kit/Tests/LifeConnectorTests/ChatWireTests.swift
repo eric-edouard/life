@@ -139,6 +139,24 @@ private let ben = ChatRef(source: "whatsapp", key: "33600000001@s.whatsapp.net")
     #expect(failed.failedSend?.canRetry == true && failed.notSent == nil && remainder.failedSend == nil)
 }
 
+/// A typed message macOS refused, read again with its chat: the page names the app to allow, only while Try again is there.
+@Test func aTypedMessageMacOSRefusedNamesItsAppOnItsPage() throws {
+    let page = try wireText("life/read_messaging_chat_page_failed_send.json")
+    func bar(_ target: String, canRetry: Bool = true) throws -> DraftBarState {
+        let text =
+            page
+            .replacingOccurrences(of: #""wrote": null"#, with: #""wrote": null, "automationTarget": \#(target)"#)
+            .replacingOccurrences(of: #""canRetry": true"#, with: #""canRetry": \#(canRetry)"#)
+        let card = try JSONDecoder.wire.decode(ChatPage.DraftCard.self, from: Data(text.utf8))
+        return .of(action: .idle, tapped: nil, send: "send", isRedrafting: false, notSent: card.failedSend)
+    }
+    let line = "Not sent: WhatsApp isn't connected right now"
+    #expect(try bar(#""messages""#) == .notSent(line, automationTarget: .messages))
+    #expect(try bar(#""mail""#) == .notSent(line, automationTarget: .mail))
+    for none in ["null", #""calendar""#] { #expect(try bar(none) == .notSent(line)) }
+    #expect(try bar(#""messages""#, canRetry: false) == .open(failure: line))
+}
+
 @Test internal func aChatPageDraftDecodesResolvedMentionsAndSplitsTextRuns() throws {
     let json: String = #"""
         {"to":"Idris","channel":"whatsapp","bubbles":["Hi @Idris, let @Nora know (not @SomeoneElse)","Thanks"],

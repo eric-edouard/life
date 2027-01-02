@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import {
   chmod,
+  lstat,
   mkdir,
   readFile,
   rename,
@@ -134,9 +135,11 @@ export class BrowserProfileStore {
     return join(this.baseDir, profileId);
   }
 
-  private async ensureBaseDir(): Promise<void> {
-    await mkdir(this.baseDir, { recursive: true });
-    await lockProfileDir(this.baseDir);
+  private async ensurePrivateDirectory(dir: string): Promise<void> {
+    await mkdir(dir, { recursive: true, mode: 0o700 });
+    if (!(await lstat(dir)).isDirectory())
+      throw new Error("Invalid browser profile directory.");
+    await lockProfileDir(dir);
   }
 
   private async readRegistry(): Promise<BrowserProfileRecord[]> {
@@ -144,13 +147,18 @@ export class BrowserProfileStore {
     if (!existsSync(path)) {
       return [];
     }
+    if (
+      !(await lstat(this.baseDir)).isDirectory() ||
+      !(await lstat(path)).isFile()
+    )
+      throw new Error("Invalid browser profile registry.");
     const raw = await readFile(path, "utf8");
     const parsed = RegistrySchema.parse(JSON.parse(raw));
     return parsed.profiles;
   }
 
   private async writeRegistry(profiles: BrowserProfileRecord[]): Promise<void> {
-    await this.ensureBaseDir();
+    await this.ensurePrivateDirectory(this.baseDir);
     const tmp = `${this.registryPath()}.${randomBytes(6).toString("hex")}.tmp`;
     const payload = `${JSON.stringify({ profiles, version: 1 }, null, 2)}\n`;
     await writeFile(tmp, payload, { encoding: "utf8", mode: 0o600 });
@@ -197,10 +205,9 @@ export class BrowserProfileStore {
         state: "pending",
       };
       const dir = this.profileDir(record.id);
-      await this.ensureBaseDir();
+      await this.ensurePrivateDirectory(this.baseDir);
       await keepOutOfBackups(this.baseDir);
-      await mkdir(dir, { recursive: true });
-      await lockProfileDir(dir);
+      await this.ensurePrivateDirectory(dir);
       await this.writeRegistry([...profiles, record]);
       return record;
     });
@@ -276,7 +283,6 @@ export class BrowserProfileStore {
         revoked: false,
         ...(onRevoke ? { onRevoke } : {}),
       };
-      this.activeLeases.set(profileId, state);
 
       const now = clock().toISOString();
       const updated: BrowserProfileRecord = { ...record, lastUsedAt: now };
@@ -285,8 +291,8 @@ export class BrowserProfileStore {
       );
 
       const dir = this.profileDir(profileId);
-      await mkdir(dir, { recursive: true });
-      await lockProfileDir(dir);
+      await this.ensurePrivateDirectory(dir);
+      this.activeLeases.set(profileId, state);
 
       return {
         dir,

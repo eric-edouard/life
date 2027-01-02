@@ -36,7 +36,7 @@ import { hostPlatform } from "./host-platform";
 // A page's CAPTCHA is his too: an agent's click, text or key never reaches one, and while he solves it from a card the
 // browser is held for him (`captcha`), then the agent's again.
 
-const IDLE_MS = 10 * MIN;
+const IDLE_MS = 5 * MIN;
 /** How long he has a browser handed to him. */
 const HIS_MS = 30 * MIN;
 const HIS_CHECK_MS = 5 * SECOND;
@@ -702,7 +702,7 @@ export const runBrowserUse = async (
   }
   if (session === undefined) {
     throw notDone(
-      "this browser is closed (10 minutes without a use, or Life restarted): start again."
+      "this browser is closed (5 minutes without a use, or Life restarted): start again."
     );
   }
   if (session.isHis) {

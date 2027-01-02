@@ -79,6 +79,9 @@ const optionalFilter = z.string().optional();
 /** What `document` spends on its open steps' words in an agent's read: half its budget, their whole words being in `steps`. */
 const AGENT_OPEN_STEP_CHARS = 15_000;
 
+/** Default number of newest steps returned by `read_matter` for an agent when `limit` is omitted. */
+const AGENT_MATTER_STEPS = 5;
+
 export const MATTER_TOOLS = [
   connectorTool({
     access: "read",
@@ -187,6 +190,7 @@ export const MATTER_TOOLS = [
   }),
   connectorTool({
     access: "read",
+    defaultAgentLimit: AGENT_MATTER_STEPS,
     input: z.object({
       id: z
         .string()
@@ -195,6 +199,7 @@ export const MATTER_TOOLS = [
           "A matter id, or the id of one of its steps (an observation or a to-do item)."
         ),
     }),
+    isLoadedAtStart: ["main", "reader", "worker"],
     name: "read_matter",
     paged: "steps",
     run: async ({ id }, call) => {
@@ -265,6 +270,12 @@ export const MATTER_TOOLS = [
             };
       const annotations =
         annotationsForEntities("matter", [matter.id]).get(matter.id) ?? [];
+      const agentStepLimit = call.page?.limit;
+      const agentStepOffset = Number(call.page?.cursor ?? 0);
+      const hasMoreAgentSteps =
+        reader.kind === "agent" &&
+        agentStepLimit !== undefined &&
+        agentStepOffset + agentStepLimit < steps.length;
       return {
         ...forReader,
         ...(forReader.history !== undefined && {
@@ -274,6 +285,12 @@ export const MATTER_TOOLS = [
         ...(annotations.length > 0 ? { annotations } : {}),
         ...(sources.length > 0 ? { sources } : { sources: undefined }),
         steps: ordered(steps),
+        ...(hasMoreAgentSteps
+          ? {
+              moreSteps: `Pass cursor/limit for older steps, or fetch("${matter.id}/thread") for the full timeline.`,
+              stepsTotal: steps.length,
+            }
+          : {}),
         requestsForOwner: [
           ...matterRequestsForOwnerOf(
             // The matter view has no network identities: only this matter's few requests read theirs.
@@ -290,7 +307,7 @@ export const MATTER_TOOLS = [
       };
     },
     says: [
-      "One matter, by its id or a step's (JSON): its `read_matters` fields, then its open requests for the owner, Life's `situation`, every step in time order (newest first for an agent), its agents and what wakes them, how {{owner}} writes with its people (a draft to them follows it), its spending, and {{owner}}'s words told to its worker. Its thread: `fetch(\"<id>/thread\")`.",
+      `One matter, by its id or a step's (JSON): its \`read_matters\` fields, open requests for the owner, Life's \`situation\`, newest ${AGENT_MATTER_STEPS} steps for an agent (\`limit\`/\`cursor\` for older; all for apps), agents and waits, communication styles, spending, and {{owner}}'s words told to its worker. Full timeline: \`fetch("<id>/thread")\`.`,
       [
         "One matter, by the id `read_matters` or `read_day` gives (JSON): its fields as `read_matters` gives them (`pendingOwnerRequestCount` included; `nextStep` also has `context`, Markdown with `life:<ref>` links, when {{owner}}'s word or Life's draft gave one), then `requestsForOwner` (every open request about it, each as `read_pending_owner_requests` gives it: in the order they were asked, the newest last, Life's own guesses after), `situation` (Life's reading of what it is and",
         'where it stands, Markdown parts written to {{owner}} as "you", each with the refs it `cites`; empty until the night makes it, for a matter of two steps or more), `steps`, every step in time order, newest first for a registered agent; `next`, when given, opens the older steps as `cursor` (the episodes, observations and to-do items that belong to it: `ref`, `day`, `kind`, `text`, `quote`, `when`, `with` (a party), and `ending` once it ended: `by` record (retired, `why`), ticked, or link (probably done, `quote`: the later words, until {{owner}}\'s word); its thread, the messages,',

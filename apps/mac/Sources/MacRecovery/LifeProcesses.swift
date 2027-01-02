@@ -185,8 +185,50 @@ public enum LifeProcesses {
     }
 
     /// Whether a program of this user has something under `folder` open, a terminal standing in it too. When `lsof` can't
-    /// say, it counts as yes. Only Spotlight reading a file doesn't count: it opens any file at any time.
+    /// say, it counts as yes. Spotlight reading a file doesn't count, as it opens any file at any time, nor does a
+    /// program's own file: Codex is installed in Life's folder, other apps run it, and nothing writes through that.
     public static func isInUse(_ folder: URL) -> Bool {
+        guard let open = openFiles() else { return true }
+        return isInUse(folder, lsof: open, by: getpid())
+    }
+
+    /// What agents started and left behind, such as 1Password's background program, stands in their temporary folder
+    /// once Life has stopped. It is asked to end and never killed: `isInUse` still refuses what stays.
+    public static func endAgentLeftovers(_ folder: URL) {
+        let place = folder.appending(path: agentTemporary)
+        for turn in 0..<25 {
+            let left = openFiles().map { standing(in: place, lsof: $0, by: getpid()) } ?? []
+            if left.isEmpty { return }
+            if turn == 0 { for pid in left { kill(pid, SIGTERM) } }
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+    }
+
+    /// `TMPDIR` of every agent (`t3-server.ts`).
+    private static let agentTemporary = "state/agent-service/t3/tmp"
+
+    /// The programs whose current folder is `folder` or under it.
+    static func standing(in folder: URL, lsof: Data, by own: Int32) -> [Int32] {
+        var process: Int32?
+        var file = ""
+        var found: [Int32] = []
+        for line in lsof.split(separator: UInt8(ascii: "\n")) {
+            let value = String(bytes: line.dropFirst(), encoding: .utf8) ?? ""
+            switch line.first {
+            case UInt8(ascii: "p"): process = Int32(value)
+            case UInt8(ascii: "f"): file = value
+            case UInt8(ascii: "n"):
+                guard file == "cwd", let process, process > 1, process != own,
+                    value == folder.path || value.hasPrefix(folder.path + "/")
+                else { continue }
+                found.append(process)
+            default: continue
+            }
+        }
+        return found
+    }
+
+    private static func openFiles() -> Data? {
         let process = Process()
         process.executableURL = URL(filePath: "/usr/sbin/lsof")
         process.arguments = ["-n", "-P", "-w", "-u", "\(getuid())", "-F", "pan"]
@@ -195,11 +237,11 @@ public enum LifeProcesses {
         process.standardError = FileHandle.nullDevice
         do { try process.run() } catch {
             HelperRead.log(error)
-            return true
+            return nil
         }
         let bytes = out.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
-        return isInUse(folder, lsof: bytes, by: getpid())
+        return bytes
     }
 
     private static let spotlight =
@@ -211,16 +253,21 @@ public enum LifeProcesses {
         isGone: (Int32) -> Bool = { kill($0, 0) != 0 && errno == ESRCH }
     ) -> Bool {
         var process: Int32?
+        var file = ""
         var access = ""
         for line in lsof.split(separator: UInt8(ascii: "\n")) {
             let value = String(bytes: line.dropFirst(), encoding: .utf8) ?? ""
             switch line.first {
             case UInt8(ascii: "p"): process = Int32(value)
-            case UInt8(ascii: "f"): access = ""
+            case UInt8(ascii: "f"): (file, access) = (value, "")
             case UInt8(ascii: "a"): access = value
             case UInt8(ascii: "n"):
                 guard value == folder.path || value.hasPrefix(folder.path + "/"), process != own else { continue }
-                guard let process, isGone(process) || (access == "r" && path(process) == spotlight) else { return true }
+                guard let process else { return true }
+                let program = path(process)
+                guard
+                    isGone(process) || (access == "r" && program == spotlight) || (file == "txt" && program == value)
+                else { return true }
             default: continue
             }
         }

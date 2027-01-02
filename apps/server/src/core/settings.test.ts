@@ -440,3 +440,56 @@ test("drop a provider selection once, backing up the old file and preserving pay
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("phone.siri starts off on a new install and stays off on a second start", () => {
+  const before = readSettings();
+  try {
+    rmSync(SETTINGS, { force: true });
+    expect(readSettings(SETTINGS).phone?.siri).toBeUndefined();
+    expect(migrateSettingsFile(SETTINGS).changed).toBe(false);
+
+    setSettings({ engine: "claude" });
+    expect(readSettings(SETTINGS).phone).toEqual({ siri: false });
+    expect(migrateSettingsFile(SETTINGS).changed).toBe(false);
+    expect(readSettings(SETTINGS).phone).toEqual({ siri: false });
+  } finally {
+    writeSettings(SETTINGS, before);
+  }
+});
+
+test("existing settings without phone.siri migrate to on once with a dated backup, while explicit false stays", () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-siri-"));
+  const file = join(dir, "settings.json");
+  try {
+    const old = JSON.stringify({ engine: "claude" });
+    writeFileSync(file, old);
+    expect(needsSettingsMigration(file)).toBe(true);
+    const first = migrateSettingsFile(file, dir);
+    expect(first.changed).toBe(true);
+    expect(first.settings.phone).toEqual({ siri: true });
+    expect(readSettings(file).phone).toEqual({ siri: true });
+    const backups = readdirSync(dir).filter((name) =>
+      name.startsWith("settings.json.before-conversion-")
+    );
+    expect(backups).toHaveLength(1);
+    expect(readFileSync(join(dir, backups[0] ?? ""), "utf8")).toBe(old);
+
+    expect(needsSettingsMigration(file)).toBe(false);
+    expect(migrateSettingsFile(file, dir).changed).toBe(false);
+    expect(
+      readdirSync(dir).filter((name) =>
+        name.startsWith("settings.json.before-conversion-")
+      )
+    ).toHaveLength(1);
+
+    writeFileSync(
+      file,
+      JSON.stringify({ engine: "claude", phone: { siri: false } })
+    );
+    expect(needsSettingsMigration(file)).toBe(false);
+    expect(migrateSettingsFile(file, dir).changed).toBe(false);
+    expect(readSettings(file).phone).toEqual({ siri: false });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

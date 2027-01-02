@@ -2,6 +2,7 @@ package com.ericedouard.life.messaging
 
 import com.ericedouard.life.answers.ActionFailure
 import com.ericedouard.life.answers.ActionState
+import com.ericedouard.life.answers.AnswerResult
 import com.ericedouard.life.answers.DraftDelivery
 import com.ericedouard.life.answers.NetworkName
 import com.ericedouard.life.files.ThreadFile
@@ -225,6 +226,8 @@ data class OutgoingEndDisplay(
     val text: String,
     val showRetry: Boolean,
     val isMayHaveGone: Boolean,
+    /** The Mac app to allow before Try again. */
+    val automationTarget: AnswerResult.AutomationTarget? = null,
 )
 
 /** How many bubbles of `phase` are confirmed sent (accounting for partial stopped runs). */
@@ -276,6 +279,7 @@ fun outgoingEndDisplay(
             text = failure.reason.ifBlank { "Not sent." },
             showRetry = failure.canTryAgain && canSendOnChannel,
             isMayHaveGone = false,
+            automationTarget = failure.automationToAllow,
         )
     }
 }

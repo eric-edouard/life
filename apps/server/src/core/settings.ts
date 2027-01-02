@@ -251,6 +251,17 @@ function dropPaymentsBackend(raw: unknown) {
   return true;
 }
 
+/** One-time: new installs start with Siri off (owner, 2 Jan 2027); existing files without `phone.siri` keep it on. */
+function convertSiriDefault(raw: unknown) {
+  if (!isObject(raw)) return false;
+  if (raw.phone !== undefined && !isObject(raw.phone)) return false;
+  if (isObject(raw.phone) && raw.phone.siri !== undefined) return false;
+  raw.phone = isObject(raw.phone)
+    ? { ...raw.phone, siri: true }
+    : { siri: true };
+  return true;
+}
+
 const convertSettings = (raw: unknown) =>
   // Each runs, whatever the others changed.
   [
@@ -264,6 +275,7 @@ const convertSettings = (raw: unknown) =>
     dropVoiceListensToCalls,
     convertMail,
     dropPaymentsBackend,
+    convertSiriDefault,
   ]
     .map((convert) => convert(raw))
     .includes(true);
@@ -424,14 +436,21 @@ export function setSettings(
     join(LIFE_STATE_DIR, "settings.lock"),
     () => {
       // Read afresh under the write lock, independently of this process's cache.
+      const isNew = !existsSync(SETTINGS);
       const now = readSettings(SETTINGS);
+      const merged = {
+        ...now,
+        ...(typeof parts === "function" ? parts(now) : parts),
+      };
+      if (isNew) {
+        if (merged.phone === undefined || merged.phone === null) {
+          merged.phone = { siri: false };
+        } else if (isObject(merged.phone) && merged.phone.siri === undefined) {
+          merged.phone = { ...merged.phone, siri: false };
+        }
+      }
       const next = Settings.parse(
-        Object.fromEntries(
-          Object.entries({
-            ...now,
-            ...(typeof parts === "function" ? parts(now) : parts),
-          }).filter(([, v]) => v !== null)
-        )
+        Object.fromEntries(Object.entries(merged).filter(([, v]) => v !== null))
       );
       writeSettings(SETTINGS, next);
     },

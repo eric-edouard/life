@@ -37,6 +37,8 @@ public struct ActionFailure: Sendable, Equatable {
     public var wrote: Wrote?
     /// A send Google refused for this account, the draft's own sender: Life's own word for it, never read from `reason`.
     public var googleAddress: String?
+    /// A send macOS refused because Life may not use this app: Life's own word for it, never read from `reason`.
+    public var automationTarget: AnswerResult.AutomationTarget?
     /// A draft's messages that stopped partway (`AnswerResult.stopped`): some went; Try again answers its `remainder`.
     public var stopped: AnswerResult.Stopped?
     /// What this device lacked to check him: over once it has it.

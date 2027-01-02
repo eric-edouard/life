@@ -198,12 +198,13 @@ export function cleanRangesOf(
   heard: Pick<Heard, "turns" | "words">,
   words: readonly { end: number; start: number }[],
   owners: readonly (number | null)[],
-  minSamples = MIN_CLEAN_SAMPLES
+  minSamples: number | ((turnIndex: number) => number) = MIN_CLEAN_SAMPLES
 ): Map<number, [number, number]> {
   const parsed = turnsOnlyOf(heard);
   const ranges = new Map<number, [number, number]>();
   for (const [i] of heard.turns.entries()) {
-    const base = cleanClipRange(parsed, i, minSamples);
+    const floor = typeof minSamples === "function" ? minSamples(i) : minSamples;
+    const base = cleanClipRange(parsed, i, floor);
     if (base === null) continue;
     const expanded = expandedSampleRange(heard, words, owners, i, base);
     if (expanded !== null) {

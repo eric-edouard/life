@@ -555,6 +555,38 @@ describe("POST /sign-in/1password end-to-end, validation, lock and generation re
     await req(app3, "POST", "/vault/1password/connect", "phone", {
       token: TOKEN,
     });
+    const closing = await askedSignIn(
+      "closed-code",
+      "https://coded.example.com/login"
+    );
+    expect(
+      (
+        await req(app3, "POST", "/sign-in/1password", "phone", {
+          cardVersion: await versionOf(closing),
+          itemId: ITEM_ID,
+          itemVersion: "3",
+          ref: closing,
+          vaultId: VAULT_ID,
+        })
+      ).status
+    ).toBe(OK);
+    setVaultEnterCodeHook(async () => {
+      await closeSignInSession(closing);
+      return { outcome: "signedIn", why: "late reply" };
+    });
+    try {
+      expect(
+        (
+          await req(app3, "POST", "/sign-in/code", "phone", {
+            code: CODE,
+            ref: closing,
+          })
+        ).status
+      ).toBe(CONFLICT);
+      expect(answerOf(closing)).toBeUndefined();
+    } finally {
+      setVaultEnterCodeHook(undefined);
+    }
     const idCp3 = await askedSignIn("cp3", "https://coded.example.com/login");
     expect(
       (

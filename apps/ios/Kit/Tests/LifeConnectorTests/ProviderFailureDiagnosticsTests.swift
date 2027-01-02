@@ -127,7 +127,7 @@ private func settingsViewWithAI(
         (ProviderFailureContext(errorMessage: "Monthly budget exceeded"), "ai-usage/spending-limit"),
         (ProviderFailureContext(errorMessage: "Rate limit hit", usedUpAccounts: ["Claude"]), "ai-usage"),
         (ProviderFailureContext(failureAction: .signInOnComputer), "computer/setup"),
-        (ProviderFailureContext(errorMessage: "API key rejected"), "computer/setup"),
+        (ProviderFailureContext(errorMessage: "API key rejected"), "ai-usage"),
     ]
 
     for (context, expectedSlug) in cases {
@@ -140,6 +140,21 @@ private func settingsViewWithAI(
             await ProviderFailureDiagnostics.diagnose(context) { _, _ in throw SimulatedFailure() })
         #expect(throwResult.source == .fallback)
         #expect(throwResult.settingsSlug == expectedSlug)
+    }
+}
+
+/// Only Life's own sign-in action proves a sign-out: an error's words, or an account to check, never do.
+@Test func onlyAProvenSignOutAdvisesSigningIn() {
+    let proven = ProviderFailureDiagnostics.fallback(for: ProviderFailureContext(failureAction: .signInOnComputer))
+    #expect(proven.summary.contains("signed out"))
+    #expect(proven.settingsSlug == "computer/setup")
+    for context in [
+        ProviderFailureContext(failureAction: .openAIAccounts),
+        ProviderFailureContext(errorMessage: "The AI provider denied access. Check this account under AI accounts."),
+        ProviderFailureContext(errorMessage: "Author service: sign in check timed out"),
+    ] {
+        let unproven = ProviderFailureDiagnostics.fallback(for: context)
+        #expect(!unproven.summary.lowercased().contains("sign"))
     }
 }
 

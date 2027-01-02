@@ -54,6 +54,7 @@ import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.answers.isAboutWho
 import com.ericedouard.life.blocks.AnswerPart
 import com.ericedouard.life.blocks.AnswerParts
+import com.ericedouard.life.cards.CardPage
 import com.ericedouard.life.cards.CardRowMenu
 import com.ericedouard.life.cards.RequestCard
 import com.ericedouard.life.cards.RequestMediaPagerPage
@@ -73,6 +74,8 @@ import com.ericedouard.life.screen.ComputerScreenPage
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.openSettings
+import com.ericedouard.life.settings.phone.AUTOMATION_STEP
+import com.ericedouard.life.settings.phone.ComputerStepSheet
 import com.ericedouard.life.settings.privacy.GoogleSignIn
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Motion
@@ -372,9 +375,11 @@ internal fun GroupedThreadRequestRow(
                     isFaded = replacing != null,
                     replacing = replacing,
                     own = app.ownInPlaceOf(ask.ref),
+                    onCheckWho = { app.pages.open(CardPage(it)) },
                     held = app.heldSendOf(card),
                     onRecover = app::openRecovery,
                     googleSignIn = { address, close -> GoogleSignIn(app, address, isForDraft = true, close = close) },
+                    allowAutomation = { target, close -> ComputerStepSheet(app, AUTOMATION_STEP, automationTarget = target, close = close) },
                     openRequest = shortCall?.let { { app.pages.open(app.cardPage(ask.ref)) } },
                 )
                 if (onDismiss != null && !showsCompactHeader && !isBusy && replacing == null) {

@@ -24,6 +24,23 @@ private func typed(account: String? = "someone@example.test", ref: String = "ask
     #expect(SavedLogins.Origin(URL(string: "https://billing.example.test:8443/"))?.text == "billing.example.test:8443")
 }
 
+@Test func originsNormalizeIPv6AndIDN() throws {
+    let loopback = try #require(SavedLogins.Origin(URL(string: "https://[::1]:8443/login")))
+    #expect(loopback.text == "[::1]:8443")
+    #expect(SavedLogins.Origin(URL(string: "https://\(loopback.text)")) == loopback)
+    #expect(SavedLogins.Origin(host: "[::1]", port: 8443) == loopback)
+    #expect(SavedLogins.Origin(host: "::1", port: 8443) == loopback)
+    let v6 = try #require(SavedLogins.Origin(URL(string: "https://[2001:DB8::1]:443/")))
+    #expect(v6.text == "[2001:db8::1]")
+    #expect(SavedLogins.Origin(URL(string: "https://\(v6.text)")) == v6)
+    let idn = try #require(SavedLogins.Origin(URL(string: "https://MÜNCHEN.example/")))
+    #expect(idn == SavedLogins.Origin(URL(string: "https://münchen.example:443/")))
+    #expect(idn != SavedLogins.Origin(URL(string: "https://sub.münchen.example/")))
+    let puny = try #require(SavedLogins.Origin(URL(string: "https://XN--MNCHEN-3YA.example/")))
+    #expect(puny.text == "xn--mnchen-3ya.example")
+    #expect(SavedLogins.Origin(URL(string: "https://\(puny.text)")) == puny)
+}
+
 @MainActor @Test func aCardListsOnlyItsOriginsLogins() {
     let items = FakeItems()
     items.rows = [

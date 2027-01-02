@@ -59,6 +59,15 @@ import com.ericedouard.life.ui.isReducedMotion
 import com.ericedouard.life.ui.rememberLandedWords
 import com.ericedouard.life.ui.shows
 import com.ericedouard.life.unlock.UnlockPage
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.ui.res.painterResource
+import com.ericedouard.life.R
+import com.ericedouard.life.connector.LifeError
+import com.ericedouard.life.settings.phone.ComputerStepSheet
+import com.ericedouard.life.settings.privacy.GoogleSignIn
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -89,7 +98,7 @@ fun SettingEditorOf(
     val shown = model.shown(setting)
     val isSwitch = setting.control.kind == SettingControl.Kind.Switch
     if (isNamed && !(isSwitch && shown != null && setting.isKnown(shown))) SettingsHeading(setting.label)
-    if (setting.notYet == null) setting.caption?.let { Said(it) }
+    if (setting.notYet == null) DestinationAccessLine.lead(setting, shown, hasAbout)?.let { Said(it) }
     when {
         // A control that does nothing on Android yet isn't shown.
         setting.notYet != null -> {}
@@ -108,8 +117,48 @@ fun SettingEditorOf(
     }
     setting.notYet?.let { Said(it) }
     Standing(app, view, setting)
+    if (setting.key in DestinationAccessLine.keys && shown != null) DestinationAccessRow(app, setting, shown)
     if (setting.notYet == null && shown != null && setting.isKnown(shown)) Default(model, setting, shown)
     if (hasAbout) setting.about?.let { About(it) }
+}
+
+/** Whether Life reaches what `setting` names, checked as its page opens and again each time he comes back to it, with the
+ * one step that repairs it. What was last checked stays until the next answer. */
+@Composable
+private fun DestinationAccessRow(app: App, setting: Setting, shown: JsonElement) {
+    /** The last answer, and the value it is about: it says nothing of another account or list. */
+    var checked by remember(setting.key, setting.readFrom) { mutableStateOf<Pair<JsonElement, DestinationAccess>?>(null) }
+    var fixing by remember(setting.key) { mutableStateOf<DestinationAccessLine.Fix?>(null) }
+
+    // A pick on its way is checked once the computer holds it.
+    if (fixing == null && shown == setting.value) key(shown, app.thread.outOfReachSince == null) {
+        WhileInFront {
+            val held = try {
+                app.store.api()?.takeIf { it.pairingId == setting.readFrom }?.readSetting(setting.key)
+            } catch (_: LifeError) {
+                null
+            }
+            currentCoroutineContext().ensureActive()
+            // Unread, changed elsewhere since, or an older computer: not known, never a missing permission.
+            checked = shown to (held?.takeIf { it.value == shown }?.destinationAccess ?: DestinationAccess())
+        }
+    }
+
+    val line = DestinationAccessLine.of(setting.key, shown, checked?.takeIf { it.first == shown }?.second) ?: return
+    val fix = line.fix
+    PlainRow(
+        line.title, line.detail, isFlagged = line.isFlagged,
+        trailing = when {
+            fix != null -> { { RowButton(if (fix is DestinationAccessLine.Fix.SignIn) "Sign in" else "Allow", (fix as? DestinationAccessLine.Fix.SignIn)?.address ?: line.title) { fixing = fix } } }
+            line.isWritable -> { { Icon(painterResource(R.drawable.ic_tick), contentDescription = null, tint = Brand.current.ok, modifier = Modifier.size(20.dp)) } }
+            else -> null
+        },
+    )
+    when (val now = fixing) {
+        is DestinationAccessLine.Fix.SignIn -> GoogleSignIn(app, now.address, asksAgain = true) { fixing = null }
+        is DestinationAccessLine.Fix.AtComputer -> ComputerStepSheet(app, now.step, opensAtOnce = true) { fixing = null }
+        null -> {}
+    }
 }
 
 @Composable
