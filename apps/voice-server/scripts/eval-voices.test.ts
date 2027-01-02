@@ -44,7 +44,7 @@ const answer = (
   jobId: `job-${conversation}`,
   personId,
   speakerLabel,
-  status: personId ? ("person" as const) : ("unknown" as const),
+  status: personId !== null ? ("person" as const) : ("unknown" as const),
   turnIndex,
 });
 // His and Pat's clips in conversation a; other conversations are judged.
@@ -106,8 +106,9 @@ test("his turn answered inside a stranger's voice is judged by its own answer", 
 });
 
 test("a conversation is judged without its own evidence, and a several-people answer judges nothing", () => {
+  const b0 = sample("b0", "b", "s1", 0, PAT);
   const b = [
-    sample("b0", "b", "s1", 0, PAT),
+    b0,
     sample("b1", "b", "s1", 1, PAT),
     sample("b2", "b", "s2", 2, PAT),
     sample("b3", "b", "s2", 3, PAT),
@@ -119,7 +120,7 @@ test("a conversation is judged without its own evidence, and a several-people an
       // One turn of a named voice where several people speak: no answer either.
       answer("b", "s1", 1, null, true),
     ],
-    evidence: [...hisEvidence, evidence(b[0] as Sample, "pat")],
+    evidence: [...hisEvidence, evidence(b0, "pat")],
     owner: "me",
     samples: [...a.slice(0, 2), ...b],
     // Pat's only evidence is in b, the conversation judged.

@@ -152,9 +152,8 @@ test("a voice that talked with the owner is queued with the name heard; others a
   conversation(me, talk(8), [identity({ withOwner: false })]);
   const items = queued();
   expect(items[0]?.clips.length).toBeGreaterThan(0);
-  expect(items).toEqual([
+  expect(items.map(({ clips: _clips, ...item }) => item)).toEqual([
     {
-      clips: expect.any(Array),
       conversations: 1,
       evidence: [
         {
@@ -327,7 +326,9 @@ test("an answer takes every voice of its card, past 100", async () => {
     method: "POST",
   });
   expect(res.status).toBe(200);
-  expect((await res.json()).personId).toBeString();
+  expect(
+    z.object({ personId: z.string() }).parse(await res.json()).personId
+  ).toBeString();
 });
 
 test("a card about a known person carries no name that is already theirs", () => {

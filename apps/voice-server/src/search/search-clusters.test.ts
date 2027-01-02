@@ -106,28 +106,28 @@ test("voice-search-index-near-exact: the cluster index ranks as the exact scan d
     exact.reduce(
       (sum, e, i) =>
         sum +
-        e.filter((id) => indexed[i]?.includes(id)).length /
+        e.filter((id) => indexed[i]?.includes(id) === true).length /
           Math.max(1, e.length),
       0
     ) / QUERIES;
   const sameFirst =
     exact.filter((e, i) => e[0] === indexed[i]?.[0]).length / QUERIES;
-  console.log(
-    `voice-search-index-near-exact: top-10 overlap ${overlap.toFixed(3)}, top-1 identical ${sameFirst.toFixed(3)}`
+  process.stdout.write(
+    `voice-search-index-near-exact: top-10 overlap ${overlap.toFixed(3)}, top-1 identical ${sameFirst.toFixed(3)}\n`
   );
   expect(overlap).toBeGreaterThanOrEqual(0.95);
   expect(sameFirst).toBeGreaterThanOrEqual(0.98);
 
   // Candidate work stays a bounded share as unrelated history grows (the count doubles, so the sweep trains again).
-  for (const grown of [false, true]) {
-    if (grown) {
-      seed(PASSAGES, PASSAGES * 3 + 1);
-      expect(await trainClustersIfDue(env.db, MODEL)).toBe(true);
-    }
+  const checkBounded = () => {
     for (const vector of queries.slice(0, 20)) {
       expect(
         meaningCandidates(env.db, MODEL, vector, {}).length
       ).toBeLessThanOrEqual(2000);
     }
-  }
+  };
+  checkBounded();
+  seed(PASSAGES, PASSAGES * 3 + 1);
+  expect(await trainClustersIfDue(env.db, MODEL)).toBe(true);
+  checkBounded();
 });

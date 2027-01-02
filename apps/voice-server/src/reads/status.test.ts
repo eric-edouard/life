@@ -11,6 +11,7 @@ import {
   transcriptionJobs,
 } from "@voice/db/schema";
 import { sql } from "drizzle-orm";
+import { z } from "zod";
 
 import {
   OWNER_TOKEN,
@@ -34,7 +35,7 @@ beforeAll(() => {
   env = testDb();
 });
 afterAll(() => {
-  env?.drop();
+  env.drop();
 });
 
 test("status gives the Pendant, the phone, the model calls, the chain's steps and the day's problems", async () => {
@@ -87,11 +88,24 @@ test("status gives the Pendant, the phone, the model calls, the chain's steps an
   });
   record(env.db, "apns.sent", { status: 410 });
   record(env.db, "apns.sent", { status: 200 });
-  const status = await (
-    await app.request("/status", {
-      headers: { Authorization: `Bearer ${OWNER_TOKEN}` },
+  const status = z
+    .looseObject({
+      lastStepsLast24h: z.record(z.string(), z.unknown()),
+      mac: z.unknown(),
+      pendant: z.unknown(),
+      phoneHeartbeats: z.array(z.looseObject({ sync: z.unknown() })),
+      problemsLast24h: z.object({
+        app_error: z.number(),
+        server_error: z.number(),
+      }),
     })
-  ).json();
+    .parse(
+      await (
+        await app.request("/status", {
+          headers: { Authorization: `Bearer ${OWNER_TOKEN}` },
+        })
+      ).json()
+    );
   expect(status.lastStepsLast24h["apns.sent"]).toMatchObject({
     count: 2,
     status: 200,
@@ -106,7 +120,7 @@ test("status gives the Pendant, the phone, the model calls, the chain's steps an
     recording: "recording",
     recordingKnownAt,
   });
-  expect(status.phoneHeartbeats[0].sync).toBe("caught_up");
+  expect(status.phoneHeartbeats[0]?.sync).toBe("caught_up");
   expect(status.mac).toEqual({ llm: { able: false, reason: null } });
   expect(status.problemsLast24h.server_error).toBeGreaterThanOrEqual(1);
   // An app error stands for its repeats.
@@ -193,11 +207,19 @@ test("status's pipeline: blocks waiting and submitted for transcription, open sp
     ])
     .run();
   await s.rolling.drain();
-  const { pipeline } = await (
-    await createApp(s).request("/status", {
-      headers: { Authorization: `Bearer ${OWNER_TOKEN}` },
-    })
-  ).json();
+  const PipelineStatus = z.object({
+    pipeline: z.object({
+      ai: z.looseObject({ lastSummaryAt: z.string().nullable() }),
+      transcription: z.unknown(),
+    }),
+  });
+  const { pipeline } = PipelineStatus.parse(
+    await (
+      await createApp(s).request("/status", {
+        headers: { Authorization: `Bearer ${OWNER_TOKEN}` },
+      })
+    ).json()
+  );
   expect(pipeline.transcription).toEqual({
     atProvider: {
       jobs: 2,
@@ -225,11 +247,13 @@ test("status's pipeline: blocks waiting and submitted for transcription, open sp
   // Summaries off: none is due, so nothing waits for the engine.
   setSwitches(env.db, { ai: false });
   await s.rolling.drain();
-  const off = await (
-    await createApp(s).request("/status", {
-      headers: { Authorization: `Bearer ${OWNER_TOKEN}` },
-    })
-  ).json();
+  const off = PipelineStatus.parse(
+    await (
+      await createApp(s).request("/status", {
+        headers: { Authorization: `Bearer ${OWNER_TOKEN}` },
+      })
+    ).json()
+  );
   expect(off.pipeline.ai).toMatchObject({ blockedBy: null, waiting: 0 });
 });
 
@@ -244,7 +268,14 @@ test("the live status is the cheap part, open to readers too", async () => {
   );
   const get = (path: string, token: string) =>
     app.request(path, { headers: { Authorization: `Bearer ${token}` } });
-  const live = await (await get("/status/live", OWNER_TOKEN)).json();
+  const LiveStatusSchema = z.looseObject({
+    identity: z.unknown(),
+    pipeline: z.unknown(),
+    transcription: z.record(z.string(), z.unknown()),
+  });
+  const live = LiveStatusSchema.parse(
+    await (await get("/status/live", OWNER_TOKEN)).json()
+  );
   expect(Object.keys(live).sort()).toEqual([
     "backup",
     "identity",
@@ -266,7 +297,9 @@ test("the live status is the cheap part, open to readers too", async () => {
   const liveAsReader = await get("/status/live", read);
   expect(liveAsReader.status).toBe(200);
   expect(await liveAsReader.json()).toEqual(live);
-  const full = await (await get("/status", read)).json();
+  const full = LiveStatusSchema.parse(
+    await (await get("/status", read)).json()
+  );
   expect(full.pipeline).toEqual(live.pipeline);
   expect(full.transcription.latency).toBeDefined();
 });

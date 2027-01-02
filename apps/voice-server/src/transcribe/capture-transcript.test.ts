@@ -8,6 +8,7 @@ import {
   transcriptionJobs,
 } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
+import { z } from "zod";
 
 import { jobBench } from "../../test-support/job-bench";
 import { seedConversation, seedTranscript } from "../../test-support/testing";
@@ -66,17 +67,21 @@ test("voice-reader-route-contract: capture timing keeps the original turn indice
       status: "media",
     })
     .run();
+  const transcriptRespSchema = z.object({
+    turns: z.array(z.object({ captureTiming: z.unknown().optional() })),
+  });
+
   const path = `/transcription-jobs/${job}/transcript`;
   const timed = `${path}?captureTiming=true`;
   const plain = await app.request(path, { headers: auth });
-  expect((await plain.json()).turns[0].captureTiming).toBeUndefined();
+  expect(
+    transcriptRespSchema.parse(await plain.json()).turns[0]?.captureTiming
+  ).toBeUndefined();
   expect((await app.request(timed)).status).toBe(401);
   const captured = await app.request(timed, { headers: auth });
   expect(captured.status).toBe(200);
-  const body = await captured.json();
-  expect(
-    body.turns.map((t: { captureTiming: unknown }) => t.captureTiming)
-  ).toEqual([
+  const body = transcriptRespSchema.parse(await captured.json());
+  expect(body.turns.map((t) => t.captureTiming)).toEqual([
     {
       at: new Date(T0 + 1000).toISOString(),
       text: "first later",
@@ -121,7 +126,13 @@ test("feed, capture timing, and model input hide a final instant in quiet and in
       `/transcription-jobs/${jobId}/transcript?captureTiming=true`,
       { headers: auth }
     );
-    expect((await response.json()).turns[0].captureTiming).toMatchObject({
+    expect(
+      z
+        .object({
+          turns: z.array(z.object({ captureTiming: z.unknown().optional() })),
+        })
+        .parse(await response.json()).turns[0]?.captureTiming
+    ).toMatchObject({
       text,
       words,
     });

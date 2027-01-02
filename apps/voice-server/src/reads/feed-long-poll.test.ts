@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 
+import { z } from "zod";
+
 import { OWNER_TOKEN, testConfig, testDb } from "../../test-support/testing";
 import { createApp } from "../app";
 import { services } from "../services";
@@ -15,12 +17,20 @@ test("a long poll answers as soon as something is written, and empty at its time
     search: null,
   });
   const app = createApp(s);
+  const PageResponse = z.object({
+    cursor: z.string(),
+    more: z.boolean(),
+    quietRanges: z.array(z.unknown()),
+    turns: z.array(z.unknown()),
+  });
   const get = async (query: string) =>
-    await (
-      await app.request(`/changes?${query}`, {
-        headers: { Authorization: `Bearer ${OWNER_TOKEN}` },
-      })
-    ).json();
+    PageResponse.parse(
+      await (
+        await app.request(`/changes?${query}`, {
+          headers: { Authorization: `Bearer ${OWNER_TOKEN}` },
+        })
+      ).json()
+    );
   const start = Date.parse("2026-10-01T00:00:00Z");
   try {
     const since = latestSeq(env.db);

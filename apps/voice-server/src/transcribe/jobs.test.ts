@@ -14,6 +14,7 @@ import {
   transcripts,
 } from "@voice/db/schema";
 import { eq, sql } from "drizzle-orm";
+import { z } from "zod";
 
 import { jobBench } from "../../test-support/job-bench";
 import {
@@ -132,7 +133,10 @@ test("block keyterms are the vocabulary then the people, and a new person never 
     await (await app.request("/vocabulary", { headers: auth })).json()
   ).toEqual({ terms: ["Lifelog"] });
   expect(
-    (await (await app.request("/changes", { headers: auth })).json()).vocabulary
+    z
+      .object({ vocabulary: z.array(z.string()) })
+      .parse(await (await app.request("/changes", { headers: auth })).json())
+      .vocabulary
   ).toEqual(["Lifelog"]);
   env.db
     .insert(people)
@@ -365,9 +369,11 @@ test("voice-quiet-retired: a dictation the retired Mac helper left open holds no
   expect(getJob(env.db, dictated)).toBeUndefined();
   expect(jobRow(clean).state).toBe("completed");
   // The feed says the job went from page 1: the phone sends those pages again without the range.
-  const feed = await (
-    await app.request("/changes?since=0", { headers: auth })
-  ).json();
+  const feed = z
+    .object({ removed: z.array(z.unknown()) })
+    .parse(
+      await (await app.request("/changes?since=0", { headers: auth })).json()
+    );
   const removed = { firstPage: 1, kind: "job", sourceId: SOURCE };
   expect(feed.removed).toContainEqual({ ...removed, ref: dictated });
 });
@@ -403,10 +409,17 @@ test("handed over: old parts' pages and bought audio are never bought again", as
     })
     .returning()
     .all();
+  const blocksSchema = z.object({
+    blocks: z.array(z.unknown()),
+    handedOver: z.boolean(),
+    sentThrough: z.string().nullable(),
+  });
   const blocks = async () =>
-    await (
-      await app.request(`/sources/${SOURCE}/blocks`, { headers: auth })
-    ).json();
+    blocksSchema.parse(
+      await (
+        await app.request(`/sources/${SOURCE}/blocks`, { headers: auth })
+      ).json()
+    );
   expect((await blocks()).handedOver).toBe(false);
   // As the cutover left it: the old part holds its pages and the source is handed over.
   env.db

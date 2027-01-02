@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 
 import { conversations, transcriptionJobs } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
+import { z } from "zod";
 
 import { mapJob, seedTranscript, testDb } from "../../test-support/testing";
 import { captureMillis, loadTurns } from "./transcript";
@@ -88,11 +89,25 @@ test("words are all there up to the first job still to transcribe", () => {
   expect(loadTurns(env.db, id)?.pendingFrom).toBe(min(3));
 });
 
+const timeMapFixtureSchema = z.object({
+  inSeparator: z.array(
+    z.object({ nextCapture: z.number(), prepared: z.number() })
+  ),
+  past: z.array(z.number()),
+  points: z.array(
+    z.object({ capture: z.number().nullable(), prepared: z.number() })
+  ),
+  segments: z.array(z.tuple([z.number(), z.number()])),
+  separatorMs: z.number(),
+});
+
 // The cases the phone's TimeMap renders blocks by (Kit's TimelineTests read them too).
 test("turn starts map to capture time as the phone laid the audio out", async () => {
-  const fixture = await Bun.file(
-    new URL("../../../../fixtures/time-map.json", import.meta.url)
-  ).json();
+  const fixture = timeMapFixtureSchema.parse(
+    await Bun.file(
+      new URL("../../../../fixtures/time-map.json", import.meta.url)
+    ).json()
+  );
   const map = { segments: fixture.segments, separatorMs: fixture.separatorMs };
   const at = (ms: number) => captureMillis(map, ms / 1000);
   for (const p of fixture.points) {

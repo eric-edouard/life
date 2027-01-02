@@ -23,17 +23,17 @@ const { values } = parseScriptArgs({
     check: { type: "boolean" },
   },
 });
-if (values.check) {
+if (values.check === true) {
   // Key order included: the committed file is this document, formatted by bun fmt.
   if (
     JSON.stringify(await Bun.file(path).json()) !== JSON.stringify(document)
   ) {
-    console.error(
-      "openapi.json is stale: run `bun run --cwd apps/voice-server openapi`"
+    process.stderr.write(
+      "openapi.json is stale: run `bun run --cwd apps/voice-server openapi`\n"
     );
     process.exit(1);
   }
 } else {
   await Bun.write(path, `${JSON.stringify(document, null, 2)}\n`);
-  console.log(`wrote ${path}`);
+  process.stdout.write(`wrote ${path}\n`);
 }

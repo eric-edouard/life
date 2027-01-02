@@ -253,3 +253,59 @@ describe("voice-conversation-states-keyset-sweep", () => {
     }
   });
 });
+
+test("closed up-to-date conversation with no intelligence runs treats SQLite NULL due as false", () => {
+  const env = testDb();
+  try {
+    setSwitches(env.db, { ai: true, transcription: true });
+    const start = Date.parse("2026-12-09T10:00:00.000Z");
+    const sourceId = randomUUID();
+    env.db
+      .insert(sources)
+      .values({
+        heardThrough: new Date(start + 3_600_000),
+        id: sourceId,
+      })
+      .run();
+    const id = randomUUID();
+    env.db
+      .insert(conversations)
+      .values({
+        captureEndedAt: new Date(start + 60_000),
+        captureStartedAt: new Date(start),
+        closedAt: new Date(start + 600_000),
+        id,
+        sourceId,
+      })
+      .run();
+    const job = seedTranscript(env.db, [
+      { end: 5, speakerId: "speaker_0", start: 0, text: "hello" },
+    ]);
+    mapJob(env.db, job, [[start + 5_000, start + 10_000]]);
+    const fp = runs.fingerprint(env.db, id);
+    env.db
+      .update(conversations)
+      .set({ turnsFp: fp })
+      .where(eq(conversations.id, id))
+      .run();
+
+    const now = new Date(start + 3_600_000);
+    const raw = readConversationFacts<{ due: number | null; id: string }>(
+      env.db,
+      now.getTime() - 10 * 60_000,
+      [id]
+    );
+    expect(raw[0]?.due).toBeNull();
+
+    conversationStates(env.db, {
+      creditsOut: () => false,
+      macAble: () => false,
+    }).refresh(now);
+    const row = env.db.query.conversations
+      .findFirst({ where: eq(conversations.id, id) })
+      .sync();
+    expect(row?.waitingReason).toBeNull();
+  } finally {
+    env.drop();
+  }
+});

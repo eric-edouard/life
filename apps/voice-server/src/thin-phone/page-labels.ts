@@ -438,7 +438,7 @@ export function pageLabeler(
   ) {
     // A late batch stands alone: the open piece stays open, in its own stream.
     if (late) {
-      return;
+      return undefined;
     }
     const carried = openPiece(sourceId);
     const going = spans[0]?.breaks.length === 0 ? carried : undefined;

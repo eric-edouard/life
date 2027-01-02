@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 
 import { sha256Hex } from "@life/server/src/core/hash";
 import { sources, speechFragments, transcriptionJobs } from "@voice/db/schema";
+import { z } from "zod";
 
 import { testDb } from "../../test-support/testing";
 import { memoryAudioStore } from "../store/audio/audio-store";
@@ -13,13 +14,26 @@ test("voice-paid-work-maybe-billed-refused: crashes after object puts preserve p
   const env = testDb();
   const audio = memoryAudioStore();
   const dir = new URL("../../../../fixtures/fragments/", import.meta.url);
-  const fixture = await Bun.file(new URL("fragments.json", dir)).json();
+  const fixture = z
+    .object({
+      fragments: z.array(
+        z.object({
+          file: z.string(),
+          segments: z.array(z.tuple([z.number(), z.number()])),
+        })
+      ),
+      separatorMs: z.number(),
+    })
+    .parse(await Bun.file(new URL("fragments.json", dir)).json());
   const [first] = fixture.fragments;
+  if (!first) {
+    throw new Error("missing fixture fragment");
+  }
   const bytes = await Bun.file(new URL(first.file, dir)).bytes();
   const upload = {
     audioSha256: sha256Hex(bytes),
     map: {
-      segments: first.segments as [number, number][],
+      segments: first.segments,
       separatorMs: fixture.separatorMs,
     },
     pages: [[1, 10]] as [number, number][],

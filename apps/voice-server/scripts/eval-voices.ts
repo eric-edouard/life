@@ -19,6 +19,7 @@ import type { Db } from "@voice/db";
 import { connect } from "@voice/db";
 import { people, speakerAssignments, voiceSamples } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
+import { z } from "zod";
 
 import { recheckOf } from "../src/naming/sounds-like";
 import { likeness, profilesWithout } from "../src/speakers/decide";
@@ -30,16 +31,64 @@ import { evidenceRows, strangerRows } from "../src/store/people/profiles";
 export type Export = ReturnType<typeof exportVoices>;
 type Sample = Export["samples"][number];
 
-const OUTCOMES = [
-  "ownerRight",
-  "ownerMissed",
-  "otherRight",
-  "nobodyRight",
-  "falseOwner",
-  "wrongPerson",
-  "leftUnnamed",
-] as const;
-type Outcome = (typeof OUTCOMES)[number];
+const clipSchema = z.object({
+  conversationId: z.string(),
+  durationSeconds: z.number(),
+  embedding: z.array(z.number()),
+  modelId: z.string(),
+  modelRevision: z.string(),
+});
+
+const exportSchema = z.object({
+  assignments: z.array(
+    z.object({
+      candidates: z
+        .object({
+          people: z.array(z.string()),
+          unknown: z.boolean(),
+        })
+        .nullable(),
+      jobId: z.string(),
+      personId: z.string().nullable(),
+      speakerLabel: z.string(),
+      status: z.enum([
+        "candidate",
+        "media",
+        "not_relevant",
+        "person",
+        "stranger",
+        "unknown",
+      ]),
+      turnIndex: z.number().nullable(),
+    })
+  ),
+  evidence: z.array(
+    clipSchema.extend({
+      isOwner: z.boolean(),
+      personId: z.string(),
+      sampleId: z.string(),
+    })
+  ),
+  owner: z.string(),
+  samples: z.array(
+    clipSchema.extend({
+      id: z.string(),
+      jobId: z.string(),
+      speakerLabel: z.string(),
+      turnIndex: z.number(),
+    })
+  ),
+  strangers: z.array(clipSchema),
+});
+
+type Outcome =
+  | "ownerRight"
+  | "ownerMissed"
+  | "otherRight"
+  | "nobodyRight"
+  | "falseOwner"
+  | "wrongPerson"
+  | "leftUnnamed";
 
 const voiceOf = (s: Sample) => voiceId(s.jobId, s.speakerLabel);
 
@@ -64,12 +113,12 @@ function outcome(
     return said === owner ? "ownerRight" : "ownerMissed";
   }
   if (said === truth) {
-    return truth ? "otherRight" : "nobodyRight";
+    return truth !== null && truth !== "" ? "otherRight" : "nobodyRight";
   }
   if (said === owner) {
     return "falseOwner";
   }
-  return said ? "wrongPerson" : "leftUnnamed";
+  return said !== null && said !== "" ? "wrongPerson" : "leftUnnamed";
 }
 
 // One answered voice replayed: each judged turn's outcome, his likeness for each turn inside a voice
@@ -136,15 +185,18 @@ function replay(data: Export) {
           ? [
               {
                 ...scoreVoice(data.owner, judged, voice, profiles),
-                recheck: !!(
-                  namedPersonId &&
-                  recheckOf(
-                    own,
-                    namedPersonId,
-                    all,
-                    new Set(own.map((s) => s.conversationId))
-                  )
-                ),
+                recheck:
+                  namedPersonId !== undefined &&
+                  namedPersonId !== null &&
+                  namedPersonId !== "" &&
+                  Boolean(
+                    recheckOf(
+                      own,
+                      namedPersonId,
+                      all,
+                      new Set(own.map((s) => s.conversationId))
+                    )
+                  ),
               },
             ]
           : [];
@@ -156,9 +208,18 @@ function replay(data: Export) {
 export function evaluate(data: Export) {
   const voices = replay(data);
   const turns = voices.flatMap((v) => v.turns);
-  const counts = Object.fromEntries(
-    OUTCOMES.map((o) => [o, turns.filter((t) => t.outcome === o).length])
-  ) as Record<Outcome, number>;
+  const counts: Record<Outcome, number> = {
+    falseOwner: 0,
+    leftUnnamed: 0,
+    nobodyRight: 0,
+    otherRight: 0,
+    ownerMissed: 0,
+    ownerRight: 0,
+    wrongPerson: 0,
+  };
+  for (const t of turns) {
+    counts[t.outcome] += 1;
+  }
   const inside = (his: boolean) =>
     turns.flatMap((t) =>
       t.likeness !== null && t.his === his ? [t.likeness] : []
@@ -239,7 +300,7 @@ const BASELINE = `${import.meta.dir}/../fixtures/voice-eval-baseline.json`;
 if (import.meta.main) {
   if (Bun.argv.includes("export")) {
     const url = process.env.DATABASE_PATH;
-    if (!url) {
+    if (url === undefined || url === "") {
       throw new Error("DATABASE_PATH is not set");
     }
     await Bun.write(
@@ -248,38 +309,44 @@ if (import.meta.main) {
     );
   }
   if (!(await Bun.file(ANSWERED).exists())) {
-    console.log(`voice eval: skipped, no ${ANSWERED}`);
+    process.stdout.write(`voice eval: skipped, no ${ANSWERED}\n`);
     process.exit(0);
   }
   const answered = await sha256Of(ANSWERED);
   const { clusters, counts, insideHim, rechecks, turns } = evaluate(
-    await Bun.file(ANSWERED).json()
+    exportSchema.parse(await Bun.file(ANSWERED).json())
   );
   const result = { answered, clusters, counts, rechecks, turns };
   if (Bun.argv.includes("--check")) {
-    const baseline = await Bun.file(BASELINE).json();
+    const baseline: unknown = await Bun.file(BASELINE).json();
+    const baselineAnswered =
+      typeof baseline === "object" &&
+      baseline !== null &&
+      "answered" in baseline
+        ? baseline.answered
+        : undefined;
     // His answers frozen again on another branch: that branch's baseline judges them.
-    if (baseline.answered !== answered) {
-      console.log(
-        "voice eval: skipped, the baseline was made from other answers"
+    if (baselineAnswered !== answered) {
+      process.stdout.write(
+        "voice eval: skipped, the baseline was made from other answers\n"
       );
-    } else if (JSON.stringify(baseline) !== JSON.stringify(result)) {
-      console.error(
-        `voice eval: the replay moved; run eval:voices to rewrite the baseline\nbefore ${JSON.stringify(baseline)}\nafter  ${JSON.stringify(result)}`
+    } else if (!Bun.deepEquals(baseline, result)) {
+      process.stderr.write(
+        `voice eval: the replay moved; run eval:voices to rewrite the baseline\nbefore ${JSON.stringify(baseline)}\nafter  ${JSON.stringify(result)}\n`
       );
       process.exit(1);
     }
     process.exit(0);
   }
   await Bun.write(BASELINE, `${JSON.stringify(result, null, 2)}\n`);
-  console.log(JSON.stringify({ clusters, counts, rechecks, turns }, null, 2));
-  console.log("his likeness inside his voices, 10/25/50/75/90%:");
-  console.log(
-    `  his turns (${insideHim.his.length})`,
-    quantiles(insideHim.his).join(" ")
+  process.stdout.write(
+    `${JSON.stringify({ clusters, counts, rechecks, turns }, null, 2)}\n`
   );
-  console.log(
-    `  others' (${insideHim.others.length})`,
-    quantiles(insideHim.others).join(" ")
+  process.stdout.write("his likeness inside his voices, 10/25/50/75/90%:\n");
+  process.stdout.write(
+    `  his turns (${insideHim.his.length}) ${quantiles(insideHim.his).join(" ")}\n`
+  );
+  process.stdout.write(
+    `  others' (${insideHim.others.length}) ${quantiles(insideHim.others).join(" ")}\n`
   );
 }

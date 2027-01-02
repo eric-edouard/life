@@ -34,17 +34,43 @@ test("Ogg Opus duration: last granule minus pre-skip, whole pages only", () => {
 //   ffmpeg -f lavfi -i "aevalsrc='0.5*sin(2*PI*1000*t)*between(t,0.3,0.35)…':s=16000:d=3.3" \
 //     -ac 1 -c:a libopus -b:a 24k -map_metadata -1 -fflags +bitexact -flags:a +bitexact a.ogg
 // Kit's AudioPipelineTests decode joined.ogg and find each tone where `starts` says.
+const Stretch = z.tuple([z.number(), z.number()]);
+const Mapped = z.object({
+  audio: z.instanceof(Uint8Array),
+  map: z.object({ segments: z.array(Stretch), separatorMs: z.number() }),
+});
+const FixtureSchema = z.object({
+  fragments: z.array(
+    z.object({
+      file: z.string(),
+      segments: z.array(Stretch),
+    })
+  ),
+  joined: z.object({
+    file: z.string(),
+    seconds: z.number(),
+    starts: z.array(z.number()),
+  }),
+  separatorMs: z.number(),
+  tones: z.array(
+    z.object({
+      capture: z.number(),
+      prepared: z.number(),
+    })
+  ),
+});
+
 const dir = new URL("../../../../fixtures/fragments/", import.meta.url);
-const fixture = await Bun.file(new URL("fragments.json", dir)).json();
+const fixture = FixtureSchema.parse(
+  await Bun.file(new URL("fragments.json", dir)).json()
+);
 const read = async (file: string) =>
   new Uint8Array(await Bun.file(new URL(file, dir)).arrayBuffer());
 const fragments = await Promise.all(
-  fixture.fragments.map(
-    async (f: { file: string; segments: [number, number][] }) => ({
-      audio: await read(f.file),
-      map: { segments: f.segments, separatorMs: fixture.separatorMs },
-    })
-  )
+  fixture.fragments.map(async (f) => ({
+    audio: await read(f.file),
+    map: { segments: f.segments, separatorMs: fixture.separatorMs },
+  }))
 );
 
 test("joined fragments: exact length, and each stretch starts where its packets put it", async () => {
@@ -55,9 +81,7 @@ test("joined fragments: exact length, and each stretch starts where its packets 
   // Fragment a holds 3.3 s after a 312-sample pre-skip: 166 packets of 20 ms, so b's audio
   // begins 3320 ms in, not at the uniform rule's 3300; b's 2.4 s take 121 packets, so c's at 5740.
   expect(joined.map).toEqual({
-    segments: fixture.fragments.flatMap(
-      (f: { segments: unknown[] }) => f.segments
-    ),
+    segments: fixture.fragments.flatMap((f) => f.segments),
     separatorMs: 400,
     starts: fixture.joined.starts,
   });
@@ -67,17 +91,12 @@ test("joined fragments: exact length, and each stretch starts where its packets 
     expect(keptAt(joined.map, tone.capture)?.prepared).toBe(tone.prepared);
     expect(captureMillis(joined.map, tone.prepared / 1000)).toBe(tone.capture);
   }
-  if (process.env.WRITE_WIRE) {
+  if (process.env.WRITE_WIRE !== undefined && process.env.WRITE_WIRE !== "") {
     await Bun.write(new URL(fixture.joined.file, dir), joined.audio);
   }
   expect(joined.audio).toEqual(await read(fixture.joined.file));
 });
 
-const Stretch = z.tuple([z.number(), z.number()]);
-const Mapped = z.object({
-  audio: z.instanceof(Uint8Array),
-  map: z.object({ segments: z.array(Stretch), separatorMs: z.number() }),
-});
 test("cut to capture times, a fragment keeps only what was said then, where its map says, and still joins", () => {
   const typed: unknown = fragments;
   const [a, b] = z.tuple([Mapped, Mapped]).rest(Mapped).parse(typed);
@@ -120,6 +139,9 @@ test("a time in a seam moves forward to the next stretch; past the end there is 
 
 test("a fragment that isn't Ogg Opus, keeps nothing, or whose map outruns its audio joins nothing", () => {
   const [a] = fragments;
+  if (!a) {
+    throw new Error("missing fixture fragment");
+  }
   expect(joinOggOpus([])).toBeNull();
   expect(
     joinOggOpus([{ audio: new Uint8Array(64), map: a.map }, a])
@@ -128,7 +150,11 @@ test("a fragment that isn't Ogg Opus, keeps nothing, or whose map outruns its au
     joinOggOpus([a, { ...a, map: { segments: [], separatorMs: 400 } }])
   ).toBeNull();
   // a's stretches end at 2.9 s of its 3.3 s; 0.5 s more is past its audio.
-  const [first, [from = 0, to = 0] = []] = a.map.segments;
+  const [first, second] = a.map.segments;
+  if (!(first && second)) {
+    throw new Error("expected two stretches in fixture fragment");
+  }
+  const [from, to] = second;
   expect(
     joinOggOpus([
       { ...a, map: { ...a.map, segments: [first, [from, to + 500]] } },

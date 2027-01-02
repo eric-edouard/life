@@ -11,6 +11,7 @@ import { randomUUID } from "node:crypto";
 import { sha256Hex } from "@life/server/src/core/hash";
 import { voiceNoteHearings } from "@voice/db/schema/voice-note-hearings";
 import { eq } from "drizzle-orm";
+import { z } from "zod";
 
 import {
   fakeMai,
@@ -34,10 +35,10 @@ let env: Awaited<ReturnType<typeof testDb>>;
 beforeAll(() => {
   env = testDb();
 });
-afterAll(() => {
+afterAll(async () => {
   env.drop();
-  mai.server.stop(true);
-  speech.server.stop(true);
+  await mai.server.stop(true);
+  await speech.server.stop(true);
 });
 beforeEach(() => {
   env.reset();
@@ -56,14 +57,20 @@ const hybridApp = (overrides: Record<string, string | undefined> = {}) => {
     })
   );
 };
+const VoiceNoteBody = z.object({
+  durationMs: z.number(),
+  text: z.string(),
+  words: z.array(z.tuple([z.number(), z.number(), z.number()])),
+});
+
 const ask = (
   a: ReturnType<typeof hybridApp>,
-  audio: Uint8Array,
+  audio: Uint8Array<ArrayBuffer>,
   key: string,
   signal?: AbortSignal
 ) =>
   a.request(`/voice-notes/transcript?at=2026-11-19T10:50:37Z&key=${key}`, {
-    body: audio as BodyInit,
+    body: audio,
     headers: {
       Authorization: `Bearer ${OWNER_TOKEN}`,
       "Content-Type": "audio/ogg",
@@ -105,7 +112,9 @@ test("a Thai turn goes to MAI once with route mai-turns; asked again, its words 
   mai.respond = maiThai;
   const a = hybridApp();
   const key = sha256Hex(randomUUID());
-  const first = await (await ask(a, pendantOgg(60), key)).json();
+  const first = VoiceNoteBody.parse(
+    await (await ask(a, pendantOgg(60), key)).json()
+  );
   expect(first.text).toContain("Hello");
   expect(first.text).toContain("สวัสดี");
   const again = await ask(a, pendantOgg(60), key);
@@ -157,9 +166,9 @@ test("MAI taking nothing now: busy, and the note may be sent again", async () =>
   const key = sha256Hex(randomUUID());
   expect((await ask(a, pendantOgg(60), key)).status).toBe(503);
   mai.respond = maiThai;
-  expect((await (await ask(a, pendantOgg(60), key)).json()).text).toContain(
-    "สวัสดี"
-  );
+  expect(
+    VoiceNoteBody.parse(await (await ask(a, pendantOgg(60), key)).json()).text
+  ).toContain("สวัสดี");
   expect(sends()).toHaveLength(2);
 });
 
@@ -253,9 +262,9 @@ test("no MAI slot now (dictation holds the one): busy, nothing claimed, and the 
   expect(env.db.select().from(voiceNoteHearings).all()).toHaveLength(0);
   free();
   await dictation;
-  expect((await (await ask(a, pendantOgg(60), key)).json()).text).toContain(
-    "สวัสดี"
-  );
+  expect(
+    VoiceNoteBody.parse(await (await ask(a, pendantOgg(60), key)).json()).text
+  ).toContain("สวัสดี");
   expect(sends()).toHaveLength(1);
 });
 
@@ -399,12 +408,12 @@ test("voice-note-words-timed: timed notes replay once; older untimed notes never
   mai.respond = maiThai;
   const a = hybridApp();
   const key = sha256Hex(randomUUID());
-  const first = await (await ask(a, pendantOgg(60), key)).json();
-  const starts = first.words.map((w: number[]) => w[0]);
-  expect(starts).toEqual(starts.toSorted((x: number, y: number) => x - y));
-  expect(
-    first.words.reduce((n: number, w: number[]) => n + (w[2] ?? 0), 0)
-  ).toBe(first.text.length);
+  const first = VoiceNoteBody.parse(
+    await (await ask(a, pendantOgg(60), key)).json()
+  );
+  const starts = first.words.map((w) => w[0]);
+  expect(starts).toEqual(starts.toSorted((x, y) => x - y));
+  expect(first.words.reduce((n, w) => n + w[2], 0)).toBe(first.text.length);
   expect(await (await ask(a, pendantOgg(60), key)).json()).toEqual(first);
   expect(sends()).toHaveLength(1);
 
@@ -424,7 +433,7 @@ test("voice-note-words-timed: timed notes replay once; older untimed notes never
       words: null,
     })
     .run();
-  const replayed = await (await ask(a, pendantOgg(30), oldKey)).json();
+  const replayed: unknown = await (await ask(a, pendantOgg(30), oldKey)).json();
   expect(replayed).toEqual({
     durationMs: 30_000,
     text: "Historical Scribe text",

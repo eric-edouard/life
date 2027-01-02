@@ -451,7 +451,9 @@ test("voice-a-polish-backpressure: startup walks every bounded batch and yields 
   const first = rolling.due();
   expect(first).toHaveLength(50);
   // This callback represents an ingest/ACK continuation, between SQL batches without a timer.
-  await new Promise<void>((resolve) => setImmediate(resolve));
+  await new Promise<void>((resolve) => {
+    setImmediate(resolve);
+  });
   expect(rolling.due().length).toBeGreaterThan(50);
   await drain;
   expect(new Set(rolling.due())).toEqual(new Set(rows.map((row) => row.id)));

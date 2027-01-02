@@ -65,7 +65,7 @@ function fakeEmbedder(fixed: Record<string, number[]> = {}) {
   const bagOfWords = (text: string) => {
     const v = Array.from({ length: EMBEDDER_DIMENSIONS }, () => 0);
     for (const word of text.toLowerCase().match(/\p{L}+/gu) ?? []) {
-      const h = [...word].reduce(
+      const h = Array.from(word).reduce(
         (a, ch) => (a * 31 + ch.charCodeAt(0)) % 1_000_003,
         7
       );
@@ -355,14 +355,14 @@ test("people keeps the passages one of them speaks in", async () => {
     .insert(speakerAssignments)
     .values({
       jobId: named.jobId,
-      personId: person?.id ?? null,
+      personId: person.id,
       source: "owner",
       speakerLabel: "speaker_0",
       status: "person",
     })
     .run();
   await search.index();
-  const hits = await find(app, { people: [person?.id], query: "dinner" });
+  const hits = await find(app, { people: [person.id], query: "dinner" });
   expect(hits.map((h) => h.conversationId)).toEqual([named.id]);
 });
 

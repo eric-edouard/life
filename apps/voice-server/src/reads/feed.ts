@@ -64,12 +64,12 @@ export async function waitForChange(
   signal?: AbortSignal
 ) {
   const until = clock().getTime() + seconds * 1000;
-  while (true) {
+  for (;;) {
     if (latestSeq(db) > since) {
       return true;
     }
     const left = until - clock().getTime();
-    if (left <= 0 || signal?.aborted) {
+    if (left <= 0 || signal?.aborted === true) {
       return false;
     }
     await Bun.sleep(Math.min(1000, left));
@@ -376,7 +376,9 @@ const displayName = (
 // What each conversation's transcript calls each voice (transcript.ts `speakerNames`).
 // ponytail: one transcript read per conversation on the page; a voice-order query if it gets slow.
 function namesIn(db: Db, ids: (string | null)[]) {
-  const unique = [...new Set(ids.flatMap((id) => (id ? [id] : [])))];
+  const unique = [
+    ...new Set(ids.flatMap((id) => (id !== null && id !== "" ? [id] : []))),
+  ];
   return new Map(
     unique.map((id) => {
       const voices = new Map<string, string>();

@@ -103,7 +103,9 @@ export async function status(
 }
 
 const iso = (ms: number | null | undefined) =>
-  ms ? new Date(ms).toISOString() : null;
+  ms !== undefined && ms !== null && ms !== 0
+    ? new Date(ms).toISOString()
+    : null;
 
 // What is backed up: the phone's packs and snapshots in the audio store, and the daily restic
 // snapshot (null without RESTIC_*). Readers see it: no repository, no secret.

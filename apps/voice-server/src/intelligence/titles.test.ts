@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 
 import type { Turn } from "@voice/db/schema";
 import { intelligenceRuns } from "@voice/db/schema";
+import { z } from "zod";
 
 import {
   fakeModel,
@@ -50,6 +51,13 @@ const ago = (minutes: number) =>
 
 const seed = (at = start) => seedConversation(env.db, turns, { at });
 
+const TitleResponse = z.object({
+  ownerTitle: z.string().nullable(),
+  ownerTitleAt: z.string().nullable(),
+  title: z.string().nullable(),
+  titleSource: z.string(),
+});
+
 async function setTitle(id: string, title: string | null, editedAt?: string) {
   const res = await app.request(`/conversations/${id}/title`, {
     body: JSON.stringify({ editedAt, title }),
@@ -57,12 +65,7 @@ async function setTitle(id: string, title: string | null, editedAt?: string) {
     method: "PUT",
   });
   expect(res.status).toBe(200);
-  return (await res.json()) as {
-    ownerTitle: string | null;
-    ownerTitleAt: string | null;
-    title: string | null;
-    titleSource: string;
-  };
+  return TitleResponse.parse(await res.json());
 }
 
 test("the latest title edit wins by when it was made, and the owner's beats the generated one", async () => {

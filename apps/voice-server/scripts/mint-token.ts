@@ -18,11 +18,16 @@ const KINDS = {
   read: ["the reader's settings", "READ_TOKEN_HASH"],
 } as const;
 
+const KINDS_MAP = new Map<string, readonly [string, string]>(
+  Object.entries(KINDS)
+);
+
 export function mintToken(kind: string) {
-  if (!(kind in KINDS)) {
+  const entry = KINDS_MAP.get(kind);
+  if (!entry) {
     throw new Error(`mint-token ${Object.keys(KINDS).join("|")}`);
   }
-  const [where, variable] = KINDS[kind as keyof typeof KINDS];
+  const [where, variable] = entry;
   const token = randomBytes(32).toString("base64url");
   return { hash: sha256Hex(token), token, variable, where };
 }
@@ -32,6 +37,8 @@ if (import.meta.main) {
     positionals: [kind = "device"],
   } = parseScriptArgs({ allowPositionals: true });
   const { hash, token, variable, where } = mintToken(kind);
-  console.log(`token (put it in ${where}, store it nowhere else): ${token}`);
-  console.log(`${variable}=${hash}`);
+  process.stdout.write(
+    `token (put it in ${where}, store it nowhere else): ${token}\n`
+  );
+  process.stdout.write(`${variable}=${hash}\n`);
 }

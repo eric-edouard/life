@@ -19,7 +19,7 @@ import {
 } from "../src/store/housekeeping/diagnostics";
 
 const url = process.env.DATABASE_PATH;
-if (!url) {
+if (url === undefined || url === "") {
   throw new Error("DATABASE_PATH is not set");
 }
 const { positionals, values } = parseScriptArgs({
@@ -50,6 +50,10 @@ const buildsOf = (items: typeof problems) => [
   ...new Set(items.map((d) => `${d.build.appVersion} (${d.build.appBuild})`)),
 ];
 
+const writeLine = (line = "") => {
+  process.stdout.write(`${line}\n`);
+};
+
 if (json) {
   const out = groups.map(([signature, items]) => ({
     binaryUUIDs: [...new Set(items.flatMap(appBinaryUUIDs))],
@@ -61,37 +65,37 @@ if (json) {
     lastSeen: items[0]?.receivedAt,
     signature,
   }));
-  console.log(JSON.stringify({ days, groups: out }, null, 2));
+  writeLine(JSON.stringify({ days, groups: out }, null, 2));
   process.exit(0);
 }
 
 if (problems.length === 0) {
-  console.log(
+  writeLine(
     `No crashes, hangs, exceptions or errors in the last ${days} days.`
   );
   process.exit(0);
 }
 
-console.log(`Counts by signature, last ${days} days:\n`);
+writeLine(`Counts by signature, last ${days} days:\n`);
 for (const [signature, items] of groups) {
-  console.log(`${String(occurrences(items)).padStart(4)}x  ${signature}`);
-  console.log(
+  writeLine(`${String(occurrences(items)).padStart(4)}x  ${signature}`);
+  writeLine(
     `       builds ${buildsOf(items).join(", ")}; last ${items[0]?.receivedAt}`
   );
 }
 
-console.log("\nMost recent:\n");
+writeLine("\nMost recent:\n");
 for (const d of problems.slice(0, 20)) {
   const { build } = d;
-  console.log(`${d.receivedAt}  ${d.kind}  ${d.id}`);
-  console.log(
+  writeLine(`${d.receivedAt}  ${d.kind}  ${d.id}`);
+  writeLine(
     `  ${build.appVersion} (${build.appBuild}), ${build.os}, ${build.device}`
   );
   for (const line of problemLines(d, 8)) {
-    console.log(`  ${line}`);
+    writeLine(`  ${line}`);
   }
   for (const [i, frame] of topFrames(attributedStack(d), 8).entries()) {
-    console.log(`  ${String(i).padStart(2)}  ${frameLabel(frame)}`);
+    writeLine(`  ${String(i).padStart(2)}  ${frameLabel(frame)}`);
   }
-  console.log("");
+  writeLine("");
 }

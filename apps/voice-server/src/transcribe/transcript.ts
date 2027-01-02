@@ -404,6 +404,10 @@ export const personOf = (
     | { personId: string | null; personName: string | null; status: string }
     | undefined
 ) =>
-  assigned?.status === "person" && assigned.personId && assigned.personName
+  assigned?.status === "person" &&
+  assigned.personId !== null &&
+  assigned.personId !== "" &&
+  assigned.personName !== null &&
+  assigned.personName !== ""
     ? { id: assigned.personId, name: assigned.personName }
     : null;

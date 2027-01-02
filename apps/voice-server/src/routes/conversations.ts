@@ -123,9 +123,9 @@ function conversationView(
   const jobs = readJobsIn(db, c.id);
   const generated = output?.title?.text ?? null;
   let titleSource: "owner" | "generated" | "none" = "none";
-  if (c.ownerTitle) {
+  if (c.ownerTitle !== null && c.ownerTitle !== "") {
     titleSource = "owner";
-  } else if (generated) {
+  } else if (generated !== null && generated !== "") {
     titleSource = "generated";
   }
   return {

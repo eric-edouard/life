@@ -180,7 +180,7 @@ function context(input: Input) {
   if (input.people.length > 0) {
     lines.push(`The owner's people: ${input.people.map(called).join(", ")}.`);
   }
-  if (input.ownerTitle) {
+  if (input.ownerTitle !== null && input.ownerTitle !== "") {
     lines.push(
       `The owner titled this conversation ${JSON.stringify(input.ownerTitle)}; treat it as true context.`
     );

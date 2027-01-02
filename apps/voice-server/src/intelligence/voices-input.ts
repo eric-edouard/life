@@ -62,7 +62,7 @@ function tokenize(
       : JSON.stringify(person.name);
   };
   const turnTokens = turns.map((t) => {
-    if (!t.speakerLabel) {
+    if (t.speakerLabel === null || t.speakerLabel === "") {
       return "someone";
     }
     const voice = { jobId: t.ref.jobId, speakerLabel: t.speakerLabel };

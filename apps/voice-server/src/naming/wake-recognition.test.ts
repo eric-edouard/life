@@ -69,6 +69,6 @@ test("only matching later evidence resolves a held wake in the same conversation
     await sample(same, v([40, 1], [41, 0.6]));
     expect(speakersOf(wake)[0]?.personId).toBe(known.personId);
   } finally {
-    speech.server.stop(true);
+    await speech.server.stop(true);
   }
 });

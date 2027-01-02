@@ -347,8 +347,12 @@ test("an import waits for the server to stop; the command answers one JSON line"
   );
   lock.close();
   const lines: string[] = [];
-  const { log } = console;
-  console.log = (line: string) => lines.push(line);
+  const writeSpy = spyOn(process.stdout, "write").mockImplementation(
+    (chunk) => {
+      lines.push(String(chunk).trimEnd());
+      return true;
+    }
+  );
   try {
     const vars = { AUDIO_DIR: to.audio, DATABASE_PATH: to.db };
     expect(
@@ -369,7 +373,7 @@ test("an import waits for the server to stop; the command answers one JSON line"
       )
     ).toBe(1);
   } finally {
-    console.log = log;
+    writeSpy.mockRestore();
   }
   expect(JSON.parse(lines[0] ?? "")).toMatchObject({ files: 2, ok: true });
   // This computer's recordings, then the export's own folder: both already hold something.
@@ -597,10 +601,7 @@ describe("streamed backup traversal", () => {
       );
       expect(
         read.mock.calls.some(
-          ([, options]) =>
-            typeof options === "object" &&
-            options !== null &&
-            "recursive" in options
+          ([, options]) => typeof options === "object" && "recursive" in options
         )
       ).toBe(false);
     } finally {
@@ -725,9 +726,12 @@ describe("import --replace-bootstrap (fresh-install Move Life)", () => {
 
     // With --replace-bootstrap via CLI `runCommand`, replaces cleanly.
     const lines: string[] = [];
-    const logSpy = spyOn(console, "log").mockImplementation((line: string) => {
-      lines.push(line);
-    });
+    const writeSpy = spyOn(process.stdout, "write").mockImplementation(
+      (chunk) => {
+        lines.push(String(chunk).trimEnd());
+        return true;
+      }
+    );
     try {
       const code = await runCommand(
         ["import", folder, "--replace-bootstrap"],
@@ -736,7 +740,7 @@ describe("import --replace-bootstrap (fresh-install Move Life)", () => {
       );
       expect(code).toBe(0);
     } finally {
-      logSpy.mockRestore();
+      writeSpy.mockRestore();
     }
     expect(JSON.parse(lines.at(-1) ?? "")).toMatchObject({
       files: totals.files,

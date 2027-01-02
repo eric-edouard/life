@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { sha256Hex } from "@life/server/src/core/hash";
 import { transcriptionJobs } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
+import { z } from "zod";
 
 import {
   fakeMai,
@@ -48,10 +49,17 @@ const JSON_HEADERS: Record<string, string> = {
 const NONE = null;
 
 const dir: URL = new URL("../../../../fixtures/fragments/", import.meta.url);
-const fixture: {
-  fragments: { file: string; segments: [number, number][] }[];
-  separatorMs: number;
-} = await Bun.file(new URL("fragments.json", dir)).json();
+const fixture = z
+  .object({
+    fragments: z.array(
+      z.object({
+        file: z.string(),
+        segments: z.array(z.tuple([z.number(), z.number()])),
+      })
+    ),
+    separatorMs: z.number(),
+  })
+  .parse(await Bun.file(new URL("fragments.json", dir)).json());
 const pieceAudio: Uint8Array<ArrayBuffer> = await Bun.file(
   new URL(fixture.fragments[0]?.file ?? "", dir)
 ).bytes();
@@ -79,20 +87,22 @@ const uploadFixtureFragment = (
   });
 };
 
-interface FeedSnapshot {
-  jobs: { endedOnSilence: boolean; id: string }[];
-  presses: {
-    id: string;
-    pressedAt: string;
-    readyAt: string | null;
-    sourceId: string;
-  }[];
-}
+const FeedSnapshotSchema = z.object({
+  jobs: z.array(z.object({ endedOnSilence: z.boolean(), id: z.string() })),
+  presses: z.array(
+    z.object({
+      id: z.string(),
+      pressedAt: z.string(),
+      readyAt: z.string().nullable(),
+      sourceId: z.string(),
+    })
+  ),
+});
 
-const readFeed = async (
-  app: ReturnType<typeof createApp>
-): Promise<FeedSnapshot> =>
-  await (await app.request(CHANGES_PATH, { headers: AUTH_HEADERS })).json();
+const readFeed = async (app: ReturnType<typeof createApp>) =>
+  FeedSnapshotSchema.parse(
+    await (await app.request(CHANGES_PATH, { headers: AUTH_HEADERS })).json()
+  );
 
 const runPressLifecycle = async () => {
   const env = testDb();
@@ -111,7 +121,9 @@ const runPressLifecycle = async () => {
     const reqInit = { body, headers: JSON_HEADERS, method: "POST" };
     const r1 = await app.request(`/sources/${SOURCE}/presses`, reqInit);
     const r2 = await app.request(`/sources/${SOURCE}/presses`, reqInit);
-    const r2Json: { readyAt: string | null } = await r2.json();
+    const r2Json = z
+      .object({ readyAt: z.string().nullable() })
+      .parse(await r2.json());
     await worker.work();
     const feedQueued = await readFeed(app);
     env.db
@@ -216,7 +228,7 @@ describe("press-to-ask quiet settlement", (): void => {
       expect(after.presses[0]?.readyAt).not.toBeNull();
     } finally {
       env.drop();
-      fake.server.stop(true);
+      await fake.server.stop(true);
     }
   });
 });

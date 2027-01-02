@@ -10,6 +10,7 @@ import {
   voiceSamples,
 } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
+import { z } from "zod";
 
 import { mintToken } from "../../scripts/mint-token";
 import {
@@ -224,22 +225,33 @@ test("map read keeps queue cards/order, ranks through speakers and separates mod
     services(config(), env.db, { intelligence: null, queue })
   );
   const before = env.db.$client.serialize();
-  const result = await (
-    await server.request("/speakers/map", { headers: headers() })
-  ).json();
+  const MapResponse = z.object({
+    candidateThreshold: z.number(),
+    cards: z.array(z.unknown()),
+    models: z.array(
+      z.object({
+        model: z.string(),
+        points: z.array(
+          z.looseObject({
+            id: z.string(),
+            ranking: z.array(z.unknown()),
+            words: z.number(),
+          })
+        ),
+      })
+    ),
+  });
+  const result = MapResponse.parse(
+    await (await server.request("/speakers/map", { headers: headers() })).json()
+  );
   expect(result.cards).toEqual(
     cards.map((card) => ({ ...card, scope: "speaker" }))
   );
   expect(result.candidateThreshold).toBe(RECOGNITION.candidateThreshold);
-  expect(result.models.map((m: { model: string }) => m.model)).toEqual([
-    "first@r1",
-    "second@r2",
-  ]);
-  const point = result.models[0].points.find(
-    (p: { id: string }) => p.id === "group"
-  );
-  expect(point.words).toBe(420);
-  expect(point.ranking).toEqual(
+  expect(result.models.map((m) => m.model)).toEqual(["first@r1", "second@r2"]);
+  const point = result.models[0]?.points.find((p) => p.id === "group");
+  expect(point?.words).toBe(420);
+  expect(point?.ranking).toEqual(
     rankPeople(
       [0.8, 0.6, 0],
       [
@@ -258,7 +270,7 @@ test("map read keeps queue cards/order, ranks through speakers and separates mod
       ]
     ).map(({ personId, score, margin }) => ({ margin, personId, score }))
   );
-  expect(result.models[1].points[0].ranking).toEqual([]);
+  expect(result.models[1]?.points[0]?.ranking).toEqual([]);
   expect(env.db.$client.serialize()).toEqual(before);
   env.db
     .update(voiceSamples)
@@ -527,15 +539,14 @@ test("clouds resolve current sampled turns including overrides, excluding reject
     ])
     .run();
   const points = readVoiceMap(env.db, []).models.flatMap((m) => m.points);
-  for (const [i, sample] of samples.entries()) {
+  for (const [i, sample] of samples.slice(0, 3).entries()) {
     const point = points.find((p) => p.id === sample.id);
-    if (i >= 3) {
-      expect(point).toBeUndefined();
-    } else {
-      expect(point?.kind).toBe("sample");
-      expect(point?.personId).toBe(i === 0 ? owner : guest);
-      expect(point?.basis).toBe(i === 1 ? "owner" : "recognized");
-    }
+    expect(point?.kind).toBe("sample");
+    expect(point?.personId).toBe(i === 0 ? owner : guest);
+    expect(point?.basis).toBe(i === 1 ? "owner" : "recognized");
+  }
+  for (const sample of samples.slice(3)) {
+    expect(points.find((p) => p.id === sample.id)).toBeUndefined();
   }
 });
 

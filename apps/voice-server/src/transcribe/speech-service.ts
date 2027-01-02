@@ -156,7 +156,7 @@ async function post<T>(
   try {
     const target = new URL(path, config.IDENTITY_URL);
     res = await fetch(target, {
-      body: ogg as BodyInit,
+      body: ogg.slice(),
       headers: {
         "Content-Type": "audio/ogg",
         "X-Identity-Secret": config.IDENTITY_SECRET,

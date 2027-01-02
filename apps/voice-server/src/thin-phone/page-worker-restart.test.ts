@@ -87,7 +87,9 @@ test("a call the worker can't answer settles: an exit rejects it, an unknown pie
   // packetsNow runs just before postMessage. Stop once that request is pending,
   // before the worker can answer on a later event loop turn.
   const pending = vad.label(request, () => {
-    queueMicrotask(vad.stop);
+    queueMicrotask(() => {
+      vad.stop();
+    });
     return [];
   });
   await expect(pending).rejects.toThrow("VAD worker");

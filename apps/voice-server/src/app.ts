@@ -221,7 +221,9 @@ export function createApp(s: Services) {
     if (c.req.raw.signal.aborted) {
       return new Response(null, { status: 499 });
     }
-    console.error(`${c.req.method} ${c.req.path}:`, error);
+    process.stderr.write(
+      `${c.req.method} ${c.req.path}: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`
+    );
     storeServerError(db, error, {
       method: c.req.method,
       route: routePath(c),
@@ -272,15 +274,15 @@ export function createApp(s: Services) {
   );
   // Whatever a write changed (a transcript, the time map, a speaker, a person's name),
   // the search index catches up in the background. A sweep reads only what is stale.
-  app.use("*", async (c, next) => {
-    await next();
+  app.use("*", async (c, proceed) => {
+    await proceed();
     if (
       search &&
       c.req.method !== "GET" &&
       !UNSEARCHED.has(c.req.path) &&
       c.res.ok
     ) {
-      search.index();
+      void search.index();
     }
   });
 
@@ -336,10 +338,10 @@ export const openApiDocument = (app: OpenAPIHono<ApiEnv>, config: Config) => {
     servers: [{ url: config.PUBLIC_BASE_URL }],
   });
   for (const [path, methods] of Object.entries(document.paths ?? {})) {
-    for (const [method, operation] of Object.entries(methods ?? {})) {
+    for (const [method, operation] of Object.entries(methods)) {
       if (
-        operation &&
         typeof operation === "object" &&
+        operation !== null &&
         "responses" in operation
       ) {
         Object.assign(operation, {

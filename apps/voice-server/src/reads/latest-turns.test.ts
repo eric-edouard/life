@@ -419,7 +419,9 @@ test("only the phone's token opens it, and nothing keeps a copy", async () => {
   expect(answer.status).toBe(200);
   expect(answer.headers.get("Cache-Control")).toBe("no-store");
   expect(await answer.json()).toMatchObject({ passages: [{ turns: [{}] }] });
-  const refused = await Promise.all(Object.values(others).map(get));
+  const refused = await Promise.all(
+    Object.values(others).map(async (token) => await get(token))
+  );
   expect(refused.map((r) => r.status)).toEqual([403, 403, 403, 403]);
 });
 

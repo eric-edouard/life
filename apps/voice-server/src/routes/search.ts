@@ -68,11 +68,17 @@ export function searchRoutes({ search }: Pick<Services, "search">) {
     async (c) => {
       const { dateRange, limit, people, query } = c.req.valid("json");
       const hits = await search?.query({
-        from: dateRange?.from ? new Date(dateRange.from) : undefined,
+        from:
+          dateRange?.from !== undefined && dateRange.from !== ""
+            ? new Date(dateRange.from)
+            : undefined,
         limit,
         people,
         text: query,
-        to: dateRange?.to ? new Date(dateRange.to) : undefined,
+        to:
+          dateRange?.to !== undefined && dateRange.to !== ""
+            ? new Date(dateRange.to)
+            : undefined,
       });
       if (!hits) {
         return c.json(

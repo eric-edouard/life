@@ -194,7 +194,7 @@ export async function readBackup(db: Db, audio: AudioStore, sourceId: string) {
       ? Promise.resolve(true)
       : audio.matches(row.key, row.sha256, true)
   );
-  const rows = candidates.filter((_, index) => verified[index]);
+  const rows = candidates.filter((_, index) => verified[index] === true);
   // The newest date: retention keeps one snapshot per date.
   const latest = rows.findLast((row) => row.kind === "source_db");
   const keptLess = stretchesKeptLess();
@@ -217,8 +217,10 @@ export async function readBackup(db: Db, audio: AudioStore, sourceId: string) {
 export function backupStatus(db: Db) {
   const [packs] = packCounts(db);
   const [snapshot] = latestSourceSnapshot(db);
+  const snapshotAt = snapshot?.at ?? 0;
   return {
-    latestSnapshotAt: snapshot?.at ? new Date(snapshot.at).toISOString() : null,
+    latestSnapshotAt:
+      snapshotAt !== 0 ? new Date(snapshotAt).toISOString() : null,
     packBytes: packs?.bytes ?? 0,
     packs: packs?.count ?? 0,
   };

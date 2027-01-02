@@ -503,7 +503,9 @@ export function pageProcessor(
     }
     // Another round once this one ends (`singleFlight`), so a backlog goes on without a wait.
     if (more) {
-      pass(sourceId).catch(() => undefined);
+      pass(sourceId).catch((error: unknown) =>
+        reportError(db, "page processing", error)
+      );
     }
   });
 
