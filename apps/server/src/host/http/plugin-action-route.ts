@@ -10,7 +10,7 @@ import { registeredPluginActions } from "../../plugins/loader";
 import { listInstalledPlugins } from "../../plugins/plugin-state";
 import { HEADERS, text } from "../connector/connector-http";
 import type { Admitted } from "./auth";
-import { isOwnersApp } from "./sign-in-routes";
+import { isOwnerAppRequest } from "./owner-route-helpers";
 
 // `POST /plugins/propose-action`, his phone or Mac app only: turns a 1-tap plugin annotation action into an approval card
 // via the plugin's read-only `propose(params)` and `PluginCardSubmitter`. Never executes directly.
@@ -68,7 +68,7 @@ export const pluginActionRoutes = (
   new Hono<Admitted>().post(
     "/plugins/propose-action",
     async (c: Context<Admitted>) => {
-      if (!isOwnersApp(c)) {
+      if (!isOwnerAppRequest(c)) {
         return text("his phone or Mac app only", FORBIDDEN);
       }
       let rawBody: unknown;

@@ -1,5 +1,4 @@
 import { Hono } from "hono";
-import { bodyLimit } from "hono/body-limit";
 
 import { notDone } from "../../core/refused";
 import {
@@ -18,14 +17,13 @@ import {
   createLiveVoiceManager,
   type LiveVoiceManager,
 } from "./live-voice/live-voice-conversation";
-import { signInJsonOf, signInRefusalOf } from "./sign-in-routes";
+import { jsonBodyLimit, jsonPost } from "./owner-route-helpers";
 
 // Live voice routes (`plan/2026-12-29-live-voice.md`): owner's paired phone or Mac app over the Mac link only.
 
 const NO_CONTENT = 204;
 const BAD_REQUEST = 400;
 const CONFLICT = 409;
-const TOO_LARGE = 413;
 const BAD_GATEWAY = 502;
 const INPUT_BODY_BYTES = 128 * 1024;
 const SCREEN_BODY_BYTES = 16 * 1024;
@@ -69,78 +67,48 @@ export const liveVoiceRoutes = (
     .post(
       "/live-voice/input",
       phoneOrMac,
-      bodyLimit({
-        maxSize: INPUT_BODY_BYTES,
-        onError: (): Response => text("too large", TOO_LARGE),
-      }),
-      async (c) => {
-        const parsed = LiveVoiceInputRequest.safeParse(await signInJsonOf(c));
-        if (!parsed.success) {
-          return text("invalid input", BAD_REQUEST);
-        }
-        if (
-          parsed.data.pcm !== undefined &&
-          !isValidPcmBase64(parsed.data.pcm)
-        ) {
+      jsonBodyLimit(INPUT_BODY_BYTES),
+      jsonPost(LiveVoiceInputRequest, "invalid input", (data, c) => {
+        if (data.pcm !== undefined && !isValidPcmBase64(data.pcm)) {
           return text("invalid pcm", BAD_REQUEST);
         }
         const { clientId, expiresAt } = c.get("auth");
-        const taken = manager.input({ clientId, expiresAt }, parsed.data);
-        if (taken === "ended") {
-          return text("conversation ended", CONFLICT);
-        }
-        return Response.json({ taken }, { headers: HEADERS });
-      }
+        const taken = manager.input({ clientId, expiresAt }, data);
+        return taken === "ended"
+          ? text("conversation ended", CONFLICT)
+          : { taken };
+      })
     )
     .post(
       "/live-voice/screen",
       phoneOrMac,
-      bodyLimit({
-        maxSize: SCREEN_BODY_BYTES,
-        onError: (): Response => text("too large", TOO_LARGE),
-      }),
-      async (c) => {
-        const parsed = LiveVoiceScreenRequest.safeParse(await signInJsonOf(c));
-        if (!parsed.success) {
-          return text("invalid screen", BAD_REQUEST);
-        }
-        return manager.screen(c.get("auth").clientId, parsed.data)
+      jsonBodyLimit(SCREEN_BODY_BYTES),
+      jsonPost(LiveVoiceScreenRequest, "invalid screen", (data, c) =>
+        manager.screen(c.get("auth").clientId, data)
           ? new Response(null, { headers: HEADERS, status: NO_CONTENT })
-          : text("conversation ended", CONFLICT);
-      }
+          : text("conversation ended", CONFLICT)
+      )
     )
     .post(
       "/live-voice/end",
       phoneOrMac,
-      bodyLimit({
-        maxSize: END_BODY_BYTES,
-        onError: (): Response => text("too large", TOO_LARGE),
-      }),
-      async (c) => {
-        const parsed = LiveVoiceEndRequest.safeParse(await signInJsonOf(c));
-        if (!parsed.success) {
-          return text("invalid end request", BAD_REQUEST);
-        }
-        manager.end(c.get("auth").clientId, parsed.data);
+      jsonBodyLimit(END_BODY_BYTES),
+      jsonPost(LiveVoiceEndRequest, "invalid end request", (data, c) => {
+        manager.end(c.get("auth").clientId, data);
         return new Response(null, { headers: HEADERS, status: NO_CONTENT });
-      }
+      })
     )
     .post(
       "/live-voice/key",
       phoneOrMac,
-      bodyLimit({
-        maxSize: KEY_BODY_BYTES,
-        onError: (): Response => text("too large", TOO_LARGE),
-      }),
-      async (c) => {
-        const parsed = LiveVoiceKeyRequest.safeParse(await signInJsonOf(c));
-        if (!parsed.success) {
-          return text(notDone("that is not a key.").message, BAD_REQUEST);
-        }
-        const { key, provider } = parsed.data;
-        try {
-          if (key === null) removeLiveVoiceKey(provider);
-          else {
+      jsonBodyLimit(KEY_BODY_BYTES),
+      jsonPost(
+        LiveVoiceKeyRequest,
+        notDone("that is not a key.").message,
+        async ({ key, provider }) => {
+          if (key === null) {
+            removeLiveVoiceKey(provider);
+          } else {
             const { isFirst } = await addLiveVoiceKey(provider, key);
             // He adds a key to talk with that voice. One he replaces changes nothing else.
             if (isFirst) {
@@ -152,10 +120,9 @@ export const liveVoiceRoutes = (
             }
           }
           return new Response(null, { headers: HEADERS, status: NO_CONTENT });
-        } catch (error: unknown) {
-          return signInRefusalOf(error, ...(key === null ? [] : [key]));
-        }
-      }
+        },
+        { secretsOf: (b) => (b.key === null ? [] : [b.key]) }
+      )
     )
     .get("/live-voice/voices", phoneOrMac, async () => {
       if (manager.info() === null) {

@@ -29,10 +29,10 @@ import { readMigrationProgress } from "../updates/recovery-handshake";
 import type { Admitted } from "./auth";
 import {
   isHisPhone,
-  isOwnersApp,
-  signInBodyLimit,
-  signInJsonOf,
-} from "./sign-in-routes";
+  isOwnerAppRequest,
+  jsonBodyLimit,
+  readJsonBody,
+} from "./owner-route-helpers";
 
 const DIR = hostUpdateDirOf();
 const REFRESH = 10 * SECOND;
@@ -263,14 +263,14 @@ export function hostUpdateRoutes(host: HostUpdateHost = local): Hono<Admitted> {
   return new Hono<Admitted>().on(
     ["GET", "POST"],
     path,
-    signInBodyLimit(),
+    jsonBodyLimit(),
     async (c) => {
-      if (!isOwnersApp(c)) {
+      if (!isOwnerAppRequest(c)) {
         return text("phone or Mac app only", 403);
       }
       const post = c.req.method === "POST";
       const parsed = post
-        ? Decision.safeParse(await signInJsonOf(c))
+        ? Decision.safeParse(await readJsonBody(c))
         : undefined;
       if (parsed && !parsed.success) {
         return text("invalid decision", 400);

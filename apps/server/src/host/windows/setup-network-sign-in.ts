@@ -2,10 +2,14 @@ import { renderSVG } from "uqr";
 import { z } from "zod";
 
 import { MIN } from "../../core/clock";
-import type { MatrixCookieStep } from "../../sources/matrix/matrix-service";
-import { NetworkSignIn } from "../bridges/network-sign-in";
+import type { CookieStepWire } from "../bridges/network-sign-in-steps";
+import {
+  matrixCookieStepOf,
+  NetworkSignIn,
+  NetworkSignInStreamLine,
+} from "../bridges/network-sign-in-steps";
 import { signInWithChrome } from "../bridges/sign-in-browser";
-import { LOCAL_PORT } from "../connector/connector-http";
+import { LOCAL_PORT, ndjsonStreamResponse } from "../connector/connector-http";
 import { localKey } from "../connector/local-key";
 
 // Setup's Messaging page signs a network in through this one route: each step goes to the gateway's own local
@@ -29,77 +33,17 @@ export const NETWORK_SIGN_IN_HOST: NetworkSignInHost = {
   gateway: `http://127.0.0.1:${LOCAL_PORT}`,
 };
 
-const CookieStep = z.object({
-  extractJs: z.string().optional(),
-  fields: z.array(
-    z.object({
-      id: z.string(),
-      required: z.boolean(),
-      sources: z.array(
-        z.object({
-          cookieDomain: z.string().optional(),
-          name: z.string(),
-          requestUrlRegex: z.string().optional(),
-          type: z.string(),
-        })
-      ),
-    })
-  ),
-  url: z.string().optional(),
-  userAgent: z.string().optional(),
-  waitForUrlPattern: z.string().optional(),
-});
-const Step = z.looseObject({
-  cookies: CookieStep.optional(),
-  display: z
-    .object({ data: z.string().optional(), type: z.string().optional() })
-    .optional(),
-  loginId: z.string(),
-  stepId: z.string(),
-  type: z.string(),
-});
-const Line = z.union([
-  z.object({ stage: z.string() }),
-  z.object({ error: z.string() }),
-  z.object({ status: z.literal("step"), step: Step }),
-  z.object({ status: z.enum(["done", "waiting"]) }),
-]);
 type SignInCall = z.infer<typeof NetworkSignIn>;
-type Reply = Exclude<z.infer<typeof Line>, { stage: string }>;
+type Reply = Exclude<NetworkSignInStreamLine, { stage: string }>;
 
 /** What stops a sign-in, in words the page shows as they are. */
 class SignInStopped extends Error {}
 const NOT_ANSWERING = "Life isn’t answering on this PC right now.";
 const UNREADABLE = "Life’s sign-in response couldn’t be read.";
 
-/** The cookie step as the bridge says it, for the browser window. Pure. */
-const cookieStepOf = ({
-  extractJs,
-  fields,
-  url,
-  userAgent,
-  waitForUrlPattern,
-}: z.infer<typeof CookieStep>) =>
-  ({
-    extract_js: extractJs,
-    fields: fields.map(({ id, required, sources }) => ({
-      id,
-      required,
-      sources: sources.map((s) => ({
-        cookie_domain: s.cookieDomain,
-        name: s.name,
-        request_url_regex: s.requestUrlRegex,
-        type: s.type,
-      })),
-    })),
-    url,
-    user_agent: userAgent,
-    wait_for_url_pattern: waitForUrlPattern,
-  }) as MatrixCookieStep;
-
 const lineOf = (text: string) => {
   try {
-    return Line.parse(JSON.parse(text));
+    return NetworkSignInStreamLine.parse(JSON.parse(text));
   } catch {
     throw new SignInStopped(UNREADABLE);
   }
@@ -171,12 +115,12 @@ async function askGateway(
 /** The private window's answers: what the step asked for, or why it gave none. */
 async function answersFrom(
   host: NetworkSignInHost,
-  cookies: z.infer<typeof CookieStep>,
+  cookies: CookieStepWire,
   signal: AbortSignal
 ) {
   try {
     return Object.fromEntries(
-      await host.browser(cookieStepOf(cookies), signal)
+      await host.browser(matrixCookieStepOf(cookies), signal)
     );
   } catch (error) {
     const why = error instanceof Error ? error.message : "";
@@ -241,42 +185,20 @@ export async function networkSignInLines(
   if (!asked.success || asked.data.type === "cookies") {
     return Response.json({ error: "not a sign-in step" }, { status: 400 });
   }
-  const left = new AbortController();
-  const signal = AbortSignal.any([
-    left.signal,
-    req.signal,
-    AbortSignal.timeout(CALL_LIMIT_MS),
-  ]);
-  const encoder = new TextEncoder();
-  const lines = new ReadableStream<Uint8Array>({
-    cancel: () => left.abort(),
-    async start(controller) {
-      const send = (line: object) => {
-        if (!(left.signal.aborted || req.signal.aborted)) {
-          controller.enqueue(encoder.encode(`${JSON.stringify(line)}\n`));
-        }
-      };
-      try {
-        const reply = await runSignIn(asked.data, host, send, signal);
-        if ("status" in reply && reply.status === "done") {
-          onDone?.();
-        }
-        send(drawnOf(reply));
-      } catch (error) {
-        send({
-          error: error instanceof SignInStopped ? error.message : NOT_ANSWERING,
-        });
-      } finally {
-        if (!left.signal.aborted) {
-          controller.close();
-        }
+  return ndjsonStreamResponse(
+    async (send, signal) => {
+      const reply = await runSignIn(asked.data, host, send, signal);
+      if ("status" in reply && reply.status === "done") {
+        onDone?.();
       }
+      send(drawnOf(reply));
     },
-  });
-  return new Response(lines, {
-    headers: {
-      "cache-control": "no-store",
-      "content-type": "application/x-ndjson",
-    },
-  });
+    {
+      headers: { "cache-control": "no-store" },
+      onError: (error) =>
+        error instanceof SignInStopped ? error.message : NOT_ANSWERING,
+      signal: req.signal,
+      timeoutMs: CALL_LIMIT_MS,
+    }
+  );
 }

@@ -51,6 +51,79 @@ export const text = (
   headers: Record<string, string> = {}
 ) => new Response(body, { headers: { ...HEADERS, ...headers }, status });
 
+/**
+ * Streams NDJSON lines produced by `run`, aborting `signal` when the client disconnects or cancels the stream.
+ * Writes after disconnect are ignored without throwing; errors thrown by `run` become `{"error":…}` via `onError`.
+ */
+export function ndjsonStreamResponse(
+  run: (send: (line: unknown) => void, signal: AbortSignal) => Promise<void>,
+  options: {
+    headers?: Record<string, string>;
+    onError?: (error: unknown) => string | undefined;
+    signal?: AbortSignal;
+    timeoutMs?: number;
+  } = {}
+): Response {
+  const {
+    headers = HEADERS,
+    onError,
+    signal: requestSignal,
+    timeoutMs,
+  } = options;
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  if (requestSignal?.aborted === true) {
+    controller.abort();
+  } else {
+    requestSignal?.addEventListener("abort", abort, { once: true });
+  }
+  const runSignal =
+    timeoutMs === undefined
+      ? controller.signal
+      : AbortSignal.any([controller.signal, AbortSignal.timeout(timeoutMs)]);
+  const stream = new ReadableStream<Uint8Array>({
+    cancel() {
+      controller.abort();
+    },
+    start(streamController) {
+      const encoder = new TextEncoder();
+      const send = (value: unknown) => {
+        if (controller.signal.aborted) {
+          return;
+        }
+        try {
+          streamController.enqueue(
+            encoder.encode(`${JSON.stringify(value)}\n`)
+          );
+        } catch {
+          controller.abort();
+        }
+      };
+      const execute = async () => {
+        try {
+          await run(send, runSignal);
+        } catch (error: unknown) {
+          const message = onError?.(error);
+          if (message !== undefined) {
+            send({ error: message });
+          }
+        } finally {
+          requestSignal?.removeEventListener("abort", abort);
+          try {
+            streamController.close();
+          } catch {
+            // Stream already closed or cancelled by caller.
+          }
+        }
+      };
+      void execute();
+    },
+  });
+  return new Response(stream, {
+    headers: { ...headers, "content-type": "application/x-ndjson" },
+  });
+}
+
 const DIGITS = /^\d+$/;
 /** Life's own public port: the one a tunnel forwards to (offset per macOS user above UID 501). */
 export const OWN_PORT = 46_200 + USER_PORT_OFFSET;

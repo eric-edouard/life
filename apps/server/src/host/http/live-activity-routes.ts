@@ -22,7 +22,7 @@ import { isOverMacLink } from "../connector/mac-link";
 import { isPairedToken, withOAuthState } from "../connector/oauth-store";
 import type { Admitted } from "./auth";
 import { requireOwnerRoute } from "./auth";
-import { signInBodyLimit, signInJsonOf } from "./sign-in-routes";
+import { jsonBodyLimit, readJsonBody } from "./owner-route-helpers";
 
 const inOrder = oneAtATimePer();
 
@@ -111,9 +111,9 @@ export const liveActivityRoutes = (
       ["PUT", "DELETE", "POST"],
       "/live-activity-token",
       requireOwnerRoute("phone"),
-      signInBodyLimit(),
+      jsonBodyLimit(),
       async (c: Context<Admitted>) => {
-        const raw = await signInJsonOf(c);
+        const raw = await readJsonBody(c);
         const { clientId } = c.get("auth");
         return await inOrder(clientId, async () => {
           try {

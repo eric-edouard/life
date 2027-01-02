@@ -7,7 +7,7 @@ import { PhoneEvent, reportToDeveloper } from "../../core/developer-reporting";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { text } from "../connector/connector-http";
 import type { Admitted } from "./auth";
-import { isHisPhone, signInBodyLimit, signInJsonOf } from "./sign-in-routes";
+import { isHisPhone, jsonBodyLimit, readJsonBody } from "./owner-route-helpers";
 
 // `POST /reporting/phone`: setup, voice training, pairing and sync observations, his phone's app only (the `phone` claim),
 // forwarded best effort to PostHog EU under his Share feature usage switch (`core/developer-reporting.ts`). Only the
@@ -27,12 +27,12 @@ const NO_CONTENT = 204;
 const phoneReportingRoute = (): Hono<Admitted> =>
   new Hono<Admitted>().post(
     "/reporting/phone",
-    signInBodyLimit(),
+    jsonBodyLimit(),
     async (c: Context<Admitted>) => {
       if (!isHisPhone(c)) {
         return text("his phone's app only", FORBIDDEN);
       }
-      const report = submission.safeParse(await signInJsonOf(c));
+      const report = submission.safeParse(await readJsonBody(c));
       if (!report.success || report.data.at > clock().getTime()) {
         return text("not a phone report", BAD_REQUEST);
       }
