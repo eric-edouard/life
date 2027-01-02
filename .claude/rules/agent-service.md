@@ -176,10 +176,8 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
 - The main session stands from the agent service's start (`standUp`), running no turn until his words.
 - A change of a standing role's runtime setting switches its standing agent as one `hand_over` move
   (`followRuntimeSettings`, his word of 9 Dec 2026); his own switch away from the setting stays until it changes again.
-- With no worker active, the agent service registers one on the worker brief for his words to an ended agent
-  (`workerAssignmentOf`). `agent-service/assignments/role-agents.ts` is the one start of a standing role or such a worker.
-- A matter is never an agent: it is an assignment of the worker that takes it (`selectWorkerOf`: his pick, a coding
-  worker for a repo, the matter's last active worker in that pool, else the first).
+- Words told to an ended agent always start a new worker on the worker brief (`roleAssignmentOf`), never the oldest active worker. `agent-service/assignments/role-agents.ts` is the one start of a standing role or such a worker.
+- A matter is never an agent: it is an assignment of the worker that takes it (`selectWorkerOf`: his pick; else its active scope-allowed last worker; else its single active scope-allowed project owner; else a new worker named after the matter on its scope's or default runtime; at `MAX_ACTIVE` = 200, the scope-allowed worker with the fewest open assignments). A project owner (`agent.project`, unique among active agents, set only by `change_registered_agent` `start` with `project`) outlives its last matter (`endWhenIdle` skips it) and runs one turn at a time across its project's matters; an ordinary worker ends with its last assignment.
 - An agent wakes on a Matter on his Start, arrival, or watch match; unattended dispatch checks the `docs/SECURITY.md` known-person / owner-authored trust boundary (`isMatterAuthorizedForUnattendedWork`, `memory/matters/matter-subject.ts`) and configured spending limits. Periodic automatic assignment is retired.
 - Who moves next (plan step 6): a matter he holds (`heldSince`: his "I'm handling it", `matter-holder`
   on `correct_memory`, or his own send) is never assigned automatically, offered or interrupted about, and its agent wakes only on

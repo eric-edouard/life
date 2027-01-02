@@ -1,19 +1,21 @@
 import { existsSync } from "node:fs";
 import { isAbsolute } from "node:path";
 
+import { shortMatterTitleOf } from "../../agent-service-reads/agent-label";
 import {
   activeAgentIdForBrief,
   lastActiveWorkerOnMatter,
   openAssignmentsOfStoppedAgents,
 } from "../../agent-service-reads/agent-reads";
 import {
+  activeProjectOwnerOf,
   agentChangeOf,
   agentOf,
   currentAssignmentOf,
   isFull,
+  MAX_ACTIVE,
   openAssignmentsOf,
   openAssignmentOfMatter,
-  openTurn,
   ownAssignmentOf,
   readCursor,
   runtimeOf,
@@ -32,8 +34,11 @@ import { errorOf } from "../../core/log-line";
 import { selectionKeyOf } from "../../core/model-selection";
 import { requestedWorkSince, settings } from "../../core/settings";
 import { asksFor } from "../../host/acts/asks";
+import { selectWorkerOf } from "../../memory/matters/held-matters";
+import { readMatterById } from "../../memory/matters/matter-index-reads";
 import {
   readScopeOfMatter,
+  scopeOf,
   scopeRecipientsOf,
   scopeRefusalOf,
   scopeSelectionOf,
@@ -43,16 +48,12 @@ import {
   matterFinderOf,
 } from "../../memory/matters/matter-steps";
 import { readMatterBook } from "../../memory/matters/matters";
-import { agentForMatterOf } from "../../memory/needs-owner/matter-list";
 import { readPeople } from "../../memory/people/read-people";
 import { dayNow } from "../../memory/time/zone-store";
 import { START_HELD_REF_PREFIX } from "../../records/ledger-entry";
 import { AgentChange, hasFixedSubject } from "../../records/registered-agent";
 import { presentPrePromptRefusal } from "../../wire/main-session-wire";
-import {
-  refusedSinceOf,
-  tellMoveNotDone,
-} from "../agent-turns/cannot-run-notices";
+import { tellMoveNotDone } from "../agent-turns/cannot-run-notices";
 import { stopAndSettleOpenTurn } from "../agent-turns/recover-agent-turns";
 import {
   clearWatchOf,
@@ -63,7 +64,6 @@ import {
   writeSubject,
 } from "../assignments/assignment-writes";
 import { readWorkerBrief, standingAgentOf } from "../assignments/role-agents";
-import { isHoldingHisWords } from "../contracts/wake-rule";
 import { withdrawOpenRequests } from "../owner-requests/owner-request-asks";
 import {
   blockOf,
@@ -103,9 +103,17 @@ const CURSOR = "asks";
 /** An ask older than this when first read is refused, not applied late (the agent service was off or stopped meanwhile); a stop applies at any age. */
 const STALE_AFTER = 10 * MIN;
 
-/** What a change reads before its transaction: a start's taker and a move's facts. */
+/** Matter metadata read before a start transaction so worker selection runs synchronously inside the transaction. */
+interface MatterStaffing {
+  name?: string;
+  projects: readonly string[];
+  scope: readonly string[];
+}
+
+/** What a change reads before its transaction: a start's matter metadata and a move's facts. */
 type ChangeFacts = ReassignmentOrRuntimeSwitchFacts & {
   cannotRun?: CannotRun;
+  matterStaffing?: MatterStaffing;
   taker?: string;
 };
 
@@ -130,12 +138,24 @@ function statusRefusal(
   return allowed.includes(a.status) ? null : `${a.id} is ${a.status}`;
 }
 
-/** Why a resume is refused: not stopped, or the agent service at its cap (a resume then would hide another agent's work from the clock, `openAssignments`). */
-const resumeRefusal = (agentService: AgentService, id: string | undefined) =>
-  statusRefusal(agentService, id, ["stopped"]) ??
-  (isFull(agentService.db)
-    ? "the agent service keeps 50 agents active at most"
-    : null);
+/** Why a resume is refused: not stopped, its project already has an active owner, or the agent service at its cap. */
+const resumeRefusal = (agentService: AgentService, id: string | undefined) => {
+  const status = statusRefusal(agentService, id, ["stopped"]);
+  if (status !== null) {
+    return status;
+  }
+  const a = id !== undefined && id !== "" ? agentOf(agentService.db, id) : null;
+  if (
+    a?.project !== null &&
+    a?.project !== undefined &&
+    activeProjectOwnerOf(agentService.db, a.project) !== undefined
+  ) {
+    return `project ${a.project} already has an active owner`;
+  }
+  return isFull(agentService.db)
+    ? `the agent service keeps ${MAX_ACTIVE} agents active at most`
+    : null;
+};
 
 /** Why re-pointing agent `self` is refused: a fixed role, no matter named, or the matter held by another active agent. */
 function rePointRefusal(
@@ -156,35 +176,77 @@ function rePointRefusal(
     : null;
 }
 
+function matterChoiceOf(
+  db: AgentService["db"],
+  matter: string,
+  opts: {
+    excludeAgent?: string;
+    ownerPick?: string;
+    projects?: readonly string[];
+    scope: readonly string[];
+  }
+) {
+  const standing =
+    opts.excludeAgent === undefined
+      ? standingAgents(db)
+      : standingAgents(db).filter((a) => a.id !== opts.excludeAgent);
+  const last = lastActiveWorkerOnMatter(db, matter);
+  return selectWorkerOf(standing)({
+    allowed: scopeRecipientsOf(opts.scope),
+    atCap: isFull(db),
+    defaultRuntime: runtimeOf({}),
+    lastWorker: last === opts.excludeAgent ? undefined : last,
+    ownerPick: opts.ownerPick,
+    projects: opts.projects,
+    runsOn: scopeSelectionOf(opts.scope)?.instanceId,
+  });
+}
+
 function resolveMatterAgentId(
   agentService: AgentService,
   matter: string,
-  taker: string | undefined
-): { error: string } | { id: string } {
-  // No worker its scope takes: one registered on the instance of his choice for that scope, when he made one (its model
-  // and options are the scope's at each turn, `agentSelectionOf`).
-  const scope =
-    taker !== undefined && taker !== "" ? [] : readScopeOfMatter(matter);
-  // A choice its own scope's limits leave out registers nothing: its turns would only be refused.
-  const choice = scopeSelectionOf(scope);
-  const scoped =
-    choice !== undefined &&
-    scopeRefusalOf(scope, choice.instanceId) === undefined
-      ? choice
-      : undefined;
-  if (scoped !== undefined && isFull(agentService.db)) {
-    return { error: "the agent service keeps 50 agents active at most" };
+  opts: {
+    matterStaffing?: MatterStaffing;
+    ownerPick?: string;
+    startedBy?: string;
+    taker?: string;
   }
-  const id =
-    taker ??
-    (scoped !== undefined
-      ? insertAgent(agentService.db, {
-          brief: readWorkerBrief(),
-          runtime: scoped.instanceId,
-        }).id
-      : undefined);
-  if (id !== undefined && id !== "") {
-    return { id };
+): { error: string } | { id: string } {
+  if (opts.taker !== undefined && opts.taker !== "") {
+    return { id: opts.taker };
+  }
+  const stored =
+    opts.matterStaffing === undefined ? readMatterById(matter) : undefined;
+  const scope = opts.matterStaffing?.scope ?? readScopeOfMatter(matter);
+  const projects = opts.matterStaffing?.projects ?? stored?.projects ?? [];
+  const name =
+    opts.matterStaffing?.name ??
+    (shortMatterTitleOf(stored?.title) || undefined);
+  const choice = matterChoiceOf(agentService.db, matter, {
+    excludeAgent: opts.startedBy,
+    ownerPick: opts.ownerPick,
+    projects,
+    scope,
+  });
+  if (choice.kind === "existing") {
+    return { id: choice.agent.id };
+  }
+  if (choice.kind === "new") {
+    return {
+      id: insertAgent(agentService.db, {
+        brief: readWorkerBrief(),
+        name,
+        runtime: choice.runtime,
+      }).id,
+    };
+  }
+  if (choice.reason === "cap_reached") {
+    return {
+      error: `the agent service keeps ${MAX_ACTIVE} agents active at most`,
+    };
+  }
+  if (choice.reason === "no_runtime") {
+    return { error: NO_AGENT_CHOICE };
   }
   const allowed = scopeRecipientsOf(scope);
   const scopeHint =
@@ -223,20 +285,24 @@ const tellStart = (
 
 function startOnMatter(
   agentService: AgentService,
+  c: AgentChange,
   matter: string,
   brief: string,
   told: StartAsk | undefined,
-  taker: string | undefined,
-  cannotRun: CannotRun | undefined
+  opts: {
+    cannotRun?: CannotRun;
+    matterStaffing?: MatterStaffing;
+    taker?: string;
+  }
 ): { error: string } | { id: string } {
   const holder = holderOfMatter(agentService.db, matter);
   if (holder !== null && holder === told?.startedBy) {
     return { error: "you already work on this matter" };
   }
-  if (cannotRun !== undefined && cannotRun.agent === (holder ?? taker)) {
-    return { error: cannotRun.why };
-  }
   if (holder !== null) {
+    if (opts.cannotRun !== undefined && opts.cannotRun.agent === holder) {
+      return { error: opts.cannotRun.why };
+    }
     const open = openAssignmentOfMatter(agentService.db, matter);
     if (
       open !== null &&
@@ -252,7 +318,15 @@ function startOnMatter(
     }
     return { id: holder };
   }
-  const resolved = resolveMatterAgentId(agentService, matter, taker);
+  if (opts.cannotRun !== undefined && opts.cannotRun.agent === opts.taker) {
+    return { error: opts.cannotRun.why };
+  }
+  const resolved = resolveMatterAgentId(agentService, matter, {
+    matterStaffing: opts.matterStaffing,
+    ownerPick: c.agent,
+    startedBy: told?.startedBy,
+    taker: opts.taker,
+  });
   if ("error" in resolved) {
     return resolved;
   }
@@ -290,6 +364,15 @@ function startNewWorker(
     }
     return { id };
   };
+  if (c.project !== undefined && c.project !== "") {
+    const existingOwner = activeProjectOwnerOf(agentService.db, c.project);
+    if (existingOwner !== undefined) {
+      if (cannotRun?.agent === existingOwner) {
+        return { error: cannotRun.why };
+      }
+      return started(existingOwner);
+    }
+  }
   const repeat = activeAgentIdForBrief(agentService.db, brief, told?.startedBy);
   if (repeat !== undefined && repeat !== "") {
     if (cannotRun?.agent === repeat) {
@@ -318,16 +401,17 @@ function startNewWorker(
     model: c.model,
     name: c.name,
     options: c.options,
+    project: c.project,
     runtime,
   });
   return started(id);
 }
 
 /**
- * Starts on his words (`brief`). On a matter: binds `matter_id` + `matter_work` on the capable registered agent
- * (`taker`, selected by step needs, its scope or his explicit pick; with none its scope takes, a worker registered on
- * his choice for that scope, `scopeSelectionOf`); an agent already holding it answers. Otherwise: registers a
- * new worker, leaving existing stopped agents stopped. Asked through Ask Life (`entry`, his thread
+ * Starts on his words (`brief`). On a matter: uses `selectWorkerOf` (his pick, active last worker, single project
+ * owner, or a new worker named after the matter on its scope's/default runtime); an agent already holding it answers.
+ * With `project`: starts a lasting project owner (or returns the active owner if one already exists). Otherwise:
+ * registers a new worker, leaving existing stopped agents stopped. Asked through Ask Life (`entry`, his thread
  * entry), the words are handed over as a told ask too, so its result reaches him like any work he hands on.
  */
 export function startOnHisWords(
@@ -339,6 +423,7 @@ export function startOnHisWords(
     blocked,
     cannotRun,
     entry,
+    matterStaffing,
     startedBy,
     taker,
   }: ChangeFacts & {
@@ -352,7 +437,11 @@ export function startOnHisWords(
       ? undefined
       : { context: c.context, entry, id: askId, startedBy };
   if (c.matter !== undefined && c.matter !== "") {
-    return startOnMatter(agentService, c.matter, brief, told, taker, cannotRun);
+    return startOnMatter(agentService, c, c.matter, brief, told, {
+      cannotRun,
+      matterStaffing,
+      taker,
+    });
   }
   return startNewWorker(agentService, c, brief, told, blocked, cannotRun);
 }
@@ -479,61 +568,36 @@ function apply(
   return refused !== null ? { error: refused } : { id };
 }
 
-/** Whether `agent` has work before anything handed to it now: a turn running, or words of his it has not taken. */
-const isBusy = (db: AgentService["db"], agent: string): boolean =>
-  openTurn(db, agent) !== null ||
-  openAssignmentsOf(db, agent).some((s) => isHoldingHisWords(db, s));
-
-/**
- * Selects the active registered agent profile for a matter he starts, by step needs (his explicit pick wins). An order, never an
- * exclusion: one not refused lately, then a free one, then the oldest, so a matter some worker may take always finds one.
- * The matter's last worker keeps it, busy or not, unless it alone was refused lately.
- */
-async function readTaker(db: AgentService["db"], excludeAgent?: string) {
+/** Reads the matter's title, projects and scope before a start transaction. */
+async function readMatterStaffing(
+  refs: readonly string[],
+  prefer: string
+): Promise<MatterStaffing> {
   const people = await readPeople();
   const book = await readMatterBook(people, dayNow());
   const byId = new Map(book.map((v) => [v.id, v]));
   const find = matterFinderOf(book);
-  const ranked = standingAgents(db)
-    .filter((a) => excludeAgent === undefined || a.id !== excludeAgent)
-    .map((a) => ({
-      a,
-      rank:
-        (refusedSinceOf(db, a.id) === undefined ? 0 : 2) +
-        (isBusy(db, a.id) ? 1 : 0),
-    }))
-    .toSorted((x, y) => x.rank - y.rank);
-  const isPassedOver = (id: string | undefined) =>
-    (ranked[0]?.rank ?? 0) < 2 &&
-    (ranked.find(({ a }) => a.id === id)?.rank ?? 0) >= 2;
-  const agentFor = agentForMatterOf(
-    ranked.map(({ a }) => a),
-    people.truth,
-    (id) => {
-      const last = lastActiveWorkerOnMatter(db, id);
-      return last === excludeAgent || isPassedOver(last) ? undefined : last;
-    }
-  );
-  return (refs: readonly string[], prefer?: string, ownerPick?: string) => {
-    const v =
-      (prefer !== undefined && prefer !== "" ? byId.get(prefer) : undefined) ??
-      find(refs, prefer);
-    return v !== undefined ? agentFor(v, ownerPick) : undefined;
+  const v = byId.get(prefer) ?? find(refs, prefer);
+  if (v === undefined) {
+    return { projects: [], scope: readScopeOfMatter(prefer) };
+  }
+  const areaOf = (p: string) =>
+    people.truth.projects.find((q) => q.id === p)?.area;
+  return {
+    name: shortMatterTitleOf(v.goal.text) || undefined,
+    projects: v.projects,
+    scope: scopeOf(v, areaOf),
   };
 }
 
-/** Why agent `id` can't run now (its AI, its folder), else undefined; with none, the AI of the worker to register on `matter`. */
+/** Why agent `id` (or a new worker on `newRuntime`) can't run now (its AI, its folder), else undefined. */
 async function cannotRunOf(
   agentService: AgentService,
   id: string | undefined,
-  matter?: string
+  newRuntime?: string
 ): Promise<CannotRun | undefined> {
   const a = id === undefined ? null : agentOf(agentService.db, id);
-  const runtime =
-    a?.runtime ??
-    (matter === undefined
-      ? undefined
-      : scopeSelectionOf(readScopeOfMatter(matter))?.instanceId);
+  const runtime = a?.runtime ?? newRuntime;
   const blocked =
     runtime === undefined
       ? undefined
@@ -562,8 +626,8 @@ const isBeforeRestart = (at: string): boolean => {
 };
 
 /**
- * What a change does before its transaction (a process, a book): a start on a matter, the agent that takes it
- * (`readTaker`); else whether the runtime it names answers.
+ * What a change does before its transaction (a process, a book): a start on a matter reads its metadata and checks
+ * whether the chosen worker or runtime can run; else whether the runtime it names answers.
  */
 async function prepareAgentChange(
   agentService: AgentService,
@@ -601,24 +665,32 @@ async function prepareAgentChange(
     typeof ask.startedBy === "string" ? ask.startedBy : undefined;
   const { matter } = c.data;
   if (matter !== undefined && matter !== "") {
-    const taker = (await readTaker(agentService.db, startedBy))(
-      c.data.steps ?? [],
-      matter,
-      c.data.agent
-    );
+    const matterStaffing = await readMatterStaffing(c.data.steps ?? [], matter);
+    const holder = holderOfMatter(agentService.db, matter);
+    const choice =
+      holder !== null
+        ? undefined
+        : matterChoiceOf(agentService.db, matter, {
+            excludeAgent: startedBy,
+            ownerPick: c.data.agent,
+            projects: matterStaffing.projects,
+            scope: matterStaffing.scope,
+          });
+    const targetAgent =
+      holder ?? (choice?.kind === "existing" ? choice.agent.id : undefined);
+    const newRuntime = choice?.kind === "new" ? choice.runtime : undefined;
     return {
       cannotRun: isHandedOn
-        ? await cannotRunOf(
-            agentService,
-            holderOfMatter(agentService.db, matter) ?? taker,
-            matter
-          )
+        ? await cannotRunOf(agentService, targetAgent, newRuntime)
         : undefined,
-      taker,
+      matterStaffing,
     };
   }
   const repeat = isHandedOn
-    ? activeAgentIdForBrief(agentService.db, ask.quote, startedBy)
+    ? ((c.data.project !== undefined && c.data.project !== ""
+        ? activeProjectOwnerOf(agentService.db, c.data.project)
+        : undefined) ??
+      activeAgentIdForBrief(agentService.db, ask.quote, startedBy))
     : undefined;
   return {
     blocked: await startBlockOf(agentService, c.data),

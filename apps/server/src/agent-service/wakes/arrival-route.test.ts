@@ -80,9 +80,11 @@ const agentIdsOf = (d: AgentService) =>
 // to the worker holding the matter's `matter_work` lease, respecting `heldSince` / `control === "owner"`.
 
 const ARRIVAL_FILE = join(tmpdir(), `arrival-route-${process.pid}.jsonl`);
+const initialAgentService = settings().agentService ?? null;
 
 afterEach(() => {
   setSystemTime();
+  setSettings({ agentService: initialAgentService });
   rmSync(ARRIVAL_FILE, { force: true });
   rmSync(`${ARRIVAL_FILE}.sqlite`, { force: true });
   rmSync(deliveriesFileOf(ARRIVAL_FILE), { force: true });
@@ -341,6 +343,9 @@ it("observer news wakes the leased worker with facts-only matter.woke; unleased 
     ],
     [unitOf()]
   );
+  setSettings({
+    agentService: { defaultSelection: { instanceId: "fake" } },
+  });
   await pollMatterWakes(s.agentService, readPeopleOnce(), {
     ...arrivals,
     storedMatters: seedMatterEvents(arrivals.storedMatters, ARRIVAL_FILE).map(
@@ -361,7 +366,9 @@ it("observer news wakes the leased worker with facts-only matter.woke; unleased 
     },
     why: "news",
   });
-  expect(agentIdsOf(s.agentService)).toEqual([worker]);
+  // Unleased news claims its own new worker instead of sharing `worker`.
+  expect(agentIdsOf(s.agentService)).toHaveLength(2);
+  expect(agentIdsOf(s.agentService)).toContain(worker);
   expect(
     Object.keys(readMatterDeliveries(ARRIVAL_FILE) ?? {}).toSorted()
   ).toEqual([leasedId, unleasedId].toSorted());
@@ -369,6 +376,9 @@ it("observer news wakes the leased worker with facts-only matter.woke; unleased 
 
 it("a mark of a matter he moved since the poll read it is dropped: his Dismiss stands", async () => {
   const s = setup();
+  setSettings({
+    agentService: { defaultSelection: { instanceId: "fake" } },
+  });
   const agent = await s.waiting();
   advance(5 * MIN);
   const arrivals = arrivalsOf(
@@ -689,6 +699,12 @@ it("claimed-matter-holds-no-said: work claimed on a matter he asked for never ke
     until: at,
     why: "until",
   };
+  setSettings({
+    agentService: {
+      ...settings().agentService,
+      defaultSelection: { instanceId: "fake" },
+    },
+  });
   await pollMatterWakes(s.agentService, readPeopleOnce(), {
     storedMatters: [],
     wakes: [wake],
@@ -739,15 +755,17 @@ it("unleased-watch-wakes-retained: pollMatterWakes retains an unleased watch wak
     source: { at, channel: "whatsapp", sourceRef: "msg:whatsapp|m2551" },
     why: "watch",
   };
-  // First poll: no worker exists yet; wake is unleased and retained.
+  // First poll: no default runtime configured yet; wake is unleased and retained.
   await pollMatterWakes(s.agentService, readPeopleOnce(), {
     storedMatters: [],
     wakes: [wake],
   });
   expect(activeAssignmentOfMatter(s.agentService.db, matterId)).toBeUndefined();
 
-  // Later poll (even with empty incoming wakes, as if matter-waits.json moved on): once a worker exists, it claims and gets the wake.
-  register(s.agentService, { brief: "Test brief", runtime: "fake" });
+  // Later poll (even with empty incoming wakes, as if matter-waits.json moved on): once a default runtime is configured, a new worker claims and gets the wake.
+  setSettings({
+    agentService: { defaultSelection: { instanceId: "fake" } },
+  });
   await pollMatterWakes(s.agentService, readPeopleOnce(), {
     storedMatters: [],
     wakes: [],

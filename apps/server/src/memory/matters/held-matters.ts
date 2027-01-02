@@ -43,64 +43,119 @@ export function isHeldOf(holds: readonly AgentHold[]) {
   };
 }
 
-/** An active registered agent runtime profile that can take matters. */
+/** An active registered agent that can take matters. */
 export interface StandingAgent {
-  /** Whether this runtime profile can run coding steps in a repo worktree (default true). */
-  canCode?: boolean;
   id: string;
   name: string | null;
+  /** Open assignment count, used only when the active-agent cap is reached. */
+  openAssignments?: number;
+  /** Project id this worker owns across matters (`agent.project`), if any. */
+  project?: string | null;
   role: AgentRole | null;
   runtime?: string;
 }
 
-/** What a matter step needs when selecting a registered agent runtime profile. */
+/** What a matter needs when selecting its worker. */
 export interface WorkerNeed {
   /** The instances the matter's scope lets see its work (`scopeRecipientsOf`), if it limits them: only a worker on one takes it. */
   allowed?: readonly string[];
-  /** The most recent active worker that already worked on this matter (`agt_…`), if any: preferred within the matching capability pool. */
+  /** True when the agent service has reached `MAX_ACTIVE`: fall back to the least-loaded allowed worker instead of spawning. */
+  atCap?: boolean;
+  /** The agent service's default runtime (`runtimeOf({})`), used when spawning a new worker with no scope selection. */
+  defaultRuntime?: string;
+  /** The most recent worker that already worked on this matter (`agt_…`), if any: reused while active and allowed by scope. */
   lastWorker?: string;
-  /** True when the step requires coding in a repo worktree. */
-  needsCoding?: boolean;
   /** The owner's explicit per-matter registered agent pick (`agt_…`), if any: always wins while active. */
   ownerPick?: string;
-  /** The instance his choice for the matter's scope names (`scopeSelectionOf`), if any: only a worker on it takes the matter. */
+  /** Project ids tagged on the matter: if exactly one has an active owner allowed by scope, that owner takes it. */
+  projects?: readonly string[];
+  /** The instance his choice for the matter's scope names (`scopeSelectionOf`), if any. */
   runsOn?: string;
 }
+
+/** The result of choosing a worker for a matter. */
+export type WorkerChoice =
+  | { agent: StandingAgent; kind: "existing" }
+  | { kind: "new"; runtime: string }
+  | { kind: "none"; reason: "cap_reached" | "no_runtime" | "scope_refused" };
 
 /** Whether `a` is a worker profile: it holds no standing role (`AgentRole`). */
 const isWorkerProfile = (a: Pick<StandingAgent, "role">) => a.role === null;
 
 /**
- * Capability-based worker selection over active registered agents (`standing`, oldest first):
+ * Unified worker selection over active registered agents (`standing`, oldest first):
  * 1. Owner's per-matter pick (`ownerPick`), if active.
- * 2. Of the workers its scope takes (`runsOn`, `allowed`), the matching capability pool (`needsCoding`: `canCode !== false`;
- *    else all of them): `lastWorker` if active in that pool.
- * 3. First worker in that pool (fallback: the first its scope takes); none when its scope takes none.
+ * 2. Matter's last worker (`lastWorker`), if active and allowed by its scope (`runsOn`, `allowed`).
+ * 3. Matter's project owner, if the matter is tagged with exactly one actively owned project and its scope allows that owner.
+ * 4. Otherwise, a new worker on the scope's runtime (`runsOn ?? defaultRuntime`), subject to `allowed`.
+ *    At the active-agent cap (`atCap`), the scope-allowed worker with the fewest open assignments takes it instead.
  * Pure.
  */
 export const selectWorkerOf =
   (standing: readonly StandingAgent[]) =>
-  (need: WorkerNeed = {}): StandingAgent | undefined => {
+  (need: WorkerNeed = {}): WorkerChoice => {
     const workers = standing.filter(isWorkerProfile);
-    if (need.ownerPick) {
+    if (need.ownerPick !== undefined && need.ownerPick !== "") {
       const picked = workers.find((a) => a.id === need.ownerPick);
       if (picked) {
-        return picked;
+        return { agent: picked, kind: "existing" };
       }
     }
-    const taken = workers.filter(
-      (a) =>
-        (need.runsOn === undefined || a.runtime === need.runsOn) &&
-        (need.allowed === undefined || need.allowed.includes(a.runtime ?? ""))
-    );
-    const pool = need.needsCoding
-      ? taken.filter((a) => a.canCode !== false)
-      : taken;
-    if (need.lastWorker) {
-      const prev = pool.find((a) => a.id === need.lastWorker);
+    const isScopeTaken = (a: StandingAgent) =>
+      (need.runsOn === undefined || a.runtime === need.runsOn) &&
+      (need.allowed === undefined || need.allowed.includes(a.runtime ?? ""));
+    const taken = workers.filter(isScopeTaken);
+    if (need.lastWorker !== undefined && need.lastWorker !== "") {
+      const prev = taken.find((a) => a.id === need.lastWorker);
       if (prev) {
-        return prev;
+        return { agent: prev, kind: "existing" };
       }
     }
-    return pool[0] ?? taken[0];
+    const projectSet = new Set(need.projects);
+    if (projectSet.size > 0) {
+      const owners = workers.filter(
+        (a) =>
+          a.project !== undefined &&
+          a.project !== null &&
+          projectSet.has(a.project)
+      );
+      const single = owners.length === 1 ? owners[0] : undefined;
+      if (single !== undefined && isScopeTaken(single)) {
+        return { agent: single, kind: "existing" };
+      }
+    }
+    const runtime = need.runsOn ?? need.defaultRuntime;
+    if (need.atCap) {
+      let best: StandingAgent | undefined;
+      for (const a of taken) {
+        if (
+          best === undefined ||
+          (a.openAssignments ?? 0) < (best.openAssignments ?? 0)
+        ) {
+          best = a;
+        }
+      }
+      if (best !== undefined) {
+        return { agent: best, kind: "existing" };
+      }
+      return {
+        kind: "none",
+        reason:
+          runtime !== undefined &&
+          need.allowed !== undefined &&
+          !need.allowed.includes(runtime)
+            ? "scope_refused"
+            : "cap_reached",
+      };
+    }
+    if (need.allowed !== undefined && need.allowed.length === 0) {
+      return { kind: "none", reason: "scope_refused" };
+    }
+    if (runtime === undefined || runtime === "") {
+      return { kind: "none", reason: "no_runtime" };
+    }
+    if (need.allowed !== undefined && !need.allowed.includes(runtime)) {
+      return { kind: "none", reason: "scope_refused" };
+    }
+    return { kind: "new", runtime };
   };

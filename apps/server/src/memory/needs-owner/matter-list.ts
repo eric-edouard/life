@@ -474,13 +474,14 @@ export function automaticAssignmentBlockOf(
   return !f.agentFor || f.agentFor(v) ? null : "no_agent";
 }
 
-/** Select a worker for the displayed project: one its scope takes (`scopeOf`), coding-capable when it has a repo, preferring its previous worker within that pool (owner's explicit pick wins). */
+/** Select a worker choice for a matter: his pick, else its active last worker, else its single project owner, else a new worker on its scope's runtime. */
 export const agentForMatterOf = (
   standing: readonly StandingAgent[],
   truth: Pick<People["truth"], "projects">,
-  lastWorker?: (matterId: string) => string | undefined
+  lastWorker?: (matterId: string) => string | undefined,
+  opts?: { atCap?: boolean; defaultRuntime?: string }
 ) => {
-  const [select, shown] = [selectWorkerOf(standing), projectOf(truth)];
+  const select = selectWorkerOf(standing);
   const areaOf = (p: string) => truth.projects.find((q) => q.id === p)?.area;
   return (
     v: { areas?: string[]; id?: string; projects: string[] },
@@ -489,11 +490,13 @@ export const agentForMatterOf = (
     const scope = scopeOf(v, areaOf);
     return select({
       allowed: scopeRecipientsOf(scope),
+      atCap: opts?.atCap,
+      defaultRuntime: opts?.defaultRuntime,
       lastWorker: v.id ? lastWorker?.(v.id) : undefined,
-      needsCoding: Boolean(shown(v)?.repos.length),
       ownerPick,
+      projects: v.projects,
       runsOn: scopeSelectionOf(scope)?.instanceId,
-    })?.id;
+    });
   };
 };
 

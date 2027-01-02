@@ -4833,7 +4833,7 @@
   },
   "apps/server/src/memory/matters/held-matters.ts": {
     "typescript/strict-boolean-expressions": {
-      "count": 4
+      "count": 2
     }
   },
   "apps/server/src/memory/matters/instructions.ts": {

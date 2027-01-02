@@ -450,7 +450,7 @@ export const writeQuietLine = (
 /**
  * Ends agent `agent` (`status`, `outcome`) when it holds no open assignment and no matter it gave away by a move that
  * may still roll back to it (committed, not failed, its new holder's first turn not begun: decision 78): the one ending
- * rule, after a close or a move. The reserved `reminders` agent stays for his next reminder.
+ * rule, after a close or a move. Reserved roles and project owners (`project is not null`) outlive their last assignment.
  */
 export const endWhenIdle = (
   db: Database,
@@ -461,6 +461,7 @@ export const endWhenIdle = (
   runWrite(
     db,
     `update agent set status = ?, stopped_at = null, ended_at = ?, outcome = ? where id = ? and (role is null or role not in ('reminders', 'host_update','plugin_chat'))
+      and project is null
       and not exists (select 1 from assignment s where s.agent_id = agent.id and s.closed_at is null)
       and not exists (select 1 from move m join agent_change c on c.ask = m.ask where m.agent_id = agent.id
         and m.assignment_id is not null and m.moved_at is not null and c.error is null and m.failed is null

@@ -42,7 +42,7 @@ export const RegisteredAgentChange = AgentChange.omit({
   steps: true,
 }).extend({
   action: AgentChange.shape.action.describe(
-    "start (on `step`: the matter goes to a capable registered agent profile; with no subject: registers a new runtime-profile registered agent), stop, resume, re_point (onto a new `step`), rename (`name`), change_model, hand_over (a move: `step` with `runtime`, the matter to a new agent on that runtime; `step` with `agent`, the matter to that agent; or `agent` with `runtime`, the whole agent to that runtime; answered once taken with the move's id, or why not; its phase is then on `read_matter`'s `move` or the agent's `switch`)"
+    "start (on `step`: goes to his pick, its active last worker, its project's owner, or a new worker named after the matter; with `project`: starts a lasting owner for that project or returns its active owner; with no subject: registers a new worker), stop, resume, re_point (onto a new `step`), rename (`name`), change_model, hand_over (a move: `step` with `runtime`, the matter to a new agent on that runtime; `step` with `agent`, the matter to that agent; or `agent` with `runtime`, the whole agent to that runtime; answered once taken with the move's id, or why not; its phase is then on `read_matter`'s `move` or the agent's `switch`)"
   ),
   agent: AgentChange.shape.agent.describe(
     "The agent (agt_…), all but start; with hand_over and a `step`, the agent the matter moves to; with start and a `step`, {{owner}}'s explicit pick of registered agent"
@@ -59,6 +59,9 @@ export const RegisteredAgentChange = AgentChange.omit({
   ),
   options: AgentChange.shape.options.describe(
     "Its model's options (start, change_model), each `{id, value}` as `read_registered_agents`' `choices` list them for its instance and model (an effort, a mode); none: its setting's"
+  ),
+  project: AgentChange.shape.project.describe(
+    "A project id from `truth/` (start): makes this worker the lasting owner of that project; starting one for a project that already has an active owner returns that owner"
   ),
   runtime: AgentChange.shape.runtime.describe(
     "The instance it runs on, an `instanceId` from `read_registered_agents`' `choices` (T3's ready instances); none: the agent service's default"
@@ -99,12 +102,26 @@ async function matterNamed(step: string) {
   };
 }
 
-/** His change with its Life-side facts read: the matter named and its anchors. Throws when the matter is not his. */
+/** His change with its Life-side facts read: the matter or project named. Throws when the matter or project is not his. */
 async function withSubject({
   step,
   ...rest
 }: Omit<RegisteredAgentChange, "said">) {
   const change: AgentChange = { ...rest };
+  if (rest.project !== undefined) {
+    if (rest.action !== "start") {
+      throw new Error("Not done: `project` goes with a start alone.");
+    }
+    if (step !== undefined) {
+      throw new Error(
+        "Not done: start an agent on a `step` or a `project`, not both."
+      );
+    }
+    const people = await readPeople();
+    if (!people.truth.projects.some((p) => p.id === rest.project)) {
+      throw new Error(`Not done: no project ${rest.project}.`);
+    }
+  }
   const matter = step ? await matterNamed(step) : undefined;
   change.steps = matter?.steps;
   change.matter = matter?.id;

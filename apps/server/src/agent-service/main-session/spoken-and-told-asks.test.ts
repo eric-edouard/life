@@ -15,6 +15,7 @@ import * as serviceReads from "../../agent-service-reads/agent-service-read";
 import {
   agentInRole,
   agentOf,
+  standingAgents,
 } from "../../agent-service-reads/agent-service-read";
 import {
   askTimingOf,
@@ -53,7 +54,7 @@ import {
   WAKE_ALREADY_ASKED,
 } from "../../wire/main-session-wire";
 import { tickIfOn } from "../agent-service-cycle";
-import { defaultWorkerOf, readWorkerBrief } from "../assignments/role-agents";
+import { readWorkerBrief } from "../assignments/role-agents";
 import { PrePromptCancelled } from "../contracts/contract";
 import { readsServerOf } from "../registered-agent-tools/agent-tool-mcp";
 import {
@@ -316,7 +317,7 @@ test("a spoken ask is one ask of the main session: his words in his thread with 
     );
     expect(ids[1]).toBe(ids[0]);
     // No agent was woken for it.
-    expect(defaultWorkerOf(d.s.agentService.db)).toBeUndefined();
+    expect(standingAgents(d.s.agentService.db)).toEqual([]);
   } finally {
     pushes.mockRestore();
   }
@@ -745,7 +746,7 @@ test("his words told to one agent go there; its agent ended, to a worker the age
   closeOpenAssignment(d.s.agentService.db, to, { outcome: "done" });
   const late = told("move the test appointment");
   await d.receive();
-  const worker = defaultWorkerOf(d.s.agentService.db);
+  const worker = standingAgents(d.s.agentService.db).at(0);
   expect(worker?.role).toBeNull();
   expect(agentOf(d.s.agentService.db, worker?.id ?? "")?.brief).toBe(
     readWorkerBrief()
@@ -849,7 +850,7 @@ test("plain-failure-line: an ask Life fails on for a reason of its own ends with
   const d = agentServiceOf();
   // Life's own reason: a full agent service registers no main session.
   const { db } = d.s.agentService;
-  for (let i = 0; i < 50; i++) {
+  for (let i = 0; i < 200; i++) {
     seeding(db).run(
       "insert into agent (id, brief, runtime, folder, status, created_at) values (?, 'Test brief', 'fake', '/tmp', 'active', ?)",
       [
@@ -893,7 +894,7 @@ test("plain-failure-line: an ask Life fails on for a reason of its own ends with
     expect(reasons).toHaveLength(2);
     expect(
       reasons.every((why) =>
-        why.includes("the agent service keeps 50 agents active at most")
+        why.includes("the agent service keeps 200 agents active at most")
       )
     ).toBe(true);
   } finally {

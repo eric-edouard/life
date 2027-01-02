@@ -6,7 +6,6 @@ import {
 } from "../../agent-service-reads/agent-service-read";
 import { clock, DAY, iso, MIN } from "../../core/clock";
 import { recordDoneSeen } from "../../memory/needs-owner/answer-submitted-request";
-import * as matterList from "../../memory/needs-owner/matter-list";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { closeAssignment } from "../agent-turns/recover-agent-turns";
 import { openAssignment } from "../assignments/assignment-writes";
@@ -133,35 +132,28 @@ it("the old holder is kept until the move is done: a rollback finds it active, a
 
 // Verdict (decision 78, PR A): the agent a matter was moved away from still filed cards on it under its own assignment,
 // as the agent that takes the matter.
-it("the old holder's cards on a matter moved away are refused, though its agent takes that matter", async () => {
+it("the old holder's cards on a matter moved away are refused, though its agent is active", async () => {
   await withBook([toDo(STEP, "I'll fix the boiler")], MATTER, async () => {
     const { assignment, agentService, old } = await holding();
     const own = openAssignment(agentService, old, { openedBy: "owner" });
-    const takes = spyOn(matterList, "agentForMatterOf").mockReturnValue(
-      () => old
-    );
-    try {
-      move(agentService, { runtime: "other", steps: [STEP] });
-      await advanceReassignmentsAndRuntimeSwitches(agentService);
-      const s = assignmentOf(agentService.db, own);
-      if (!s) {
-        throw new Error("no own assignment");
-      }
-      await expect(
-        readOwnerRequestHome(agentService.db, s, STEP)
-      ).rejects.toThrow("not on a matter you hold");
-      // Its new holder stopped: still its alone.
-      const to = assignmentOf(agentService.db, assignment)?.agent_id ?? "";
-      seeding(agentService.db).run(
-        "update agent set status = 'stopped' where id = ?",
-        [to]
-      );
-      await expect(
-        readOwnerRequestHome(agentService.db, s, STEP)
-      ).rejects.toThrow("not on a matter you hold");
-    } finally {
-      takes.mockRestore();
+    move(agentService, { runtime: "other", steps: [STEP] });
+    await advanceReassignmentsAndRuntimeSwitches(agentService);
+    const s = assignmentOf(agentService.db, own);
+    if (!s) {
+      throw new Error("no own assignment");
     }
+    await expect(
+      readOwnerRequestHome(agentService.db, s, STEP)
+    ).rejects.toThrow("not on a matter you hold");
+    // Its new holder stopped: still its alone.
+    const to = assignmentOf(agentService.db, assignment)?.agent_id ?? "";
+    seeding(agentService.db).run(
+      "update agent set status = 'stopped' where id = ?",
+      [to]
+    );
+    await expect(
+      readOwnerRequestHome(agentService.db, s, STEP)
+    ).rejects.toThrow("not on a matter you hold");
   });
 });
 

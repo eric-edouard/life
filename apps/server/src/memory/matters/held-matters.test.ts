@@ -65,116 +65,144 @@ test("the rule returns the hold that holds, with its agent and status, or undefi
   ).toBe(undefined);
 });
 
-test("selectWorkerOf picks by step capability and owner pick, excluding system roles", () => {
+test("selectWorkerOf: ownerPick, active lastWorker, single project owner, else new worker; excludes system roles", () => {
   const standing = [
     {
       id: "agt_000000000000",
       name: "Main",
       role: "main" as const,
+      runtime: "claudeAgent",
     },
     {
-      canCode: false,
       id: "agt_000000000001",
       name: "General",
+      openAssignments: 3,
       role: null,
+      runtime: "claudeAgent",
     },
     {
-      canCode: true,
       id: "agt_000000000002",
-      name: "Coder",
+      name: "Shop owner",
+      openAssignments: 1,
+      project: "test-shop",
       role: null,
+      runtime: "claudeAgent",
+    },
+    {
+      id: "agt_000000000003",
+      name: "Farm owner",
+      openAssignments: 0,
+      project: "test-farm",
+      role: null,
+      runtime: "claudeAgent",
     },
   ];
   const pick = selectWorkerOf(standing);
-  expect(pick({ needsCoding: false })?.id).toBe("agt_000000000001");
-  expect(pick({ needsCoding: true })?.id).toBe("agt_000000000002");
-  expect(pick({ needsCoding: false, ownerPick: "agt_000000000002" })?.id).toBe(
-    "agt_000000000002"
-  );
-  // Owner pick of a system role is ignored.
-  expect(pick({ needsCoding: false, ownerPick: "agt_000000000000" })?.id).toBe(
-    "agt_000000000001"
-  );
+  // Owner pick wins while active; system role ignored.
   expect(
-    selectWorkerOf(standing.slice(0, 1))({ needsCoding: false })
-  ).toBeUndefined();
-});
-
-// Regression (c1-reply-owed-default-agent, #2443): with no worker of a role, reply-owed and non-coding matters still
-// route cleanly to the default registered agent (never no_agent), while coding steps route to a coding-capable profile.
-test("c1-reply-owed-default-agent: with no agent of a role, reply-owed matters route to the default registered agent and coding projects pick a coding-capable profile", () => {
-  const standing = [
-    {
-      canCode: false,
-      id: "agt_000000000001",
-      name: "Default",
-      role: null,
-    },
-    {
-      canCode: true,
-      id: "agt_000000000002",
-      name: "Coder",
-      role: null,
-    },
-  ];
-  const project = (id: string, repos: string[]) =>
-    ({ id, repos, status: "active" }) as never;
-  const take = agentForMatterOf(standing, {
-    projects: [
-      project("test-shop", ["test-shop-app"]),
-      project("test-farm", []),
-    ],
+    pick({ defaultRuntime: "claudeAgent", ownerPick: "agt_000000000001" })
+  ).toEqual({ agent: standing[1], kind: "existing" });
+  expect(
+    pick({ defaultRuntime: "claudeAgent", ownerPick: "agt_000000000000" })
+  ).toEqual({ kind: "new", runtime: "claudeAgent" });
+  // Active lastWorker is reused while allowed by scope; inactive/stopped/ended falls through.
+  expect(
+    pick({ defaultRuntime: "claudeAgent", lastWorker: "agt_000000000001" })
+  ).toEqual({ agent: standing[1], kind: "existing" });
+  expect(
+    pick({
+      allowed: ["codex"],
+      defaultRuntime: "codex",
+      lastWorker: "agt_000000000001",
+    })
+  ).toEqual({ kind: "new", runtime: "codex" });
+  expect(
+    pick({ defaultRuntime: "claudeAgent", lastWorker: "agt_999999999999" })
+  ).toEqual({ kind: "new", runtime: "claudeAgent" });
+  // Single owned project goes to its owner; two owned projects or no project spawns a new worker.
+  expect(
+    pick({ defaultRuntime: "claudeAgent", projects: ["test-shop"] })
+  ).toEqual({ agent: standing[2], kind: "existing" });
+  expect(
+    pick({
+      defaultRuntime: "claudeAgent",
+      projects: ["test-shop", "unowned-project"],
+    })
+  ).toEqual({ agent: standing[2], kind: "existing" });
+  expect(
+    pick({
+      defaultRuntime: "claudeAgent",
+      projects: ["test-shop", "test-farm"],
+    })
+  ).toEqual({ kind: "new", runtime: "claudeAgent" });
+  expect(pick({ defaultRuntime: "claudeAgent", projects: [] })).toEqual({
+    kind: "new",
+    runtime: "claudeAgent",
   });
-  // No agent of a role exists; reply-owed matter with no project still gets a drafter (the default registered agent).
-  expect(take({ projects: [] })).toBe("agt_000000000001");
-  // Non-repo project context also goes to the default registered agent.
-  expect(take({ projects: ["test-farm"] })).toBe("agt_000000000001");
-  // Repo-backed project routes to a coding-capable registered agent.
-  expect(take({ projects: ["test-shop"] })).toBe("agt_000000000002");
-  // The same picks straight from selectWorkerOf, his pick winning.
-  const select = selectWorkerOf(standing);
-  expect(select()?.id).toBe("agt_000000000001");
-  expect(select({ needsCoding: true })?.id).toBe("agt_000000000002");
-  expect(select({ ownerPick: "agt_000000000002" })?.id).toBe(
-    "agt_000000000002"
-  );
+  // Scope refusal refuses instead of spawning on a disallowed runtime.
+  expect(pick({ allowed: ["codex"], defaultRuntime: "claudeAgent" })).toEqual({
+    kind: "none",
+    reason: "scope_refused",
+  });
+  expect(pick({ allowed: [], defaultRuntime: "claudeAgent" })).toEqual({
+    kind: "none",
+    reason: "scope_refused",
+  });
+  // No runtime configured.
+  expect(pick({})).toEqual({ kind: "none", reason: "no_runtime" });
+  // At cap, the scope-allowed worker with the fewest open assignments takes it.
+  expect(pick({ atCap: true, defaultRuntime: "claudeAgent" })).toEqual({
+    agent: standing[3],
+    kind: "existing",
+  });
+  expect(
+    selectWorkerOf(standing.slice(0, 1))({
+      atCap: true,
+      defaultRuntime: "claudeAgent",
+    })
+  ).toEqual({ kind: "none", reason: "cap_reached" });
 });
 
-// Regression (solocal-parity-2026-12-09): a matter whose previous worker closed stays with that worker on restart or
-// automatic assignment instead of falling back to the first worker in the list; ownerPick and coding capability still take priority.
-test("solocal-parity-2026-12-09: selectWorkerOf and agentForMatterOf prefer lastWorker within the matching capability pool", () => {
+test("agentForMatterOf threads lastWorker, projects and defaultRuntime through selectWorkerOf", () => {
   const standing = [
-    { canCode: true, id: "agt_000000000001", name: "First", role: null },
-    { canCode: false, id: "agt_000000000002", name: "Admin", role: null },
-    { canCode: true, id: "agt_000000000003", name: "SecondCoder", role: null },
+    {
+      id: "agt_000000000001",
+      name: "Last",
+      role: null,
+      runtime: "claudeAgent",
+    },
+    {
+      id: "agt_000000000002",
+      name: "Shop owner",
+      project: "test-shop",
+      role: null,
+      runtime: "claudeAgent",
+    },
   ];
-  const select = selectWorkerOf(standing);
-  // Non-coding matter stays with lastWorker (Admin) instead of falling back to First.
-  expect(
-    select({ lastWorker: "agt_000000000002", needsCoding: false })?.id
-  ).toBe("agt_000000000002");
-  // Coding matter skips a non-coding lastWorker, and keeps a coding-capable lastWorker.
-  expect(
-    select({ lastWorker: "agt_000000000002", needsCoding: true })?.id
-  ).toBe("agt_000000000001");
-  expect(
-    select({ lastWorker: "agt_000000000003", needsCoding: true })?.id
-  ).toBe("agt_000000000003");
-  // Owner's explicit pick beats lastWorker.
-  expect(
-    select({
-      lastWorker: "agt_000000000002",
-      ownerPick: "agt_000000000003",
-    })?.id
-  ).toBe("agt_000000000003");
-  // Inactive/unknown lastWorker falls back to First.
-  expect(select({ lastWorker: "agt_999999999999" })?.id).toBe(
-    "agt_000000000001"
+  const project = (id: string) =>
+    ({ id, repos: [], status: "active" }) as never;
+  const take = agentForMatterOf(
+    standing,
+    { projects: [project("test-shop"), project("test-farm")] },
+    (id) => (id === "matter_prev" ? "agt_000000000001" : undefined),
+    { defaultRuntime: "claudeAgent" }
   );
-  // agentForMatterOf threads lastWorker through the same rule.
-  const take = agentForMatterOf(standing, { projects: [] }, (id) =>
-    id === "matter_admin" ? "agt_000000000002" : undefined
+  expect(take({ id: "matter_prev", projects: [] })).toEqual({
+    agent: standing[0],
+    kind: "existing",
+  });
+  expect(take({ id: "matter_shop", projects: ["test-shop"] })).toEqual({
+    agent: standing[1],
+    kind: "existing",
+  });
+  expect(take({ id: "matter_new", projects: ["test-farm"] })).toEqual({
+    kind: "new",
+    runtime: "claudeAgent",
+  });
+  expect(take({ id: "matter_prev", projects: [] }, "agt_000000000002")).toEqual(
+    {
+      agent: standing[1],
+      kind: "existing",
+    }
   );
-  expect(take({ id: "matter_admin", projects: [] })).toBe("agt_000000000002");
-  expect(take({ id: "matter_new", projects: [] })).toBe("agt_000000000001");
 });
