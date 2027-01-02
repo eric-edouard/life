@@ -1,7 +1,9 @@
 package com.ericedouard.life.signin
 
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -27,6 +29,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.credentials.providerevents.ProviderEventsManager
 import androidx.credentials.providerevents.exception.ImportCredentialsCancellationException
@@ -35,6 +40,7 @@ import androidx.credentials.providerevents.exception.ImportCredentialsNoExportOp
 import androidx.credentials.providerevents.exception.ImportCredentialsProviderConfigurationException
 import androidx.credentials.providerevents.transfer.CredentialTypes
 import androidx.credentials.providerevents.transfer.ImportCredentialsRequest
+import com.ericedouard.life.settings.WhileInFront
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.small
@@ -72,20 +78,36 @@ internal fun loginImportSummary(outcome: ImportBatchResult, isFile: Boolean): Pa
     val skipped = outcome.skipped + cards.skipped
     val failed = outcome.failed + cards.failed
     val title = when {
-        written == 0 && failed == 0 -> if (skipped == 1) "Life already has this ${if (cards.skipped == 1) "card" else "login"}" else "Life already has them"
-        written == 0 -> "Nothing was saved"
+        written == 0 -> if (skipped == 1) "Life already has this ${if (cards.skipped == 1) "card" else "login"}" else "Life already has them"
         else -> "${loginsAndCards(outcome.saved + outcome.updated, cards.saved)} saved on this phone"
     }
     val detail = buildList {
         if (written > 0) add(if (cards.saved == 0) "Life hasn’t signed in anywhere. It asks you first." else "Life hasn’t used any of it. It asks you first.")
         if (outcome.updated > 0) add("${outcome.updated} had a newer password.")
         if (skipped > 0 && written > 0) add(if (skipped == 1) "1 was already here." else "$skipped were already here.")
-        if (failed > 0) {
-            add("$failed couldn’t be saved." + if (written == 0) " Check that a screen lock is set on this phone." else "")
-        }
+        if (failed > 0) add("$failed couldn’t be saved.")
         if (isFile) add("Delete the file now: anyone who opens it can read your passwords.")
     }.joinToString(" ")
     return title to detail
+}
+
+/** Why nothing was saved, said where he tapped Save. Null after his own Cancel. */
+internal fun saveProblem(refusal: VaultRefusal?): String? = when (refusal) {
+    VaultRefusal.Cancelled -> null
+    VaultRefusal.NoScreenLock -> "Set a screen lock, then save again."
+    VaultRefusal.TooManyTries -> "Too many tries. Lock this phone, open it, then save again."
+    null -> "Nothing was saved. Try again."
+}
+
+/** Save, or the way to a screen lock while this phone is known to have none. */
+@Composable
+internal fun SaveButton(words: String, isEnabled: Boolean, needsScreenLock: Boolean, save: () -> Unit) {
+    val context = LocalContext.current
+    if (needsScreenLock) {
+        TextButton(onClick = { context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }) { Text("Open security settings") }
+    } else {
+        TextButton(enabled = isEnabled, onClick = save) { Text(words) }
+    }
 }
 
 /** Reads at most [LoginImport.MAX_BYTES] + 1 bytes from [uri] and parses off the main thread. */
@@ -127,6 +149,15 @@ internal fun LoginImportReviewDialog(
     var selectedIds by remember { mutableStateOf(if (isFile) emptySet() else parsed.candidates.map { it.id }.toSet()) }
     var selectedCards by remember { mutableStateOf(parsed.cards.indices.toSet()) }
     var isSaving by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    var needsScreenLock by remember { mutableStateOf(false) }
+    // Back with a screen lock set: only his next tap saves.
+    WhileInFront {
+        if (needsScreenLock && savedLogins.hasScreenLock()) {
+            needsScreenLock = false
+            problem = null
+        }
+    }
 
     val labels = remember(parsed) { importAccountLabels(parsed.candidates) }
     val filteredCards = parsed.cards.indices.filter { parsed.cards[it].face.name.contains(query.trim(), ignoreCase = true) }
@@ -166,7 +197,12 @@ internal fun LoginImportReviewDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("${selectedIds.size + selectedCards.size} selected", style = small(brand.muted))
+                    // In the count's place, so nothing under it moves. Save counts them too.
+                    Text(
+                        problem ?: "${selectedIds.size + selectedCards.size} selected",
+                        Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+                        style = small(if (problem == null) brand.muted else brand.flag),
+                    )
                     TextButton(
                         enabled = !isSaving && hasFound,
                         onClick = {
@@ -200,18 +236,20 @@ internal fun LoginImportReviewDialog(
         },
         confirmButton = {
             val label = if (isSaving) "Saving…" else "Save ${loginsAndCards(selectedCandidates.size, selectedCards.size)}"
-            TextButton(
-                enabled = !isSaving && (selectedCandidates.isNotEmpty() || selectedCards.isNotEmpty()),
-                onClick = {
-                    isSaving = true
-                    scope.launch {
-                        val outcome = savedLogins.importBatch(selectedCandidates, parsed.cards.filterIndexed { index, _ -> index in selectedCards })
-                        isSaving = false
+            SaveButton(label, !isSaving && (selectedCandidates.isNotEmpty() || selectedCards.isNotEmpty()), needsScreenLock) {
+                isSaving = true
+                problem = null
+                scope.launch {
+                    val outcome = savedLogins.importBatch(selectedCandidates, parsed.cards.filterIndexed { index, _ -> index in selectedCards })
+                    isSaving = false
+                    // All of it is saved or none: with none, what he picked stays for his next tap.
+                    if (outcome.failed + (outcome.cards?.failed ?: 0) > 0) {
+                        problem = saveProblem(outcome.refusal)
+                        needsScreenLock = outcome.refusal == VaultRefusal.NoScreenLock
+                    } else {
                         onComplete(outcome)
                     }
-                },
-            ) {
-                Text(label)
+                }
             }
         },
         dismissButton = {
@@ -248,16 +286,19 @@ internal fun rememberLoginImport(savedLogins: SavedLogins, onProblem: (String?) 
     var fileWhy by remember { mutableStateOf<String?>(null) }
     var isAsking by remember { mutableStateOf(false) }
 
-    fun receive(parsed: ImportParseResult?, isFile: Boolean) = when {
-        parsed == null -> onProblem(if (isFile) "Life couldn’t read that file." else "Nothing arrived. Try again.")
-        parsed.candidates.isEmpty() && parsed.cards.isEmpty() -> onProblem(
-            when {
-                !isFile -> "None of what arrived was a website login or a valid card."
-                parsed.truncated -> "That file is too large to import."
-                else -> "No website logins were found in that file."
-            },
-        )
-        else -> arrived = parsed to isFile
+    fun receive(parsed: ImportParseResult?, isFile: Boolean) {
+        val why = when {
+            parsed == null -> if (isFile) "Life couldn’t read that file." else "Nothing arrived. Try again."
+            parsed.candidates.isNotEmpty() || parsed.cards.isNotEmpty() -> {
+                arrived = parsed to isFile
+                return
+            }
+            !isFile -> "None of what arrived was a website login or a valid card."
+            parsed.truncated -> "That file is too large to import."
+            else -> "No website logins were found in that file."
+        }
+        // For a file, the same step again, to choose another.
+        if (isFile) fileWhy = why else onProblem(why)
     }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->

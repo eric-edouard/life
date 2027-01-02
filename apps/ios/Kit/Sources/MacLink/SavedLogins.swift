@@ -116,11 +116,17 @@ public struct SavedLogin: Identifiable, Hashable, Sendable {
 
     public init(
         items: any SavedLoginItems = SystemSavedLoginItems(),
-        hasPasscode: @escaping () -> Bool = {
-            LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: nil)
-        }
+        hasPasscode: @escaping () -> Bool = { SavedLogins.deviceHasPasscode() }
     ) {
         (self.items, self.hasPasscode) = (items, hasPasscode)
+    }
+
+    /// False only on the system's own "none set": another error proves nothing missing, and the Keychain still refuses
+    /// an item without a passcode.
+    nonisolated public static func deviceHasPasscode() -> Bool {
+        var error: NSError?
+        if LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) { return true }
+        return (error as? LAError)?.code != .passcodeNotSet
     }
 
     // MARK: Pending save
@@ -289,15 +295,24 @@ public struct SavedLogin: Identifiable, Hashable, Sendable {
     /// unless the imported password is known to be newer (`ImportCandidate.isNewer`).
     /// Shares one `LAContext` across updates in the batch so Face ID prompts at most once, and stops immediately
     /// on user cancel / auth failure without prompting for remaining items.
-    public func importBatch(_ candidates: [ImportCandidate], reason: String) async -> ImportBatchResult {
+    /// `settled` hears each login that is now held here, written or already there.
+    public func importBatch(
+        _ candidates: [ImportCandidate], reason: String, settled: (ImportCandidate) -> Void = { _ in }
+    ) async -> ImportBatchResult {
         guard hasPasscode() else {
+            return ImportBatchResult(
+                saved: 0, updated: 0, skipped: 0, failed: candidates.count, refusal: .noPasscode)
+        }
+        // An unreadable Keychain is not an empty one: nothing is added over what it may hold.
+        guard let held = available() else {
             return ImportBatchResult(saved: 0, updated: 0, skipped: 0, failed: candidates.count)
         }
-        let existingById = Dictionary(list().map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let existingById = Dictionary(held.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let batchContext = LAContext()
         batchContext.localizedReason = reason
         var seen = Set<String>()
         var (saved, updated, skipped, failed) = (0, 0, 0, 0)
+        var refusal: VaultRefusal?
 
         for (index, candidate) in candidates.enumerated() {
             let existing = existingById[candidate.id]
@@ -305,6 +320,7 @@ public struct SavedLogin: Identifiable, Hashable, Sendable {
                 existing.map({ candidate.isNewer(than: $0.changedAt) }) ?? true
             else {
                 skipped += 1
+                settled(candidate)
                 continue
             }
             let status = await Self.writeStatus(
@@ -312,14 +328,16 @@ public struct SavedLogin: Identifiable, Hashable, Sendable {
                 changedAt: candidate.changedAt, replacing: existing?.ref, reason: reason, context: batchContext)
             if status == errSecSuccess {
                 if existing == nil { saved += 1 } else { updated += 1 }
+                settled(candidate)
             } else if Self.isAuthStop(status) {
                 failed += candidates.count - index
+                if status == errSecUserCanceled { refusal = .cancelled }
                 break
             } else {
                 failed += 1
             }
         }
-        return ImportBatchResult(saved: saved, updated: updated, skipped: skipped, failed: failed)
+        return ImportBatchResult(saved: saved, updated: updated, skipped: skipped, failed: failed, refusal: refusal)
     }
 
     private static func isAuthStop(_ status: OSStatus) -> Bool {
