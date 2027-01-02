@@ -114,7 +114,16 @@ class DraftEditStore(
     fun currentAnswerTarget(target: String): String =
         calendarMoves.values.firstOrNull { target.startsWith(it.first) }?.let { it.second + target.removePrefix(it.first) } ?: target
 
-    /** What a calendar's choice moved, by card, until the card changes again. */
+    /** The target `target` had before its calendar's choice: a recording that failed then waits under it. */
+    fun earlierAnswerTarget(target: String): String? =
+        calendarMoves.values.firstOrNull { target.startsWith(it.second) }?.let { it.first + target.removePrefix(it.second) }
+
+    /** Once Life took his answer, words still being written never wait there for his Undo, which opens the same version. */
+    fun answerEnded(request: AnswerRequest, state: ActionState) {
+        if (!request.leavesOpen && state.isConfirmed(isSend = false)) calendarMoves.remove(request.ref)
+    }
+
+    /** What a calendar's choice moved, by card, until the card is answered or changes again. */
     private val calendarMoves = mutableMapOf<String, Pair<String, String>>()
 
     /** The version of each card he left to choose its calendar: his words for it follow to the next one. */

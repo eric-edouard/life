@@ -203,6 +203,16 @@ extension ThreadRequests {
         return key
     }
 
+    /// The key the answer `key` had before its calendar's choice: a recording that failed then waits under it.
+    public func earlierAnswerKey(_ key: String) -> String? {
+        for (ref, move) in calendarMoves {
+            let now = ":\(move.to.utf8.count):\(move.to)"
+            guard key.hasPrefix("\(ref):answer:"), key.hasSuffix(now) else { continue }
+            return String(key.dropLast(now.count)) + ":\(move.from.utf8.count):\(move.from)"
+        }
+        return nil
+    }
+
     /// He leaves card `ref` to choose its calendar, which changes its version: what he wrote for it is still his answer.
     public func choosesCalendar(_ ref: String, cardVersion: String?) { calendarSteps[ref] = cardVersion }
 

@@ -1,11 +1,17 @@
 package com.ericedouard.life.thread
 
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import com.ericedouard.life.answers.ActionFailure
+import com.ericedouard.life.answers.ActionProof
+import com.ericedouard.life.answers.ActionState
+import com.ericedouard.life.answers.AnswerRequest
+import com.ericedouard.life.answers.AnswerResult
 import com.ericedouard.life.answers.CardAnswer
 import com.ericedouard.life.answers.DraftEditStore
 import com.ericedouard.life.dictation.ComposerOwner
 import com.ericedouard.life.dictation.Dictation
 import com.ericedouard.life.dictation.DictationHost
+import com.ericedouard.life.dictation.DictationRecoveryStore
 import com.ericedouard.life.dictation.DictationRun
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -16,10 +22,14 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 /** He dictates "Something else", then taps Choose calendar before the words are written (the iPhone's `MissingCalendarTests`). */
 class HiddenAnswerDictationTest {
+    @get:Rule val temp = TemporaryFolder()
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
     private val written = CompletableDeferred<Dictation.Written>()
     private val engine = Dictation(
@@ -133,5 +143,72 @@ class HiddenAnswerDictationTest {
             assertEquals("", words(after))
             fields.drop { true }
         }
+    }
+
+    private val recovery by lazy { DictationRecoveryStore(temp.newFolder()) }
+
+    private fun save(id: String, target: String, at: Long) =
+        recovery.begin(target, at, id).pcmFile.writeBytes(byteArrayOf(1, 2, 3))
+
+    /** A page he comes back to after the setting: nothing of the failure is left but its saved recording. */
+    private fun fieldOf(answer: CardAnswer): Dictation {
+        val engine = Dictation(
+            scope = scope,
+            begin = { error("no recording") },
+            transcribe = { Dictation.Written("Ask the coach first") },
+            isPermissionRefused = { false },
+            recoveryStore = recovery,
+        ).apply {
+            configure(Dictation.Target.Composer, suspending = false)
+            earlierRecoveryTarget = edits::earlierAnswerTarget
+        }
+        DictationHost(engine, scope, Dispatchers.Unconfined).focus(ComposerOwner.Ask(answer.ref, answer.ref), answer.target, answer.target)
+        return engine
+    }
+
+    @Test fun aFailedRecordingIsTriedAgainOnTheVersionTheCalendarMade() {
+        save("said", before.target, System.currentTimeMillis())
+        edits.choosesCalendar(before.ref, before.cardVersion)
+        cardBecomes("version-2")
+
+        assertNull("another answer", fieldOf(after.copy(option = "ask")).state.value.problem)
+        val field = fieldOf(after)
+        assertEquals("said", field.state.value.activeRecoveryId)
+        assertNull("only his tap tries it", field.state.value.landed)
+        field.fix {}
+        val landed = field.state.value.landed!!
+        assertEquals("Ask the coach first", landed.words)
+        assertEquals(after.target, landed.recoveryTarget)
+        assertFalse(field.shouldSend(landed))
+
+        cardBecomes("version-3")
+        assertNull("another change", fieldOf(after.copy(cardVersion = "version-3")).state.value.problem)
+    }
+
+    @Test fun discardingItClearsWhatWasSaidBeforeTheCalendar() {
+        val now = System.currentTimeMillis()
+        save("older", before.target, now - 1_000)
+        save("newer", before.target, now)
+        save("other", before.copy(option = "ask").target, now)
+        edits.choosesCalendar(before.ref, before.cardVersion)
+        cardBecomes("version-2")
+
+        fieldOf(after).cancel()
+        assertEquals(listOf("other"), recovery.pending().map { it.id })
+    }
+
+    @Test fun wordsLandingOnceAnsweredAreNotThereAfterUndo() {
+        val no = AnswerRequest("dec_row", listOf("no"), cardVersion = "version-2")
+        val took = ActionState.Succeeded(ActionProof.Answered(AnswerResult(ref = "dec_row", kind = "answered")))
+        leaveWhileWriting(typed = "Not yet.")
+        cardBecomes("version-2")
+        // Refused, or put off: the card still waits for him, and his words still reach it.
+        edits.answerEnded(no, ActionState.Failed(ActionFailure("No", isRetryAllowed = true)))
+        edits.answerEnded(AnswerRequest.later("dec_row"), took)
+        assertEquals(before.target, edits.earlierAnswerTarget(after.target))
+
+        edits.answerEnded(no, took)
+        wordsLand()
+        assertEquals("what he had written stays", "Not yet.", words(after))
     }
 }

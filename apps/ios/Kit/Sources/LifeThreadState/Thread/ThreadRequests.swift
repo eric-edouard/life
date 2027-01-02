@@ -56,7 +56,8 @@ public final class ThreadRequests {
     var heldAnswers: [String: String] = [:]
     /// The version of each card he left to choose its calendar: his words for it follow to the next one.
     var calendarSteps: [String: String] = [:]
-    /// The versions a calendar's choice took each card between, until it changes again: words still being written follow.
+    /// The versions a calendar's choice took each card between, until it is answered or changes again: words still being
+    /// written follow.
     var calendarMoves: [String: (from: String, to: String)] = [:]
     /// What he wrote in a draft that went meanwhile, by chat: shown over its composer to copy, never put in it.
     public internal(set) var strandedEdits: [ChatPageTarget: String] = [:]
