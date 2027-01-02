@@ -17,6 +17,7 @@ import { indexFileOf } from "../../memory/matters/matter-index";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import { OWNER_REQUESTS_VERSION } from "../../memory/owner-requests/submitted-request-events";
 import { CORRECTIONS, MATTER_LOG } from "../../memory/store/memory-paths";
+import type { WaitFilter } from "../../records/registered-agent";
 import {
   draftCardFixture,
   pickedFixture,
@@ -84,7 +85,7 @@ const claimed = () => {
     o: {
       matter?: string;
       openedBy?: "owner" | "agent_service";
-      waits?: unknown[];
+      waits?: WaitFilter[];
     } = {}
   ): AssignmentRow => {
     run(
@@ -148,8 +149,8 @@ const textOf = async (
 // given the main session, and drafted over his discarded draft.
 test("a worker sees another assignment on its chat, the card others drafted, what became of it and his words making it, steered ones too", async () => {
   const { assignment, db, entry, own, run } = claimed();
-  assignment("asg_other", { waits: [{ chat: CHAT, type: "message.arrived" }] });
-  assignment("asg_far", { waits: [{ chat: "!far", type: "message.arrived" }] });
+  assignment("asg_other", { waits: [{ chat: CHAT }] });
+  assignment("asg_far", { waits: [{ chat: "!far" }] });
   const handed = entry(3, "Follow up with Ana on the boiler");
   const far = entry(4, "Something about the far chat");
   for (const [asked, to] of [
@@ -216,7 +217,7 @@ test("a wait on the person a reply matter names is the same subject; an assignme
   expect(await textOf(db, lone, [card("dec_a", 8)], "full")).toBe("");
   expect(await textOf(db, own, [], "full")).toBe("");
   assignment("asg_person", {
-    waits: [{ person: "test-ana", type: "message.arrived" }],
+    waits: [{ person: "test-ana" }],
   });
   expect(await textOf(db, own, [], "full")).toContain('"person":"test-ana"');
 });
@@ -437,16 +438,16 @@ test("out-of-scope and unauthorized stranger-originated siblings and their cards
   ]);
   assignment("asg_vis", {
     matter: visibleMatter,
-    waits: [{ chat: CHAT, type: "message.arrived" }],
+    waits: [{ chat: CHAT }],
   });
   assignment("asg_restricted", {
     matter: restrictedMatter,
-    waits: [{ chat: CHAT, type: "message.arrived" }],
+    waits: [{ chat: CHAT }],
   });
   assignment("asg_stranger", {
     matter: strangerMatter,
     openedBy: "agent_service",
-    waits: [{ chat: CHAT, type: "message.arrived" }],
+    waits: [{ chat: CHAT }],
   });
   setSettings({
     agentService: {

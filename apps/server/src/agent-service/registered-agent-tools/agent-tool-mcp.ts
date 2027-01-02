@@ -1,7 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
-import { rolePolicyOf } from "../../agent-service-reads/agent-role-policy";
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
 import {
   agentOf,
@@ -30,7 +29,11 @@ import { mainSessionToolsOf } from "./main-session-tools";
 import { outsideWorkToolsOf } from "./outside-work-tools";
 import { peerToolsOf } from "./peer-tools";
 import type { RegisteredAgentTool } from "./registered-agent-tool";
-import { agentToolRoleOf, ANY_TURN } from "./registered-agent-tool";
+import {
+  agentToolRoleOf,
+  agentReadsScopeOf,
+  ANY_TURN,
+} from "./registered-agent-tool";
 import { refuseAgentToolCall } from "./turn-refusal";
 import { workToolsOf } from "./work-tools";
 
@@ -88,15 +91,13 @@ export function readsServerOf(
 ) {
   const agent = agentOf(agentService.db, id);
   const role = agentToolRoleOf(agent, grant?.power);
-  const policy = rolePolicyOf(agent?.role);
-  if (policy?.readsScope === "lookups_only")
+  const scope = agentReadsScopeOf(agent);
+  if (scope === "lookups_only")
     return buildServer("reads", { onlyLifeLookups: true });
   const server = buildServer("reads", {
     agentRole: role,
     ...(role === "main" ? { isMainSession: true } : {}),
-    ...(policy?.readsScope === "narrow"
-      ? { excludeTools: NARROW_ROLE_EXCLUDED_READS }
-      : {}),
+    ...(scope === "narrow" ? { excludeTools: NARROW_ROLE_EXCLUDED_READS } : {}),
     // The setup list is for the turns that can act on the computer.
     ...(role === "reader" ? { excludeTools: ["read_integrations"] } : {}),
   });

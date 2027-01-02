@@ -2484,13 +2484,13 @@
   },
   {
     "after": [
-      "[\"--draft-replies\",\"--email\",\"--engine\",\"--language\",\"--name\",\"--never-sleep\",\"--phone\"]"
+      "[\"--agent-access\",\"--draft-replies\",\"--email\",\"--engine\",\"--language\",\"--name\",\"--never-sleep\",\"--phone\"]"
     ],
     "before": [
       "[\"--email\",\"--engine\",\"--language\",\"--name\",\"--phone\"]"
     ],
     "key": "const:INIT_FLAGS",
-    "ruling": "Owner requested configurable, preselected always-on power at onboarding on 21 Dec 2026. Windows setup passes that choice to init with --never-sleep true or false (#4437). Owner requested a first-run Draft my replies choice on 31 Dec 2026. Setup can pass --draft-replies true or false."
+    "ruling": "Owner requested configurable, preselected always-on power at onboarding on 21 Dec 2026. Windows setup passes that choice to init with --never-sleep true or false (#4437). Owner requested a first-run Draft my replies choice on 31 Dec 2026. Setup can pass --draft-replies true or false. Owner chose Full Access or Ask me first at setup on 2 Jan 2027 (plan/2027-01-02-ask-me-first.md). Windows passes --agent-access to init (#7188)."
   },
   {
     "after": null,

@@ -196,6 +196,16 @@ const ANSWERS: Record<string, Answer> = {
     "received",
     "received",
   ],
+  "runtime_approval.continued": [
+    "at once",
+    "answer",
+    "answer",
+    1,
+    false,
+    false,
+    "",
+    "received",
+  ],
   "work.reported": ["at once", "event", "event", null, false, false, "", ""],
   "requestForOwner.answered": [
     "at once",
@@ -286,6 +296,7 @@ const queued = async (event: {
       s.id,
       event.name,
       JSON.stringify({
+        ...(event.name === "work.reported" ? { entry: 1, at: ahead(0) } : {}),
         from: "asg_test",
         matter: "mat_test",
         why: "watch",

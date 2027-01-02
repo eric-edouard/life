@@ -720,7 +720,16 @@ test("a model call has no tools, no MCP, no settings, no secrets, and runs in an
   // The allowed names carry no secret, whatever the system adds to them.
   const allowed = MODEL_ENV;
   expect(allowed.filter((k) => SECRETISH.test(k))).toEqual([]);
-  for (const key of Object.keys(claude.env)) {
+  const {
+    CLAUDE_CODE_AUTO_CONNECT_IDE,
+    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC,
+    ENABLE_CLAUDEAI_MCP_SERVERS,
+    ...claudeEnv
+  } = claude.env;
+  expect(CLAUDE_CODE_AUTO_CONNECT_IDE).toBe("0");
+  expect(CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC).toBe("1");
+  expect(ENABLE_CLAUDEAI_MCP_SERVERS).toBe("false");
+  for (const key of Object.keys(claudeEnv)) {
     expect(allowed).toContain(key);
   }
   const codexAllowed = [...allowed, "CODEX_HOME"];

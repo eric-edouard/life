@@ -11,6 +11,7 @@ import {
   cardMoved,
   noLongerOpen,
   notDone,
+  refusalDetailOf,
 } from "../../core/refused";
 import { readSettings } from "../../core/settings";
 import type { SentFrom } from "../asks/draft";
@@ -435,7 +436,7 @@ export async function answerSubmittedRequest(
           atNow.getTime() >=
             Date.parse(card.schedule.sendAt) + SCHEDULED_SEND_WINDOW_MS)
       ) {
-        throw notDone(MISSED_SCHEDULED_SEND.replace(/^not sent: /, ""));
+        throw notDone(refusalDetailOf(MISSED_SCHEDULED_SEND));
       }
       // Only a Face ID check is answered while held: his phone's Ask Life confirms it inline before it is ever shown.
       if (

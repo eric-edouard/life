@@ -59,10 +59,7 @@ export const DESIGN_TOOLS = [
     name: "read_design_catalog",
     run: ({ ifNot }, caller) => {
       const catalog = designCatalogAt().read();
-      if (
-        caller.server.mode === "reads" &&
-        caller.server.isMainSession === true
-      ) {
+      if (caller.server.isMainSession === true) {
         const definitions = designListOf(catalog.basics);
         const version = sha256Hex(
           JSON.stringify([catalog.version, definitions])

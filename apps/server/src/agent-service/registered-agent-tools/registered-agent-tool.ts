@@ -1,6 +1,9 @@
 import type { z } from "zod";
 
-import { supportsIsolatedRole } from "../../agent-service-reads/agent-role-policy";
+import {
+  rolePolicyOf,
+  supportsIsolatedRole,
+} from "../../agent-service-reads/agent-role-policy";
 import type {
   AgentRow,
   AssignmentRow,
@@ -79,9 +82,12 @@ export const agentToolRoleOf = (
   return power === "reads" ? "reader" : "worker";
 };
 
+export const agentReadsScopeOf = (a: AgentRow | null) =>
+  rolePolicyOf(a?.role)?.readsScope;
+
 /** Whether agent `a` may use its reads door alone, and only on a thread opened with lookup: the side chat. */
 export const isReadsDoorOnly = (a: AgentRow | null): boolean =>
-  a?.role === "plugin_chat";
+  agentReadsScopeOf(a) === "lookups_only";
 
 /** Whether agent `a` may use isolated tools, and whether it receives read-only agent context tools. */
 export const isolatedToolRoleOf = (
