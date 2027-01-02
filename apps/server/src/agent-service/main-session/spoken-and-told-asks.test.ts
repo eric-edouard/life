@@ -89,6 +89,7 @@ import {
 import { readSpokenEvidence } from "./spoken-evidence";
 import {
   answerEntry,
+  askEntryOf,
   endEntryWith,
   isRequestClosed,
   openEntry,
@@ -2445,6 +2446,60 @@ describe("hey-life-send-tap: his tap sends a wake's live words once", () => {
       expect(row?.value).toBe(preGreeting);
       // Wake ownership stays strictly on wakeStart, independent of pre-greeting speechStart.
       expect(wakeEntryOf(d.s.agentService.db, wakeStart, tapEnd)).toBe(entryId);
+    } finally {
+      pushes.mockRestore();
+      heyLife.mockRestore();
+    }
+  });
+
+  test("wakeEntryOf ignores wordless markedWakeEnd refusals so an owner Send tap on kept preview words still runs", async () => {
+    const d = agentServiceOf();
+    const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
+    const heyLife = spyOn(push, "notifyLiveActivity").mockResolvedValue(true);
+    try {
+      const wakeMs = Date.now() - 25_000;
+      const wakeStart = new Date(wakeMs).toISOString();
+      const tapEnd = new Date(wakeMs + 3_000).toISOString();
+      n += 1;
+      const refusal = ask(
+        { at: wakeStart, quote: "", ref: `wake:job-mwe-${n}` },
+        {
+          agent: AGENT_SERVICE_ID,
+          confidence: "none",
+          markedWakeEnd: "noRequest",
+          turnRefs: [`job-mwe-${n}:0@${wakeStart}`],
+          wakeStart,
+        },
+        "watch",
+        "marked wake ended: noRequest",
+        wakeMs + 16_000,
+        { arrived: new Date(wakeMs + 16_000).toISOString(), ended: tapEnd }
+      );
+      await receiveSpokenAndForwardedOwnerAsks(d.s.agentService);
+      await settle();
+      expect(askEntryOf(d.s.agentService.db, refusal.id)?.error).toBeTruthy();
+
+      // A wordless markedWakeEnd refusal never ran a request, so wakeEntryOf must not block the owner's Send tap.
+      expect(
+        wakeEntryOf(d.s.agentService.db, wakeStart, tapEnd)
+      ).toBeUndefined();
+
+      const pending = askLife(
+        d.s.agentService,
+        {
+          key: `tap-after-mwe-${n}`,
+          speechStart: wakeStart,
+          wakeStart,
+          words: "Hey Life, start a call",
+          wroteAt: tapEnd,
+        },
+        () => undefined
+      );
+      const ref = await d.toldMain(1);
+      d.s.fake.hear(ref, { kind: "words", text: "Starting a call now." });
+      d.s.fake.exit(ref, true);
+      const answer = await pending;
+      expect(answer.kind).toBe("reply");
     } finally {
       pushes.mockRestore();
       heyLife.mockRestore();

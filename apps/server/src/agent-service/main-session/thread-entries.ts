@@ -298,6 +298,9 @@ export function wakeEntryOf(
     return (
       a !== undefined &&
       !a.isPress &&
+      a.markedWakeEnd === undefined &&
+      a.refusedTurn === undefined &&
+      a.isRefusal !== true &&
       ((followUpStart === undefined &&
         a.wakeStart !== undefined &&
         isSameWake(Date.parse(a.wakeStart), start)) ||

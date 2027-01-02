@@ -391,6 +391,8 @@ export function spokenAsksOf(
     string,
     {
       isPress: boolean;
+      /** True for a wordless voice refusal (never ran a request), even if its turn was already deleted. */
+      isRefusal?: true;
       /** The recording its first turn is in. */
       jobId?: string;
       /** Why a wake his phone marked ended with no ask of his words. */
@@ -418,7 +420,8 @@ export function spokenAsksOf(
           : undefined);
       const speechStart = a.instruction?.at;
       const speechEnd = a.timing?.ended;
-      const refused = isVoiceRefusalAsk(a, { includeContinuations: true })
+      const isRefusal = isVoiceRefusalAsk(a, { includeContinuations: true });
+      const refused = isRefusal
         ? voiceRefusalWakeTurnOf(a, turnsOfJob)
         : undefined;
       const jobId = parseTurnRef(a.instruction?.ref ?? "")?.jobId;
@@ -445,6 +448,7 @@ export function spokenAsksOf(
           : undefined;
       asks.set(a.id, {
         isPress: a.after.trigger === "press",
+        ...(isRefusal ? { isRefusal: true as const } : {}),
         ...(jobId !== undefined ? { jobId } : {}),
         ...(typeof a.after.markedWakeEnd === "string"
           ? { markedWakeEnd: a.after.markedWakeEnd }
