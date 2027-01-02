@@ -261,7 +261,11 @@ const answerSignedIn = async (
  * Answers card `ref` once signed in as `held`, and keeps the sign-in he chose to; a card he answered or that closed
  * meanwhile closes its browser, and the refusal stands.
  */
-const finishSignIn = async (ref: string, held: HeldSession): Promise<void> => {
+const finishSignIn = async (
+  ref: string,
+  held: HeldSession,
+  via: Extract<Answered["via"], "auto" | "connector"> = "connector"
+): Promise<void> => {
   const {
     autoGeneration,
     cardVersion,
@@ -287,11 +291,7 @@ const finishSignIn = async (ref: string, held: HeldSession): Promise<void> => {
       sessions.delete(ref);
       await session.close();
     }
-    await answerSignedIn(
-      ref,
-      cardVersion,
-      autoGeneration !== undefined ? "auto" : "connector"
-    );
+    await answerSignedIn(ref, cardVersion, via);
     if (keptIn !== undefined) {
       await keptProfiles.activate(keptIn);
     }
@@ -607,7 +607,7 @@ const signInOnCard = async (
     if (closeOpening) opening.delete(closeOpening);
     if (closeOpeningAuto) openingAuto.delete(closeOpeningAuto);
     if (held.state === "signedIn") {
-      await finishSignIn(ref, held);
+      await finishSignIn(ref, held, isAuto ? "auto" : "connector");
     } else {
       trackWaitingSignIn(ref, held);
     }

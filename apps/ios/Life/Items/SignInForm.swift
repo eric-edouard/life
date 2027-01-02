@@ -55,6 +55,7 @@ struct SignInForm: View {
 
     @State private var flow: SiteSignIn.Flow = SiteSignIn.Flow()
     @State private var browserTurn: BrowserTurn.Flow = BrowserTurn.Flow()
+    @State private var didApplyWaiting = false
     @State private var account: String?
     @State private var password: String = ""
     @State private var code: String = ""
@@ -100,14 +101,16 @@ struct SignInForm: View {
         .onAppear {
             // Once: back from another tab (a code read elsewhere), what he typed and where he was stay.
             if paired == nil { paired = life.pairedLife }
-            if let waiting, flow.step == .login, !flow.isBusy, !flow.isDone {
+            if !didApplyWaiting, let waiting, flow.step == .login, !flow.isBusy, !flow.isDone {
+                didApplyWaiting = true
                 flow.finish(answer: waiting, from: .login)
             } else if flow.beginOnAppear(initialMatchID: initialMatch?.id) != nil, let initialMatch {
                 signIn(with: initialMatch)
             }
         }
         .onChange(of: waiting) {
-            if let waiting, flow.step == .login, !flow.isBusy, !flow.isDone {
+            if !didApplyWaiting, let waiting, flow.step == .login, !flow.isBusy, !flow.isDone {
+                didApplyWaiting = true
                 flow.finish(answer: waiting, from: .login)
             }
         }

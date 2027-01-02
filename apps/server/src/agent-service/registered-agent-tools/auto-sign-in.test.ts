@@ -18,6 +18,7 @@ import { clearOnePasswordCache } from "../../host/site-sign-in/one-password-vaul
 import {
   closeAutoSignInSessions,
   closeOnePasswordSessions,
+  enterCodeByHisWord,
   setAutoSignInByHisWord,
   signInAutomatically,
   signInWithOnePasswordByHisWord,
@@ -638,5 +639,41 @@ describe("Sign in without asking: matching, one attempt, via:'auto', switch-off 
     expect(res.outcome).toBe("skipped");
     expect(tried.length).toBe(beforeTried);
     expect(answerOf(id)).toBeUndefined();
+  });
+
+  test("owner completing a resumed auto-sign-in code step records via:'connector' so the waiting worker wakes", async () => {
+    const { runner } = makeFakeOp();
+    const app = admittedApp(runner);
+    await req(app, "POST", "/vault/1password/connect", "phone", {
+      token: TOKEN,
+    });
+    await setAutoSignInByHisWord(true, runner);
+
+    setVaultSiteHook(async () => ({
+      outcome: "codeNeeded",
+      session: {
+        approveRedirect: async () => ({ outcome: "refused", why: "no" }),
+        close: async () => undefined,
+        confirmAccount: async () => false,
+        currentOrigin: async () => "https://accounts.example.com",
+        enterCode: async () => ({ outcome: "signedIn", why: "Signed in" }),
+        handleCaptcha: async () => ({ outcome: "refused", why: "no" }),
+        origin: "https://accounts.example.com",
+        page: {} as never,
+      },
+      why: "Enter the 6-digit code.",
+    }));
+
+    const id = await askedSignIn("v4", SITE);
+    const autoRes = await signInAutomatically(
+      { cardVersion: await versionOf(id), ref: id },
+      runner
+    );
+    expect(autoRes.outcome).toBe("codeNeeded");
+
+    const codeRes = await enterCodeByHisWord({ code: "123456", ref: id });
+    expect(codeRes.outcome).toBe("signedIn");
+    expect(answerOf(id)).toStrictEqual(["sign-in"]);
+    expect(readAll().get(id)?.answer?.via).toBe("connector");
   });
 });
