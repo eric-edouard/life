@@ -1558,6 +1558,7 @@ describe("D4 independent AI readiness follows effective agent selection", () => 
 
 describe("move-life post-restore screen handoff and welcome fork UX", () => {
   it("keeps computer_screen in live until both screen uses are on and the screen's words can be read", () => {
+    expect(S.screenUses).toEqual(["find", "phone"]);
     S.app = { started: true };
     S.settings = {};
     S.screenAccess = { accessibility: "done" };

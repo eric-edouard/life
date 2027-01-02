@@ -186,6 +186,19 @@ const answer = async (page: Page, label: RegExp | string): Promise<void> => {
   await go.click();
 };
 
+/** Screen access follows AI in first-run setup: answer each use with "Not now" so both stay off. */
+const passScreen = async (page: Page): Promise<void> => {
+  for (const use of [
+    "Find anything you saw",
+    "Use this computer from your phone",
+  ]) {
+    await heading(page, use);
+    const skip = page.locator("#skip:enabled", { hasText: "Not now" });
+    await skip.waitFor({ state: "visible", timeout: STEP_MS });
+    await skip.click();
+  }
+};
+
 /** Messaging comes after Sources: no network is connected here, so its own answer moves on. */
 const passMessaging = async (page: Page): Promise<void> => {
   await heading(page, "Any messaging apps?");
@@ -588,7 +601,10 @@ try {
   await later.click();
   metrics.userInterventions += 1;
 
-  // 4. Apps and backup come between AI and Pair. "Set up later" on Sources goes to Backup, which leaves by itself
+  // 3b. Screen access follows AI in first-run setup; decline both uses for this automated run.
+  await passScreen(tab);
+
+  // 4. Apps and backup come between screen access and Pair. "Set up later" on Sources goes to Backup, which leaves by itself
   // when this PC has no cloud folder.
   await heading(tab, "What should Life read?");
   await settle(tab, "4-apps");

@@ -4,6 +4,7 @@ import {
   chmodSync,
   closeSync,
   existsSync,
+  linkSync,
   mkdirSync,
   mkdtempSync,
   openSync,
@@ -895,8 +896,12 @@ describe.skipIf(!WINDOWS)("Windows NTFS EFS integration", () => {
       for (let b = 0; b < buckets; b += 1) {
         const sub = join(dir, `b${b}`);
         mkdirSync(sub);
-        for (let i = 0; i < perBucket; i += 1) {
-          writeFileSync(join(sub, `f${i}`), "");
+        // Hard links: the sweep checks every path all the same, and NTFS makes them far faster than encrypted files
+        // (100,000 of those took over 4 minutes). NTFS allows 1,024 names per file.
+        const first = join(sub, "f0");
+        writeFileSync(first, "");
+        for (let i = 1; i < perBucket; i += 1) {
+          linkSync(first, join(sub, `f${i}`));
         }
       }
       const sweep = runWindowsStorageEncryption({

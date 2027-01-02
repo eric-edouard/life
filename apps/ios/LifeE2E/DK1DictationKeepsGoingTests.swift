@@ -33,7 +33,7 @@ import XCTest
     }
 
     internal func testItGoesOnOverTheOtherTabs() {
-        dictating("U1")
+        dictating("DK1")
         XCTAssertFalse(bar.exists, "Life's own field says it")
         tap(AID.messagingTab)
         appears(bar, "the bar over Messaging")
@@ -46,7 +46,7 @@ import XCTest
     }
 
     internal func testStoppedFromAChatItsWordsWaitInLifesChat() {
-        dictating("U1")
+        dictating("DK1")
         tap(AID.messagingTab)
         tap(AID.chatRow)
         let composer = app.textFields.matching(identifier: AID.chatComposer).firstMatch
@@ -60,8 +60,29 @@ import XCTest
         vanishes(text("In Life’s chat"), "the bar")
     }
 
+    /// Regression: the chat he had left open was not heard, and the bar stood on its composer.
+    internal func testTheBarStandsOverAChatLeftOpen() {
+        app.launchEnvironment["E2E_COMPOSER_WORDS"] = Self.words
+        launch("DK1")
+        tap(AID.messagingTab)
+        tap(AID.chatRow)
+        let composer = app.textFields.matching(identifier: AID.chatComposer).firstMatch
+        appears(composer, "the chat's composer")
+        for _ in 1...2 {
+            tap(AID.lifeTab)
+            tapAtRest(dictate)
+            appears(stop, "stop key")
+            tap(AID.messagingTab)
+            appears(bar, "the bar")
+            comesToRest(bar)
+            XCTAssertLessThanOrEqual(bar.frame.maxY, composer.frame.minY, "over the composer")
+            tapAtRest(stop)
+            vanishes(text("In Life’s chat"), "the bar")
+        }
+    }
+
     internal func testSentFromAnotherPageWithoutLeavingIt() {
-        dictating("U1")
+        dictating("DK1")
         tap(AID.messagingTab)
         appears(bar, "the bar")
         tapAtRest(app.buttons["Send"].firstMatch)
@@ -74,7 +95,7 @@ import XCTest
     }
 
     internal func testItGoesOnUnderAPageWithItsOwnField() {
-        dictating("U1", after: "For Ana:")
+        dictating("DK1", after: "For Ana:")
         app.buttons.containing(NSPredicate(format: "label CONTAINS %@", "Calling the repair shop")).firstMatch.tap()
         appears(text("Mend Gran's watch"), "its matter's page")
         appears(bar, "the bar over the page's own field")
@@ -96,7 +117,7 @@ import XCTest
 
     /// A second dictation takes the microphone: the first one's words are written and wait in Life's chat.
     internal func testAnotherDictationLeavesTheFirstOnesWordsInLifesChat() {
-        dictating("U1")
+        dictating("DK1")
         tap(AID.searchTab)
         tapAtRest(dictate)
         appears(stop, "the search is heard")
