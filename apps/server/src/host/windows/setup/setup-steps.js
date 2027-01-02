@@ -388,11 +388,24 @@ export function createStepsUI(ctx) {
         access.app?.started === false && startup !== undefined
           ? `<div class="tile"><div class="kv"><span>Life’s setup folder</span><b>Can save files</b></div><div class="kv"><span>Start at sign-in</span><b>${login}</b></div></div>`
           : "";
+      const encryption =
+        /** @type {{app?: { storageEncryption?: { state: string, cannotEncrypt?: string } }}} */ (
+          /** @type {unknown} */ (S)
+        ).app?.storageEncryption;
+      const encrypted =
+        encryption?.state !== "off" && encryption?.state !== "on"
+          ? ""
+          : `<div class="say">${esc(
+              encryption.state === "off"
+                ? (encryption.cannotEncrypt ??
+                    "Life’s files aren’t encrypted yet. Life does it by itself after your first backup.")
+                : "Life’s files are encrypted. If Windows asks you to back up your encryption key, you can close it. Life keeps a copy."
+            )}</div>`;
       const report =
         moveState.app?.phonePaired === true
           ? ""
           : `<div><label class="toggle-row">Share setup progress<input class="switch" type="checkbox" role="switch" data-setup-report${access.busy || reporting.reportSaving ? " disabled" : ""}${reportChecked && !reporting.reportFailed ? " checked" : ""}></label><div class="toggle-note">If setup gets stuck, Life’s developer sees which step and can fix it for the next person. Runs from Start until your phone is paired. Sends steps, outcomes and wait times through PostHog EU, which sees your IP address and a random ID. Never your answers or accounts.</div>${reportErr}</div>`;
-      return `${mark()}<h2 class="q">Welcome to Life</h2><p class="lead">Life keeps your memory on this PC. You can review sharing in Settings → Privacy.</p>${report}<div class="tile"><div class="kv"><span>This PC</span><b>${esc(pc?.line ?? (pc === false ? "Couldn’t read this PC" : "Reading this PC…"))}</b></div>${pcBody}</div>${checks}${welcomeMoveHtml(moveState)}`;
+      return `${mark()}<h2 class="q">Welcome to Life</h2><p class="lead">Life keeps your memory on this PC. You can review sharing in Settings → Privacy.</p>${report}<div class="tile"><div class="kv"><span>This PC</span><b>${esc(pc?.line ?? (pc === false ? "Couldn’t read this PC" : "Reading this PC…"))}</b></div>${pcBody}${encrypted}</div>${checks}${welcomeMoveHtml(moveState)}`;
     },
     computer_screen: () => /** @type {() => string} */ (computerScreenPage)(),
     move: () =>

@@ -46,13 +46,29 @@ const readAsPhone = async (carriesOut?: unknown, ifNot?: string) => {
   return { ...read, card: read.requestsForOwner?.[0], text };
 };
 
+test("a Mac encrypted from its first launch is asked once to stop its password window, only with a phone", async () => {
+  const on = () => ({ state: "on", asksAtRestart: true });
+  const room = () => Promise.reject(new Error("nothing is copied"));
+  const cards = () =>
+    [...readAll().values()].filter((card) =>
+      card.options.some((o) => o.label === "Stop asking")
+    );
+  await offerEncryption(on, room, () => false);
+  expect(cards()).toHaveLength(0);
+  await offerEncryption(on, room, () => true);
+  await offerEncryption(on, room, () => true);
+  expect(cards()).toHaveLength(1);
+  await offerEncryption(() => ({ state: "on" }));
+  expect(cards()[0]?.withdrawn).toBeDefined();
+});
+
 test("the one offer opens settings only, and encryption settles it", async () => {
   const off = () => ({ state: "off", canEncrypt: true });
   const room = () => Promise.resolve(true);
   const noRoom = () => Promise.resolve(false);
   const cards = () =>
     [...readAll().values()].filter((card) =>
-      card.options.some((o) => o.id === "open_encryption")
+      card.options.some((o) => o.label === "Encrypt")
     );
   await offerEncryption(() => ({ state: "off" }));
   expect(cards()).toHaveLength(0);

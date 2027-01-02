@@ -84,6 +84,10 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
         public let reason: String?
         public let mac: Bool?
         public let canEncrypt: Bool?
+        /// Encrypted, but the Mac shows a password window after each restart until the phone approves once.
+        public let asksAtRestart: Bool?
+        /// Why this computer can never encrypt, in the words to show.
+        public let cannotEncrypt: String?
         public let swappedAt: Int64?
         public let originalBytes: Int64?
         public let missingBytes: Int64?
