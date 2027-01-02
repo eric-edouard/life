@@ -63,10 +63,13 @@ const newestOf = async () =>
  * each source's read state. No Google, voice server or AI reads, so a process that only needs the networks calls no
  * one else.
  */
-export async function readNetworkIntegrationReads(now: Date) {
+export async function readNetworkIntegrationReads(
+  now: Date,
+  readBridges = latestBridgeChecks
+) {
   const [failingStores, bridgeChecks, newest, mac] = await Promise.all([
     cached("failing", 15_000, async () => new Map(await archiveFailing())),
-    latestBridgeChecks(),
+    readBridges(),
     newestOf(),
     // What each source still lacks and Full Disk Access: each a disk read, so read once per window.
     cached("integration mac", 5000, () => {
@@ -101,10 +104,13 @@ export async function readNetworkIntegrationReads(now: Date) {
 }
 
 /** What the integration facts read, each cached (the snapshot's reads hold the same, under the same cache keys). */
-export async function readIntegrationReads(now: Date) {
+export async function readIntegrationReads(
+  now: Date,
+  readBridges = latestBridgeChecks
+) {
   const revision = readGoogleConsentRevision();
   const [network, life, turn, google] = await Promise.all([
-    readNetworkIntegrationReads(now),
+    readNetworkIntegrationReads(now, readBridges),
     cached("voice-server", 30_000, () => safe(readVoiceServerStatus)),
     cached("turn", 3000, () => safe(newestTurn)),
     // Never write `gog-accounts.json` from a read-only integrations probe.

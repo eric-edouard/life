@@ -22,6 +22,7 @@
     "why": "Open Messages on your computer and sign in."
   },
   {
+    "openStep": "permission:full_disk_access",
     "group": "sources",
     "icon": "imessage",
     "id": "source:imessage",

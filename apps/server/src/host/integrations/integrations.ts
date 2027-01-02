@@ -3,7 +3,11 @@
 
 import { existsSync } from "node:fs";
 
-import { cached, cachedNonBlockingState } from "../../core/cached";
+import {
+  cached,
+  cachedNonBlockingState,
+  forgetCached,
+} from "../../core/cached";
 import { clock, daysBefore, MIN } from "../../core/clock";
 import type { Engine } from "../../core/engine";
 import { isOn } from "../../core/outputs";
@@ -34,9 +38,14 @@ import type { Network } from "../../sources/shared/networks";
 import { NETWORKS } from "../../sources/shared/networks";
 import type { IntegrationTerms } from "../../wire/integration";
 import { takesOwnKeys } from "../bridges/app-keys";
+import {
+  bridgeChecksNow,
+  type latestBridgeChecks,
+} from "../bridges/bridge-check";
 import { readPairedApps } from "../connector/oauth-store";
 import { wantsSignIn } from "../health/networks-to-sign-in";
 import { safe } from "../health/safe-read";
+import { hostPlatform } from "../platform/host-platform";
 import { voiceStatus } from "../processes/voice";
 import type { HoldingSource } from "./backfill-estimate";
 import { backfillEstimateOf, readBackfillState } from "./backfill-estimate";
@@ -65,7 +74,7 @@ import {
   requirementOf,
 } from "./integration-facts";
 import type { IntegrationFacts } from "./integration-health";
-import { googleMissingOf } from "./integration-health";
+import { googleProblemOf } from "./integration-health";
 import type { HowFarBack, Integration } from "./integration-types";
 import { pendantChoiceOf } from "./integration-types";
 import { networkSetupOf } from "./network-setup";
@@ -349,7 +358,10 @@ export const networkIntegrationsOf = (
           ...(setup === "offered" && { canAddFromPhone: true }),
           ...(reads.bridgeFiles?.has(n.name) === true && { canRemove: true }),
           bridgeLinked: b?.signedIn === true,
-          facts,
+          facts:
+            setup === "offered" && facts.kind === "source"
+              ? { ...facts, canAddFromPhone: true }
+              : facts,
           group: "messaging",
           icon: n.name,
           id: `network:${n.name}`,
@@ -365,6 +377,7 @@ export const networkIntegrationsOf = (
   );
 
 export interface IntegrationsDeps {
+  readBridges?: typeof latestBridgeChecks;
   /** Optional read of what memory holds per source (default `readMemoryHoldings`). */
   readMemoryHoldings?: () => Map<string, Holding> | null;
   /** Optional AI engine readiness probe (default keeps cached `readEngineCheck`). */
@@ -393,6 +406,16 @@ const readVoiceStatusFor = (
     ? cached("voice", 15_000, () => voiceStatus())
     : deps.voiceStatus();
 
+/** Before advising on setup, bypass stale setup-window probes. Google checks already follow consent revisions. */
+export const readAgentIntegrations = () => {
+  forgetCached("integration mac");
+  return integrationsNow(clock(), {
+    readBridges: bridgeChecksNow,
+    readEngineCheck,
+    voiceStatus,
+  });
+};
+
 /**
  * Every integration now, in the order a user meets them: the AI, voice, Google, each source on this system, payments
  * while they are on, then each messaging network. Served to the host app's setup window and the phone.
@@ -408,7 +431,7 @@ export async function integrationsNow(
   const from = settings().backfillFrom;
   const [reads, engineCheck, portraitCheck, state, paused, paymentsRead, v] =
     await Promise.all([
-      readIntegrationReads(now),
+      readIntegrationReads(now, deps.readBridges),
       readEngineCheckFor(engine, deps),
       portraitEngine === engine
         ? undefined
@@ -475,12 +498,10 @@ export async function integrationsNow(
   const voiceAnswering = "answering" in v && v.answering === true;
   const voice = integrationOf({
     facts: {
-      answering: voiceAnswering && speechNeedsSetup === undefined,
+      answering: voiceAnswering,
       kind: "voice",
-      line:
-        voiceAnswering && speechNeedsSetup !== undefined
-          ? speechNeedsSetup
-          : v.line,
+      line: v.line,
+      speechNeedsSetup,
       on: !!voiceSource && reads.on.has(voiceSource.name),
       requirements: [],
     },
@@ -490,11 +511,10 @@ export async function integrationsNow(
     name: "Voice",
     terms: VOICE_TERMS,
   });
-  const missing = googleMissingOf(reads.google, reads.accountsShortOfGrant);
   const google = integrationOf({
     facts: {
       kind: "google",
-      missing,
+      ...googleProblemOf(reads.google, reads.accountsShortOfGrant),
       on: isGoogleSet(reads.on),
       requirements: GOOGLE_TERMS.requirements.map((x) =>
         requirementOf(x, "google", reads)
@@ -537,6 +557,7 @@ export async function integrationsNow(
     currentSettings.aiDeferred
       ? {
           ...ai,
+          ...(hostPlatform.setupPage("ai") && { openStep: "ai" }),
           name: "AI account",
           icon: "ai",
           state: "off",

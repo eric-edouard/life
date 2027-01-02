@@ -4,10 +4,12 @@ import { providerStatusOf } from "../../models/llm";
 import type { readEngineCheck } from "../../models/llm";
 import type { Descriptor, Holding } from "../../sources/shared/contract";
 import type { IntegrationTerms, Requirement } from "../../wire/integration";
+import { FIXED_MAC_STEPS } from "../../wire/settings/mac-step-catalog";
 import { takesOwnKeys } from "../bridges/app-keys";
+import { hostPlatform } from "../platform/host-platform";
 import type { BackfillState, HoldingSource } from "./backfill-estimate";
 import { backfillEstimateOf, backfillProgressOf } from "./backfill-estimate";
-import type { IntegrationFacts } from "./integration-health";
+import type { IntegrationFacts, IntegrationHealth } from "./integration-health";
 import { integrationHealthOf } from "./integration-health";
 import type { HowFarBack, Integration } from "./integration-types";
 
@@ -238,27 +240,77 @@ export function portraitTermsOf(
   };
 }
 
+type IntegrationInput = Omit<
+  Integration,
+  | "canReconnectFromPhone"
+  | "fixAt"
+  | "openStep"
+  | "isHiddenInSetup"
+  | "isUnread"
+  | "privacy"
+  | "requirements"
+  | "state"
+  | "storeAbsent"
+  | "value"
+  | "why"
+> & {
+  facts: IntegrationFacts;
+  isHiddenInSetup?: boolean;
+  terms: IntegrationTerms;
+};
+
+/** Only offer steps this computer can open. Older phones can all open the network list. */
+function setupRouteOf(
+  o: IntegrationInput,
+  h: IntegrationHealth,
+  setupPage: (page: string) => boolean
+): Pick<Integration, "fixAt" | "openStep"> {
+  if (h.isUnread || o.isHiddenInSetup === true) return {};
+  if (h.remedy === "google")
+    return { fixAt: "life://open?screen=settings/privacy/google-accounts" };
+  if (h.remedy !== undefined && h.remedy !== "network") {
+    const step = FIXED_MAC_STEPS.find((s) => s.id === h.remedy);
+    return step && setupPage(step.page ?? "") ? { openStep: step.id } : {};
+  }
+  if (
+    o.group !== "messaging" ||
+    o.facts.kind !== "source" ||
+    (h.remedy !== "network" && h.state !== "off")
+  )
+    return {};
+  switch (o.setup) {
+    case "unknown":
+    case "off":
+    case "connected":
+      return {};
+    case "offered":
+    case "finish":
+    case "sign_in_again":
+      if (o.canAddFromPhone || o.facts.canReconnectFromPhone) {
+        return {
+          fixAt: "life://open?screen=settings/phone/messaging-networks",
+        };
+      }
+      break;
+    case "needs_keys":
+    case undefined:
+      break;
+  }
+  return o.needsSignIn &&
+    !o.facts.canReconnectFromPhone &&
+    setupPage("messaging")
+    ? { openStep: o.id }
+    : {};
+}
+
 /** One integration built from its terms and facts, its state decided once (`integrationHealthOf`). */
 export function integrationOf(
-  o: Omit<
-    Integration,
-    | "canReconnectFromPhone"
-    | "isHiddenInSetup"
-    | "isUnread"
-    | "privacy"
-    | "requirements"
-    | "state"
-    | "storeAbsent"
-    | "value"
-    | "why"
-  > & {
-    facts: IntegrationFacts;
-    isHiddenInSetup?: boolean;
-    terms: IntegrationTerms;
-  }
+  o: IntegrationInput,
+  setupPage = hostPlatform.setupPage
 ): Integration {
   const h = integrationHealthOf(o.facts);
   return {
+    ...setupRouteOf(o, h, setupPage),
     ...(o.appearance ? { appearance: o.appearance } : {}),
     ...(o.backfill ? { backfill: o.backfill } : {}),
     ...(o.bridgeLinked === undefined ? {} : { bridgeLinked: o.bridgeLinked }),

@@ -6,7 +6,6 @@ import com.ericedouard.life.settings.SettingsReminders
 
 import com.ericedouard.life.connector.OutOfReachReason
 import com.ericedouard.life.settings.SettingsPlace
-
 import android.content.res.Configuration
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Canvas
@@ -130,6 +129,12 @@ import com.ericedouard.life.settings.privacy.choose
 import com.ericedouard.life.settings.inset
 import com.ericedouard.life.settings.isOn
 import com.ericedouard.life.settings.with
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import com.ericedouard.life.dictation.SpeechSetup
 
 /** Whether Life answers this phone; null until it was asked. */
 internal val App.isLifeReached: Boolean?
@@ -578,6 +583,36 @@ internal data object SpeechModelsPage : SettingsPlace {
                 isReached = app.isLifeReached != false,
                 onClose = { app.pages.back() },
             )
+        }
+    }
+}
+
+/** Settings' own speech steps, for a dictation field in front of any page. */
+internal class ComputerSpeechSetup(private val app: App) : SpeechSetup {
+    private val model get() = app.store.settingsModel
+
+    override val isLeft: Boolean? get() = model.view?.let { SpeechSetupStep.of(it) != null }
+
+    @Composable
+    override fun KeepRead() = WhileInFront { model.refresh() }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Composable
+    override fun Sheet(close: () -> Unit) {
+        // The step he opened stays while it is finished: then it says so.
+        val step = remember { SpeechSetupStep.of(model.view) }
+        when (step) {
+            null -> LaunchedEffect(Unit) { close() }
+            is SpeechSetupStep.AtComputer -> ComputerStepSheet(app, "transcription", isRepair = step.isRepair, close = close)
+            SpeechSetupStep.Models -> ModalBottomSheet(
+                onDismissRequest = close,
+                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                containerColor = Brand.current.page,
+            ) {
+                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 8.dp).padding(bottom = 28.dp)) {
+                    SpeechModelsBody(model, isReached = app.isLifeReached != false, onClose = close)
+                }
+            }
         }
     }
 }

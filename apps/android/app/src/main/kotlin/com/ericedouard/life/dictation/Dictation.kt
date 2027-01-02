@@ -123,7 +123,7 @@ class Dictation(
                 is NotReached -> "Can’t reach your computer\nYour recording is saved. Life keeps trying."
                 is HostNotReady -> "Your computer isn’t ready\nYour recording is saved. Life keeps trying."
                 is LocalUnavailable -> "Speech is downloading\nYour recording is saved. Life keeps trying."
-                is HostOff -> "Speech isn’t set up\nTurn it on in Life on your computer. Your recording is saved."
+                is HostOff -> "Speech isn’t set up\nYour recording is saved."
                 is HostFailed -> "Your computer had a problem\nYour recording is saved."
                 is NothingHeard -> "No words heard\nYour recording is saved."
                 is NotWrittenRetry -> "Not written yet\nYour recording is saved."

@@ -65,6 +65,9 @@ export interface HowFarBack {
 
 /** An integration as every surface shows it: its terms, its state now, and why when it waits on him or is broken. */
 export interface Integration {
+  /** A settings link only navigates. A computer step opens through open_mac_setup_step on request. */
+  fixAt?: string;
+  openStep?: string;
   /** Optional visual metadata (accent colour and symbol) supplied by a built-in or plugin source. */
   appearance?: IntegrationAppearance;
   /** The backfill's line for a source: "reading 2019, about 3 hours left", or its paused import's. */
