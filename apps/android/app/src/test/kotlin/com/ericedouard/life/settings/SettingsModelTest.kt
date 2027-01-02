@@ -109,7 +109,7 @@ class SettingsModelTest {
     }
 
     /** A link followed while Life is down, the first read failed, over Settings' home. */
-    private suspend fun CoroutineScope.followed(model: SettingsModel, link: String, pages: TabbedPages): Deferred<SettingsLinkEnd> {
+    private suspend fun CoroutineScope.linkWhileDown(model: SettingsModel, link: String, pages: TabbedPages): Deferred<SettingsLinkEnd> {
         isDown = true
         pages.open(SettingsPage)
         val end = async(start = CoroutineStart.UNDISPATCHED) { model.endOfLink(link, pages) }
@@ -123,7 +123,7 @@ class SettingsModelTest {
 
     @Test fun aLinkOpensOnTheFirstReadThatLandsHoweverManyFailed() = runBlocking<Unit> {
         val model = model()
-        val end = followed(model, "look", TabbedPages())
+        val end = linkWhileDown(model, "look", TabbedPages())
         model.refresh()
         Snapshot.sendApplyNotifications()
         assertEquals(SettingsLinkEnd.Opens(SettingsMap.openingOfLink("look", model.view)!!), withTimeout(5_000) { end.await() })
@@ -132,7 +132,7 @@ class SettingsModelTest {
     @Test fun aLinkHeLeftNeverOpens() = runBlocking<Unit> {
         for (leave in listOf<(TabbedPages) -> Unit>({ it.back() }, { it.open(Elsewhere) }, { it.back(); it.open(SettingsPage) })) {
             val (model, pages) = model() to TabbedPages()
-            val end = followed(model, "look", pages)
+            val end = linkWhileDown(model, "look", pages)
             leave(pages)
             model.refresh()
             Snapshot.sendApplyNotifications()
@@ -144,7 +144,7 @@ class SettingsModelTest {
         val model = model()
         // What is kept from before is not this answer.
         model.refresh()
-        val end = followed(model, "notASetting", TabbedPages())
+        val end = linkWhileDown(model, "notASetting", TabbedPages())
         model.refresh()
         Snapshot.sendApplyNotifications()
         assertEquals(SettingsLinkEnd.IsNowhere, withTimeout(5_000) { end.await() })
