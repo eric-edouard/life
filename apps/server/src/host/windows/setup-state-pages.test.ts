@@ -267,10 +267,13 @@ describe("windows-setup-closing", () => {
       new URL("setup/setup-run.js", import.meta.url),
       "utf-8"
     );
-    const page = readFileSync(
-      new URL("setup/setup.js", import.meta.url),
-      "utf-8"
-    );
+    const page = [
+      "setup/setup.js",
+      "setup/setup-boot.js",
+      "setup/setup-draw.js",
+    ]
+      .map((file) => readFileSync(new URL(file, import.meta.url), "utf-8"))
+      .join("\n");
     expect(run).toContain("signal: AbortSignal.timeout(READ_TIMEOUT_MS)");
     expect(page).toContain(
       "Life stopped answering. Right-click the Life icon in the taskbar → Quit Life"
@@ -294,7 +297,7 @@ describe("windows-setup-closing", () => {
       "if (S.unloading === true) {\n    return Promise.resolve({"
     );
     expect(page).toContain(
-      "if (S.unloading === true) {\n    return;\n  }\n  S.markSvg = drawnMark;"
+      "if (S.unloading === true) {\n    return false;\n  }\n  S.markSvg = drawnMark;"
     );
   });
 });

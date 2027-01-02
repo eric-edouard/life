@@ -28,9 +28,6 @@ const AGENT_SERVICE_WITH_ASSIGNMENTS: string[] = [
   ...AGENT_SERVICE_WITH_OWNER_REQUESTS,
   "agent-service-assignments",
 ];
-const WEB_RELAY_WIRE_HOSTS = new Set(
-  words("host-backups host-connector host-http host-windows host-tests")
-);
 // The only boundary definition. Regenerate with bun scripts/gen/fallowrc.ts.
 const zones: Zone[] = [
   [
@@ -153,11 +150,7 @@ apps/server/src/core/sqlite.ts apps/server/src/core/trace.ts apps/server/src/cor
       ),
     ],
   ],
-  ...hostZones().map(([name, patterns, allow]): Zone => [
-    name,
-    patterns,
-    WEB_RELAY_WIRE_HOSTS.has(name) ? [...allow, "web-relay-wire"] : allow,
-  ]),
+  ...hostZones(),
   [
     "agent-service-tests",
     words(

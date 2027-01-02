@@ -160,6 +160,12 @@ function recoveryKeyOf(): string {
   return key;
 }
 
+/** The recovery key for a new install, unconfirmed from the start when it is made here. */
+function recoveryKeyForNewInstall(): string {
+  if (readRecoveryKey() === undefined) writeFileSync(KEY_UNSAVED, "");
+  return recoveryKeyOf();
+}
+
 /**
  * `bun life backup start <folder>` (setup's Backups step): a new backup in `folder`, its password the recovery key (`recoveryKeyOf`), printed,
  * and voice's daily snapshot into it too (automatic). Setup shows the key until he says he saved it (`KEY_UNSAVED`).
@@ -715,6 +721,7 @@ export {
   passwordOf,
   readRecoveryKey,
   readUnsavedKey,
+  recoveryKeyForNewInstall,
   saidKeySaved,
   startBackup,
 };

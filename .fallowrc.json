@@ -1608,6 +1608,7 @@
           "agent-service-reads",
           "wire",
           "push-relay",
+          "web-relay-wire",
           "host-platform",
           "host-health",
           "host-open-requests",
@@ -1637,8 +1638,7 @@
           "host-http",
           "host-windows",
           "host-entry",
-          "plugins",
-          "web-relay-wire"
+          "plugins"
         ]
       },
       {
@@ -1685,6 +1685,7 @@
           "agent-service-reads",
           "wire",
           "push-relay",
+          "web-relay-wire",
           "host-platform",
           "host-health",
           "host-open-requests",
@@ -1759,7 +1760,8 @@
           "events",
           "agent-service-reads",
           "wire",
-          "push-relay"
+          "push-relay",
+          "web-relay-wire"
         ]
       },
       {
@@ -1806,6 +1808,7 @@
           "agent-service-reads",
           "wire",
           "push-relay",
+          "web-relay-wire",
           "host-platform"
         ]
       },
@@ -1853,6 +1856,7 @@
           "agent-service-reads",
           "wire",
           "push-relay",
+          "web-relay-wire",
           "host-platform",
           "host-health"
         ]
@@ -1901,10 +1905,10 @@
           "agent-service-reads",
           "wire",
           "push-relay",
+          "web-relay-wire",
           "host-platform",
           "host-health",
-          "host-open-requests",
-          "web-relay-wire"
+          "host-open-requests"
         ]
       },
       {
@@ -1951,6 +1955,7 @@
           "agent-service-reads",
           "wire",
           "push-relay",
+          "web-relay-wire",
           "host-platform",
           "host-health",
           "host-open-requests",
@@ -2001,6 +2006,7 @@
           "agent-service-reads",
           "wire",
           "push-relay",
+          "web-relay-wire",
           "host-platform",
           "host-health",
           "host-open-requests",
@@ -2052,6 +2058,7 @@
           "agent-service-reads",
           "wire",
           "push-relay",
+          "web-relay-wire",
           "host-platform",
           "host-health",
           "host-open-requests",
@@ -2104,6 +2111,7 @@
           "agent-service-reads",
           "wire",
           "push-relay",
+          "web-relay-wire",
           "host-platform",
           "host-health",
           "host-open-requests",
@@ -2157,6 +2165,7 @@
           "agent-service-reads",
           "wire",
           "push-relay",
+          "web-relay-wire",
           "host-platform",
           "host-health",
           "host-open-requests",
@@ -2211,6 +2220,7 @@
           "agent-service-reads",
           "wire",
           "push-relay",
+          "web-relay-wire",
           "host-platform",
           "host-health",
           "host-open-requests",
@@ -2266,6 +2276,7 @@
           "agent-service-reads",
           "wire",
           "push-relay",
+          "web-relay-wire",
           "plugins",
           "host-platform",
           "host-health",
@@ -2323,6 +2334,7 @@
           "agent-service-reads",
           "wire",
           "push-relay",
+          "web-relay-wire",
           "host-platform",
           "host-health",
           "host-open-requests",
@@ -2380,6 +2392,7 @@
           "agent-service-reads",
           "wire",
           "push-relay",
+          "web-relay-wire",
           "plugins",
           "host-platform",
           "host-health",
@@ -2439,6 +2452,7 @@
           "agent-service-reads",
           "wire",
           "push-relay",
+          "web-relay-wire",
           "plugins",
           "host-platform",
           "host-health",
@@ -2499,6 +2513,7 @@
           "agent-service-reads",
           "wire",
           "push-relay",
+          "web-relay-wire",
           "host-platform",
           "host-health",
           "host-open-requests",
@@ -2559,6 +2574,7 @@
           "agent-service-reads",
           "wire",
           "push-relay",
+          "web-relay-wire",
           "plugins",
           "host-platform",
           "host-health",
@@ -2621,6 +2637,7 @@
           "agent-service-reads",
           "wire",
           "push-relay",
+          "web-relay-wire",
           "host-platform",
           "host-health",
           "host-open-requests",
@@ -2683,6 +2700,7 @@
           "agent-service-reads",
           "wire",
           "push-relay",
+          "web-relay-wire",
           "host-platform",
           "host-health",
           "host-open-requests",
@@ -2746,6 +2764,7 @@
           "agent-service-reads",
           "wire",
           "push-relay",
+          "web-relay-wire",
           "plugins",
           "host-platform",
           "host-health",
@@ -2811,6 +2830,7 @@
           "agent-service-reads",
           "wire",
           "push-relay",
+          "web-relay-wire",
           "host-platform",
           "host-health",
           "host-open-requests",
@@ -2876,6 +2896,7 @@
           "agent-service-reads",
           "wire",
           "push-relay",
+          "web-relay-wire",
           "host-platform",
           "host-health",
           "host-open-requests",
@@ -2942,6 +2963,7 @@
           "agent-service-reads",
           "wire",
           "push-relay",
+          "web-relay-wire",
           "host-platform",
           "host-health",
           "host-open-requests",
@@ -3009,6 +3031,7 @@
           "agent-service-reads",
           "wire",
           "push-relay",
+          "web-relay-wire",
           "host-platform",
           "host-health",
           "host-open-requests",
@@ -3030,8 +3053,7 @@
           "host-owner-requests",
           "host-life-thread",
           "host-watcher",
-          "host-design",
-          "web-relay-wire"
+          "host-design"
         ]
       },
       {
@@ -3078,6 +3100,7 @@
           "agent-service-reads",
           "wire",
           "push-relay",
+          "web-relay-wire",
           "host-platform",
           "host-health",
           "host-open-requests",
@@ -3147,6 +3170,7 @@
           "agent-service-reads",
           "wire",
           "push-relay",
+          "web-relay-wire",
           "plugins",
           "host-platform",
           "host-health",
@@ -3218,6 +3242,7 @@
           "agent-service-reads",
           "wire",
           "push-relay",
+          "web-relay-wire",
           "plugins",
           "host-platform",
           "host-health",
@@ -3290,6 +3315,7 @@
           "agent-service-reads",
           "wire",
           "push-relay",
+          "web-relay-wire",
           "plugins",
           "host-platform",
           "host-health",
@@ -3315,8 +3341,7 @@
           "host-design",
           "host-backups",
           "host-status",
-          "host-night",
-          "web-relay-wire"
+          "host-night"
         ]
       },
       {
@@ -3363,6 +3388,7 @@
           "agent-service-reads",
           "wire",
           "push-relay",
+          "web-relay-wire",
           "host-platform",
           "host-health",
           "host-open-requests",
@@ -3388,8 +3414,7 @@
           "host-backups",
           "host-status",
           "host-night",
-          "host-http",
-          "web-relay-wire"
+          "host-http"
         ]
       },
       {
