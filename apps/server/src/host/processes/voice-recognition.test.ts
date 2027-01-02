@@ -35,6 +35,7 @@ import {
   FULL_BYTES,
   hasInstalledSpeechModels,
   installSpeechOnMac,
+  speechInstallStampOf,
 } from "./speech-install-mac";
 import type { VoiceInputs } from "./voice";
 import {
@@ -273,9 +274,15 @@ test("the Mac's install tells its progress, and a failure stays readable before 
 test("speech-models-consent: fresh Mac requires consent, existing installed Mac proceeds without asking, consented Mac proceeds", async () => {
   const support = mkdtempSync(join(tmpdir(), "life-speech-consent-"));
   try {
+    const resources = join(support, "resources");
+    const project = join(resources, "identity");
+    mkdirSync(project, { recursive: true });
+    writeFileSync(join(project, "uv.lock"), "lock-v1");
+    writeFileSync(join(project, "pyproject.toml"), "pyproject-v1");
+    writeFileSync(join(project, "state.py"), "state-v1");
     const at = {
       helpers: "/h",
-      resources: "/r",
+      resources,
       serverEnv: join(support, "server.env"),
       support,
     };
@@ -343,35 +350,98 @@ test("speech-models-consent: fresh Mac requires consent, existing installed Mac 
     expect(serverEnvOf(consented).IDENTITY_URL).toBeDefined();
 
     const home = join(support, "identity");
+    const python = join(home, "venv", "bin", "python3");
     mkdirSync(join(home, "venv", "bin"), { recursive: true });
-    writeFileSync(join(home, "venv", "bin", "python3"), "");
+    writeFileSync(python, "");
     mkdirSync(join(home, "model", "parakeet"), { recursive: true });
     expect(hasInstalledSpeechModels(home, true)).toBe(true);
     expect(isSpeechModelAllowed(base, "full")).toBe(true);
     expect(typeof VOICE_LAUNCHES.identity(base)).toBe("object");
     expect(serverEnvOf(base).IDENTITY_URL).toBeDefined();
 
-    // Already installed on disk: installSpeechOnMac skips network uv sync / app.py download.
+    const installSpec = {
+      env: {},
+      home,
+      isFull: true,
+      project,
+      python,
+      uv: "/h/uv",
+    };
+    const stampPath = join(home, "speech-install.stamp");
+    const installOpts = (
+      run: (args: string[]) => Promise<{ code: number }>
+    ) => ({
+      every: 5,
+      freeBytes: () => 10 * 1024 ** 3,
+      run,
+      wait: () => Promise.resolve(),
+    });
+
+    // Interrupted download (models exist on disk, no receipt): install still runs; failed download writes no stamp.
     let ranCommands = 0;
-    await installSpeechOnMac(
-      {
-        env: {},
-        home,
-        isFull: true,
-        project: "/r/identity",
-        python: join(home, "venv", "bin", "python3"),
-        uv: "/h/uv",
-      },
-      {
-        run: () => {
+    await expect(
+      installSpeechOnMac(
+        installSpec,
+        installOpts((args) => {
           ranCommands += 1;
-          return Promise.resolve({ code: 0 });
-        },
-      }
+          return Promise.resolve({ code: args.at(-1) === "download" ? 1 : 0 });
+        })
+      )
+    ).rejects.toThrow("download");
+    expect(ranCommands).toBe(2);
+    expect(existsSync(stampPath)).toBe(false);
+
+    // Completing both uv sync and app.py download writes the digest-keyed stamp.
+    ranCommands = 0;
+    await installSpeechOnMac(
+      installSpec,
+      installOpts(() => {
+        ranCommands += 1;
+        return Promise.resolve({ code: 0 });
+      })
+    );
+    expect(ranCommands).toBe(2);
+    expect(existsSync(stampPath)).toBe(true);
+    const firstStamp = speechInstallStampOf(project, true);
+    expect(firstStamp).toBeDefined();
+
+    // Matching receipt + installed models: installSpeechOnMac skips network uv sync / app.py download.
+    ranCommands = 0;
+    await installSpeechOnMac(
+      installSpec,
+      installOpts(() => {
+        ranCommands += 1;
+        return Promise.resolve({ code: 0 });
+      })
     );
     expect(ranCommands).toBe(0);
 
-    // Runtime voiceRun("identity") starts strictly offline with isolated Hugging Face env.
+    // Changed uv.lock digest invalidates the receipt and re-runs install.
+    writeFileSync(join(project, "uv.lock"), "lock-v2");
+    expect(speechInstallStampOf(project, true)).not.toBe(firstStamp);
+    ranCommands = 0;
+    await installSpeechOnMac(
+      installSpec,
+      installOpts(() => {
+        ranCommands += 1;
+        return Promise.resolve({ code: 0 });
+      })
+    );
+    expect(ranCommands).toBe(2);
+
+    // Changed state.py digest invalidates the receipt and re-runs install.
+    writeFileSync(join(project, "state.py"), "state-v2");
+    ranCommands = 0;
+    await installSpeechOnMac(
+      installSpec,
+      installOpts(() => {
+        ranCommands += 1;
+        return Promise.resolve({ code: 0 });
+      })
+    );
+    expect(ranCommands).toBe(2);
+
+    // Runtime voiceRun("identity") skips install on matching receipt and starts strictly offline with isolated HF env.
     let childEnv: Record<string, string> | undefined;
     const runChild = spyOn(hostPlatform, "runChild").mockImplementation(
       (_binary, _args, env) => {

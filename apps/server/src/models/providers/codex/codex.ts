@@ -40,6 +40,7 @@ import type {
   CodexVerificationReport,
 } from "./codex-verify";
 import {
+  CODEX_NO_TELEMETRY_ARGS,
   classifyCodexError,
   codexMemoryArgsOf,
   codexTokens,
@@ -194,6 +195,13 @@ export function quotaOf(reply = ""): Quota | undefined {
   return undefined;
 }
 
+/** Builds `codex app-server` arguments with telemetry and startup update probes disabled. */
+export const codexAppServerArgsOf = (program: string): string[] => [
+  program,
+  "app-server",
+  ...CODEX_NO_TELEMETRY_ARGS,
+];
+
 /** Reads Codex quota using `program` and `codexHome` (injectable for verified binary tests). */
 const codexQuotaWith = async (
   program: string,
@@ -201,7 +209,7 @@ const codexQuotaWith = async (
 ): Promise<Quota | undefined> =>
   quotaOf(
     await firstLine(
-      [program, "app-server"],
+      codexAppServerArgsOf(program),
       READ_LIMITS,
       (l: string): boolean => JSON.parse(l).id === 2,
       { env: { ...cliEnv(), CODEX_HOME: codexHome }, timeout: 15_000 }
@@ -637,7 +645,7 @@ const readModelList = async (
   cursor?: string
 ): Promise<string> => {
   const line = await firstLine(
-    [binary.stagedPath, "app-server"],
+    codexAppServerArgsOf(binary.stagedPath),
     serverRead("model/list", cursor),
     (l) => JSON.parse(l).id === 2,
     { env: { ...cliEnv(), CODEX_HOME }, timeout: 15_000 }

@@ -39,6 +39,13 @@ const CODEX_OFF: string[] =
   "plugins apps browser_use browser_use_external computer_use image_generation multi_agent multi_agent_v2 hooks goals in_app_browser skill_search tool_suggest memories".split(
     " "
   );
+/** Disables Codex telemetry and startup update probes across `exec` and `app-server` calls. */
+const CODEX_NO_TELEMETRY_ARGS: readonly string[] = [
+  "-c",
+  "analytics.enabled=false",
+  "-c",
+  "check_for_update_on_startup=false",
+];
 
 /** Typed Codex readiness and execution failure kinds (D03). */
 type CodexFailureKind =
@@ -161,9 +168,8 @@ const codexMemoryArgsOf = (o: {
   "--ephemeral",
   "--ignore-user-config",
   "--ignore-rules",
+  ...CODEX_NO_TELEMETRY_ARGS,
   ...[
-    "analytics.enabled=false",
-    "check_for_update_on_startup=false",
     `model_reasoning_effort=${toml(o.effort ?? "medium")}`,
     `developer_instructions=${toml(o.system)}`,
     "project_doc_max_bytes=0",
@@ -210,10 +216,7 @@ const codexVoiceArgsOf = (o: {
     o.cwd,
     "-m",
     o.model,
-    "-c",
-    "analytics.enabled=false",
-    "-c",
-    "check_for_update_on_startup=false",
+    ...CODEX_NO_TELEMETRY_ARGS,
     "-c",
     `developer_instructions=${toml(o.system)}`,
     "-c",
@@ -604,6 +607,7 @@ export type {
   CodexVerificationReport,
 };
 export {
+  CODEX_NO_TELEMETRY_ARGS,
   CODEX_OFF,
   CODEX_TOOLS,
   classifyCodexError,
