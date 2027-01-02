@@ -236,7 +236,7 @@ extension LifeThread {
                     "Life couldn’t accept this message. Check the text and attachments, then try again."
                 } else { failure.reason }
             update(id) {
-                ($0.phase, $0.why, $0.code) = (.failed, why, nil)
+                ($0.phase, $0.why, $0.code, $0.failureAction) = (.failed, why, nil, nil)
                 $0.mayHaveGone = mayHaveLeft ? true : nil
             }
         }

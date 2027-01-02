@@ -274,9 +274,10 @@ extension LifeThread {
             && QuestionReply.isTap(pending[at].key)
         let key = (pending[at].mayHaveGone == true || isUntakenTap) ? pending[at].key : keyAgain(for: pending[at])
         (pending[at].entry, pending[at].replyEntry, pending[at].memoryReceipt) = (nil, nil, nil)
-        pending[at].isRefused = nil
+        (pending[at].isRefused, pending[at].isVoiceUnverified) = (nil, nil)
         askedKey = key
         (pending[at].phase, pending[at].key, pending[at].why) = (.sending, key, nil)
+        (pending[at].code, pending[at].failureAction) = (nil, nil)
         traces[pending[at].key] = AskTrace(began: now())
         asksSent += 1
         // An answer to a question stays where he reads it.

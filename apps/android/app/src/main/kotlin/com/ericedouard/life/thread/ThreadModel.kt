@@ -593,7 +593,7 @@ class ThreadModel(
         update(row) {
             it.copy(
                 phase = Phase.Sending, key = if (it.mayHaveGone || isUntaken) it.key else AskKey.again(it.key), entry = null, replyEntry = null,
-                why = null, code = null, action = null, isSpent = false,
+                why = null, code = null, action = null, isVoiceUnverified = false, isSpent = false,
             )
         }
         send(api, row)

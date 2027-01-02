@@ -38,7 +38,7 @@ macOS 27 calls **Accessibility** "Device Control and Data Access". macOS can ask
 ## Privacy and security
 
 - Reads: The sources you turn on, through the permissions you grant.
-- Stored: On your Mac. Life can encrypt its folder on macOS 26 or later once backups are verified and you approve it. See [Storage and encryption](../privacy-and-security/storage-and-encryption.md).
+- Stored: On your Mac. On macOS 26 or later, a new install encrypts its folder before setup. An existing one can once backups are verified and you approve it. See [Storage and encryption](../privacy-and-security/storage-and-encryption.md).
 - Leaves your computer: Your AI provider receives the text and files it needs to work. See [What leaves your computer](../privacy-and-security/what-leaves-your-computer.md).
 - Who approves: You, in macOS, for each permission.
 - Turn it off: Remove a permission in macOS System Settings, or turn off a source in **Settings**, **Privacy**, **Data sources**.

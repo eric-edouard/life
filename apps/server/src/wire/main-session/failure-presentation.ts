@@ -56,6 +56,7 @@ const StoredUsageWindow = z
 export const FAILURE_ACTIONS = [
   "open_agents_settings",
   "open_ai_accounts",
+  "set_up_ai",
   "sign_in_on_computer",
 ] as const;
 export type FailureAction = (typeof FAILURE_ACTIONS)[number];

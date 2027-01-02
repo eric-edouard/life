@@ -96,9 +96,6 @@ import com.ericedouard.life.cards.rowLongPressLaterEffect
 import com.ericedouard.life.spokenask.HeyLifeAskRow
 import java.time.Instant
 import java.time.LocalDate
-import com.ericedouard.life.settings.SettingsArea
-import com.ericedouard.life.settings.SettingsOpening
-import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.shell.OnMore
 import com.ericedouard.life.shell.READING_WIDTH
 import com.ericedouard.life.thread.ThreadTimeline.Line
@@ -113,6 +110,7 @@ import com.ericedouard.life.ui.newMessagesWords
 import com.ericedouard.life.ui.rememberIsFarUp
 import com.ericedouard.life.ui.small
 import com.ericedouard.life.voice.OwnerVoiceCandidateBatcher
+import com.ericedouard.life.voice.OwnerVoiceExactCandidates
 import com.ericedouard.life.voice.OwnerVoiceRecovery
 import com.ericedouard.life.voice.VoicesPage
 import com.ericedouard.life.voice.VoicesRow
@@ -385,6 +383,7 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
     val extraRoom = (lines.getOrNull(lastOwnerIndex) as? Line.Turn)?.let {
         (if (it.entry.about != null) ThreadAnswerRoom.REPLY_HEADER_ROOM_DP else 0f) +
             (if (it.hasPressLine) ThreadAnswerRoom.PRESS_LINE_ROOM_DP else 0f) +
+            (if (it.entry.isFromPendant) ThreadAnswerRoom.PENDANT_LINE_ROOM_DP else 0f) +
             if (it.entry.phase == ThreadEntry.Phase.Waiting) ThreadAnswerRoom.WAITING_ROOM_DP else 0f
     } ?: 0f
     val sentEndInsetPx = with(density) { ((ThreadAnswerRoom.SENT_END_INSET_DP + extraRoom) * density.fontScale.coerceAtLeast(1f)).dp.roundToPx() }
@@ -405,8 +404,7 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
         else lines.filterIsInstance<Line.Turn>().mapNotNull { turn ->
             val e = turn.entry
             val ref = e.spokenTurn ?: return@mapNotNull null
-            if (!OwnerVoiceRecovery.isNoVoiceProfileMessage(e.failure) &&
-                OwnerVoiceRecovery.canConfirmSpokenRefusal(
+            if (OwnerVoiceRecovery.canConfirmSpokenRefusal(
                     isFailed = e.phase == ThreadEntry.Phase.Failed,
                     hasAnswer = !e.answer.isNullOrBlank(),
                     jobId = ref.jobId,
@@ -422,7 +420,7 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
         if (refusedTurns.isNotEmpty()) {
             voiceBatcher.resolve(pairing, refusedTurns) { turns ->
                 if (app.store.currentVoicePairingId() != pairing) throw CancellationException("Voice pairing changed")
-                val reply = api.exactCandidates(turns)
+                val reply = if (OwnerVoiceRecovery.canLookForClips(api.status())) api.exactCandidates(turns) else OwnerVoiceExactCandidates()
                 if (app.store.currentVoicePairingId() != pairing) throw CancellationException("Voice pairing changed")
                 reply
             }
@@ -521,7 +519,6 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
                             val turnKey = turnRef?.let { "${it.jobId.lowercase()}#${it.turnIndex}" }
                             val currentVoicePairing = activeVoicePairingId?.takeIf { app.store.currentVoicePairingId() == it }
                             val isVoiceEligible = turnRef != null &&
-                                !OwnerVoiceRecovery.isNoVoiceProfileMessage(line.entry.failure) &&
                                 OwnerVoiceRecovery.canConfirmSpokenRefusal(
                                 isFailed = line.entry.phase == ThreadEntry.Phase.Failed,
                                 hasAnswer = !line.entry.answer.isNullOrBlank(),
@@ -722,10 +719,7 @@ private fun NothingYet(app: App, padding: PaddingValues, isLoadingEntry: Boolean
                 Icon(painterResource(R.drawable.ic_mark), contentDescription = null, Modifier.size(48.dp), tint = Brand.current.muted)
                 if (app.store.settingsModel.view == null || app.thread.outOfReachSince != null) return@Column
                 if (!app.canStartFirstConversation()) {
-                    QuietNote("Set up AI in Settings to ask Life questions.")
-                    Pill("Set up AI", primary = false) {
-                        app.openSettings(SettingsOpening(listOf(SettingsPath.Area(SettingsArea.AiUsage))))
-                    }
+                    SetupBeforeFirstAsk(app.store.settingsModel.view, app::openAskLifeSetup)
                 } else {
                     QuietNote("Ask Life anything")
                 }

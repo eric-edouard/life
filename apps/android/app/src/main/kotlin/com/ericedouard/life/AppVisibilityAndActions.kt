@@ -73,11 +73,11 @@ internal fun App.livesScene(): LivesScene {
     )
 }
 
-/** What a failed ask needs, on his computer: its page of AI accounts. */
-internal fun App.doOpenAccountsOnComputer() {
+/** Opens setup step `step` on his computer, and says whether it opened. */
+internal fun App.doOpenOnComputer(step: String) {
     viewModelScope.launch {
         try {
-            store.api()?.openComputerSetup("agents") ?: return@launch
+            store.api()?.openComputerSetup(step) ?: return@launch
             toasts.say("Open on your computer")
         } catch (e: LifeError) {
             toasts.post(Toast("It didn’t open on your computer.", detail = e.reason, tone = Toast.Tone.Problem))

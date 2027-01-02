@@ -284,7 +284,8 @@ extension ThreadView {
             !turns.isEmpty
         else { return }
         voiceCandidates.resolve(pairing: pairing, turns: turns) { turns in
-            try await client.ownerVoiceExactCandidates(turns: turns)
+            guard OwnerVoiceRecovery.canLookForClips(try await client.readOwnerVoice()) else { return .init() }
+            return try await client.ownerVoiceExactCandidates(turns: turns)
         }
     }
 

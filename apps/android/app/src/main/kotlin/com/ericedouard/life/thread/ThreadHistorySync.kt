@@ -162,7 +162,7 @@ private fun ThreadModel.adopt(newest: ThreadPage) {
                     answersLanded++
                 }
             }
-            ask.phase == Phase.Failed && record.error != null && (record.isBlocked || record.canContinue || record.failureAction != null) ->
+            ask.phase == Phase.Failed && record.error != null && (record.isBlocked || record.canContinue || record.failureAction != null || record.isVoiceUnverified) ->
                 update(ask.id) { ThreadEntry.of(record, it.id).copy(at = it.at, key = it.key, screen = it.screen, matter = it.matter, continues = it.continues, memoryReceipt = adoptedReceipt) }
             else -> update(ask.id) { it.copy(handed = record.handed, memoryReceipt = adoptedReceipt) }
         }

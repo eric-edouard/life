@@ -449,7 +449,10 @@ class App(application: Application) : AndroidViewModel(application) {
     }
 
     /** What a failed ask needs, on his computer: its page of AI accounts. */
-    fun openAccountsOnComputer() = doOpenAccountsOnComputer()
+    fun openAccountsOnComputer() = openOnComputer("agents")
+
+    /** Opens setup step `step` on his computer, and says whether it opened. */
+    fun openOnComputer(step: String) = doOpenOnComputer(step)
 
     /** A link opened while the phone cannot read its pairing. */
     internal val waitingLink = WaitingLink()

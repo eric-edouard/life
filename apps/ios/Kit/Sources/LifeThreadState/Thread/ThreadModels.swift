@@ -44,6 +44,8 @@ public struct ThreadEntry: Identifiable, Equatable, Sendable, Codable {
     public var why: String?
     public var code: MainSessionErrorCode?
     public var failureAction: MainSessionFailureAction?
+    /// Life refused it for his voice (`ThreadWireEntry.isVoiceUnverified`).
+    public var isVoiceUnverified: Bool?
     /// Life replied that it does not take this ask, so its key is spent (his other phone answered that question first).
     public var isRefused: Bool?
     /// A try under its key may have reached Life, which has not said how it ended: set before a call leaves and on
@@ -74,7 +76,7 @@ public struct ThreadEntry: Identifiable, Equatable, Sendable, Codable {
     public var screen: MainSessionScreen?
     public var failure: String {
         switch code {
-        case .agentServiceOff: return "Life’s agents are off, so nothing can answer yet."
+        case .agentServiceOff: return "Automatic work is off, so Life can’t answer."
         case .agentServiceUnreachable: return "Life’s agents did not answer. Try again in a moment."
         case .interrupted, .blocked, .questionClosed, .wakeAlreadyAsked, .wakeDismissed, .unknown, nil:
             return why.flatMap { $0.isEmpty ? nil : $0 } ?? "I couldn’t answer that."

@@ -208,12 +208,14 @@ extension LifeThread {
             // Keep its local identity and never turn it into a fresh send.
             if pending[index].phase == .failed, let error = record.error,
                 record.isBlocked == true || record.canContinue == true || record.failureAction != nil
+                    || record.isVoiceUnverified == true
             {
                 pending[index].entry = record.id
                 pending[index].why = error
                 pending[index].code =
                     record.isBlocked == true ? .blocked : record.canContinue == true ? .interrupted : nil
                 pending[index].failureAction = record.failureAction
+                pending[index].isVoiceUnverified = record.isVoiceUnverified
             }
             pending[index].handed = record.handed
             if let receipt = record.memoryReceipt { pending[index].memoryReceipt = receipt }
@@ -284,8 +286,8 @@ extension LifeThread {
             lifeReaction: w.reactions.last { $0.by == "life" }?.with,
             ownerReaction: reacted[w.id] ?? Self.ownerReaction(w), input: rowInputs[w.id], why: w.error,
             code: w.canContinue == true ? .interrupted : w.isBlocked == true ? .blocked : nil,
-            failureAction: w.failureAction, wakeStart: w.wakeStart, follows: w.follows,
-            handed: w.handed,
+            failureAction: w.failureAction, isVoiceUnverified: w.isVoiceUnverified,
+            wakeStart: w.wakeStart, follows: w.follows, handed: w.handed,
             reactions: w.reactions, progress: w.progress, reminder: w.reminder,
             reminders: w.reminders?.compactMap { $0.row(at: now()) },
             about: w.about, peerDirect: w.peerDirect,

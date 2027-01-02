@@ -125,6 +125,8 @@ struct ThreadView: View, Equatable {
                     if isLastOwnerBubble {
                         SentBubbleEndAnchor(
                             hasReplyHeader: entry.about != nil, hasPressLine: isPress,
+                            hasPendantLine: !questionWords.isEmpty
+                                && (entry.spoken != nil || (isAcceptedVoice && !isPress)),
                             isWaiting: entry.phase == .waiting)
                     }
                 }
@@ -200,9 +202,7 @@ struct ThreadView: View, Equatable {
         } else if !isFirstConversationAvailable {
             VStack(spacing: Metrics.Spacing.m) {
                 Glyph(.life, size: Metrics.tapTarget).foregroundStyle(Palette.muted)
-                Text("Set up AI in Settings to ask Life questions.")
-                    .font(.threadCaption).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
-                QuietChip(title: "Set up AI") { door?.openSettings(.area(.aiUsage), zoom: .system) }
+                SetupBeforeFirstAsk(settings: settings.value)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, Metrics.Spacing.xl)

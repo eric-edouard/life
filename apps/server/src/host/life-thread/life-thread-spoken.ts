@@ -133,6 +133,7 @@ export function spokenAsksOf(
     string,
     {
       isPress: boolean;
+      isVoiceUnverified: boolean;
       /** The recording its first turn is in. */
       jobId?: string;
       /** Why a wake his phone marked ended with no ask of his words. */
@@ -160,7 +161,10 @@ export function spokenAsksOf(
           : undefined);
       const speechStart = a.instruction?.at;
       const speechEnd = a.timing?.ended;
-      const refused = isVoiceRefusalAsk(a, { includeContinuations: true })
+      const isVoiceUnverified = isVoiceRefusalAsk(a, {
+        includeContinuations: true,
+      });
+      const refused = isVoiceUnverified
         ? voiceRefusalWakeTurnOf(a, turnsOfJob)
         : undefined;
       const jobId = parseTurnRef(a.instruction?.ref ?? "")?.jobId;
@@ -187,6 +191,7 @@ export function spokenAsksOf(
           : undefined;
       asks.set(a.id, {
         isPress: a.after.trigger === "press",
+        isVoiceUnverified,
         ...(jobId !== undefined ? { jobId } : {}),
         ...(typeof a.after.markedWakeEnd === "string"
           ? { markedWakeEnd: a.after.markedWakeEnd }
@@ -293,6 +298,11 @@ function shapeEntries(db: Database, all: ThreadEntryRow[], now: Date) {
       ...e,
       error,
       isSoundless: soundless.has(e.id),
+      isVoiceUnverified:
+        source?.isVoiceUnverified === true &&
+        e.answered_at !== null &&
+        e.answer === null &&
+        e.error !== null,
       markedWakeEnd: isSpokenKey ? source?.markedWakeEnd : undefined,
       reminder: rings.get(e.id),
       reminders:
@@ -448,6 +458,11 @@ function enrichHanded(
   return out;
 }
 
+// Old thread rows can name another device even when setup could not be checked.
+// Retire those directions for ledger-confirmed refusals. Only the ledger supplies the flag.
+const OLD_VOICE_DIRECTIONS =
+  "Life doesn’t know your voice yet. Teach it in Life’s setup on your computer, or in Settings › Pendant › Voices and words › Voice recognition on iPhone.";
+
 export function wireThreadEntryOf(
   e: ThreadRow,
   looks: ReadonlyMap<string, { status?: string }>,
@@ -458,7 +473,12 @@ export function wireThreadEntryOf(
   matchedEntryId?: number
 ) {
   const { isHisPhone } = caller;
-  const presented = presentThreadFailure(e.error, usageCtx);
+  const presented = presentThreadFailure(
+    e.isVoiceUnverified && e.error === OLD_VOICE_DIRECTIONS
+      ? "Life couldn’t check your voice. Say “Hey Life” to try again."
+      : e.error,
+    usageCtx
+  );
   const wakeStart = isHisPhone === true ? e.rootWakeStart : e.wakeStart;
   const peerDirect = parsePeerDirect(e.peerDirect);
   const hostUpdate = parseHostUpdateKey(e.askKey);
@@ -488,6 +508,9 @@ export function wireThreadEntryOf(
     ...(presented?.isBlocked === true ? { isBlocked: true } : {}),
     ...(e.isSoundless ? { isSoundless: true } : {}),
     kind: "entry" as const,
+    ...(isOwnersApp(caller) && e.isVoiceUnverified
+      ? { isVoiceUnverified: true }
+      : {}),
     ...(isHisPhone === true && e.markedWakeEnd !== undefined
       ? { markedWakeEnd: e.markedWakeEnd }
       : {}),

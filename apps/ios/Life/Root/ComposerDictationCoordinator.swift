@@ -282,6 +282,8 @@ extension RootView {
                     hasAnswer: $0.answer != nil,
                     hasTurn: $0.spoken?.turn != nil,
                     failure: $0.failure)
+                // The notice says his voice wasn't recognized: only where Life said exactly that.
+                && $0.failure == OwnerVoiceRecovery.refusalMessage
         }
         if state.seenUnverifiedRefusalIDs == nil {
             guard !entries.isEmpty else { return }

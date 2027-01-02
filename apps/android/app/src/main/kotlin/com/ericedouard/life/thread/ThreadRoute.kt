@@ -55,6 +55,7 @@ import com.ericedouard.life.pluginchat.PluginChatRoute
 import com.ericedouard.life.settings.agents.AgentWorkList
 import com.ericedouard.life.settings.AiPage
 import com.ericedouard.life.settings.PhonePage
+import com.ericedouard.life.settings.SettingsArea
 import com.ericedouard.life.settings.SettingsMap
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPath
@@ -130,8 +131,7 @@ fun ThreadRoute(app: App) {
                 AskedFrom(tab = if (isInterviewing) INTERVIEW_TAB else THREAD_TAB),
                 prompt = when {
                     canAnswer -> "Ask Life anything"
-                    MainSessionPillPresentation.needsAISetup(app.store.settingsModel.view) -> "AI not set up"
-                    else -> "Ask Life"
+                    else -> MainSessionPillPresentation.offTitle(app.store.settingsModel.view) ?: "Ask Life"
                 },
             ) {
                 focus.clearFocus()
@@ -281,6 +281,14 @@ fun ThreadRoute(app: App) {
             }
         }
     }
+}
+
+/** Opens the place that settles why Ask Life can't answer, and changes nothing there. */
+internal fun App.openAskLifeSetup(step: FailedAskSetupStep) = when (step) {
+    FailedAskSetupStep.SetUpAi -> openOnComputer("ai")
+    FailedAskSetupStep.Automation -> openSettings(SettingsOpening(listOf(SettingsPath.Area(SettingsArea.Automation))))
+    FailedAskSetupStep.AiUsage -> openSettings(SettingsOpening(listOf(SettingsPath.Area(SettingsArea.AiUsage))))
+    FailedAskSetupStep.Again -> {}
 }
 
 internal fun App.canStartFirstConversation(): Boolean =

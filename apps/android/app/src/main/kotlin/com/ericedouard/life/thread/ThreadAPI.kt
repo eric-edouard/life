@@ -188,6 +188,8 @@ data class WireEntry(
     val canContinue: Boolean = false,
     val isBlocked: Boolean = false,
     val failureAction: String? = null,
+    /** Life could not tell that his voice said it, as its ledger holds it. An older Life never says so. */
+    val isVoiceUnverified: Boolean = false,
     /** Life posted it to be told without a sound, whichever way this phone learns of it. */
     val isSoundless: Boolean = false,
     /** What the notification of this answer plays; null: his choice for answers. */
