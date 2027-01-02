@@ -1,16 +1,24 @@
 package com.ericedouard.life.pictures
 
 import android.content.Context
+import androidx.lifecycle.ViewModelProvider
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
+import com.ericedouard.life.App
+import com.ericedouard.life.MainActivity
 import com.ericedouard.life.Store
 import com.ericedouard.life.pictures.Look.LargeText
 import com.ericedouard.life.pictures.Look.Light
 import com.ericedouard.life.settings.privacy.BackupKeys
+import com.ericedouard.life.shell.CONNECTION
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import org.junit.Test
 
 class OfflineBackupPictures : Pictures() {
@@ -57,6 +65,8 @@ class OfflineBackupPictures : Pictures() {
             away.set(true)
             see(LAST_KNOWN, within = NOTICED_MILLIS)
             seeKeyRowAt(top)
+            missAgain()
+            seeKeyRowAt(top)
             return top
         }
         at("last-known-backup", "Backup", "Last known, under a saved key that did not move.", "backup", Light, LargeText, life = ::computer) { lose() }
@@ -67,8 +77,44 @@ class OfflineBackupPictures : Pictures() {
             see("Stopped working")
             seeKeyRowAt(top)
         }
+        // A revealed key is not pictured: he goes back, where the toast held off Backup stands.
+        at("lost-while-revealed", "Settings", "Off Backup, the toast says the computer isn’t answering.", "backup", LargeText, life = ::computer) {
+            see("Stopped working")
+            withScreenLock {
+                tapRow(ROW)
+                enterPin()
+                val top = topOf(SAMPLE)
+                away.set(true)
+                readThread()
+                see(LAST_KNOWN)
+                missAgain()
+                check(abs(topOf(SAMPLE) - top) <= 1) { "the key moved" }
+                seeIcon("Copy backup key")
+                tapIcon("Back")
+                see(TOAST)
+                seeNoKey()
+            }
+        }
         check("change_setting" !in tools) { "coming back changed a setting" }
     }
+
+    /** The second miss in a row, when the toast about it stands for the app: here it is not drawn over the key. */
+    private fun Walk.missAgain() {
+        readThread()
+        waitFor("the toast of the second missed read") {
+            var stands = false
+            instrumentation.runOnMainSync { stands = app().let { it.thread.outOfReachSince != null && it.toasts.stack.stands(CONNECTION) } }
+            stands
+        }
+        staysUnsaid(TOAST)
+    }
+
+    /** One read of his thread, from its start to its end, without waiting for the next one due. */
+    private fun readThread() = runBlocking(Dispatchers.Main) { check(!app().thread.refresh()) { "the computer answered" } }
+
+    /** Paused counts: Android's prompt for the PIN may still be closing over it. */
+    private fun app(): App = listOf(Stage.RESUMED, Stage.PAUSED).flatMap { ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(it) }
+        .filterIsInstance<MainActivity>().first().let { ViewModelProvider(it)[App::class.java] }
 
     private fun Walk.seeKeyRowAt(top: Int) {
         val now = topOf(ROW)
@@ -97,6 +143,8 @@ class OfflineBackupPictures : Pictures() {
         const val SAMPLE = "synthetic-offline-sample"
         const val ROW = "Show backup key"
         const val LAST_KNOWN = "Last known, from before"
+        /** What only the toast offers. */
+        const val TOAST = "I see a code"
         /** The thread's reads are half a minute apart. */
         const val NOTICED_MILLIS = 90_000L
     }

@@ -6,7 +6,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -25,17 +24,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-internal fun BackupKeyRows(app: App, keysKept: Int = 0) {
-    val pairing by app.store.pairing.status.collectAsStateWithLifecycle()
-    val pairingId = remember(pairing) { app.store.pairing.load()?.pairingId }
-    key(pairingId) { BackupKeyRows(app.store.backupKeys, app.store.ownerPrompt::check, keysKept) }
-}
+internal fun BackupKeyRows(app: App, keysKept: Int = 0) =
+    BackupKeyRows(app.store.pairing, app.store.backupKeys, app.store.ownerPrompt::check, keysKept)
 
 /** Only this explicit Settings visit can opt into phone custody. Never retain the key in UI state. */
 @Composable
 internal fun PhoneBackup(app: App, canStart: Boolean, onKeyKept: () -> Unit) {
     val store = app.store
-    val pairingId = store.pairing.load()?.pairingId ?: return
+    val pairing by store.pairing.status.collectAsStateWithLifecycle()
+    val pairingId = pairing.pairingId ?: return
     val scope = rememberCoroutineScope()
     var offer by remember(pairingId) { mutableStateOf<HostBackup?>(null) }
     var selected by remember(pairingId) { mutableStateOf<String?>(null) }

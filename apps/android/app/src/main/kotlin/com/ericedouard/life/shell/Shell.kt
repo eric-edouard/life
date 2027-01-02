@@ -82,6 +82,7 @@ import com.ericedouard.life.thread.Jump
 import com.ericedouard.life.thread.PhoneNotes
 import com.ericedouard.life.thread.SetupLineNotice
 import com.ericedouard.life.thread.ThreadRoute
+import com.ericedouard.life.settings.privacy.BackupPage
 import com.ericedouard.life.toasts.ToastHost
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.LifeTheme
@@ -159,6 +160,7 @@ fun Shell(app: App, cameForward: suspend () -> Unit) {
                 ToastHost(
                     app.toasts,
                     Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(top = 64.dp),
+                    saidOnPage = CONNECTION.takeIf { !isInSetup && app.pages.top.page == BackupPage && BackupPage.lossOf(app) != null },
                 ) {
                     if (pairing.life != null && !isInSetup && !app.setup.isShowing) SetupLineNotice(app)
                 }

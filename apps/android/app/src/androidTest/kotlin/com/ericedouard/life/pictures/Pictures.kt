@@ -156,6 +156,8 @@ class Walk(private val device: UiDevice, private val life: MadeUpLife?) {
     /** In what a row or a drawing says as one, when spoken. */
     fun seeSpoken(words: String) { find(By.descContains(words), words) }
     fun seeNo(words: String) = check(!device.hasObject(By.text(words))) { "“$words” is on screen" }
+    /** They do not come up by themselves a moment later. */
+    fun staysUnsaid(words: String) = check(!device.wait(Until.hasObject(By.textContains(words)), 2_000)) { "“$words” came up" }
     fun topOf(words: String): Int = find(By.textContains(words), words).visibleBounds.top
     fun countOf(words: String): Int = device.findObjects(By.text(words)).size
     fun tell(events: String) = checkNotNull(life).tell(events)
