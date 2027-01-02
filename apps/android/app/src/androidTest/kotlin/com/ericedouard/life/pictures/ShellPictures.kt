@@ -58,19 +58,34 @@ class ShellPictures : Pictures() {
         check(answers.isEmpty()) { "It sent $answers" }
     }
 
-    /** Android's settings open on his tap alone. Back with a lock set, the card no longer asks for one, and sends nothing by itself. */
+    /** Android's settings open on his tap alone. Back with a lock set, the card no longer asks for one, and checks and sends nothing by itself. */
     @Test fun confirmAfterSettingALock() = picture("card-confirm-lock-set", "A card", "Back from Android's settings with a screen lock set: the card as it was.", life = ::checking) {
-        tap(CONFIRM)
-        tap("It's me")
-        tap("Open security settings")
-        waitForApp("com.android.settings")
-        withScreenLock {
-            back()
-            waitFor("the card without its line") { has("It's me") && !has("Set a screen lock") && !has("Open security settings") }
-            check(answers.isEmpty()) { "It sent $answers" }
+        backWithAScreenLock {}
+    }
+
+    @Test fun confirmAgainAfterSettingALock() = picture("card-confirm-lock-set-passed", "A card", "Back with a screen lock set, then It's me again and the PIN: nothing gone wrong.", life = ::checking) {
+        backWithAScreenLock {
             tap("It's me")
             enterPin()
             waitFor("his answer") { answers.isNotEmpty() }
+            check("\"ownerVerified\":true" in answers.single()) { answers.single() }
+        }
+    }
+
+    private fun Walk.backWithAScreenLock(then: () -> Unit) {
+        tap(CONFIRM)
+        tap("It's me")
+        tap("Open security settings")
+        // Android's security page is Settings' own, or Safety Center's where the phone has it.
+        waitForApp("com.android.settings", "com.google.android.permissioncontroller")
+        see("Security")
+        withScreenLock {
+            back()
+            waitForApp("com.ericedouard.life")
+            waitFor("the card without its line") { has("It's me") && !has("Set a screen lock") && !has("Open security settings") }
+            seeNoPrompt()
+            check(answers.isEmpty()) { "It sent $answers" }
+            then()
         }
     }
 
