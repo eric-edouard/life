@@ -25,6 +25,16 @@ export const forwardedAskReceiptOf = (db: Database, ask: string) =>
     )
     .get(ASK_TOLD, ask);
 
+/** The open assignment of an active agent that last took his words told to assignment `to` after it ended, or undefined. */
+export const openTakerOf = (db: Database, to: string) =>
+  db
+    .query<{ id: string }, [string, string]>(
+      `select s.id from event e join assignment s on s.id = e.assignment_id join agent a on a.id = s.agent_id
+       where e.name = ? and json_extract(e.payload, '$.by.to') = ? and s.closed_at is null and a.status = 'active'
+       order by e.rowid desc limit 1`
+    )
+    .get(ASK_TOLD, to)?.id;
+
 /** Told ask ids received by assignment `assignmentId`, newest first. */
 export const askIdsReceivedBy = (db: Database, assignmentId: string) =>
   db

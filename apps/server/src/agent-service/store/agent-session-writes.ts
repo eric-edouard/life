@@ -399,7 +399,7 @@ export const upsertRuntimeBlock = (
     [runtime, why, at]
   );
 
-/** Writes a new active registered agent runtime profile. Its id and folder. */
+/** Writes a new active registered agent. Its id and folder. */
 export function insertAgent(
   db: Database,
   a: {
@@ -432,7 +432,7 @@ export function insertAgent(
 }
 
 /**
- * Claims a worker for `matterId` using `selectWorkerOf` (owner pick, active last worker, single project owner, or a
+ * Claims a worker for `matterId` using `selectWorkerOf` (active last worker, single project owner, or a
  * new worker on the scope's/default runtime; least-loaded allowed worker at `MAX_ACTIVE`) and creates its disposable
  * `assignment` without opening a nested transaction or starting a process.
  */
@@ -440,28 +440,18 @@ export const claimStandingWorkerForMatter = (
   db: Database,
   matterId: string,
   opts: {
-    defaultRuntime?: string;
-    excludeAgent?: string;
     name?: string;
     openedBy: OpenedBy;
-    ownerPick?: string;
     projects?: readonly string[];
-    said?: string;
     scope: readonly string[];
     workerBrief: () => string;
   }
 ): { agentId: string; assignmentId: string } | undefined => {
-  const standing =
-    opts.excludeAgent === undefined
-      ? standingAgents(db)
-      : standingAgents(db).filter((a) => a.id !== opts.excludeAgent);
-  const last = lastWorkerOfMatter(db, matterId);
-  const choice = selectWorkerOf(standing)({
+  const choice = selectWorkerOf(standingAgents(db))({
     allowed: scopeRecipientsOf(opts.scope),
     atCap: isFull(db),
-    defaultRuntime: opts.defaultRuntime ?? runtimeOf({}),
-    lastWorker: last === opts.excludeAgent ? undefined : last,
-    ownerPick: opts.ownerPick,
+    defaultRuntime: runtimeOf({}),
+    lastWorker: lastWorkerOfMatter(db, matterId),
     projects: opts.projects,
     runsOn: scopeSelectionOf(opts.scope)?.instanceId,
   });
@@ -485,7 +475,6 @@ export const claimStandingWorkerForMatter = (
     matter: matterId,
     openedAt: clock().toISOString(),
     openedBy: opts.openedBy,
-    said: opts.said,
     waitReason: "first turn",
   });
   return { agentId: workerId, assignmentId: id };

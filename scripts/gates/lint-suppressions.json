@@ -669,9 +669,6 @@
   "apps/server/src/agent-service/main-session/spoken-and-told-asks.test.ts": {
     "typescript/no-unsafe-member-access": {
       "count": 1
-    },
-    "typescript/no-unsafe-return": {
-      "count": 1
     }
   },
   "apps/server/src/agent-service/main-session/start-stages.test.ts": {

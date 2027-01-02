@@ -34,6 +34,7 @@ import {
 import {
   isSuperseded,
   forwardedAskReceiptOf,
+  openTakerOf,
   toldToOf,
 } from "../store/forwarded-ask-reads";
 import { moveHandedWork } from "../store/handed-results";
@@ -617,11 +618,7 @@ export async function receiveSpokenAndForwardedOwnerAsks(
     );
     try {
       db.transaction(() => {
-        const place =
-          since === undefined
-            ? roleAssignmentOf(agentService, "worker", undefined, blocked)
-            : undefined;
-        // His words told to one ended assignment stay together: two workers would act on them at once.
+        // His words told to one ended assignment stay together, also across ticks: two workers would act on them at once.
         const places = new Map<string, ReturnType<typeof roleAssignmentOf>>();
         queue(
           db,
@@ -630,9 +627,10 @@ export async function receiveSpokenAndForwardedOwnerAsks(
             if (forwardedAskReceiptOf(db, a.id)) {
               return [];
             }
+            const taker = openTakerOf(db, to);
             const target =
-              place ??
               places.get(to) ??
+              (taker === undefined ? undefined : { assignment: taker }) ??
               roleAssignmentOf(agentService, "worker", undefined, blocked);
             places.set(to, target);
             if ("assignment" in target) {

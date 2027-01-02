@@ -730,7 +730,11 @@ test("his words told to one agent go there; its agent ended, to a worker the age
         `select assignment_id, event_id, payload from event where name = '${ASK_TOLD}' order by rowid`
       )
       .all()
-      .map((e) => [e.assignment_id, e.event_id, JSON.parse(e.payload).by]);
+      .map((e): [string, string, unknown] => [
+        e.assignment_id,
+        e.event_id,
+        JSON.parse(e.payload).by,
+      ]);
   const to = asgOf(d.s.agentService, await d.s.waiting());
   const told = (quote: string) =>
     ask(
@@ -756,6 +760,35 @@ test("his words told to one agent go there; its agent ended, to a worker the age
     [on, kept, { to, why: "told" }],
     [on, late, { to, why: "told" }],
   ]);
+  // Words told to it in a later tick join the same worker, never a second one.
+  const later = told("bring the test papers too");
+  await d.receive();
+  expect(events().at(-1)).toEqual([on, later, { to, why: "told" }]);
+  expect(standingAgents(d.s.agentService.db)).toHaveLength(1);
+  // Words told to two other ended assignments go to two workers, never one shared one.
+  const others = [await d.s.waiting(), await d.s.waiting()].map((agent) => {
+    const ended = asgOf(d.s.agentService, agent);
+    closeOpenAssignment(d.s.agentService.db, ended, { outcome: "done" });
+    return ended;
+  });
+  const apart = others.map(
+    (ended, i) =>
+      ask(
+        {
+          at: new Date().toISOString(),
+          quote: `unrelated test work ${i}`,
+          ref: `tell-life:unrelated ${i}`,
+        },
+        { agent: AGENT_SERVICE_ID, to: ended },
+        "connector",
+        "his words through Tell Life to one agent"
+      ).id
+  );
+  await d.receive();
+  const takers = events().flatMap(([place, id]) =>
+    apart.includes(id) ? [place] : []
+  );
+  expect(new Set([on, ...takers]).size).toBe(3);
   expect(
     readSpokenAndForwardedOwnerAsksCursor(d.s.agentService.db).waiting
   ).toEqual([]);
