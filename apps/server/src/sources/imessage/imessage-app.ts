@@ -41,7 +41,15 @@ import { automationTakesOf } from "./imessage-takes";
 /** How long a text is waited for; a file gets three times as much, as the Matrix send's 60 s does, then its size's own time (`fileWaitMs`). */
 export const CONFIRM_MS = 20_000;
 const POLL_MS = 500;
-const NO_ACCESS = "-1743";
+// Ask Messages for no content before handing over a send. Only this first event can report a
+// permission denial as proof nothing went. A denial after the send command remains uncertain.
+const BEFORE_SEND = `on run {g, t}
+  try
+    tell application "Messages" to count accounts
+  on error why number n
+    if n is -1743 then return "automation_refused"
+    error why number n
+  end try`;
 /** What osascript is given to hand one message over: it is killed (`may have gone`) after it. */
 const HAND_OVER_MS = 10_000;
 
@@ -182,23 +190,23 @@ export function messagesApp({
     const r = await run([
       "osascript",
       "-e",
-      "on run {g, t}",
+      BEFORE_SEND,
       "-e",
       file
         ? `tell application "Messages" to send (POSIX file t) to ${to}`
         : `tell application "Messages" to send t to ${to}`,
       "-e",
-      "end run",
+      'return "handed"\nend run',
       guid,
       file ? what.path : what.text,
     ]);
-    if (r.killed) {
+    if (r.killed || r.code !== 0) {
       throw mayHaveGone("Messages didn't answer: read the chat");
     }
-    if (r.code !== 0) {
-      throw notSent(
-        `${r.stderr.trim().slice(-300)}${r.stderr.includes(NO_ACCESS) ? " (allow Life to control Messages: System Settings → Privacy & Security → Automation → Life → Messages)" : ""}`
-      );
+    if (r.stdout?.trim() === "automation_refused") {
+      throw notSent("Life isn’t allowed to use Messages on your computer", {
+        reason: "messages_automation",
+      });
     }
     onHanded?.();
     return await confirmed(

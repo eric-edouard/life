@@ -160,6 +160,11 @@ export async function showAccessStepOnMac(
     );
     return;
   }
+  await openAccessPaneOnMac(check);
+}
+
+/** Navigation alone, even for a permission that could otherwise prompt or start a check. */
+export async function openAccessPaneOnMac(check: AccessCheck) {
   await execOk(["open", PANES[check]]);
 }
 

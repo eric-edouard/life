@@ -380,7 +380,7 @@ test("a file is staged, sent first, confirmed by its name, and removed; then the
   expect(readdirSync(staging)).toEqual([]);
 });
 
-test("a reply, a reaction and mentions are refused; osascript failure is not sent, -1743 names the grant", async () => {
+test("a reply, a reaction and mentions are refused; an osascript error cannot prove nothing went", async () => {
   const f = fixture();
   const p = path(f, () =>
     Promise.resolve({
@@ -406,9 +406,55 @@ test("a reply, a reaction and mentions are refused; osascript failure is not sen
     "this chat takes no mentions",
   ]);
   expect(await p.refusal({ chat: "+15550100", text: "x" })).toBeUndefined();
-  await expect(p.send({ chat: "+15550100", text: "x" }, "t")).rejects.toThrow(
-    "not sent: Not authorized (-1743) (allow Life to control Messages: System Settings → Privacy & Security → Automation → Life → Messages)"
-  );
+  await expect(
+    p.send({ chat: "+15550100", text: "x" }, "t")
+  ).rejects.toMatchObject({
+    kind: "may_have_gone",
+    message: "may have gone: Messages didn't answer: read the chat",
+  });
+});
+
+test("only a refusal before sending offers Automation access for Messages", async () => {
+  for (const [result, denied] of [
+    [{ ...GOOD, stdout: "automation_refused\n" }, true],
+    [{ ...GOOD, stdout: "automation_refused", code: 1 }, false],
+    [{ ...GOOD, stdout: "automation_refused", killed: "SIGTERM" }, false],
+    [{ ...GOOD, stderr: "Not authorized (-1743)", stdout: "", code: 1 }, false],
+  ] as const) {
+    const f = fixture();
+    const calls: string[][] = [];
+    const p = messagesAppSend({
+      db: f.path,
+      run: (cmd) => {
+        calls.push(cmd);
+        return Promise.resolve(result);
+      },
+    });
+    let handed = 0;
+    const d = { chat: "+15550100", text: "x" };
+    expect(await p.refusal(d)).toBeUndefined();
+    expect(calls).toEqual([]);
+    await expect(
+      p.send(d, "t", () => {
+        handed += 1;
+      })
+    ).rejects.toMatchObject(
+      denied
+        ? {
+            kind: "not_sent",
+            message:
+              "not sent: Life isn’t allowed to use Messages on your computer",
+            reason: "messages_automation",
+          }
+        : { kind: "may_have_gone" }
+    );
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.[2]).toContain(
+      'if n is -1743 then return "automation_refused"'
+    );
+    expect(calls[0]?.[4]).toContain("to send t");
+    expect(handed).toBe(0);
+  }
 });
 
 test("a row not yet sent waits: then sent confirms, then an error is not sent, never marked may have gone", async () => {
@@ -442,11 +488,15 @@ test("after a file, a failed text says how many parts went, and that the next wa
     size: 2,
   };
   const d = { chat: "+15550100", files: [file], text: "hello" };
-  const m = messages(f, { file: "a.png", text: "" });
-  const failing = (cmd: string[]) =>
-    m.calls.length === 0
-      ? m.run(cmd)
-      : Promise.resolve({ code: 1, killed: null, stderr: "boom" });
+  const row = { error: 0, file: "a.png", text: "" };
+  const m = messages(f, row);
+  const failing = (cmd: string[]) => {
+    if (m.calls.length === 1) {
+      row.text = "hello";
+      row.error = 22;
+    }
+    return m.run(cmd);
+  };
   await expect(path(f, failing, join(f.dir, "s")).send(d, "t")).rejects.toThrow(
     "1 of its 2 parts were sent, the next was not sent"
   );
