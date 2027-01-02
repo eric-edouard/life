@@ -118,6 +118,37 @@ private func view(isOn: Bool = true, isLocked: Bool? = true) throws -> SettingsV
     #expect(!turnedOn && lockedItems.password == nil && !locked.memory.hasPassword)
 }
 
+@MainActor @Test func survivingKeychainPasswordRestoresUnlockAfterSamePhoneReinstall() async throws {
+    let items = Keychain()
+    let (original, _) = phone(items)
+    let on = try view(isOn: true)
+    #expect(await original.save("made-up") { nil } == .kept)
+    #expect(items.password == "made-up")
+
+    // Reinstalling on the same phone wipes UserDefaults while the Face ID-guarded Keychain item survives.
+    let (reinstalled, _) = phone(items)
+    #expect(!reinstalled.memory.hasPassword)
+    reinstalled.read(on)
+    #expect(reinstalled.memory.hasPassword)
+    #expect(reinstalled.state(on).isReady)
+
+    // Explicit forget removes the Keychain item, so a later read never resurrects it.
+    #expect(reinstalled.forget(for: link))
+    reinstalled.read(on)
+    #expect(!reinstalled.memory.hasPassword)
+    #expect(!reinstalled.state(on).isReady)
+}
+
+@MainActor @Test func runOncePasswordSurvivesWhenUnlockSwitchIsOff() async throws {
+    let items = Keychain()
+    let (_, passwords) = phone(items)
+    #expect(passwords.keep("made-up", for: link))
+    let (store, _) = phone(items)
+    store.read(try view(isOn: false))
+    #expect(!store.memory.hasPassword)
+    #expect(items.password == "made-up")
+}
+
 @MainActor @Test func theRedCardGoesOnlyOnAReadThatSaysOpen() async throws {
     let items = Keychain()
     let (store, _) = phone(items)
