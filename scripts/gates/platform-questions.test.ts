@@ -27,7 +27,6 @@ const ASKS_THE_PLATFORM: string[] = [
   "apps/server/src/core/git.ts",
   "apps/server/src/core/helper-environment.ts",
   "apps/server/src/core/imessage-automation.ts",
-  "apps/server/src/core/log.ts",
   "apps/server/src/core/outputs.ts",
   "apps/server/src/core/proc.ts",
   "apps/server/src/core/process-start.ts",
