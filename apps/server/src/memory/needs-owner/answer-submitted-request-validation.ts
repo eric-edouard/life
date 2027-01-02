@@ -32,6 +32,7 @@ function actProblemOf(
     add: (!can.canAdd || isStanding) && `an event is added ${own}`,
     end: (!can.canEnd || isStanding) && `a step is closed ${own}`,
     look: (!can.canLook || isStanding) && `Life looks for a step done ${own}`,
+    pay: isStanding && `a purchase needs phone approval`,
     run: (!can.canRun || isStanding) && `an admin command runs ${own}`,
     send:
       via !== "connector" &&

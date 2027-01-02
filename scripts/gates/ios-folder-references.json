@@ -22,7 +22,7 @@
     "Toasts"
   ],
   "Dictation": ["Connector", "Field", "Root", "Sync"],
-  "E2E": ["Connector", "Playback"],
+  "E2E": ["Connector", "Items", "Playback"],
   "Export": ["Root"],
   "Field": [
     "Connector",
@@ -47,6 +47,7 @@
   "Intents": ["Pendant", "Siri", "Sync"],
   "Items": [
     "Blocks",
+    "ComputerScreen",
     "Connector",
     "Field",
     "Messaging",

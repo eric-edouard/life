@@ -85,6 +85,14 @@ public enum ThreadRequestPresentation: Equatable, Sendable {
     /// One-line plain summary of what happened on a settled request (no strikethrough on the title).
     public static func settledSummary(for ask: RequestThreadItem) -> String? {
         if let closed = ask.closed {
+            if let result = closed.purchaseResult {
+                switch result.outcome {
+                case .paid: return ask.asked?.purchase.map { "Paid \($0.total) to \($0.checkout.seller)" } ?? "Paid"
+                case .bankCheck: return "Your bank wants a yes from you"
+                case .unknown: return "This may have been paid"
+                case .hand: return "See my computer"
+                }
+            }
             if closed.sent != nil {
                 let recipient =
                     (ask.asked?.head?.name ?? ask.asked?.draft?.to
@@ -197,7 +205,7 @@ public enum ThreadRequestPresentation: Equatable, Sendable {
             card.needParts.isEmpty,
             card.clips.isEmpty,
             !card.isSignIn,
-            !card.isAdminRun,
+            !card.isAdminRun, !card.isPurchase,
             !card.isMultiSelect,
             !card.options.contains(where: { $0.verifiesOwner == true || $0.unlocksHost == true || $0.takes != nil })
         else { return .row }
@@ -262,7 +270,7 @@ public enum ThreadRequestPresentation: Equatable, Sendable {
         guard allowedActionGroups.contains(card.group),
             !card.isAboutWho,
             !card.isSignIn,
-            !card.isAdminRun,
+            !card.isAdminRun, !card.isPurchase,
             !card.isRecipientGuessed,
             card.networkIdentity?.isPartyGuessed != true,
             card.clips.isEmpty,
@@ -276,6 +284,7 @@ public enum ThreadRequestPresentation: Equatable, Sendable {
         let hasUnsupportedOption = card.options.contains { option in
             option.outgoing == true
                 || option.signsIn == true
+                || option.pays == true
                 || option.runsAdmin == true
                 || option.verifiesOwner == true
                 || option.unlocksHost == true

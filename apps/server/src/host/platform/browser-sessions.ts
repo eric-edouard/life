@@ -8,6 +8,8 @@ import { clock, MIN, SECOND } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { notDone, Refused } from "../../core/refused";
+import type { Purchase } from "../../memory/asks/needs";
+import { recordHandOver } from "../../memory/owner-requests/owner-request-after-answer";
 import type { IsolatedBrowserSession } from "./browser-broker";
 import { launchIsolatedBrowser } from "./browser-broker";
 import type { PageTurnState } from "./browser-page-view";
@@ -28,7 +30,9 @@ import {
   unshapeForCaptcha,
 } from "./browser-view";
 import type { CardPart } from "./card-field";
-import { typeCard, typeTapped } from "./card-field";
+import { hasCardField, typeCard, typeTapped } from "./card-field";
+import { type CheckoutBrowser, inShop, readCheckout } from "./checkout";
+import { sellerOf, type ShoppingPages } from "./shopping-pages";
 
 // Life's isolated headless browser, kept open between an agent's `life browser` commands: a throwaway profile with no
 // sign-in, one per `start`, closed after `IDLE_MS` without a use. The agent is the one model here: it reads the page's
@@ -42,6 +46,8 @@ import { typeCard, typeTapped } from "./card-field";
 //   computer is locked on Mac and Windows; no agent reads or acts in it ever again, and closing the card destroys it.
 
 const IDLE_MS = 5 * MIN;
+/** How long a checkout waits for him to approve its card, and so that card's longest deadline. */
+const APPROVAL_MS = 10 * MIN;
 /** How long the owner has a browser handed to him (`mode: "page"`). */
 const HIS_MS = 30 * MIN;
 /** How long a page's CAPTCHA waits on him, before the browser is the agent's again. */
@@ -64,9 +70,12 @@ type KeptBrowser = Pick<
   | "send"
   | "takeDialogs"
   | "takeOverDialogs"
-> & {
-  browser: { context: Pick<BrowserContext, "activePage" | "pages"> };
-};
+> &
+  Partial<
+    Pick<IsolatedBrowserSession, "guardCheckout" | "localShop" | "resumeDialogs">
+  > & {
+    browser: { context: Pick<BrowserContext, "activePage" | "pages"> };
+  };
 
 type Launch = () => Promise<KeptBrowser>;
 
@@ -96,12 +105,16 @@ interface PageTree {
 }
 
 interface OpenBrowser {
+  assignment?: string;
   browser: KeptBrowser;
+  earlierTotal?: string;
   idle: ReturnType<typeof setTimeout>;
   isBusy: boolean;
   /** Handed to the owner one-way: never an agent's again. */
   isHis: boolean;
   ownerHold?: BrowserOwnerHold | undefined;
+  paying?: boolean;
+  shopping?: ShoppingPages;
   /** What the agent last saw. */
   shown?: PageTree;
 }
@@ -288,12 +301,13 @@ const isOnCaptcha = (
   });
 
 const act = async (
-  { browser, shown }: OpenBrowser,
+  session: OpenBrowser,
   use: Exclude<
     BrowserUse,
     { kind: "captcha" | "close" | "hand" | "look" | "screenshot" | "start" }
   >
 ): Promise<void> => {
+  const { assignment, browser, shown } = session;
   const page = await frontPageOf(browser);
   if (use.kind === "goto") {
     await page.goto(use.url);
@@ -302,6 +316,58 @@ const act = async (
   if (use.kind === "back") {
     await page.goBack();
     return;
+  }
+  let xpath: string | null = null;
+  if (use.kind !== "press") {
+    const now = await readTree(page);
+    xpath = now.xpathMap[use.ref] ?? null;
+    const seen = lineOf(shown?.tree ?? "", use.ref);
+    if (
+      xpath === null ||
+      seen === undefined ||
+      seen !== lineOf(now.tree, use.ref) ||
+      now.document !== shown?.document
+    ) {
+      throw notDone(`${use.ref} is no longer what you saw: look again.`);
+    }
+    if (isOnCaptcha(xpath, now)) {
+      throw notDone(CAPTCHA_IS_HIS);
+    }
+  }
+  if (
+    assignment !== undefined &&
+    (use.kind === "click" || use.kind === "press")
+  ) {
+    const shopping = session.shopping;
+    const path = xpath;
+    if (
+      (shopping !== undefined && page.pageId !== shopping.frameId) ||
+      (await hasCardField(browser.send, shopping?.sessions()))
+    ) {
+      throw notDone("Use a purchase card or hand this checkout to the owner.");
+    }
+    const expr = `(()=>{
+        const path=${JSON.stringify(path)};
+        const el=path===null?document.activeElement:document.evaluate(path,document,null,XPathResult.FIRST_ORDERED_NODE_TYPE,null).singleNodeValue;
+        if(!el||el instanceof HTMLIFrameElement)return false;
+        const link=el.closest("a[href]");
+        if(path && link instanceof HTMLAnchorElement && link.protocol===location.protocol && new URL(link.href).origin===location.origin)return link.href;
+        const control=el.closest("button,[role=button],a,input")??el;
+        const submit=${use.kind === "press" && use.key === "Enter"} && el.form && [...document.querySelectorAll("button,input")].find(b=>b.form===el.form && ["submit","image"].includes(b.type));
+        const words=[control,submit].filter(Boolean).flatMap(b=>[b.innerText,b.getAttribute("aria-label"),b.alt,b.type==="submit"?b.value:""]).join(" ");
+        return !/\\p{Sc}|\\b[A-Z]{3}\\s*\\d|\\d\\s*[A-Z]{3}\\b/u.test(words);
+      })()`;
+    const action =
+      shopping !== undefined
+        ? await inShop({ send: browser.send, shopping }, expr)
+        : await page.evaluate(expr);
+    if (typeof action === "string") {
+      await page.goto(action);
+      return;
+    }
+    if (action !== true) {
+      throw notDone("Use a purchase card or hand this checkout to the owner.");
+    }
   }
   if (use.kind === "press") {
     if (
@@ -312,20 +378,6 @@ const act = async (
     }
     await page.keyPress(use.key);
     return;
-  }
-  const now = await readTree(page);
-  const xpath = now.xpathMap[use.ref];
-  const seen = lineOf(shown?.tree ?? "", use.ref);
-  if (
-    xpath === undefined ||
-    seen === undefined ||
-    seen !== lineOf(now.tree, use.ref) ||
-    now.document !== shown?.document
-  ) {
-    throw notDone(`${use.ref} is no longer what you saw: look again.`);
-  }
-  if (isOnCaptcha(xpath, now)) {
-    throw notDone(CAPTCHA_IS_HIS);
   }
   const element = page.locator(`xpath=${xpath}`);
   if (use.kind === "click") {
@@ -343,7 +395,8 @@ const act = async (
  */
 const handToOwner = async (
   id: string,
-  session: OpenBrowser
+  session: OpenBrowser,
+  attempted = false
 ): Promise<{ text: string }> => {
   const page = await frontPageOf(session.browser);
   const url = await page.url();
@@ -359,6 +412,18 @@ const handToOwner = async (
       "this browser is not on a web page that can be handed to the owner: open the checkout page first."
     );
   }
+  if (!attempted && session.assignment !== undefined) {
+    await recordHandOver(
+      {
+        assignment: session.assignment,
+        browser: id,
+        kind: "hand",
+        seller: sellerOf(url, session.browser.localShop === true),
+      },
+      () => open.get(id) === session
+    );
+  }
+  session.shopping?.hand();
   // One-way hand-over: no agent ever reads or acts in this browser again, and JS dialogs wait on the owner.
   session.isHis = true;
   session.browser.takeOverDialogs();
@@ -629,7 +694,8 @@ const runUse = async (
 const startSession = async (
   { url }: Extract<BrowserUse, { kind: "start" }>,
   launch: Launch,
-  limitMs?: number
+  limitMs?: number,
+  assignment?: string
 ): Promise<Exclude<BrowserUseAnswer, { error: string }>> => {
   const id = `web_${randomBytes(8).toString("hex")}`;
   let isLate = false;
@@ -640,13 +706,19 @@ const startSession = async (
       throw notDone("the browser came too late.");
     }
     open.set(id, {
+      ...(assignment === undefined ? {} : { assignment }),
       browser,
       idle: idleTimerOf(id),
       isBusy: false,
       isHis: false,
     });
     try {
-      return await runBrowserUse({ id, kind: "goto", url });
+      return await runBrowserUse(
+        { id, kind: "goto", url },
+        undefined,
+        undefined,
+        assignment
+      );
     } catch (error) {
       await closeSession(id);
       throw error;
@@ -666,12 +738,19 @@ const startSession = async (
 export const runBrowserUse = async (
   use: BrowserUse,
   launch: Launch = launchIsolatedBrowser,
-  startLimitMs?: number
+  startLimitMs?: number,
+  assignment?: string
 ): Promise<Exclude<BrowserUseAnswer, { error: string }>> => {
   if (use.kind === "start") {
-    return await startSession(use, launch, startLimitMs);
+    return await startSession(use, launch, startLimitMs, assignment);
   }
   const session = open.get(use.id);
+  if (
+    session?.paying === true ||
+    (session?.assignment !== undefined && session.assignment !== assignment)
+  ) {
+    throw notDone("This browser is unavailable.");
+  }
   if (use.kind === "close") {
     await closeSession(use.id, "closed");
     return { text: session === undefined ? "Already closed." : "Closed." };
@@ -722,3 +801,149 @@ export const runBrowserUse = async (
     }
   }
 };
+
+function checkoutSession(id: string, assignment: string) {
+  const session = open.get(id);
+  if (
+    session?.assignment !== assignment ||
+    session.isHis ||
+    session.isBusy ||
+    session.ownerHold !== undefined ||
+    session.paying === true ||
+    !session.browser.guardCheckout
+  ) {
+    throw notDone(
+      "This checkout is closed, busy or belongs to another assignment."
+    );
+  }
+  return session;
+}
+
+/** Freeze the exact button the worker saw, in the gateway process that holds the live page. */
+export async function inspectPurchase(
+  need: Purchase,
+  assignment: string,
+  deadline: string
+) {
+  const id = need.browser;
+  const session = checkoutSession(id, assignment);
+  if (
+    !(
+      Date.parse(deadline) > clock().getTime() &&
+      Date.parse(deadline) <= clock().getTime() + APPROVAL_MS
+    )
+  ) {
+    throw notDone("Set the deadline within ten minutes.");
+  }
+  session.isBusy = true;
+  clearTimeout(session.idle);
+  let wait = IDLE_MS;
+  try {
+    return await withinLimit(
+      (async () => {
+        const page = await frontPageOf(session.browser);
+        const url = await page.url();
+        sellerOf(url, session.browser.localShop === true);
+        session.shopping ??= await session.browser.guardCheckout!(
+          new URL(url).origin
+        );
+        const b = { send: session.browser.send, shopping: session.shopping };
+        const now = await readTree(page);
+        const pathOf = (ref: string) => {
+          const path = now.xpathMap[ref];
+          if (
+            path === undefined ||
+            page.pageId !== b.shopping.frameId ||
+            now.document !== session.shown?.document ||
+            lineOf(now.tree, ref) === undefined ||
+            lineOf(now.tree, ref) !== lineOf(session.shown.tree, ref)
+          ) {
+            throw notDone("Look at this checkout again.");
+          }
+          return path;
+        };
+        const checked = await readCheckout(
+          b,
+          need,
+          pathOf(need.button),
+          pathOf(need.row)
+        );
+        if (checked.checkout && session.earlierTotal !== undefined) {
+          checked.checkout.earlierTotal = session.earlierTotal;
+        }
+        wait = APPROVAL_MS;
+        return checked;
+      })(),
+      () => closeSession(id),
+      15_000
+    );
+  } finally {
+    session.isBusy = false;
+    if (open.has(id)) {
+      session.idle = idleTimerOf(id, wait);
+    }
+  }
+}
+
+/** Raised only after the unchanged card version was withdrawn, before any attempt. */
+export class CheckoutChanged extends Error {
+  readonly earlierTotal: string;
+  constructor(earlierTotal: string) {
+    super("Checkout changed");
+    this.earlierTotal = earlierTotal;
+  }
+}
+
+/** Exclusive transfer. Only an untouched form may pass to the owner's hands. */
+export async function withPaymentBrowser<T>(
+  id: string,
+  assignment: string,
+  run: (
+    browser: CheckoutBrowser,
+    hand: () => Promise<string>,
+    alive: () => boolean
+  ) => Promise<T>
+) {
+  const session = checkoutSession(id, assignment);
+  if (!session.shopping) {
+    throw notDone("Inspect this checkout before paying.");
+  }
+  const b = { send: session.browser.send, shopping: session.shopping };
+  session.paying = true;
+  clearTimeout(session.idle);
+  session.browser.takeOverDialogs();
+  const alive = () => open.get(id) === session && session.paying === true;
+  try {
+    return await withinLimit(
+      run(
+        b,
+        async () => {
+          const { text } = await withinLimit(
+            handToOwner(id, session, true),
+            () => closeSession(id),
+            15_000
+          );
+          session.paying = false;
+          session.idle = idleTimerOf(id, HIS_MS, "timedOut");
+          return text;
+        },
+        alive
+      ),
+      () => closeSession(id),
+      11 * MIN
+    );
+  } catch (error) {
+    if (error instanceof CheckoutChanged && alive()) {
+      session.browser.resumeDialogs?.();
+      session.earlierTotal = error.earlierTotal;
+      session.shown = undefined;
+      session.paying = false;
+      session.idle = idleTimerOf(id);
+    }
+    throw error;
+  } finally {
+    if (!session.isHis && session.paying) {
+      await closeSession(id);
+    }
+  }
+}

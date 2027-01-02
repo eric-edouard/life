@@ -40,16 +40,13 @@ This is Life's editable default skill for web tasks. It is only a default: if th
 
 ### B. Buying Something
 
-Shop signed out, so no saved card is in reach, and let the owner pay with their own hands (works on Mac and Windows, even while the computer is locked).
+Use a fresh guest checkout on a full-power worker assignment (works on Mac and Windows, even while the computer is locked). Never use a kept login, enter card details, approve an order, handle a bank check or route around a refusal.
 
-1. `life browser start "https://shop.example"`, then fill the cart and the delivery details as above, by guest checkout.
-2. Stop before the step that pays or places the order. Read the exact item, seller and total, fees and delivery included.
-3. `life browser hand web_…` hands the page to the owner and prints the exact `browser` (`mode: "page"`) need. It is one way: you can never read or use that browser again, only close it. Never ask for card details, and never look at that page another way.
-4. Ask at once (`fetch("ask/browser")`), with that `browser` need, a deadline in 30 minutes, `onSilence: null`, `question` "Pay €24.50 to shop.example for 1 ticket?", the item and what the total includes in `context`, and two options: "I paid" and "Didn't pay" with `icon: "no"`. The owner opens checkout full screen from the card, can fill a saved card from their Vault in one tap on the phone (and complete 3-D Secure bank checks), and taps "I paid" when done — you never see the card.
-5. "I paid" is the owner's word: say so, and look for the confirmation mail as proof. No answer means it may have been paid: never start the same purchase again until the owner says it was not. Answering closes the browser and wipes its profile automatically.
-6. If a strict merchant blocks headless Chrome, let the owner finish via a `link` (on their own device) or visible-window checkout through `showsComputer` ("See my computer") when the computer is unlocked.
-
-The same hand-over serves a typed/complex challenge, a sign-in the shop insists on, or a page you can't use on the way to checkout. The owner then finishes the purchase alone: say what is in the cart and which total you don't know yet, never a guess.
+1. `life browser start "https://shop.example"`. Fill the cart and delivery details by guest checkout. Stop before any commitment, including pay later.
+2. For a verifiable checkout follow `fetch("ask/purchase")` with the item row reference (`row`), item, variant, quantity, total including delivery and fees, and Pay reference (`button`). Life reads the row. Pay may still be disabled until the card is complete. Set the deadline within ten minutes. Only the owner's phone can approve. A changed checkout needs a fresh review.
+3. For an unsupported form, sign-in or complex challenge use `life browser hand web_…`. It hands the page to the owner one way and prints the exact `browser` (`mode: "page"`) need. Never read or use that browser again (only close it), and never guess the total. Ask at once (`fetch("ask/browser")`) with that `browser` need, a 30-minute deadline, `onSilence: null`, and the two purchase-report options below. The owner opens checkout full screen from the card, can fill a saved card from their Vault in one tap on the phone, and completes 3-D Secure bank checks.
+4. For a hand-over or unknown result ask how it ended on that same assignment. Use options **I paid** with `purchaseReport: {attempt: "web_…", outcome: "paid"}` and **Didn't pay** with `icon: "no"` and outcome `"notPaid"`, naming the same browser id. Use `onSilence: null`. A refusal names any earlier attempt that blocks this one. Ask again if the card lapsed. Never retry a payment. Look for confirmation mail as independent proof.
+5. If a strict merchant blocks headless Chrome, let the owner finish via a `link` (on their own device) or visible-window checkout through `showsComputer` ("See my computer") when the computer is unlocked.
 
 ### C. Authenticated Sites & Life Vault
 

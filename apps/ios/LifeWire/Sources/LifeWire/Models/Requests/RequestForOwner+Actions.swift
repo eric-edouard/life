@@ -21,7 +21,7 @@ extension RequestForOwner {
             && draft == nil
             && !isLifesOwn
             && !isSignIn
-            && !isAdminRun
+            && !isAdminRun && !isPurchase
             && captchaSite == nil
             && !options.contains { $0.verifiesOwner == true || $0.unlocksHost == true }
     }
@@ -129,7 +129,9 @@ extension RequestForOwner {
     /// A your move card's "Hand over" hands over the goal it shows, as the agent's goal.
     /// An event with no calendar to go in can't be added yet.
     public func answer(_ option: Option) -> AnswerRequest? {
-        guard option.takes == nil, !needsCalendar(option) else { return nil }
+        guard option.pays != true, option.takes == nil, !needsCalendar(option),
+            !options.contains(where: { $0.id == option.id && $0.pays == true })
+        else { return nil }
         let goal = isHandOver(option) ? self.goal : nil
         let isLater = option.role == .later || option.role == .putOff
         return AnswerRequest(
@@ -235,7 +237,7 @@ extension RequestForOwner {
     public var takesOwnWords: Bool { group == .agentQuestion && !takesNoWords }
 
     /// A card that asks for a password in its own form (a sign-in or an admin command), or for a CAPTCHA's solution.
-    public var takesNoWords: Bool { isSignIn || isAdminRun || captchaSite != nil }
+    public var takesNoWords: Bool { isSignIn || isAdminRun || isPurchase || captchaSite != nil }
 
     /// Whether it can wait for Later: never a card about who someone is (it waits until he says), nor a browser turn,
     /// whose page waits only minutes.

@@ -161,7 +161,19 @@ export const pipeOf = (
     method: string,
     listener: (params: unknown, sessionId?: string) => void
   ): void => {
-    listeners.set(method, listener);
+    const previous = listeners.get(method);
+    listeners.set(
+      method,
+      previous === undefined
+        ? listener
+        : (params, session) => {
+            try {
+              previous(params, session);
+            } finally {
+              listener(params, session);
+            }
+          }
+    );
   };
   return { listen, send };
 };

@@ -35,6 +35,8 @@
       "memory/needs-owner/answer-submitted-request.ts:settleOnAnswer",
       "memory/needs-owner/answer-submitted-request.ts:settleRunOnAnswer",
       "memory/needs-owner/answer-submitted-request.ts:storeReadTimeVoid",
+      "memory/owner-requests/purchase-attempts.ts:recordHandOver",
+      "memory/owner-requests/purchase-attempts.ts:recordPurchaseResult",
       "memory/owner-requests/owner-request-after-answer.ts:failMissedScheduledSend",
       "memory/owner-requests/owner-request-after-answer.ts:rateSubmittedRequest",
       "memory/owner-requests/owner-request-after-answer.ts:recordPartsDeleted",

@@ -913,6 +913,8 @@ On either desktop, first setup offers screen access after the AI, and Settings l
 
 An agent's card that needs his hands on the computer can offer "See my computer", which opens the computer's screen over the card; closing it returns to the card, still open.
 
+For guest checkout the server supplies a purchase need with the seller, item, variant, quantity, total and a masked picture. **Pay** requires a paired phone over the Mac link. An approval can end in **Paid**, **Check your bank app** for up to ten minutes, or **May have been paid**. A hand-over has no verified amount. The owner reports **I paid** or **Didn't pay** in the phone or Mac app. A closed window or unanswered request leaves the attempt uncertain.
+
 When the computer's Life is too old to show its screen, share its clipboard or fill a card, the viewer says so in place with Open Updates. On iPhone Updates opens over the viewer, which waits under it; when Settings is already open beneath, the viewer closes and Updates opens there. On Android Back opens the screen again. What he tapped is never repeated by itself.
 
 On iPhone, when a clipboard or card tap in the viewer doesn't work, the reason stands above the keys until he dismisses it, a later tap's answer replaces it or the screen closes.

@@ -237,11 +237,40 @@ export const unregisterBrowserTurn = (
   turns.delete(ref);
 };
 
-// Public browser sessions (`life browser captcha <id>` and `life browser hand <id>`) bind to cards via `browserNeedOf`.
+// Public browser sessions (`life browser captcha <id>` and `life browser hand <id>`) bind to cards via `browserNeedOf`,
+// and handed-over purchase cards bind via `answer.purchase` (`kind: "hand"`).
 const openBrowserCardsOf = (browser: string): SubmittedRequestForOwner[] =>
   readOpenSubmittedRequestsWithClosure().all.filter(
     (d) => isPendingOrHeld(d) && browserNeedOf(d.needs)?.browser === browser
   );
+
+const siteMatches = (
+  holdSite: string,
+  needSite: string,
+  isHandedPurchase: boolean
+): boolean => {
+  if (holdSite === needSite) {
+    return true;
+  }
+  if (!isHandedPurchase) {
+    return false;
+  }
+  const normalized =
+    URL.parse(`https://${holdSite}`)?.hostname.replace(/\.$/u, "") ?? holdSite;
+  return normalized === needSite;
+};
+
+const handedPurchaseOf = (stored: SubmittedRequestForOwner | undefined) =>
+  stored !== undefined &&
+  stored.withdrawn === undefined &&
+  stored.answer?.purchase?.kind === "hand"
+    ? {
+        browser: stored.answer.purchase.browser,
+        cardVersion: stored.answer.cardVersion,
+        mode: "page" as const,
+        site: stored.answer.purchase.seller,
+      }
+    : undefined;
 
 const auditLoggedBrowsers = new Set<string>();
 const recordPageTurnOnce = (
@@ -408,7 +437,8 @@ const handlePublicBrowserTurn = async ({
   viewport?: BrowserViewport | undefined;
 }): Promise<BrowserTurnResult | undefined> => {
   const stored = readSubmittedRequestById(ref);
-  const need = browserNeedOf(stored?.needs);
+  const handed = handedPurchaseOf(stored);
+  const need = browserNeedOf(stored?.needs) ?? handed;
   if (stored === undefined || need === undefined) {
     return undefined;
   }
@@ -426,16 +456,22 @@ const handlePublicBrowserTurn = async ({
     return { outcome: "waiting", why: "" };
   }
   return await withCardTurnQueue(ref, async () => {
-    const card = await readOpenRequestForOwner(ref);
-    if (card.cardVersion !== cardVersion) {
-      throw notDone("the card changed since you opened it: open it again.");
+    if (handed !== undefined) {
+      if (handed.cardVersion !== cardVersion) {
+        throw notDone("the card changed since you opened it: open it again.");
+      }
+    } else {
+      const card = await readOpenRequestForOwner(ref);
+      if (card.cardVersion !== cardVersion) {
+        throw notDone("the card changed since you opened it: open it again.");
+      }
     }
     const hold = ownerHoldOf(need.browser);
     if (hold !== undefined) {
       if (hold.mode !== need.mode) {
         throw notDone("this card does not match the browser turn mode.");
       }
-      if (hold.site !== need.site) {
+      if (!siteMatches(hold.site, need.site, handed !== undefined)) {
         throw notDone("this card names another site than the page it is for.");
       }
     }
@@ -608,7 +644,8 @@ export const fillBrowserTurnCard = async ({
   ref: string;
 }): Promise<CardPart["part"][]> => {
   const stored = readSubmittedRequestById(ref);
-  const need = browserNeedOf(stored?.needs);
+  const handed = handedPurchaseOf(stored);
+  const need = browserNeedOf(stored?.needs) ?? handed;
   if (stored === undefined || need?.mode !== "page") {
     throw notDone("this card has no open checkout browser to fill a card in.");
   }
@@ -616,12 +653,21 @@ export const fillBrowserTurnCard = async ({
     if (!mayGoOn()) {
       throw notDone("card fill was cancelled before it began.");
     }
-    const card = await readOpenRequestForOwner(ref);
-    if (card.cardVersion !== cardVersion) {
-      throw notDone("the card changed since you opened it: open it again.");
+    if (handed !== undefined) {
+      if (handed.cardVersion !== cardVersion) {
+        throw notDone("the card changed since you opened it: open it again.");
+      }
+    } else {
+      const card = await readOpenRequestForOwner(ref);
+      if (card.cardVersion !== cardVersion) {
+        throw notDone("the card changed since you opened it: open it again.");
+      }
     }
     const hold = ownerHoldOf(need.browser);
-    if (hold?.mode !== "page" || hold.site !== need.site) {
+    if (
+      hold?.mode !== "page" ||
+      !siteMatches(hold.site, need.site, handed !== undefined)
+    ) {
       throw notDone("this checkout browser is no longer open.");
     }
     try {
@@ -629,11 +675,18 @@ export const fillBrowserTurnCard = async ({
         need.browser,
         parts,
         isTapped,
-        () =>
-          mayGoOn() &&
-          ownerHoldOf(need.browser)?.mode === "page" &&
-          readSubmittedRequestById(ref)?.answer === undefined &&
-          readSubmittedRequestById(ref)?.withdrawn === undefined
+        () => {
+          const live = readSubmittedRequestById(ref);
+          return (
+            mayGoOn() &&
+            ownerHoldOf(need.browser)?.mode === "page" &&
+            live !== undefined &&
+            live.withdrawn === undefined &&
+            (handed !== undefined
+              ? live.answer?.purchase?.kind === "hand"
+              : live.answer === undefined)
+          );
+        }
       );
       if (filled.length > 0) {
         recordPageTurnOnce(

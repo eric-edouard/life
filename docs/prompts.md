@@ -1599,7 +1599,7 @@ Reply with one JSON object and nothing else:
 | File | [prompts/memory-history-month.v1.md](../prompts/memory-history-month.v1.md), v1 |
 | Used when | Night step `histories`, with the `histories` add-on; also `life memory histories --force`. `inPerson` is on when the month holds in-person summaries. |
 | Re-checked | none: as merged before 10 Dec 2026, when versions began to be recorded (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
-| Called from | [apps/server/src/personal/histories.ts](../apps/server/src/personal/histories.ts) |
+| Called from | [apps/server/src/personal/histories.ts](../apps/server/src/personal/histories.ts), [apps/server/src/personal/history-work.ts](../apps/server/src/personal/history-work.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: one `month`'s exchanges, or in-person summaries, with one person (`lines`, `with`), its `part` of `parts`. |
 | Parts | `inPerson`, `mayKeep` |
@@ -2223,7 +2223,7 @@ Everything you state is in the material. Dates and numbers are exactly as it giv
 | File | [prompts/life-first-message.v6.md](../prompts/life-first-message.v6.md), v6 |
 | Used when | Last in the day pass and the night, step `first message`: when nothing is prepared, what is prepared no longer holds, a matter, card or owed record or its deadline is new, or what the call is shown changed and two hours passed (`prepareFirstMessage`, `host/life-thread/first-message.ts`); also `life memory first-message`, a dry run. |
 | Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage life-first-message: 22/22 passed (live openrouter/deepseek-v4.1-flash-1214 on DeepInfra, fabricated inputs, 26 Dec 2026). v6: drop 'with hours still to go, put it there' (#5300/#5908); first-message-hour-only-in-the-text accepts surfacing obs_0000000000f1 in either message or tell.message (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
-| Called from | [apps/server/src/host/life-thread/first-message.ts](../apps/server/src/host/life-thread/first-message.ts) |
+| Called from | [apps/server/src/host/life-thread/first-message-records.ts](../apps/server/src/host/life-thread/first-message-records.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: `now` with its weekday, `today`, his `situation`, the open `matters`, his agents' open cards (`waitingForAnswer`: `firstMessage` in `DRAFT_READERS`, none on a sensitive subject), what he owes on none (`owed`), what was `noted` since yesterday on none of these, what Life `said` first before and what he did next, his last `asks` and today's, his standing `instructions`, his `interruptions` level, the `moment`, open `reminders`, which open cards `notified` his phone and which reminders `rang` today, what Life `told` him now before, and `mayWrite`. Context: `me`, `areas`, Life's `voice`. |
 | Parts | none |
@@ -3143,7 +3143,7 @@ A message in a chat app or mail: who wrote it, where and when, never its text (r
 | File | [prompts/host-access.v4.md](../prompts/host-access.v4.md), v4 |
 | Used when | On the owner's own Life, in the instructions of every full turn, main session and workers alike, never a read-only one (`instructionsOf`, `agent-service/runtimes/t3/t3-runtime.ts`). |
 | Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage host-access: 31/31 passed (live claude/haiku, fabricated inputs, 2 Jan 2027). v4: a locked screen stops clicking and typing only, the first checked result goes out when time is short, and in a live voice conversation the urgent answer is the final reply, since a delivered part is not spoken. The first v4 wording against this one, 5 new cases, 3 runs each: 3/15 against 15/15 (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
-| Called from | [apps/server/src/agent-service/runtimes/t3/t3-runtime.ts](../apps/server/src/agent-service/runtimes/t3/t3-runtime.ts) |
+| Called from | [apps/server/src/agent-service/runtimes/t3/t3-thread-pool.ts](../apps/server/src/agent-service/runtimes/t3/t3-thread-pool.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Shown | Fills: the `host` (macOS or Windows). |
 | Parts | none |
@@ -3581,7 +3581,7 @@ You are one of {{owner}}'s agents: you take {{owner}}'s asks of Life and what is
 | [ask-account-page](#ask-account-page) | v2 | An agent opens the `account` need's page with `fetch("ask/account")` (`needPageOf`, `memory/asks/needs.ts`). |
 | [ask-admin-page](#ask-admin-page) | v1 | An agent opens the `admin` need's page with `fetch("ask/admin")` (`needPageOf`, `memory/asks/needs.ts`). |
 | [ask-browser-page](#ask-browser-page) | v1 | An agent opens the `browser` need's page with `fetch("ask/browser")` (`needPageOf`, `memory/asks/needs.ts`). |
-| [ask-pages](#ask-pages) | v13 | An agent opens a page of the ask contract with `fetch("ask/<name>")` (`readAskPage`, `memory/owner-requests/owner-request-pages.ts`). |
+| [ask-pages](#ask-pages) | v14 | An agent opens a page of the ask contract with `fetch("ask/<name>")` (`readAskPage`, `memory/owner-requests/owner-request-pages.ts`). |
 | [ask-push-page](#ask-push-page) | v2 | An agent opens the card's `push` page with `fetch("ask/push")` (`readAskPage`, `memory/owner-requests/owner-request-pages.ts`). |
 | [ask-qr-page](#ask-qr-page) | v3 | An agent opens the `qr` need's page with `fetch("ask/qr")` (`needPageOf`, `memory/asks/needs.ts`). |
 | [ask-sign-in-page](#ask-sign-in-page) | v3 | An agent opens the `signin` need's page with `fetch("ask/signin")` (`needPageOf`, `memory/asks/needs.ts`). |
@@ -3678,9 +3678,9 @@ You are one of {{owner}}'s agents: you take {{owner}}'s asks of Life and what is
 
 | | |
 |---|---|
-| File | [prompts/ask-pages.v13.md](../prompts/ask-pages.v13.md), v13 |
+| File | [prompts/ask-pages.v14.md](../prompts/ask-pages.v14.md), v14 |
 | Used when | An agent opens a page of the ask contract with `fetch("ask/<name>")` (`readAskPage`, `memory/owner-requests/owner-request-pages.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage ask-pages: 4/4 passed (live claude/haiku, fabricated inputs). v13: how to lay out a card's visual inside Life's locked frame, and to look at it with `life visual` before asking (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage ask-pages: 6/6 passed (live claude/haiku, fabricated inputs). v14: an online shop's card checkout goes to the purchase card, never an `outgoing` option (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/memory/owner-requests/owner-request-pages.ts](../apps/server/src/memory/owner-requests/owner-request-pages.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Shown | One page for each heading: `draft`, `options`, `payment`, `plan`, `visual`. Fills: the `recipientRule`, the `answerIcons`, the `lifeActIcons`. |
@@ -3698,6 +3698,8 @@ Every card's answers: your 2 or 3 options, `recommended` naming the one you reco
 
 ## payment
 Two modes — choose the one that fits whether you can execute the booking/payment or {{owner}} must pay manually:
+
+**An online shop's card checkout:** neither. Follow `fetch("ask/purchase")`: {{owner}} approves the exact purchase on the phone and Life pays once, or takes over the page. Never use an `outgoing` option for it.
 
 1. **You book or pay on {{owner}}'s yes (preferred when {{owner}} has not yet confirmed, or when you can complete it after approval):** ask the decision first ("Book the Berlin room for €295.92?"), with an `outgoing: true` primary option ("Book it for me") plus alternatives ("Find another", "Drop it"). Do **not** require pre-verified login or a pre-verified saved card before offering to do it: once {{owner}} says yes, sign in (via logged-in Chrome/Safari or an interactive `signin` card, `fetch("ask/signin")`) and complete it, falling back to a manual payment card only if you actually hit a wall (no saved card, bank transfer only, CAPTCHA). Put the price and terms in `context` or `visual`, **never** in `needs: [{kind: "amount"}]` or `doneSeenBy: "payment"` (those mark a manual owner-payment card).
 
@@ -3818,7 +3820,7 @@ Return JSON only: `{"visual": null}` or `{"visual": {"html": "...", "fallback": 
 | File | [prompts/event-revision-asked.v3.md](../prompts/event-revision-asked.v3.md), v3 |
 | Used when | An agent's card he asked to change: the `requestForOwner.revision_asked` event's line (`OWNER_REQUEST_EVENT_OF`, `events/events.ts`). |
 | Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage event-revision-asked: event-revision-asked-owner-contract, event-revision-asked-rejects-unapproved-act; 2/2 passed (live claude/haiku, fabricated inputs, 28 Dec 2026); refreshed after events.ts change (#5832) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
-| Called from | [apps/server/src/events/events.ts](../apps/server/src/events/events.ts) |
+| Called from | [apps/server/src/events/owner-request-events.ts](../apps/server/src/events/owner-request-events.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
 | Params | `{{owner}}` |

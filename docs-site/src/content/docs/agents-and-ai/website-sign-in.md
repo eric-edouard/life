@@ -2,6 +2,8 @@
 title: Website sign-in
 description: Signing an agent in to an HTTPS website through a temporary browser without exposing your password or two-factor code.
 code:
+  - apps/server/src/host/acts/pay-by-his-word.ts
+  - apps/server/src/host/http/purchase-routes.ts
   - apps/server/src/host/site-sign-in/*.ts
   - apps/server/src/host/platform/browser-view.ts
   - apps/server/src/host/http/browser-turn-routes.ts
@@ -48,7 +50,7 @@ The kept session lasts until the site ends it, you undo the card, or you sign ou
 Manage logins and payment cards in **Settings**, **Security**, **Your Vault**:
 
 - Saved logins use your device’s protected storage. You approve each use.
-- Payment cards are kept the same way. Tap **Add a card** to type one or bring it from your password app. The page shows only its brand, last four digits and expiry. Life does not pay by itself. When an agent hands you a shop's checkout, [Fill card](../control-your-computer/screen-and-clipboard.md#fill-your-card) types a saved card into the page. The Mac app keeps no payment cards.
+- Payment cards are kept the same way. Tap **Add a card** to type one or bring it from your password app. The page shows only its brand, last four digits and expiry. A website sign-in never approves a purchase. Life requires separate approval on your paired phone over the private link for one guest checkout. The shop controls the charge. Use a low-limit card. When an agent hands you a shop's checkout, [Fill card](../control-your-computer/screen-and-clipboard.md#fill-your-card) types a saved card into the page. The Mac app keeps no payment cards.
 - Bring logins from another password app during setup or with **Bring logins**. See [Bring your logins](#bring-your-logins).
 - To use 1Password, connect a read-only service account token for one vault. This needs the 1Password CLI (version 2.18 or newer) on your computer. Disconnecting deletes the token and closes active 1Password sign-in sessions. A session you chose to keep stays until you sign out of it.
 

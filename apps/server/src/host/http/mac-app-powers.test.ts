@@ -105,6 +105,7 @@ const closed = [
   ["POST", "/unlock/start"],
   ["POST", "/unlock/finish"],
   ["POST", "/admin/run"],
+  ["POST", "/purchase"],
   ["GET", "/computer-screen"],
   ["GET", "/computer-screen/still"],
   ["POST", "/computer-screen/input"],

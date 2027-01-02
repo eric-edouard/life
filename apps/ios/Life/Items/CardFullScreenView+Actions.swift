@@ -76,7 +76,7 @@ extension CardFullScreenView {
         guard ownerRequest.unavailableProofReason(forOption: id, failedFileIDs: state.failedReviewFileIDs) == nil else {
             return
         }
-        guard let option = ownerRequest.options.first(where: { $0.id == id }) else { return }
+        guard let option = ownerRequest.options.first(where: { $0.id == id }), option.pays != true else { return }
         // "Someone else…" opens the people to pick; the Ask Life field searches them, and its Send names who it is.
         if option.takes == .personOrName {
             state.tapped = option.id

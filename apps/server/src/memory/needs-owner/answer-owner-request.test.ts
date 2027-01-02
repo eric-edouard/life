@@ -39,6 +39,8 @@ const requestOf = (
   ({
     about,
     cardVersion: versionOf(ref, group),
+    options:
+      group === "agent question" ? (readAll().get(ref)?.options ?? []) : [],
     group,
     kind: group,
     ref,

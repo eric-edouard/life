@@ -9,6 +9,7 @@ import { actDueOf, actOutcomeOf } from "./submitted-request-state";
 const isWithdrawnForIt = (w?: Withdrawn) =>
   w?.answeredInChatAt !== undefined ||
   w?.byOwner === true ||
+  w?.checkoutChanged === true ||
   (w?.replacedBy !== undefined &&
     w.why !== CHANGED_DRAFT &&
     w.why !== REPLACED_WORK_REVISION);

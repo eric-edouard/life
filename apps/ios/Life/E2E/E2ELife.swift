@@ -106,6 +106,13 @@ import SwiftUI
                 clearSavedState(tokens, removeCaches: true)
                 return
             }
+            if defaults.bool(forKey: "e2ePurchasePictures") {
+                Task { @MainActor in
+                    do { try PurchasePictures.render(into: dir) } catch {
+                        assertionFailure("Could not render purchase pages")
+                    }
+                }
+            }
             E2EReplay.load(from: rawScenario)
             if !defaults.bool(forKey: "e2eKeepAnimations") {
                 UIView.setAnimationsEnabled(false)
