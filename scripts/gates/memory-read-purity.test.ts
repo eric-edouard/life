@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { repoFiles } from "@life/server/src/core/git";
 import { z } from "zod";
 
-import type { SyntaxNode } from "./gate-source.test";
+import type { SyntaxNode } from "./gate-source";
 import {
   isNode,
   nameOf,
@@ -14,7 +14,7 @@ import {
   TEST_FILE,
   targetOf,
   textOf,
-} from "./gate-source.test";
+} from "./gate-source";
 
 interface Source {
   file: string;

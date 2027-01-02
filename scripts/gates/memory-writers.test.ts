@@ -8,7 +8,7 @@ import { repoFiles } from "@life/server/src/core/git";
 import { isObject } from "@life/server/src/core/json";
 import { z } from "zod";
 
-import type { SyntaxNode } from "./gate-source.test";
+import type { SyntaxNode } from "./gate-source";
 import {
   isInstructionsFile,
   isLearningFile,
@@ -22,7 +22,7 @@ import {
   strAt,
   TEST_FILE,
   targetOf,
-} from "./gate-source.test";
+} from "./gate-source";
 import { fixture, GOOD, IN } from "./memory-writers-fixtures";
 
 type Lock = "always" | "single-line";

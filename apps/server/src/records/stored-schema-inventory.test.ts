@@ -1,14 +1,14 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 
-import type { SyntaxNode } from "../../../../scripts/gates/gate-source.test";
+import type { SyntaxNode } from "../../../../scripts/gates/gate-source";
 import {
   importsOf,
   isNode,
   nameOf,
   nodesOf,
   targetOf,
-} from "../../../../scripts/gates/gate-source.test";
+} from "../../../../scripts/gates/gate-source";
 import { repoFiles } from "../core/git";
 import { ROWS } from "../test-data/stored-record-schemas";
 

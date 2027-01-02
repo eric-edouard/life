@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import notDesigned from "../../../docs/design/not-designed-yet.json";
-import { readComponentOverview } from "../../../scripts/gen/component-overview";
+import { readComponentOverview } from "./component-overview-data";
 import { ComponentOverview } from "./pages/component-overview";
 
 test("the Components page renders every exported drawing and every outstanding Swift view", async () => {

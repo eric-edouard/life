@@ -13,7 +13,7 @@ import {
 } from "@life/server/src/personal/personal-add-ons";
 import { z } from "zod";
 
-import { nameOf, nodesAt, nodesOf, readCode } from "./gate-source.test";
+import { nameOf, nodesAt, nodesOf, readCode } from "./gate-source";
 
 const PAGES_PROMPT = /memory-pages\.v\d+\.md$/;
 const MOVED_ADD_ON_DIRS = /\b(PERSONAS|HISTORIES)\b/;

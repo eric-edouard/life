@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { swiftCodeOf } from "./gate-source.test";
+import { swiftCodeOf } from "./gate-source";
 
 // The owner, 23 Dec 2026: Unlock "completely disappeared" once the computer was unlocked. Its words per state are
 // Kit's `UnlockStateTests`; this holds the view to drawing the key whatever the state.

@@ -1,4 +1,4 @@
-import { ROOT } from "./gate-source.test";
+import { ROOT } from "./gate-source";
 
 // Synthetic source-tree fixtures for G1/G2 self-tests in `memory-writers.test.ts`.
 

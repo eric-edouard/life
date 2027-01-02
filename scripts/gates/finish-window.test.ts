@@ -6,7 +6,7 @@ import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { createComputerScreen } from "@life/server/src/host/windows/setup/setup-computer-screen.js";
 import { S } from "@life/server/src/host/windows/setup/setup-state.js";
 
-import { swiftCodeOf } from "./gate-source.test";
+import { swiftCodeOf } from "./gate-source";
 
 // "Finish at your computer" tells him to look for the Life window it draws: its words must be the ones the Mac app, or
 // Windows' setup page, shows, so a change there changes the drawing too.

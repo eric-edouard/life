@@ -3,9 +3,8 @@
 import type { IframeHTMLAttributes, ReactNode, Ref } from "react";
 import { createElement, useEffect, useRef, useState } from "react";
 
-import type { ShownKindPage } from "../../../../scripts/gen/shown-kinds";
 import { STAMPS_URL, urlOf } from "../catalog";
-import type { SyncStatus } from "../shown-kind";
+import type { ShownKindPage, SyncStatus } from "../shown-kind";
 import { syncStatusOf } from "../shown-kind";
 
 const LOCAL_FRAME = "iframe" as const;

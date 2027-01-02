@@ -8,7 +8,7 @@ import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { briefText, readOwnerName } from "@life/server/src/models/prompt-parts";
 
 import { STAGES } from "../evals/prompt-versions";
-import type { SyntaxNode as Node } from "./gate-source.test";
+import type { SyntaxNode as Node } from "./gate-source";
 import {
   codeChildrenOf,
   isNode,
@@ -18,7 +18,7 @@ import {
   nodesIn,
   parseCode,
   textOf,
-} from "./gate-source.test";
+} from "./gate-source";
 
 // Instructions to a model or an agent live in `prompts/`, read through `promptText` or `briefText`, never as prose in
 // code (his yes of 6 Dec 2026). A long string that talks to its reader ("you", "your") is one. Strings are read from

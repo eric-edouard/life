@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 
-import { swiftCodeOf } from "./gate-source.test";
+import { swiftCodeOf } from "./gate-source";
 import declared from "./ios-folder-references.json" with { type: "json" };
 
 // The iPhone app is one Swift module, so the compiler lets any folder of `apps/ios/Life` use any other. Two locks:

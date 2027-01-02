@@ -6,8 +6,8 @@ import type { Tokens } from "marked";
 import { lexer, walkTokens } from "marked";
 
 import shownFile from "../../../docs/design/shown-kinds.json";
-import type { ShownKinds } from "../../../scripts/gen/shown-kinds";
 import { tabsOf } from "./catalog";
+import type { ShownKinds } from "./shown-kind";
 
 const EXTERNAL_URL = /^(?:[\w+.-]+:|\/\/)/;
 const IMPORT_ALIAS = /\s+as\s+/;

@@ -3,7 +3,7 @@
 // Mac (not in the repo): the LaunchAgent `com.ericedouard.life-designs` runs `bun run design` in ~/Work/life, and the
 // cloudflared route `https://designs.ericedouard.com` in ~/.cloudflared/config.yml points at its port. Both folders are served at their repo paths, so every design's
 // own relative links keep working.
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { createReadStream, existsSync, statSync } from "node:fs";
 import { extname, join } from "node:path";
 
@@ -13,21 +13,17 @@ import type { Plugin } from "vite";
 import { defineConfig } from "vite";
 
 import {
-  APP,
-  LIFE_UI,
-  readComponentOverview,
-} from "../../scripts/gen/component-overview";
-import {
-  checkShownKind,
-  readShownKindPages,
-} from "../../scripts/gen/shown-kinds";
-import {
   BRIEF_FILE,
   CHECK_URL,
   newestCommitsOf,
   ROOT,
   STAMPS_URL,
 } from "./src/catalog";
+import {
+  APP,
+  LIFE_UI,
+  readComponentOverview,
+} from "./src/component-overview-data";
 
 const REPO = join(import.meta.dirname, "../..");
 const SERVED = ["docs/design", "assets/brand", BRIEF_FILE];
@@ -66,6 +62,38 @@ const git = (...args: string[]) =>
     encoding: "utf8",
     maxBuffer: 64 * 1024 * 1024,
   });
+
+const BUN = process.versions.bun ? process.execPath : "bun";
+const SHOWN_KINDS_CLI = join(REPO, "scripts/gen/shown-kinds.ts");
+
+const readShownKindsCli = (command: "check" | "pages", input?: string) =>
+  execFileSync(BUN, [SHOWN_KINDS_CLI, command], {
+    cwd: REPO,
+    encoding: "utf8",
+    input,
+    maxBuffer: 64 * 1024 * 1024,
+    timeout: 30_000,
+  });
+
+const checkShownKindsCli = (
+  input: string,
+  done: (err: Error | null, stdout: string) => void
+) => {
+  const child = execFile(
+    BUN,
+    [SHOWN_KINDS_CLI, "check"],
+    {
+      cwd: REPO,
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+      timeout: 30_000,
+    },
+    (err, stdout) => {
+      done(err, stdout);
+    }
+  );
+  child.stdin?.end(input);
+};
 
 /** Each docs/design file's newest commit, in one git log: [path under docs/design, unix seconds]. Read again only
  *  when HEAD moved. */
@@ -149,21 +177,23 @@ function servedFolders(): Plugin {
             body += chunk;
           });
           req.on("end", () => {
-            const parsed: unknown = JSON.parse(body === "" ? "{}" : body);
-            const record =
-              typeof parsed === "object" && parsed !== null
-                ? parsed
-                : undefined;
-            const kind =
-              record !== undefined && "kind" in record
-                ? record.kind
-                : undefined;
-            const value =
-              record !== undefined && "value" in record
-                ? record.value
-                : undefined;
             res.setHeader("Content-Type", "application/json");
-            res.end(JSON.stringify(checkShownKind(String(kind), value)));
+            const payload = body === "" ? "{}" : body;
+            try {
+              JSON.parse(payload);
+            } catch {
+              res.statusCode = 400;
+              res.end(JSON.stringify({ issues: [], ok: false }));
+              return;
+            }
+            checkShownKindsCli(payload, (err, stdout) => {
+              if (err) {
+                res.statusCode = 500;
+                res.end(JSON.stringify({ issues: [], ok: false }));
+                return;
+              }
+              res.end(stdout);
+            });
           });
           return;
         }
@@ -191,7 +221,7 @@ function servedFolders(): Plugin {
         return `export default ${JSON.stringify(readComponentOverview())};`;
       }
       if (id === `\0${KINDS}`) {
-        return `export default ${JSON.stringify(readShownKindPages())};`;
+        return `export default ${readShownKindsCli("pages")};`;
       }
       return id === `\0${LIST}`
         ? `export default ${JSON.stringify([...served].filter((f) => f.startsWith(ROOT) || f === BRIEF_FILE))};`

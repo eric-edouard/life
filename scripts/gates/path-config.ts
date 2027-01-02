@@ -5,7 +5,7 @@
 import { z } from "zod";
 
 import { gitOut, repoFiles } from "../../apps/server/src/core/git";
-import { parseCode } from "./gate-source.test";
+import { parseCode } from "./gate-source";
 
 type MatcherKind = "glob" | "import" | "path" | "regex" | "zone";
 

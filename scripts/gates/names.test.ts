@@ -4,7 +4,7 @@ import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 
 import { SOURCE_NAMES } from "../../apps/server/src/core/source-name";
-import type { SyntaxNode } from "./gate-source.test";
+import type { SyntaxNode } from "./gate-source";
 import {
   isInstructionsFile,
   nameOf,
@@ -17,7 +17,7 @@ import {
   strAt,
   swiftCodeOf,
   TEST_FILE,
-} from "./gate-source.test";
+} from "./gate-source";
 
 const listedTest = it.skipIf((process.env.LIFE_LISTED ?? "") === "");
 

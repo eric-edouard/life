@@ -2,7 +2,7 @@ import { expect, test as it } from "bun:test";
 
 import { PROCESSING_STEPS } from "@life/server/src/host/night/processing-steps";
 
-import { nameOf, nodeAt, nodesAt, nodesOf, readCode } from "./gate-source.test";
+import { nameOf, nodeAt, nodesAt, nodesOf, readCode } from "./gate-source";
 
 const SHARED_PRIMITIVES = new Set([
   "DAYS",

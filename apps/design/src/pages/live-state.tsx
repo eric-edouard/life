@@ -3,8 +3,8 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import type { ShownKindState } from "../../../../scripts/gen/shown-kinds";
 import { urlOf } from "../catalog";
+import type { ShownKindState } from "../shown-kind";
 import { PROTOTYPE } from "../site";
 import { DESIGN_WIDTH, LocalDesignFrame } from "./parts";
 

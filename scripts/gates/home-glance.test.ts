@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 
-import { swiftCodeOf } from "./gate-source.test";
+import { swiftCodeOf } from "./gate-source";
 
 // The iPhone app has no unit tests of its own, so what a wrong line there would cost him is checked in its source: a
 // read behind a push that isn't sparing takes down the result of an answer he hasn't seen.

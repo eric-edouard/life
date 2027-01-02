@@ -5,7 +5,7 @@ import { expect, test } from "bun:test";
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 
-import type { SyntaxNode } from "./gate-source.test";
+import type { SyntaxNode } from "./gate-source";
 import {
   nameOf,
   nodesAt,
@@ -14,7 +14,7 @@ import {
   readCode,
   ROOT,
   TEST_FILE,
-} from "./gate-source.test";
+} from "./gate-source";
 
 const HOME_OF_THE_QUESTION =
   /^apps\/server\/src\/(?:core\/platform\.ts$|host\/(?:platform|windows)\/)/u;

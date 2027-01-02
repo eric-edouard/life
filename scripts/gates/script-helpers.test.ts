@@ -10,7 +10,7 @@ import { z } from "zod";
 
 import { packageManager } from "../../package.json" with { type: "json" };
 import { testWorkspace } from "../shared/test-workspace";
-import { readCode } from "./gate-source.test";
+import { readCode } from "./gate-source";
 
 const BUN_OVERRIDE = /"bun-(?:version(?:-file)?|download-url)":/u;
 const BUN_PIN = /^bun@\d+\.\d+\.\d+$/u;
