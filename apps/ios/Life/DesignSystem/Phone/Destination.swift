@@ -8,6 +8,7 @@ nonisolated enum DestinationCopy {
     static let settings = "iPhone Settings"
     static let microphoneOff = "The microphone is off for Life in your iPhone’s settings."
     static let allowMicrophone: String? = nil
+    static let photosOff = "Life can’t add to Photos"
     static let systemDidNotAsk = "iOS didn’t ask. Try again, or allow it in iOS Settings."
     static let updateInstruction: String? = nil
 }

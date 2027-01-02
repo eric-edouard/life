@@ -186,7 +186,6 @@ private struct SavePictureButton: View {
     /// Nil while it loads.
     let url: URL?
     @Environment(Toasts.self) private var toasts: Toasts?
-    @Environment(\.phoneLayout) private var phoneLayout
     @State private var isSaving = false
     @State private var isSaved = false
 
@@ -222,11 +221,10 @@ private struct SavePictureButton: View {
 
     private func save(_ url: URL) async {
         guard await PHPhotoLibrary.requestAuthorization(for: .addOnly) == .authorized else {
-            let isMac = phoneLayout == .desktop
+            // In the title: a toast cuts a long detail.
             post(
                 Toast(
-                    mark: .alert, title: "Life can’t add to Photos",
-                    detail: isMac ? "Allow it in System Settings, Privacy & Security, Photos" : nil,
+                    mark: .alert, title: DestinationCopy.photosOff,
                     action: .init(label: "Allow") { openAppSettings(at: .photos) }))
             return
         }
