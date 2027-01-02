@@ -161,12 +161,13 @@ struct AskActionsSection: View {
                 }
             }
 
-            if drawsAnswers, !isConfirmed, !isUncertainOnce, let failure {
-                Text(failure.line(sends: isSend, checking: requestForOwner?.draft?.channel))
-                    .font(.line)
-                    .foregroundStyle(Palette.flag)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier(AID.askFailure(ask.ref))
+            if drawsAnswers, !isUncertainOnce {
+                FailureRoom(
+                    line: isConfirmed
+                        ? nil : failure?.line(sends: isSend, checking: requestForOwner?.draft?.channel),
+                    ref: ask.ref
+                )
+                .id(requestForOwner?.cardVersion)
             }
 
             if isConfirmingUndo || (action.isRunning && ask.undoLine != nil) {
@@ -638,5 +639,33 @@ struct AskActionsSection: View {
         if let name = entry.request.name, !name.isEmpty { return name }
         guard let first = entry.request.options.first else { return nil }
         return requestForOwner?.options.first { $0.id == first }?.label
+    }
+}
+
+/// Why his last tap failed, under the answers. Each line that stood keeps its room as he tries again, so nothing moves.
+struct FailureRoom: View {
+    let line: String?
+    let ref: String
+    @State private var stood: [String] = []
+
+    private var lines: [String] {
+        guard let line, !stood.contains(line) else { return stood }
+        return stood + [line]
+    }
+
+    var body: some View {
+        if !lines.isEmpty {
+            ZStack(alignment: .topLeading) {
+                ForEach(lines, id: \.self) { said in
+                    Text(said)
+                        .font(.line)
+                        .foregroundStyle(Palette.flag)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier(AID.askFailure(ref))
+                        .heldOutOfSight(said != line)
+                }
+            }
+            .onChange(of: line, initial: true) { stood = lines }
+        }
     }
 }

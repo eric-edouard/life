@@ -70,6 +70,9 @@ struct VoicesFullScreenContent: View {
 
     private var action: ActionState<ActionProof> { current.map { life.state(of: .answer(ref: $0.ref)) } ?? .idle }
     private var isRunning: Bool { action.isRunning }
+    private var failureLine: String? {
+        if case .failed(let failure, _) = action { failure.line(sends: false) } else { nil }
+    }
     private var isAnswered: Bool { action.isConfirmed(isSend: false) }
 
     var body: some View {
@@ -371,13 +374,7 @@ struct VoicesFullScreenContent: View {
                 answers(ownerRequest)
             }
 
-            if case .failed(let failure, _) = action {
-                Text(failure.line(sends: false))
-                    .font(.line)
-                    .foregroundStyle(Palette.flag)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier(AID.askFailure(ownerRequest.ref))
-            }
+            FailureRoom(line: failureLine, ref: ownerRequest.ref).id(ownerRequest.ref)
         }
         .allowsHitTesting(!isRunning && !isAnswered)
     }

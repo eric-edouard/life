@@ -1,6 +1,7 @@
 package com.ericedouard.life.cards
 
 import android.text.format.DateFormat
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -787,16 +788,20 @@ fun RequestCard(
                 tap = tap, somethingElse = { SomethingElse() },
             )
         }
-        failureLine?.let { line ->
+        key(ask.ref, card.cardVersion) {
             val isSendOffered = changedLine == null && block == null && offered.any { it.outgoing }
-            val address = card.googleAddressToSignIn(state, given, unsure)?.takeIf { googleSignIn != null && isSendOffered }
-            val target = card.automationToAllow(state, given, unsure)?.takeIf { allowAutomation != null && isSendOffered }
-            when {
-                address != null -> CardWayOutLine(line.words, line.isProblem, label = "Sign in") { signingInTo = address }
-                target != null -> CardWayOutLine(line.words, line.isProblem, label = "Allow") { allowing = target }
-                else -> Line(line)
-            }
-            if ((state as? ActionState.Failed)?.failure?.missing != null) SecuritySettingsPill()
+            FailureRoom(
+                failureLine?.let { line ->
+                    CardFailure(
+                        line,
+                        googleAddress = card.googleAddressToSignIn(state, given, unsure)?.takeIf { googleSignIn != null && isSendOffered },
+                        automationTarget = card.automationToAllow(state, given, unsure)?.takeIf { allowAutomation != null && isSendOffered },
+                        offersSettings = (state as? ActionState.Failed)?.failure?.missing != null,
+                    )
+                },
+                onSignIn = { signingInTo = it },
+                onAllow = { allowing = it },
+            )
         }
         }
         captchaSite?.let { BasicText(browserTurnCaption(it), style = small(brand.muted)) }
