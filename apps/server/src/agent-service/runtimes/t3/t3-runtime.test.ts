@@ -658,6 +658,35 @@ test("steerInto holds the turn open across the bounded adoption window when the 
   expect(updates.join("")).toBe("Adjusted.");
 });
 
+test("a follow-up run T3 creates after the adoption window, while the first run still works, is followed", async () => {
+  const f = fakeT3({ steerAdoptionTimeoutMs: 10 });
+  const rt = t3RuntimeOf(f.deps);
+  const updates: string[] = [];
+  const run = await rt.talk(agent(), null, "go", (u) => {
+    if (u.kind === "words") updates.push(u.text);
+  });
+  f.run("life-main-id_1", "id_2", "running");
+  expect(await rt.steer("life-main-id_1", "stop printing labels")).toBe(true);
+  const steeredMessageId = String(
+    dispatched(f, "message.dispatch").at(-1)?.messageId
+  );
+  await Bun.sleep(40);
+
+  f.run("life-main-id_1", steeredMessageId, "queued", 2);
+  f.run("life-main-id_1", "id_2", "completed");
+  f.run("life-main-id_1", steeredMessageId, "running", 2);
+  f.item("life-main-id_1", {
+    id: "w2",
+    runId: "run_2",
+    text: "Adjusted.",
+    type: "assistant_message",
+  });
+  f.run("life-main-id_1", steeredMessageId, "completed", 2);
+
+  expect((await run.ended).ok).toBe(true);
+  expect(updates.join("")).toBe("Adjusted.");
+});
+
 test("steerInto settles once the bounded adoption window expires when no follow-up run appears", async () => {
   const f = fakeT3({ steerAdoptionTimeoutMs: 40 });
   const rt = t3RuntimeOf(f.deps);

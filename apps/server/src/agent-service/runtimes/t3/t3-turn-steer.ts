@@ -43,8 +43,8 @@ export function createT3TurnSteerTracker(endIfOwedNothing: () => void) {
     if (pendingAdoptionMs !== undefined) {
       clearPendingSteered(id);
       const timer = setTimeout(() => {
+        // The id stays known: T3 can start the follow-up run only once a long active run ends.
         pendingSteeredAdoptions.delete(id);
-        steeredMessages.delete(id);
         endIfOwedNothing();
       }, pendingAdoptionMs);
       timer.unref();
