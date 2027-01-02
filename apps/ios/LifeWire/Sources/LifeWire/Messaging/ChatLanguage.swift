@@ -32,7 +32,7 @@ public enum ChatLanguage {
     public static func detect(_ text: String) -> String? {
         if let known = answered.withLock({ $0[text] }) { return known }
         let recognizer = NLLanguageRecognizer()
-        recognizer.processString(text)
+        recognizer.processString(withoutLinks(text))
         let top: (key: NLLanguage, value: Double)? = recognizer.languageHypotheses(withMaximum: 1).first
         let language: String? = top.flatMap { $0.value >= 0.8 ? $0.key.rawValue : nil }
         answered.withLock { memo in
@@ -51,9 +51,14 @@ public enum ChatLanguage {
         return !owner.map(base).contains(base(language))
     }
 
-    /// Whether `words` go as typed in a chat in `language`: already in it, or nothing to translate ("👍", "555").
+    /// A link is in no language, as on his computer (`message-readability.ts`): read as words, its letters pass for one.
+    private static func withoutLinks(_ text: String) -> String {
+        text.replacing(#/https?://\S+/#.ignoresCase(), with: " ")
+    }
+
+    /// Whether `words` go as typed in a chat in `language`: already in it, or nothing to translate ("👍", "555", a link).
     public static func isWritten(_ words: String, in language: String) -> Bool {
-        !words.contains(where: \.isLetter) || detect(words).map { isSame($0, language) } == true
+        !withoutLinks(words).contains(where: \.isLetter) || detect(words).map { isSame($0, language) } == true
     }
 
     /// Whether two codes name the same language ("fr-FR" and "fr").

@@ -19,6 +19,16 @@ import Wire
     #expect(ChatLanguage.of(theirs: ["ok", "👍"], languages: ["fr"]) == "fr")
 }
 
+/// Regression case `link-not-translated`: a message that is only a link was told as some language and "translated" into itself.
+@Test("link-not-translated") func aLinkIsInNoLanguage() {
+    let link = "https://www.example.com/fr/reservation/12345"
+    #expect(ChatLanguage.detect(link) == nil)
+    #expect(ChatLanguage.isWritten(link, in: "fr"))
+    // The words beside one are still told.
+    #expect(ChatLanguage.detect("สวัสดีครับ วันนี้เป็นอย่างไรบ้าง \(link)") == "th")
+    #expect(!ChatLanguage.isWritten("สวัสดีครับ วันนี้เป็นอย่างไรบ้าง \(link)", in: "fr"))
+}
+
 @Test("translation-toggle-shares-auto-state") func menuAndCaptionToggleTheSameAutomaticTranslation() {
     var visibility = MessageTranslationVisibility.automatic
     #expect(visibility.isShown(automatically: true))
