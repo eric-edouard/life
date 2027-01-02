@@ -17,10 +17,12 @@ import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.thread.AskedFrom
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -46,12 +48,13 @@ class LiveVoiceSetupTest {
         override fun stop() = Unit
     }
 
-    /** Every conversation ends on `line`, or fails with `failure`. */
-    private class Ending(private val line: String?, private val failure: Throwable? = null) : LiveVoiceTransport {
+    /** Every conversation says `events` as they come, ends on `line`, or fails with `failure`. */
+    private class Ending(private val line: String?, private val failure: Throwable? = null, private val events: Channel<String>? = null) : LiveVoiceTransport {
         var available: LiveVoiceInfo? = null
         override suspend fun checkAvailable(): LiveVoiceInfo? = available
         override suspend fun openConversation(greets: Boolean, resume: String?, onEvent: (LiveVoiceEvent) -> Unit) {
             failure?.let { throw it }
+            events?.let { for (event in it) parseLiveVoiceEventLine(event)?.let(onEvent) }
             parseLiveVoiceEventLine(checkNotNull(line))?.let(onEvent)
         }
         override suspend fun sendInput(conversation: String, n: Int, pcm: ByteArray?, text: String?) = true
@@ -59,9 +62,9 @@ class LiveVoiceSetupTest {
         override suspend fun endConversation(conversation: String) = Unit
     }
 
-    private class Ended(rest: String = "", failure: Throwable? = null) {
+    private class Ended(rest: String = "", failure: Throwable? = null, events: Channel<String>? = null) {
         val audio = Silent()
-        val transport = Ending("""{"kind":"ended","reason":"failed"$rest}""", failure)
+        val transport = Ending("""{"kind":"ended","reason":"failed"$rest}""", failure, events)
         val session = LiveVoiceSession(CoroutineScope(Dispatchers.Unconfined), transport, audio, ioDispatcher = Dispatchers.Unconfined)
             .also { it.start() }
         val state get() = session.state.value
@@ -75,7 +78,7 @@ class LiveVoiceSetupTest {
     private fun needing(need: LiveVoiceSetup.Need) = Ended(""","message":"Why.","setup":"${need.wire}","provider":"openai"""")
 
     @Test fun onlyANeedTheComputerNamesOffersItsStep() {
-        for (need in LiveVoiceSetup.Need.entries) needing(need).run {
+        for (need in LiveVoiceSetup.Need.entries - LiveVoiceSetup.Need.Unpaired) needing(need).run {
             assertFalse(state.isLive)
             assertEquals("Why.", state.notice)
             assertEquals(LiveVoiceStep.Setup(LiveVoiceSetup(need, "openai")), state.step)
@@ -89,6 +92,34 @@ class LiveVoiceSetupTest {
         // Turned off while he talked: his own act, said nowhere.
         Ended(""","setup":"off"""").run {
             assertNull(state.notice)
+            assertNull(state.step)
+        }
+    }
+
+    /** Muted, the computer's own word that the pairing is gone comes before any post is refused. */
+    @Test fun aPairingGoneOffersToPairAgainAndEveryOtherOwnerEndStaysQuiet() {
+        fun endedByOwner(rest: String): Ended {
+            val events = Channel<String>(Channel.UNLIMITED)
+            val ended = Ended(events = events)
+            events.trySend("""{"kind":"ready","conversation":"lv_1","speed":1}""")
+            ended.session.toggleMute()
+            assertTrue(ended.state.isMuted)
+            events.trySend("""{"kind":"ended","reason":"owner"$rest}""")
+            assertFalse(ended.state.isLive)
+            assertEquals(1, ended.audio.starts)
+            return ended
+        }
+        endedByOwner(""","setup":"unpaired","message":"Why."""").run {
+            assertEquals(LifeError.UnknownPhone.reason, state.notice)
+            assertEquals(LiveVoiceStep.Pair, state.step)
+            // A voice read from elsewhere, or a key, proves nothing about the pairing.
+            read(LiveVoiceInfo("openai", "A"))
+            session.keyTaken("openai")
+            assertEquals(LiveVoiceStep.Pair, state.step)
+            assertEquals(1, audio.starts)
+        }
+        for (rest in listOf("", ""","setup":"unpaired"""", ""","setup":"unpaired","message":" """", ""","setup":"expired"""")) endedByOwner(rest).run {
+            assertTrue(state.notice.isNullOrBlank())
             assertNull(state.step)
         }
     }

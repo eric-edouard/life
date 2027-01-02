@@ -400,6 +400,11 @@ public final class LiveVoiceSession {
             let visible = (trimmed?.isEmpty == false) ? trimmed : nil
             if reason == .goodbye, pendingPlaybackCount > 0 {
                 beginGoodbyeDrain(message: visible, generation: gen)
+            } else if setup?.need == .unpaired, visible != nil {
+                // In this device's own words, the ones a refused post shows.
+                teardown(
+                    generation: gen, notifyServer: false,
+                    problem: .needs(.pair, message: MCPError.unknownPhone.reason))
             } else if let setup, let visible {
                 teardown(generation: gen, notifyServer: false, problem: .needs(.setup(setup), message: visible))
             } else {

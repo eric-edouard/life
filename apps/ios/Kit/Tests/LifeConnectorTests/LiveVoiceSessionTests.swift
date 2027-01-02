@@ -718,6 +718,36 @@ struct LiveVoiceSessionTests {
         #expect(try await problem(#","setup":"off""#) == nil)
     }
 
+    /// Muted, the computer's own word that the pairing is gone comes before any post is refused.
+    @Test(
+        "a pairing gone offers to pair again; every other owner end stays quiet",
+        arguments: [
+            (#","setup":"unpaired","message":"Why.""#, true), ("", false), (#","setup":"unpaired""#, false),
+            (#","setup":"unpaired","message":" ""#, false), (#","setup":"expired""#, false),
+        ])
+    @MainActor
+    func aPairingGoneOffersToPairAgain(rest: String, offersToPair: Bool) async throws {
+        let network = FakeLiveVoiceNetwork()
+        let session = LiveVoiceSession()
+        session.start(network: network, audio: FakeLiveVoiceAudio())
+        network.emit(.ready(conversation: "lv_1", speed: 1))
+        await waitUntil { session.phase == .active }
+        session.toggleMute()
+        network.emit(
+            try JSONDecoder().decode(
+                LiveVoiceEvent.self, from: Data(#"{"kind":"ended","reason":"owner"\#(rest)}"#.utf8)))
+        await waitUntil { session.phase == .idle }
+        let shown: LiveVoiceSession.Problem? =
+            offersToPair ? .needs(.pair, message: MCPError.unknownPhone.reason) : nil
+        #expect(session.problem == shown)
+        // A voice read from elsewhere, or a key, proves nothing about the pairing, and nothing starts again.
+        session.settle(shown, by: LiveVoiceInfo(id: "openai", name: "A"))
+        session.keyTaken(by: "openai")
+        #expect(session.problem == shown)
+        #expect(session.phase == .idle)
+        #expect(network.resumes == [nil])
+    }
+
     @Test("a start that fails for want of a connection never offers a step")
     @MainActor
     func anOutageOffersNoStep() async {

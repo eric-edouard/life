@@ -53,6 +53,7 @@ struct LiveVoiceEndedLine: View {
             case .off: "Set up"
             case .missingKey: "Add key"
             case .refusedKey: "Change key"
+            case .unpaired: GlanceCopy.pairAgain
             }
         }
     }

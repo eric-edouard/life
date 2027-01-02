@@ -48,6 +48,8 @@ public struct LiveVoiceSetup: Equatable, Hashable, Sendable {
         case off
         case missingKey = "missing_key"
         case refusedKey = "refused_key"
+        /// This phone's pairing is gone.
+        case unpaired
     }
 
     public let need: Need

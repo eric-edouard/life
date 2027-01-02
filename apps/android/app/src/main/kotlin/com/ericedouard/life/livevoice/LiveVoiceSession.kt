@@ -504,6 +504,8 @@ class LiveVoiceSession(
             is LiveVoiceEvent.Ended -> {
                 if (event.reason == "goodbye") {
                     beginGoodbyeDrain(gen, notice = event.message)
+                } else if (event.setup?.need == LiveVoiceSetup.Need.Unpaired && !event.message.isNullOrBlank()) {
+                    finishLost(gen, LifeError.UnknownPhone)
                 } else {
                     finish(gen, notice = event.message, notifyServer = false, step = event.setup?.let(LiveVoiceStep::Setup))
                 }
