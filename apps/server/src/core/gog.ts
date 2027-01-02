@@ -293,14 +293,24 @@ export async function readGoogleAccounts(
   run?: GogRunner,
   options?: { persist?: boolean }
 ): Promise<GoogleAccount[]> {
+  return (await readGoogleAccountsResult(run, options)).accounts;
+}
+
+/** Keep the probe's failure with its own answer, even across a concurrent sign-in. */
+export async function readGoogleAccountsResult(
+  run?: GogRunner,
+  options?: { persist?: boolean }
+) {
   const revision = readGoogleConsentRevision();
   const read = await cached(
     "gog accounts",
     ACCOUNTS_MS,
     async () => {
-      const next = await readAccountsNow(run);
+      const held = await readGoogleAccountsAfresh(run);
+      const next = { accounts: held ?? [], failed: held === undefined };
       if (revision === readGoogleConsentRevision()) {
-        latestAccounts = next;
+        latestAccounts = next.accounts;
+        isAccountsReadFailed = next.failed;
         latestAccountsRevision = revision;
         isCachePersisted = false;
       }
@@ -311,7 +321,7 @@ export async function readGoogleAccounts(
   if (
     options?.persist !== false &&
     !isCachePersisted &&
-    !isAccountsReadFailed &&
+    !read.failed &&
     revision === readGoogleConsentRevision() &&
     latestAccounts !== undefined &&
     latestAccountsRevision === revision &&
@@ -397,10 +407,4 @@ export async function readGoogleAccountsAfresh(
     log("source.read", { ...errorOf(e), ok: false, source: "google accounts" });
     return undefined;
   }
-}
-
-async function readAccountsNow(run?: GogRunner) {
-  const held = await readGoogleAccountsAfresh(run);
-  isAccountsReadFailed = held === undefined;
-  return held ?? [];
 }

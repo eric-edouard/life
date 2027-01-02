@@ -8,7 +8,7 @@ import { clock, daysBefore, MIN } from "../../core/clock";
 import type { Engine } from "../../core/engine";
 import {
   readAccountsShortOfGrant,
-  readGoogleAccounts,
+  readGoogleAccountsResult,
   readGoogleConsentRevision,
 } from "../../core/gog";
 import { isOn } from "../../core/outputs";
@@ -176,17 +176,23 @@ export async function readIntegrationReads(now: Date) {
     readNetworkIntegrationReads(now),
     cached("voice-server", 30_000, () => safe(readVoiceServerStatus)),
     cached("turn", 3000, () => safe(newestTurn)),
-    // Who is signed in with Google: gog's own list, read once per 5 minutes and no accounts when it fails.
     // Never write `gog-accounts.json` from a read-only integrations probe.
-    readGoogleAccounts(undefined, { persist: false }),
+    readGoogleAccountsResult(undefined, { persist: false }),
   ]);
   // Only while Google is set: one cheap read per service per working account proves Google granted what gog asked for
   // (his consent screen lets him untick any, #1667); its answers are dropped. Keep them 6 hours, unless the
   // accounts, validity or consent revision change.
   const accountsShortOfGrant = isGoogleSet(network.on)
-    ? await readAccountsShortOfGrant(google, revision)
+    ? await readAccountsShortOfGrant(google.accounts, revision)
     : [];
-  return { ...network, accountsShortOfGrant, google, life, turn };
+  return {
+    ...network,
+    accountsShortOfGrant,
+    google: google.accounts,
+    ...(google.failed && { googleUnread: true as const }),
+    life,
+    turn,
+  };
 }
 export type IntegrationReads = Omit<
   Awaited<ReturnType<typeof readIntegrationReads>>,
@@ -204,7 +210,9 @@ export type FactReads = Omit<
 > & {
   bridgeFiles?: ReadonlySet<Network["name"]>;
   storeAbsent?: Map<string, boolean>;
-} & Partial<Pick<IntegrationReads, "google" | "life" | "turn">>;
+} & Partial<
+    Pick<IntegrationReads, "google" | "googleUnread" | "life" | "turn">
+  >;
 
 /** What a source takes as an integration: its own terms', then its bridge's (its keys, its sign-in). */
 export function requirementsOf(d: Descriptor): readonly Requirement[] {
@@ -301,10 +309,21 @@ export const isHiddenInSetupOf = (d: Descriptor, r: IntegrationReads) =>
   d.setupBy !== undefined ||
   ((d.imported === true || d.retired === true) && !r.on.has(d.name));
 
+function requirementOf(
+  r: Requirement,
+  name: string,
+  reads: FactReads
+): MetRequirement {
+  const done = isDoneOf(r, name, reads);
+  return r.kind === "sign_in" && r.with === "google" && reads.googleUnread
+    ? { ...r, done, isUnread: true }
+    : { ...r, done };
+}
+
 interface BaseFacts {
   missing: string | undefined;
   on: boolean;
-  requirements: (Requirement & { done: boolean })[];
+  requirements: MetRequirement[];
 }
 
 const pendantFactsOf = (
@@ -398,10 +417,7 @@ export function integrationFactsOf(
   const base: BaseFacts = {
     missing: r.missing.get(d.name),
     on: r.on.has(d.name),
-    requirements: requirementsOf(d).map((x) => ({
-      ...x,
-      done: isDoneOf(x, d.name, r),
-    })),
+    requirements: requirementsOf(d).map((x) => requirementOf(x, d.name, r)),
   };
   return d.kind === "voice"
     ? pendantFactsOf(base, d, r)
@@ -457,6 +473,8 @@ export interface Integration {
   isHiddenInSetup?: true;
   /** On a messaging integration: true while the homeserver isn't installed, so its first sign-in downloads it first. */
   isHomeserverMissing?: true;
+  /** One of the checks could not answer. No action was established. */
+  isUnread?: true;
   name: string;
   /** On a messaging integration: true only when its bridge needs app keys or sign-in (never missing FDA or a down store). */
   needsSignIn?: true;
@@ -479,6 +497,7 @@ export function integrationOf(
     Integration,
     | "canReconnectFromPhone"
     | "isHiddenInSetup"
+    | "isUnread"
     | "privacy"
     | "requirements"
     | "state"
@@ -508,6 +527,7 @@ export function integrationOf(
     id: o.id,
     ...(o.isHiddenInSetup ? { isHiddenInSetup: true } : {}),
     ...(o.isHomeserverMissing ? { isHomeserverMissing: true } : {}),
+    ...(h.isUnread === true && { isUnread: true as const }),
     name: o.name,
     ...(o.needsSignIn ? { needsSignIn: true } : {}),
     privacy: o.terms.privacy,
@@ -948,6 +968,8 @@ export function aiFactsOf(
       ...terms.requirements.map((r) => ({
         ...r,
         done: isEngineDoneOf(r, check),
+        ...((r.kind === "install" || r.kind === "sign_in") &&
+          check.isUnread && { isUnread: true as const }),
         ...(r.kind === "credits" &&
           check.credits === null &&
           check.isKeyRefused !== true &&
@@ -1110,10 +1132,9 @@ export async function integrationsNow(
       kind: "google",
       missing,
       on: isGoogleSet(reads.on),
-      requirements: GOOGLE_TERMS.requirements.map((x) => ({
-        ...x,
-        done: isDoneOf(x, "google", reads),
-      })),
+      requirements: GOOGLE_TERMS.requirements.map((x) =>
+        requirementOf(x, "google", reads)
+      ),
     },
     group: "sources",
     icon: "google",

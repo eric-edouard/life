@@ -277,7 +277,34 @@ test("OpenRouter's balance that can't be read is not checked, never ready nor us
       (await well.integrations())?.map((i) => ({
         ...i,
         requirements: [...facts.requirements],
-        state: integrationHealthOf(facts).state,
+        ...integrationHealthOf(facts),
+      })),
+  });
+  expect(o.life.find((n) => n.id === "ai")).toMatchObject({
+    health: "unknown",
+    line: "Not checked",
+  });
+});
+
+test("a failed AI login check is neither ready nor asking for setup", async () => {
+  const facts = aiFactsOf(
+    {
+      credits: null,
+      host: "example.test",
+      installed: true,
+      isUnread: true,
+      keys: [],
+      online: true,
+      signedIn: false,
+    },
+    providerOf("claude").integration
+  );
+  const o = await read({
+    integrations: async () =>
+      (await well.integrations())?.map((i) => ({
+        ...i,
+        requirements: [...facts.requirements],
+        ...integrationHealthOf(facts),
       })),
   });
   expect(o.life.find((n) => n.id === "ai")).toMatchObject({

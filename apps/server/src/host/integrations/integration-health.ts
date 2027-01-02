@@ -69,13 +69,14 @@ export const isWorkingOrConnecting = (state: IntegrationState) =>
 
 /** An integration's state, decided once (`integrationHealthOf`): `why` in plain words for waiting_on_user and broken; `tone` and `word` are the status card's reading of it. */
 export interface IntegrationHealth {
+  isUnread?: true;
   state: IntegrationState;
   tone: Tone;
   why?: string;
   word: string;
 }
 
-/** A requirement with whether it is met now. `isUnread`: his credits' balance couldn't be read, which proves nothing of it. */
+/** A requirement with whether it is met now. An unread check proves nothing is missing. */
 export type MetRequirement = Requirement & { done: boolean; isUnread?: true };
 
 /** What an integration's health reads (the reads are the caller's, `host/integrations/integrations.ts`). */
@@ -127,6 +128,14 @@ export const GOOGLE_UNCHECKED_WHY =
 const nonEmpty = (s: string | undefined): string | undefined =>
   s !== undefined && s !== "" ? s : undefined;
 
+const unchecked = (why: string): IntegrationHealth => ({
+  isUnread: true,
+  state: "connecting",
+  tone: "idle",
+  why,
+  word: "not checked",
+});
+
 const unmetRequirementHealthOf = (
   f: IntegrationFacts
 ): IntegrationHealth | undefined => {
@@ -138,6 +147,21 @@ const unmetRequirementHealthOf = (
   );
   if (!unmet) {
     return undefined;
+  }
+  if (unmet.isUnread) {
+    if (unmet.kind === "credits") {
+      // Some keys never have access to the balance.
+      return unchecked("Life couldn’t check your OpenRouter credits.");
+    }
+    if (unmet.kind === "sign_in" && unmet.with === "google") {
+      return unchecked(GOOGLE_UNCHECKED_WHY);
+    }
+    const codex =
+      (unmet.kind === "install" && unmet.what === "codex") ||
+      (unmet.kind === "sign_in" && unmet.with === "codex");
+    return unchecked(
+      `Life couldn’t check your ${codex ? "ChatGPT" : "Claude"} sign-in. Life will try again.`
+    );
   }
   const canPhoneReconnect =
     unmet.kind === "sign_in" &&
@@ -214,12 +238,7 @@ export function integrationHealthOf(f: IntegrationFacts): IntegrationHealth {
   }
   // Offline says nothing of his sign-in: nothing here asks him to sign in again.
   if (f.kind === "google" && f.missing === GOOGLE_UNCHECKED_WHY) {
-    return {
-      state: "connecting",
-      tone: "idle",
-      why: GOOGLE_UNCHECKED_WHY,
-      word: "not checked",
-    };
+    return unchecked(GOOGLE_UNCHECKED_WHY);
   }
   if (nonEmpty(f.missing) !== undefined) {
     const why = f.missing;

@@ -94,7 +94,7 @@
       "working"
     ],
     "LatestPage.Item.Said.By": ["him", "them"],
-    "MacStep.Status": ["broken", "done", "needed", "waiting"],
+    "MacStep.Status": ["broken", "done", "needed", "unknown", "waiting"],
     "MainSessionErrorCode": [
       "agent_service_off",
       "agent_service_unreachable",

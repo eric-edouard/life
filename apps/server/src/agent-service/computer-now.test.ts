@@ -172,6 +172,18 @@ describe("computer_now", () => {
     ).toBe("not checked yet");
   });
 
+  it("reports an inconclusive check without suggesting setup or listing every idle connection", async () => {
+    const said = await settled(() =>
+      Promise.resolve([
+        { ...row("Google", "connecting", "Could not check."), isUnread: true },
+        row("New", "connecting"),
+      ])
+    );
+    expect(said.connectionsNotWorking).toEqual([
+      { name: "Google", state: "connecting", why: "Could not check." },
+    ]);
+  });
+
   it("names each permission that is off with the step that opens it, never those setup doesn't ask for", async () => {
     expect((await read(unlocked)).permissionsOff).toStrictEqual([]);
     const { reminders: _, ...withoutReminders } = ALL_ON.statuses;

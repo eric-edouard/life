@@ -917,8 +917,8 @@ the watcher's minute job (`host/owner-requests/done-seen.ts`).
 ## Mac steps opened (not in memory/)
 
 `LIFE_STATE_DIR/mac-steps-opened.json`: `{<step id>: {at, was}}`, the Mac steps last opened on his Mac (`openMacSetupStep`,
-`host/setup/mac-steps.ts`): when (ms), and the step's status then. A step reads `waiting` while its status is still `was` (not
-`done`), an hour at most. Rewritten whole on each opening, never migrated: machine state.
+`host/setup/mac-steps.ts`): when (ms), and the step's status then. An unfinished step reads `waiting` for up to one hour while its
+status is unchanged or a check returns `unknown`. A confirmed change ends the wait. Rewritten whole on each opening, never migrated: machine state.
 
 ## Unfinished imports (not in memory/)
 

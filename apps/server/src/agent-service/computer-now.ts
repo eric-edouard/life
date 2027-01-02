@@ -27,7 +27,12 @@ const connectionsNow = (read: () => Promise<Integration[]>) =>
     read: async () => ({
       at: clock().toISOString(),
       notWorking: (await read())
-        .filter((i) => i.state === "broken" || i.state === "waiting_on_user")
+        .filter(
+          (i) =>
+            i.isUnread === true ||
+            i.state === "broken" ||
+            i.state === "waiting_on_user"
+        )
         .map(({ canReconnectFromPhone, name, state, why }) => ({
           name,
           state,

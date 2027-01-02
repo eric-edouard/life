@@ -45,6 +45,7 @@ test("every Mac step has its words and a pane to open, and each network has an i
     "broken",
     "done",
     "needed",
+    "unknown",
     "waiting",
   ]);
   expect(FIXED_MAC_STEPS.find((s) => s.id === "ai")?.page).toBe("ai");
@@ -134,11 +135,11 @@ test("a permission nothing needs yet still opens and waits, as macOS has not all
 });
 
 test("an integration in connecting or working counts as a done Mac step", () => {
-  expect(macStepStatusOf("working")).toBe("done");
-  expect(macStepStatusOf("connecting")).toBe("done");
-  expect(macStepStatusOf("broken")).toBe("broken");
-  expect(macStepStatusOf("waiting_on_user")).toBe("needed");
-  expect(macStepStatusOf("off")).toBe("needed");
+  expect(macStepStatusOf({ state: "working" })).toBe("done");
+  expect(macStepStatusOf({ state: "connecting" })).toBe("done");
+  expect(macStepStatusOf({ state: "broken" })).toBe("broken");
+  expect(macStepStatusOf({ state: "waiting_on_user" })).toBe("needed");
+  expect(macStepStatusOf({ state: "off" })).toBe("needed");
   expect(macStepStatusOf(undefined)).toBe("needed");
 });
 
@@ -219,6 +220,54 @@ test("the memory's AI was never set up until Life learned something; after that,
   expect(await statusOf("waiting_on_user", false)).toBe("needed");
   expect(await statusOf("waiting_on_user", true)).toBe("broken");
   expect(await statusOf("working", true)).toBe("done");
+});
+
+test("mac-steps-unread: an AI or Google check that could not answer is unknown, never done, needed or broken", async () => {
+  const steps = macStepsOf().filter((s) => ["ai", "google"].includes(s.id));
+  const read = async (row: { isUnread?: true }, now?: number) =>
+    Object.fromEntries(
+      await readMacStepStatuses(
+        steps,
+        now,
+        Settings.parse({}),
+        () =>
+          Promise.resolve(
+            steps.map(({ id }) => ({
+              id,
+              state: "connecting" as const,
+              ...row,
+            }))
+          ),
+        undefined,
+        () => true
+      )
+    );
+  expect(await read({ isUnread: true })).toEqual({
+    ai: "unknown",
+    google: "unknown",
+  });
+  expect(await read({})).toEqual({ ai: "done", google: "done" });
+
+  // Opened on his computer, an unread check is no change: it still waits, until an answer or the hour.
+  const now = Date.parse("2026-12-09T10:00:00Z");
+  const file = join(LIFE_STATE_DIR, "mac-steps-opened.json");
+  try {
+    writeFileSync(
+      file,
+      JSON.stringify({
+        ai: { at: now, was: "needed" },
+        google: { at: now, was: "done" },
+      })
+    );
+    expect(await read({ isUnread: true }, now)).toEqual({
+      ai: "waiting",
+      google: "unknown",
+    });
+    expect((await read({}, now)).ai).toBe("done");
+    expect((await read({ isUnread: true }, now + HOUR)).ai).toBe("unknown");
+  } finally {
+    rmSync(file, { force: true });
+  }
 });
 
 test("a computer he lets sleep has no Never sleep setup left", async () => {
