@@ -18,10 +18,13 @@ const settle = (): Promise<unknown> =>
   });
 
 class StubEndpointAddr {
-  constructor(
-    readonly id: string,
-    readonly relayUrl?: string | null
-  ) {}
+  readonly id: string;
+  readonly relayUrl?: string | null | undefined;
+
+  constructor(id: string, relayUrl?: string | null) {
+    this.id = id;
+    this.relayUrl = relayUrl;
+  }
 }
 
 /** Iroh's address types as the dialer uses them: a Mac's id is its own address. */

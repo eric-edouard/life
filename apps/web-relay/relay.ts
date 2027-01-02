@@ -487,8 +487,6 @@ export function acmeHandler(
   };
 }
 
-type Desk = ReturnType<typeof signupDesk>;
-
 /**
  * Macs' requests on `life/signup/1`: one JSON request per stream, one JSON answer, the Mac known by its key. A Mac's key
  * is free to make, so connections are slots: 4 per key, `MAX_MACS` in all, the idlest closed for a new one, each closed

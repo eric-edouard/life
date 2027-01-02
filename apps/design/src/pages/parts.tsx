@@ -69,9 +69,10 @@ export type Stamps = [string, number][];
 export const useStamps = (ask: string) => {
   const [stamps, setStamps] = useState<Stamps>([]);
   useEffect(() => {
-    void ask;
     const asked = new AbortController();
-    fetch(STAMPS_URL, { signal: asked.signal })
+    fetch(`${STAMPS_URL}?ask=${encodeURIComponent(ask)}`, {
+      signal: asked.signal,
+    })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.statusText))))
       .then(setStamps)
       .catch(() => asked.signal.aborted || setStamps([]));

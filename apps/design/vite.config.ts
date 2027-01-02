@@ -167,7 +167,7 @@ function servedFolders(): Plugin {
           });
           return;
         }
-        if (req.url === STAMPS_URL) {
+        if ((req.url ?? "").split("?")[0] === STAMPS_URL) {
           // Read at each ask (each page opened), so a fast-forward of the checkout shows with no restart.
           res.setHeader("Content-Type", "application/json");
           res.end(JSON.stringify(readChangeStamps()));
