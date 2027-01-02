@@ -5,7 +5,7 @@ import pages from "virtual:shown-kinds";
 import { agoOf, latestOf } from "../catalog";
 import { SYNC_STATUSES } from "../shown-kind";
 import { ENTRIES, entriesOf, hrefOf } from "../site";
-import { Header, StatusChip, statusOf, useStamps } from "./parts";
+import { Header, Section, StatusChip, statusOf, useStamps } from "./parts";
 
 /** A proposal waits on a pick while its row says Open. */
 const WAITING = entriesOf("Proposals").filter((e) => e.stands === "Open");
@@ -23,8 +23,7 @@ export function Home() {
         about={`What Life's host can make the phone show: ${pages.length} shown kinds, and how each stands between its design and the app.`}
         title="Designs"
       />
-      <section className="flex flex-col gap-3">
-        <h2 className="text-heading text-muted m-0 font-semibold">Sync</h2>
+      <Section title="Sync">
         <div className="flex flex-wrap gap-2">
           {SYNC_STATUSES.map((s) => (
             <a
@@ -39,11 +38,8 @@ export function Home() {
             </a>
           ))}
         </div>
-      </section>
-      <section className="flex flex-col gap-1">
-        <h2 className="text-heading text-muted m-0 font-semibold">
-          Latest designs
-        </h2>
+      </Section>
+      <Section gap="gap-1" title="Latest designs">
         <ul className={listClass}>
           {latestOf(ENTRIES, stamps, 5).map(({ at, entry }) => (
             <li key={entry.path}>
@@ -54,11 +50,8 @@ export function Home() {
             </li>
           ))}
         </ul>
-      </section>
-      <section className="flex flex-col gap-1">
-        <h2 className="text-heading text-muted m-0 font-semibold">
-          Proposals waiting on a pick
-        </h2>
+      </Section>
+      <Section gap="gap-1" title="Proposals waiting on a pick">
         <ul className={listClass}>
           {WAITING.map((e) => (
             <li key={e.path}>
@@ -69,7 +62,7 @@ export function Home() {
             </li>
           ))}
         </ul>
-      </section>
+      </Section>
     </div>
   );
 }

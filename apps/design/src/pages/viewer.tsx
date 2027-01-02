@@ -6,14 +6,13 @@ import { useEffect, useRef, useState } from "react";
 import type { Entry } from "../catalog";
 import { dateLabelOf, dateOf, pathOf, SHOWN, urlOf } from "../catalog";
 import { ENTRIES, hrefOf, servedFilesIn } from "../site";
-import { LocalDesignFrame } from "./parts";
+import { DESIGN_WIDTH, LocalDesignFrame } from "./parts";
 
 const SOURCE = "https://github.com/eric-edouard/life/blob/main/";
 const MEDIA = /\.(png|jpe?g|gif|svg|mp4|webm)$/;
 const VIDEO = /\.(mp4|webm)$/;
-/** The width a design page is laid out for. Narrower than this (an unfolded Duo, a tablet, a small window) it is
- *  scaled down whole, so its frame and its controls both show; at phone width it gets its own small layout instead. */
-const DESIGN_WIDTH = 1180;
+/** Below DESIGN_WIDTH and above this (an unfolded Duo, a tablet, a small window) a page is scaled down whole; at phone
+ *  width it gets its own small layout instead. */
 const PHONE_WIDTH = 600;
 /** The screen's height less the page padding (and on a phone, the menu button's row). */
 const FULL_HEIGHT = "h-[calc(100dvh-4.25rem)] lg:h-[calc(100dvh-1.75rem)]";
