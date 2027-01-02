@@ -180,14 +180,24 @@ extension LifeStore {
                 seenUpTo: newestRef)
             do {
                 let submitted = try await api.submitOwnerComposedMessage(card, for: paired.target)
+                // Only the answer below sends: a pairing that changed before it proves nothing went.
+                guard pairedLife?.generation == paired.generation else {
+                    await sayRefused(actionID, typed: trimmed, pushId: pushId)
+                    return
+                }
                 let request = AnswerRequest(
                     ref: submitted.ref, options: [OwnerComposedMessage.send], cardVersion: submitted.cardVersion)
                 let ended = await answer(request, for: paired, delivery: .sendNow)
-                // `.idle`: another pairing began during the send, so nothing proves it stayed here.
-                let delivery: DraftDelivery =
-                    if case .idle = ended { .mayHaveGone() } else { DraftDelivery(ended) }
+                // `.idle`: what `answer` returns when another pairing began during the send.
+                let isSamePairing = ended != .idle && pairedLife?.generation == paired.generation
                 await Self.removeChatNotifications(named: [pushId])
-                switch delivery {
+                guard isSamePairing else {
+                    await postWithoutChat(
+                        ChatMessageNotification.endedElsewhere(ended, typed: trimmed, isPaired: pairedLife != nil),
+                        pushId: pushId)
+                    return
+                }
+                switch DraftDelivery(ended) {
                 case .sent:
                     await postChatActionResult(
                         pushId: pushId, chatRef: chatRef, title: "Sent", subtitle: chatName,
@@ -206,6 +216,10 @@ extension LifeStore {
                         body: "\(why)\nYou wrote: “\(trimmed)”", passive: false, category: "", userInfo: userInfo)
                 }
             } catch {
+                guard pairedLife?.generation == paired.generation else {
+                    await sayRefused(actionID, typed: trimmed, pushId: pushId)
+                    return
+                }
                 let why = MCPError.of(error).reason
                 await postChatActionResult(
                     pushId: pushId, chatRef: chatRef, title: "Not sent", subtitle: chatName,
@@ -268,11 +282,14 @@ extension LifeStore {
         }
     }
 
-    /// Names no chat and carries no pairing, so a tap opens Life alone: that chat's address may be another's here.
     private func sayRefused(_ actionID: String, typed: String?, pushId: String) async {
-        guard
-            let words = ChatMessageNotification.refused(actionID, typed: typed, isPaired: pairedLife != nil)
-        else { return }
+        await postWithoutChat(
+            ChatMessageNotification.refused(actionID, typed: typed, isPaired: pairedLife != nil), pushId: pushId)
+    }
+
+    /// Names no chat and carries no pairing, so a tap opens Life alone: that chat's address may be another's here.
+    private func postWithoutChat(_ words: (title: String, body: String)?, pushId: String) async {
+        guard let words else { return }
         let content = UNMutableNotificationContent()
         (content.title, content.body) = words
         content.sound = .default

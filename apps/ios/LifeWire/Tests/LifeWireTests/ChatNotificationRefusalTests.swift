@@ -18,6 +18,24 @@ struct ChatNotificationRefusalTests {
         #expect(!said.body.contains("paired again") && said.body.contains("On my way"))
     }
 
+    @Test func aPairingThatChangesDuringTheSendSaysNotSentOnlyWhenProven() throws {
+        func failed(mayHaveHappened: Bool) -> ActionState<ActionProof> {
+            .failed(ActionFailure(reason: "Made up", retry: .no, mayHaveHappened: mayHaveHappened), steps: [])
+        }
+        let cases: [(ActionState<ActionProof>, String)] = [
+            (failed(mayHaveHappened: false), "Not sent"),
+            (failed(mayHaveHappened: true), "May have gone"),
+            // What the store returns when another pairing begins under a running send.
+            (.idle, "May have gone"),
+        ]
+        for (ended, title) in cases {
+            let said = try #require(Notification.endedElsewhere(ended, typed: "On my way", isPaired: true))
+            #expect(said.title == title)
+            #expect(said.body.contains("pair") && said.body.hasSuffix("You wrote: “On my way”"))
+            #expect(said.body.contains("before sending again") == (title == "May have gone"))
+        }
+    }
+
     @Test func muteAndUnmuteSayTheyChangedNothing() {
         #expect(Notification.refused(Notification.muteActionID, typed: nil, isPaired: true)?.title == "Couldn’t mute")
         #expect(

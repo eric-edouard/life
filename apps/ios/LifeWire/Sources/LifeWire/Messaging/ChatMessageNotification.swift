@@ -119,6 +119,22 @@ public enum ChatMessageNotification {
         }
     }
 
+    /// What to say of a reply whose pairing changed while it was sent: "Not sent" only when that is proven. Nil once sent.
+    public static func endedElsewhere(
+        _ ended: ActionState<ActionProof>, typed: String, isPaired: Bool
+    ) -> (title: String, body: String)? {
+        switch (ended, DraftDelivery(ended)) {
+        case (_, .sent): nil
+        case (.failed, .notSent): refused(replyActionID, typed: typed, isPaired: isPaired)
+        default:
+            (
+                "May have gone",
+                "Life’s pairing changed before this was confirmed. Check the chat before sending again."
+                    + "\nYou wrote: “\(typed)”"
+            )
+        }
+    }
+
     public static func payload(in userInfo: [AnyHashable: Any]) -> ChatMessageNotificationPayload? {
         guard let raw = userInfo[userInfoKey] as? String else { return nil }
         do {
