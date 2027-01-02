@@ -90,7 +90,7 @@ extension FlowTest {
     internal func steps(at times: [Double]) {
         let file = dir.appending(path: "step")
         for (i, time) in times.enumerated() {
-            let item = DispatchWorkItem {
+            let item = DispatchWorkItem { @Sendable in
                 do { try String(i + 1).write(to: file, atomically: true, encoding: .utf8) } catch {
                     XCTFail("step \(i + 1) not written: \(error)")
                 }
