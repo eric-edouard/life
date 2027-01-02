@@ -573,3 +573,48 @@ test("bridged and WhatsApp archive copy failures stay broken behind a linked or 
   );
   expect(looks(waWarming)).toEqual(["connecting", "Connecting", null]);
 });
+
+test("before he picks a memory AI, source privacy still explains cloud transcription", () => {
+  const sources = [
+    integration("gmail", "working"),
+    integration("photos", "working"),
+    integration("voice", "working", { id: "pendant" }),
+    integration("voice", "working", { id: "voice" }),
+  ];
+  for (const computer of ["Mac", "PC"] as const) {
+    const privacy = (engine: SourcesRead["engine"], transcriber: SourcesRead["transcriber"]) => {
+      const nodes = sourceNodesOf(
+        read({
+          engine,
+          host: hostPlatformFor(computer === "PC"),
+          integrations: sources,
+          isPendantPaired: true,
+          transcriber,
+        }),
+        new Set(["gmail", "photos", "voice"])
+      );
+      return new Map(nodes.map((node) => [node.id, nodeOnThisComputer(node, computer).privacy]));
+    };
+    const deferred = privacy(null, "local");
+    expect(deferred.get("gmail")).toBe(
+      `It stays on this ${computer}. Life doesn’t send what it reads to a memory AI until you choose one.`
+    );
+    expect(deferred.get("photos")).toBe(
+      `Your photos never leave this ${computer}. No written description is sent to a memory AI until you choose one.`
+    );
+    expect(deferred.get("voice")).toBe(
+      `Turned into text on this ${computer}, unless you turn on cloud transcription. The text isn’t sent to a memory AI until you choose one.`
+    );
+    for (const mode of ["hybrid", "mai"] as const) {
+      const voice = privacy(null, mode).get("voice");
+      expect(voice).toContain("Microsoft Azure, through OpenRouter");
+      expect(voice).toContain("Audio isn’t normally stored after processing.");
+      expect(voice).toContain("The text isn’t sent to a memory AI until you choose one.");
+    }
+    const subscription = privacy({ id: "claude", label: "Claude" }, "local");
+    expect(subscription.get("gmail")).toContain("to your AI, Claude.");
+    expect(subscription.get("photos")).toContain("Only a written description goes to your AI, Claude.");
+    const paid = privacy({ id: "openrouter", label: "OpenRouter" }, "local");
+    expect(paid.get("voice")).toContain("(OpenRouter).");
+  }
+});

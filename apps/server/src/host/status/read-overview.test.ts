@@ -624,6 +624,7 @@ test("overview-press-then-read: a window already open shows what was just saved,
   try {
     writeSettings(SETTINGS, {
       ...before,
+      aiDeferred: true,
       backup: { repository: "/Volumes/Made up" },
       openAtLogin: true,
       sources: ["gmail"],
@@ -661,12 +662,14 @@ test("overview-press-then-read: a window already open shows what was just saved,
         backup: healthOf(overview, "backup"),
         fix: overview.computer.controls.find((c) => c.id === "screen-on-phone")
           ?.fix?.words,
+        gmailPrivacy: overview.sources.find((source) => source.id === "gmail")?.privacy,
         now: Object.fromEntries(
           nodes.flatMap((n) => n.controls.map((c) => [c.id, c.now]))
         ),
       };
     };
     const first = await nowOf();
+    expect(first.gmailPrivacy).toContain("until you choose one.");
     expect(first).toMatchObject({
       backup: "ok",
       now: { backup: "on", login: "on", "source:gmail": "shown" },
@@ -674,6 +677,7 @@ test("overview-press-then-read: a window already open shows what was just saved,
     expect(first.now).toHaveProperty(["app:Claude"]);
 
     setSettings({
+      aiDeferred: null,
       backup: { off: true, repository: "/Volumes/Made up" },
       host: { screenOnPhone: true },
       memory: { hiddenSources: ["gmail"] },
@@ -682,6 +686,7 @@ test("overview-press-then-read: a window already open shows what was just saved,
     apps = [];
     canSee = false;
     const after = await nowOf();
+    expect(after.gmailPrivacy).toContain("To understand it, Life sends what it reads to");
     expect(after).toMatchObject({
       backup: "off",
       fix: "Allow",

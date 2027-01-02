@@ -304,7 +304,7 @@ export function createOverview(
     const sources = sourceNodesOf(
       {
         bridges: bridges ?? { checking: [], down: [] },
-        engine: { id: engine, label },
+        engine: saved.aiDeferred === true ? null : { id: engine, label: providerLabel },
         ...(google && { google }),
         hidden: hiddenSourcesNow(),
         ...(holdings && {
