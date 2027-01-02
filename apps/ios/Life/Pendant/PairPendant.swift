@@ -201,6 +201,9 @@ struct PairPendantLook: View {
                         .accessibilityIdentifier("pendant.notThisOne")
                 }
                 if let free = actions.free {
+                    Text(PendantFreeing.stuckHelp).font(.line).foregroundStyle(Palette.muted)
+                        .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("pendant.stuckHelp")
                     Button(PendantFreeing.offer, action: free).buttonStyle(.pill(.quiet))
                         .accessibilityIdentifier("pendant.free.open")
                 }

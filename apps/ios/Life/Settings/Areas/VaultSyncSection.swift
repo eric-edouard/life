@@ -3,6 +3,18 @@ import LifeUI
 import LifeWire
 import SwiftUI
 
+/// The same sync as a sheet, for setup's logins page.
+struct VaultSyncSheet: View {
+    let close: () -> Void
+
+    var body: some View {
+        VaultSyncSection {}
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .sheetScroll { SheetHeader(title: "Your Vault", close: close) }
+            .fittedSheet()
+    }
+}
+
 struct VaultSyncSection: View {
     @Environment(LifeStore.self) private var life
     @Environment(\.scenePhase) private var phase

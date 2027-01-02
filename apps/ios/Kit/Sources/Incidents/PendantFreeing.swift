@@ -10,6 +10,12 @@ public enum PendantFreeing: Equatable, Sendable, CaseIterable {
     public static let offer = "It’s paired with another phone"
     public static let lostPhone = "I no longer have that phone"
     public static let anotherPendant = "Pair another pendant"
+    /// Forgetting it in iOS drops the phone's bond, not the pendant's: nothing else can copy it from then on.
+    public static let forgetWarning =
+        "On a Limitless Pendant, don’t tap Forget This Device in Bluetooth settings. It doesn’t free the pendant, only cuts the phone off. Then only its button can, and that erases unsent recordings."
+    /// Where pairing failed or found nothing: the way out of both traps, without the guide.
+    public static let stuckHelp =
+        "Steady red off the charger? Hold its button for 10 seconds, until it goes off.\n\n" + forgetWarning
 
     /// The page his main button opens; nil: it is free, so pairing starts.
     public func next(kind: DeviceKind) -> PendantFreeing? {

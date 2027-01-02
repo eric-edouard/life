@@ -54,9 +54,12 @@ import com.ericedouard.life.health.HealthConnectReader
 import com.ericedouard.life.pendant.ReportedPendant
 import com.ericedouard.life.pendant.hasBluetoothLe
 import com.ericedouard.life.settings.Integration
+import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.SettingsView
+import com.ericedouard.life.settings.hub.SettingsPathPage
 import com.ericedouard.life.settings.phone.hasCustomRecordingPrivacy
 import com.ericedouard.life.shell.ScrollingColumn
+import com.ericedouard.life.signin.readVaultItems
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.isReducedMotion
@@ -362,6 +365,10 @@ fun SetupScreen(app: App) {
                                                         hasSavedLogins = app.store.savedLogins.list().isNotEmpty()
                                                     }
                                                 },
+                                                hasComputerCopies = {
+                                                    app.store.api()?.readVaultItems()?.records?.isNotEmpty() == true
+                                                },
+                                                sync = { app.pages.open(SettingsPathPage(SettingsPath.VaultSync)) },
                                                 leave = onLeave,
                                             )
                                             SetupPage.Unlock -> DayUnlockPage(
