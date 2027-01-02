@@ -111,9 +111,7 @@ function recentOf(
       .map(async (e) => {
         const words = messageWordsOf(e.text);
         // The body line is chosen, then redacted whole, then cut.
-        const text = mail
-          ? oneLineOf(redact(bodyOf(words, e.chatName)), 200)
-          : redact(words);
+        const text = mail ? mailLineOf(e, redact) : redact(words);
         const file = mail ? undefined : e.files?.[0];
         return {
           at: e.at,
@@ -125,6 +123,12 @@ function recentOf(
       })
   );
 }
+
+/** The line of a mail its card shows, its own words: redacted whole, then cut, by whoever gives it to a model. */
+export const mailLineOf = (
+  e: Pick<SourceEvent, "chatName" | "text">,
+  shown: (words: string) => string = (words) => words
+) => oneLineOf(shown(bodyOf(messageWordsOf(e.text), e.chatName)), 200);
 
 /** A mail's first body line: its text opens with its subject line when it has one. */
 const bodyOf = (text: string, subject?: string) => {

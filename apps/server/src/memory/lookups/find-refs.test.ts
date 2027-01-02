@@ -303,12 +303,12 @@ it("a message by its id, whatever its age; a source that can't find one says so"
   expect(plain).toContain("\nThe boiler is fixed");
   expect(plain).not.toContain(id);
   expect(plain).not.toContain("2020-01-02T03:04:05.000Z");
-  // Shown as every chat reader shows it: a secret line redacted.
+  // Shown as every chat reader shows it: a secret's value redacted.
   event.text = "The boiler is fixed\nthe door code secret is 4471";
   const shown = await openById(`msg:whatsapp|${id}`, undefined, undefined, () =>
     Promise.resolve("")
   );
-  expect(shown).toContain("[line removed: looked like a secret]");
+  expect(shown).toContain("the door code secret is [secret removed]");
   expect(shown).not.toContain("4471");
 });
 

@@ -80,7 +80,7 @@ The default is Claude at the lightest level. Memory work on a subscription adds 
 
 5. **Tool-free model call** (Computer): A model gets fixed instructions and the material, and can only return text. It cannot open files or act.
 
-   The material is the owner's messages, notes, recorded words and the like, with names, and images from message files. Lines that look like passwords and codes, card numbers and bank account numbers are removed from source text first. That filter works by pattern and can miss one.
+   The material is the owner's messages, notes, recorded words and the like, with names, and images from message files. Passwords, codes, card numbers and bank account numbers are hidden in source text first, and the words around them stay. That filter works by pattern and can miss one.
 
    Claude Code and Codex are normally programs that read files and run commands. For memory calls Life starts them in a new empty folder, with tools, extensions and the owner's own settings turned off, and without Life's other keys. The folder is deleted afterwards. Codex must also pass a test on the computer that proves its tools are off; otherwise it is not used.
 

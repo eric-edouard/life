@@ -5,7 +5,7 @@ import { CANDIDATES } from "../../core/embedder";
 import type { FileStamp } from "../../core/file-stamp";
 import { readFileStamp } from "../../core/file-stamp";
 import { fuse } from "../../core/fusion";
-import { redact } from "../../core/redact";
+import { redact, REMOVED_MARK } from "../../core/redact";
 import { thrownErrorOf } from "../../core/thrown-error";
 import { readOwnerName } from "../../models/prompt-parts";
 import { searchVoice } from "../../voice-server/voice-server-search";
@@ -258,10 +258,7 @@ function matchedLines(
 
 // A hidden word alone must not confirm a guess through an agent-visible source link.
 export function supportsVoiceQuery(query: string, text: string) {
-  const visible = text.replaceAll(
-    /\[(?:(?:secret|key block|IBAN|number) removed|line removed: looked like a secret)\]/g,
-    " "
-  );
+  const visible = text.split(REMOVED_MARK).join(" ");
   return visible === text || holdsAll(query)(visible);
 }
 

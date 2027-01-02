@@ -314,7 +314,7 @@ test("assignment spacing stays horizontal and preserves unrelated words", () => 
     const prompt = `Gate code${space}:${space}`;
     const benign = `Order${space}: 12345678`;
     expect(redact(`${prompt}9274\n${benign}`)).toBe(
-      `[line removed: looked like a secret]\n${benign}`
+      `${prompt}[secret removed]\n${benign}`
     );
     expect(redactSpokenSecrets(`${prompt}9274. ${benign}`)).toBe(
       `${prompt}[secret removed]. ${benign}`
@@ -338,7 +338,7 @@ test("assignment spacing stays horizontal and preserves unrelated words", () => 
     ).not.toContain(grouped);
     expect(
       redact(`Your verification code is\n${space}482${space}913\n${benign}`)
-    ).toEndWith(`[line removed: looked like a secret]\n${benign}`);
+    ).toEndWith(`[secret removed]\n${benign}`);
     expect(
       redactSpokenSecrets(`Card number${space}:${space}1234 5678 9012 3456`)
     ).not.toContain("3456");
@@ -365,3 +365,95 @@ for (const label of ["Gate code", "Private key", "Password", "PIN"]) {
     }
   });
 }
+
+test("an ordinary message that names a password, a PIN or a token is read whole, in English and French", () => {
+  for (const text of [
+    "I need one more detail before I can file it: your booking password. I'll send you a secure page.",
+    "Your password is expired, reset it from the app.",
+    "The token was revoked this morning.",
+    "I forgot my password again, can you help?",
+    "Please pin the message from Sam",
+    "It asks me for a PIN code",
+    "Our token budget is 4000 a day",
+    "Someone who knows your password is trying to sign in",
+    "Password: see the note I left you",
+    "Set your password: https://example.test/start",
+    "Il me demande un code PIN",
+    "J'ai oublié mon mot de passe",
+    "Votre mot de passe a été modifié.",
+    "Le mot de passe est incorrect, réessaie",
+    "Mot de passe : cliquez sur le lien ci-dessous",
+    "Votre mot de passe expire dans 15 jours",
+    "On se retrouve à 18:30 pour le code de la porte",
+    "@187840394752196 can you look at this?",
+    "Ticket 1745550001234, flight at 10:45",
+  ])
+    expect(redact(text)).toBe(text);
+});
+
+test("only the value goes: the words around it stay, in English and French", () => {
+  for (const [text, shown] of [
+    [
+      "The Wi-Fi password is tulip42, see you at 8",
+      "The Wi-Fi password is [secret removed]",
+    ],
+    [
+      "Password for the guests: tulip. Come at 8",
+      "Password for the guests: [secret removed]. Come at 8",
+    ],
+    [
+      "tulip42! is the Wi-Fi password",
+      "[secret removed]! is the Wi-Fi password",
+    ],
+    [
+      "4821 is the door code, second floor",
+      "[secret removed] is the door code, second floor",
+    ],
+    [
+      "482913 is your verification code",
+      "[secret removed] is your verification code",
+    ],
+    [
+      "PIN for the card 4821, call me at 18:30",
+      "PIN for the card [secret removed], call me at 18:30",
+    ],
+    ["Door code: tulip", "Door code: [secret removed]"],
+    ["Password： 48213", "Password： [secret removed]"],
+    [
+      "Le mot de passe du wifi c'est tulipe",
+      "Le mot de passe du wifi c'est [secret removed]",
+    ],
+    ["mdp 48213 pour la box", "mdp [secret removed] pour la box"],
+    [
+      "Le code PIN est 4821. À demain",
+      "Le code PIN est [secret removed]. À demain",
+    ],
+    [
+      "4821 c'est le digicode, 3e étage",
+      "[secret removed] c'est le digicode, 3e étage",
+    ],
+    [
+      "Votre code de vérification\n\n482913\n\nMerci",
+      "Votre code de vérification\n\n[secret removed]\n\nMerci",
+    ],
+    [
+      "Your access code:\n\n4821\nSee you",
+      "Your access code:\n\n[secret removed]\nSee you",
+    ],
+    [
+      "Reset your password: https://example.test/reset/a1b2c3d4e5f6a7b8c9d0?x=1",
+      "Reset your password: https://example.test/reset/[secret removed]",
+    ],
+    [
+      "https://example.test/start?token=abc123def",
+      "https://example.test/start?token=[secret removed]",
+    ],
+    [
+      "Pay with 4111 1111 1111 1111 12/28 please",
+      "Pay with [number removed]/28 please",
+    ],
+  ] as const) {
+    expect(redact(text)).toBe(shown);
+    expect(redact(shown)).toBe(shown);
+  }
+});

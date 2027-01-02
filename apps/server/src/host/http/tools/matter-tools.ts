@@ -49,6 +49,7 @@ import {
   readScheduledMatterRequests,
   unchangedOf,
 } from "../../open-requests/open-requests";
+import { withOwnChatWords } from "../../open-requests/owner-request-chat-files";
 import { readMatterSpending } from "../../status/spending-read";
 import { connectorTool, IfNot } from "../mcp-tool";
 
@@ -302,7 +303,9 @@ export const MATTER_TOOLS = [
             can.isHisRead
           ).map(cardForApp(call)),
           ...(await readScheduledMatterRequests(matter.id, people)),
-        ].toSorted(byAsked),
+        ]
+          .map(withOwnChatWords(call))
+          .toSorted(byAsked),
         spending: matter.spending,
       };
     },

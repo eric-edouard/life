@@ -119,12 +119,12 @@ test("one message longer than the budget is cut with a note, never the whole pag
   expect(short).not.toContain("too long");
 });
 
-test("an oversized message is redacted before clipping so a cut through a secret line never exposes the secret", async () => {
+test("an oversized message is redacted before clipping so a cut before its label never exposes the secret", async () => {
   const secret = "s3cr3t-v4lu3-must-never-appear-9999";
   // Put the secret before the identifying keyword on the same line so clipping before redaction would drop the keyword and expose the secret.
   const line = `${secret} ${"a".repeat(READ_BUDGET)} password`;
   const text = await readerOver([line])();
   expect(text.length).toBeLessThanOrEqual(READ_BUDGET);
-  expect(text).toContain("[line removed: looked like a secret]");
+  expect(text).toContain("[secret removed]");
   expect(text).not.toContain(secret);
 });

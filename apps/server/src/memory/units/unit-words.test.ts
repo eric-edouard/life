@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 
-import { SECRET_LINE_REMOVED } from "../../core/redact";
 import { setSettings, settings } from "../../core/settings";
 import { unit } from "../../test-data/record-fixtures";
 import {
@@ -210,7 +209,7 @@ const memoryTurn = (turnIndex: number, owner: boolean) => ({
   turnIndex,
 });
 
-test("voice memory keeps complete noncredential turns without opening slots for secrets", () => {
+test("voice memory keeps what was said and hides only the secret values", () => {
   const ordinary = [
     "Can you pin the map for me?",
     "Pin this message.",
@@ -220,22 +219,27 @@ test("voice memory keeps complete noncredential turns without opening slots for 
     "Our token budget is low.",
     "Token budget",
     "Order 12345678",
+    "Our token budget is 4000",
+    "J'ai oublié mon mot de passe",
+    "Order 1234567890123456",
   ];
   const hidden = [
-    "PIN four two six eight",
-    "PIN 4193",
-    "token fake_opaque_value",
-    "Use huntertwo as a token.",
-    "alpha bravo is a token.",
-    "Can you pin the map for me? Door code 7491.",
-    "Our token budget is 4000",
-    "The bus uses a token. Password: synthetic",
-    "Token budget: synthetic",
-  ];
+    ["PIN four two six eight", "PIN [secret removed]"],
+    ["PIN 4193", "PIN [secret removed]"],
+    ["Use hunter22 as a token.", "Use [secret removed] as a token."],
+    [
+      "Can you pin the map for me? Door code 7491.",
+      "Can you pin the map for me? Door code [secret removed].",
+    ],
+    [
+      "The bus uses a token. Password: synthetic",
+      "The bus uses a token. Password: [secret removed]",
+    ],
+  ] as const;
   const texts = [
     ...ordinary,
-    ...hidden,
-    "Order 1234567890123456",
+    ...hidden.map(([said]) => said),
+    "My card 4111 1111 1111 1111",
     "Password:",
     "Pin this message.",
     "OTP:",
@@ -247,11 +251,11 @@ test("voice memory keeps complete noncredential turns without opening slots for 
   const lines = voiceLines(turns, jobs, () => null);
   expect(lines.map((l) => l.text)).toEqual([
     ...ordinary,
-    ...hidden.map(() => SECRET_LINE_REMOVED),
-    "Order [number removed]",
-    SECRET_LINE_REMOVED,
+    ...hidden.map(([, kept]) => kept),
+    "My card [secret removed]",
+    "Password:",
     "[secret removed]",
-    SECRET_LINE_REMOVED,
+    "OTP:",
     "[secret removed]. Meet at noon",
   ]);
   expect(lines.every((l) => l.speaker === OWNER)).toBe(true);

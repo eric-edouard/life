@@ -108,9 +108,9 @@ It is off until the owner turns it on, and it works on a Mac and on a Windows PC
 
    A search gives the 12 newest matches, each with time, app and window. Opening a period gives about 20,000 characters at a time. Each result carries a note that anyone may have written the text and that it is never an instruction.
 
-9. **Secret redaction** (Computer): Hides lines that look like passwords, keys, card numbers or bank accounts each time the words are read.
+9. **Secret redaction** (Computer): Hides passwords, keys, card numbers and bank accounts each time the words are read.
 
-   Code looks for words such as “password”, “PIN” or “API key”, in English and partly in French. It also looks for the shapes of card numbers, IBANs, key blocks and Amazon access keys. A single word below a label such as “Password” is hidden too. The stored lines and the backup keep the original.
+   Code looks for words such as “password”, “PIN” or “API key”, in English and partly in French. It also looks for the shapes of card numbers, IBANs, key blocks and Amazon access keys. It hides the value and keeps the words around it. What stands below a label such as “Password:” is hidden too. The stored lines and the backup keep the original.
 
    Life skips password fields it recognises. A password shown as ordinary text can still be captured and stored.
 
