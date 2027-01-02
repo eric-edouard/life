@@ -85,27 +85,25 @@ public final class LifeToken: TokenStore {
 
     public func load() -> LifeCredentials? {
         cached.withLock { cached in
-            let defaultsEndpoint: LifeEndpoint? = defaults.data(forKey: Self.endpointKey).flatMap {
-                try? JSONDecoder.json().decode(LifeEndpoint.self, from: $0)
-            }
+            let defaultsEndpoint = decode(LifeEndpoint.self, from: defaults.data(forKey: Self.endpointKey))
             if let defaultsEndpoint, let cached, cached.endpoint == defaultsEndpoint { return cached }
             cached = nil
             if defaultsEndpoint == nil, destination == .mac, wasRevoked { return nil }
             guard let held = readKeychain(Self.account),
-                let stored = try? JSONDecoder.json().decode(StoredTokens.self, from: Data(held.utf8))
+                let stored = decode(StoredTokens.self, from: Data(held.utf8))
             else { return nil }
             let endpoint: LifeEndpoint
             if let defaultsEndpoint {
                 endpoint = defaultsEndpoint
                 if stored.endpoint != defaultsEndpoint,
-                    let backfilled = try? JSONEncoder().encode(
+                    let backfilled = encodeString(
                         StoredTokens(LifeCredentials(endpoint: defaultsEndpoint, tokens: stored.tokens)))
                 {
-                    _ = saveKeychain(String(decoding: backfilled, as: UTF8.self), Self.account)
+                    _ = saveKeychain(backfilled, Self.account)
                 }
             } else if let recovered = stored.endpoint {
                 endpoint = recovered
-                if let encoded = try? JSONEncoder().encode(recovered) {
+                if let encoded = encodeData(recovered) {
                     defaults.set(encoded, forKey: Self.endpointKey)
                 }
             } else {
@@ -123,15 +121,29 @@ public final class LifeToken: TokenStore {
     }
 
     public func save(_ credentials: LifeCredentials) -> Bool {
-        guard let endpoint = try? JSONEncoder().encode(credentials.endpoint),
-            let stored = try? JSONEncoder().encode(StoredTokens(credentials))
+        guard let endpoint = encodeData(credentials.endpoint),
+            let stored = encodeString(StoredTokens(credentials))
         else { return false }
         // The Keychain item first: a Keychain write failure leaves the previous pairing intact.
-        guard saveKeychain(String(decoding: stored, as: UTF8.self), Self.account) else { return false }
+        guard saveKeychain(stored, Self.account) else { return false }
         defaults.set(endpoint, forKey: Self.endpointKey)
         if destination == .mac { defaults.removeObject(forKey: Self.revokedKey) }
         cached.withLock { $0 = nil }
         return true
+    }
+
+    private func decode<T: Decodable>(_ type: T.Type, from data: Data?) -> T? {
+        guard let data else { return nil }
+        do { return try JSONDecoder.json().decode(type, from: data) } catch { return nil }
+    }
+
+    private func encodeData<T: Encodable>(_ value: T) -> Data? {
+        do { return try JSONEncoder().encode(value) } catch { return nil }
+    }
+
+    private func encodeString<T: Encodable>(_ value: T) -> String? {
+        guard let data = encodeData(value) else { return nil }
+        return String(bytes: data, encoding: .utf8)
     }
 
     public func clear() {

@@ -94,7 +94,8 @@ private final class FakeKeychain: Sendable {
     let keychain = FakeKeychain()
     let first = credentials(host: newHost())
     defaults.set(try JSONEncoder().encode(first.endpoint), forKey: LifeToken.endpointKey)
-    let legacyTokens = try String(decoding: JSONEncoder().encode(first.tokens), as: UTF8.self)
+    let legacyData = try JSONEncoder().encode(first.tokens)
+    let legacyTokens = try #require(String(bytes: legacyData, encoding: .utf8))
     keychain.value.withLock { $0 = legacyTokens }
 
     let upgraded = keychain.store(defaults)

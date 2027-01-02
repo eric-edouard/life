@@ -12,9 +12,21 @@ public struct DeviceToken: Sendable {
     static let account = "device-token"
     static let pairingAccount = "voice-pairing"
 
-    private struct StoredPairing: Codable {
+    private struct StoredPairing {
         let server: URL
         let macLink: MacLinkAddress?
+
+        var encoded: String {
+            macLink.map { "\(server.absoluteString)\n\($0.mac)\n\($0.relay)" } ?? server.absoluteString
+        }
+
+        static func parse(_ raw: String) -> Self? {
+            let lines = raw.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+            guard let first = lines.first, let server = URL(string: first) else { return nil }
+            if lines.count == 1 { return Self(server: server, macLink: nil) }
+            guard lines.count == 3, let macLink = MacLinkAddress(mac: lines[1], relay: lines[2]) else { return nil }
+            return Self(server: server, macLink: macLink)
+        }
     }
 
     /// UserDefaults is thread-safe; the SDK just doesn't mark it Sendable.
@@ -103,13 +115,12 @@ public struct DeviceToken: Sendable {
     public func retireCredential() { deleteKeychain(Self.account) }
 
     private func writeMirror(server: URL, macLink: MacLinkAddress?) {
-        guard let data = try? JSONEncoder().encode(StoredPairing(server: server, macLink: macLink)) else { return }
-        _ = saveKeychain(String(decoding: data, as: UTF8.self), Self.pairingAccount)
+        _ = saveKeychain(StoredPairing(server: server, macLink: macLink).encoded, Self.pairingAccount)
     }
 
     private func restoreFromKeychain() -> StoredPairing? {
         guard let text = readKeychain(Self.pairingAccount),
-            let stored = try? JSONDecoder().decode(StoredPairing.self, from: Data(text.utf8))
+            let stored = StoredPairing.parse(text)
         else { return nil }
         defaults.set(stored.macLink.map { [$0.mac, $0.relay] }, forKey: Self.macLinkKey)
         defaults.set(stored.server, forKey: Self.serverKey)
