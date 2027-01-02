@@ -206,9 +206,9 @@ test("send-what-was-approved: what surrounds the draft moved after the phone rea
   await expect(answer(read, [closing ?? ""])).rejects.toThrow(
     STALE_OWNER_REQUEST
   );
-  await expect(
-    answer(read, ["send"], { note: "and say hi" })
-  ).rejects.toThrow(STALE_OWNER_REQUEST);
+  await expect(answer(read, ["send"], { note: "and say hi" })).rejects.toThrow(
+    STALE_OWNER_REQUEST
+  );
   expect(readAll().get(ID)?.answer).toBeUndefined();
   await answer(read);
   expect(sent).toBe(1);
@@ -226,7 +226,7 @@ test("send-what-was-approved: his hand edit goes too when only the surroundings 
   // The words he had read are no longer the draft's: a Send of them is refused, one of the new ones goes.
   await expect(answer(read)).rejects.toThrow(STALE_OWNER_REQUEST);
   expect(sent).toBe(0);
-  await answer(edited.cardVersion);
+  await answer(String(edited.cardVersion));
   expect(sent).toBe(1);
 });
 
@@ -304,7 +304,13 @@ test("send-what-was-approved: every part he approves moves the draft's half, not
   expect(
     isStale(
       cardVersionOf(card, {
-        blockedBy: { at: NOW.toISOString(), by: "Nora", text: "Wait" },
+        blockedBy: {
+          at: NOW.toISOString(),
+          by: "Nora",
+          id: null,
+          sameSecond: [],
+          text: "Wait",
+        },
       })
     )
   ).toBe(true);

@@ -56,7 +56,16 @@ const DRAFT_HALF = 8;
  * none of his words. Such an answer goes whatever else moved on the card.
  */
 export const isDraftAloneAnswer = (
-  card: Pick<RequestForOwner, "options"> & { draft?: object | null },
+  card: {
+    draft?: object | null;
+    options: readonly {
+      adds?: boolean;
+      discards?: boolean;
+      ends?: unknown;
+      id: string;
+      outgoing?: boolean;
+    }[];
+  },
   picked: readonly string[],
   note?: string
 ) => {
