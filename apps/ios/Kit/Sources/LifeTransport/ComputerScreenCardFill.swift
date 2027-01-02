@@ -65,6 +65,9 @@ extension PaymentCard {
         case .failed(let why):
             step = .ready
             return why
+        case .needsUpdate:
+            step = .ready
+            return nil
         case .filled(let kinds):
             (card, placed) = (read, kinds)
             return settle()
@@ -82,6 +85,9 @@ extension PaymentCard {
         case .failed(let why):
             step = .byHand
             return why
+        case .needsUpdate:
+            step = .byHand
+            return nil
         case .filled(let kinds):
             placed.formUnion(kinds)
             let next = settle()

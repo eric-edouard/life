@@ -93,6 +93,10 @@ internal class ComputerScreenCardFill(private val fill: suspend (parts: List<Com
                 step = Step.Ready
                 outcome.why
             }
+            ComputerScreenView.CardFillOutcome.NeedsUpdate -> {
+                step = Step.Ready
+                null
+            }
             is ComputerScreenView.CardFillOutcome.Filled -> {
                 card = opened
                 placed = outcome.parts
@@ -113,6 +117,10 @@ internal class ComputerScreenCardFill(private val fill: suspend (parts: List<Com
             is ComputerScreenView.CardFillOutcome.Failed -> {
                 step = Step.ByHand
                 outcome.why
+            }
+            ComputerScreenView.CardFillOutcome.NeedsUpdate -> {
+                step = Step.ByHand
+                null
             }
             is ComputerScreenView.CardFillOutcome.Filled -> {
                 placed = placed + outcome.parts
