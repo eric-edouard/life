@@ -3,6 +3,10 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
+import {
+  NO_TOOLS_THREAD,
+  PLUGIN_READS_THREAD,
+} from "../../agent-service-reads/t3-thread-class";
 import { writePrivate } from "../../core/secret";
 import type { ChatPlugin } from "../contracts/contract";
 import {
@@ -12,7 +16,6 @@ import {
   displayModelOf,
 } from "../runtimes/plugin-chat-home";
 import type { ChatModelDisplay } from "../runtimes/plugin-chat-home";
-import { NO_TOOLS_THREAD, PLUGIN_READS_THREAD } from "../runtimes/tool-guard";
 import { ToldSituation } from "./main-session-situation";
 
 export const Switches = z

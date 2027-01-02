@@ -1,7 +1,9 @@
+import { rolePolicyOf } from "../../agent-service-reads/agent-role-policy";
 import {
   HOST_UPDATED_CAUSE,
   MAIN_ASK,
 } from "../../agent-service-reads/agent-service-read";
+import type { AgentRole } from "../../core/agent-role";
 import type { TurnOutcome } from "../../records/registered-agent";
 
 // What each mode of turn does at settle and at recovery, read by its stored cause: a new mode adds one row here and
@@ -37,23 +39,18 @@ export const CUT_ALWAYS_CAUSES: string[] = Object.entries(RULES)
 const REMINDER =
   "Before you stop, call `set_assignment_wake_conditions` (what you wait for, until when) or `finish_assignment`.";
 
-const SETTLE_REMINDER =
-  "Before you stop, call `settle_reminder`: `tell`, `quiet` or `wait`.";
-
 /** State-aware nudge sent when an agent turn ends without waiting or finishing. */
 export function nudgeTextOf(
-  role: string | null,
+  role: AgentRole | null,
   {
     hasMatter,
     hasUnreadQuestion,
     isReads,
   }: { hasMatter: boolean; hasUnreadQuestion: boolean; isReads: boolean }
 ): string {
-  if (role === "reminders") {
-    return SETTLE_REMINDER;
-  }
-  if (role === "peers") {
-    return "Call `reply_to_peer` once to answer this peer ask (or pass `askOwner: true` to ask the owner).";
+  const roleNudge = rolePolicyOf(role)?.nudgeText;
+  if (roleNudge !== undefined) {
+    return roleNudge;
   }
   const stop = hasMatter
     ? isReads

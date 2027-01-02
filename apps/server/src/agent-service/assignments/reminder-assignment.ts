@@ -5,10 +5,8 @@ import { z } from "zod";
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
 import {
   filtersOf,
-  openTurn,
   queuedEvents,
   readCursor,
-  runtimeOf,
 } from "../../agent-service-reads/agent-service-read";
 import type { Reminder } from "../../agent-service-reads/reminder-reads";
 import {
@@ -36,11 +34,7 @@ import {
   writeWait,
   writing,
 } from "../store/agent-service-writes";
-import {
-  addAssignment,
-  insertAgent,
-  setAgentRuntime,
-} from "../store/agent-session-writes";
+import { addAssignment } from "../store/agent-session-writes";
 import {
   judgeUntoldEventsAgain,
   reopenReminderWait,
@@ -50,7 +44,7 @@ import {
   reminderWaitOf,
 } from "../store/reminder-writes";
 import { insertReminderUncheckedEntry } from "../store/thread-writes";
-import { standingAgentOf } from "./role-agents";
+import { ensureStandingAgent, followStandingRuntime } from "./role-agents";
 
 // A judged reminder's wait (docs/glossary.md, "judged reminder"): one assignment of the reserved `reminders` agent, opened,
 // kept and closed from the reminder as it stands (`syncReminderWait`, in every write of one). The polls and the wake rule
@@ -61,29 +55,16 @@ const lookAgainReasonOf = (r: Pick<Reminder, "revision">) =>
 
 /** The reserved agent whose turns judge his reminders: registered with the first one, on his default agent choice. */
 const remindersAgentOf = (db: Database): string => {
-  const standing = standingAgentOf(db, "reminders");
-  if (standing) {
-    return standing.id;
-  }
-  const runtime = runtimeOf({ role: "reminders" });
-  if (runtime === undefined) {
+  const agent = ensureStandingAgent(db, "reminders", { brief: "" });
+  if (!agent) {
     throw notDone(NO_AGENT_CHOICE);
   }
-  return insertAgent(db, { brief: "", role: "reminders", runtime }).id;
+  return agent.id;
 };
 
 /** The reserved agent follows his default choice between two turns: each of its sessions is fresh, so nothing moves with it. */
 export const followRemindersRuntime = (db: Database) => {
-  const a = standingAgentOf(db, "reminders");
-  const runtime = runtimeOf({ role: "reminders" });
-  if (
-    a !== undefined &&
-    runtime !== undefined &&
-    a.runtime !== runtime &&
-    openTurn(db, a.id) === null
-  ) {
-    setAgentRuntime(db, a.id, runtime);
-  }
+  followStandingRuntime(db, "reminders");
 };
 
 /** Keeps `events` for the next look, in place of those kept before; none: nothing is left unjudged. */

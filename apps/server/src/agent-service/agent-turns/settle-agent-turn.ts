@@ -22,6 +22,7 @@ import { handedAsksOf } from "../../agent-service-reads/handed-work-reads";
 import { reminderById } from "../../agent-service-reads/reminder-reads";
 import { isLookedBefore } from "../../agent-service-reads/reminder-schedule";
 import { hasUnreadMainQuestion } from "../../agent-service-reads/requested-work";
+import { isIsolatedThread } from "../../agent-service-reads/t3-thread-class";
 import { HIS_WORDS } from "../../agent-service-reads/wake-policy";
 import { clock } from "../../core/clock";
 import { commitPaths } from "../../core/git";
@@ -508,7 +509,7 @@ async function tryRemind(
     const targetSession = cur.session ?? curAgent?.session ?? null;
     if (
       isolatedMode ||
-      targetSession?.startsWith("life-isolated-") === true ||
+      isIsolatedThread(targetSession) ||
       activeTurnCredentialOf(db, t.id)?.isolated === true
     ) {
       return { kind: "skip_nudge" as const };
