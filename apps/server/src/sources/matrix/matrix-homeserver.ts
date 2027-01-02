@@ -41,8 +41,12 @@ export const userOn = (localpart: string) => `@${localpart}:${SERVER}`;
 export const SEND_STATUS = "com.beeper.message_send_status";
 
 /** A YAML file's content, the one reader of bridge and homeserver configs. */
-export const readYaml = (path: string) =>
-  parse(readFileSync(path, "utf-8")) as Record<string, unknown>;
+export const readYaml = (path: string): Record<string, unknown> => {
+  const parsed: unknown = parse(readFileSync(path, "utf-8"));
+  return typeof parsed === "object" && parsed !== null
+    ? Object.fromEntries(Object.entries(parsed))
+    : {};
+};
 
 const keptYaml = keptReader(readYaml);
 
@@ -66,8 +70,72 @@ const matrixAccountSchema = z.object({
 const ghostMetadataSchema = z.object({
   username: z.string().optional(),
 });
-const synapseEventJsonSchema = z.object({
-  content: z.unknown().optional(),
+const roomFeaturesSchema: z.ZodType<RoomFeatures> = z.looseObject({
+  allowed_reactions: z.array(z.string()).optional(),
+  delete: z.number().optional(),
+  delete_max_age: z.number().optional(),
+  edit: z.number().optional(),
+  edit_max_age: z.number().optional(),
+  edit_max_count: z.number().optional(),
+  file: z
+    .record(
+      z.string(),
+      z.looseObject({
+        caption: z.number().optional(),
+        max_size: z.number().optional(),
+        mime_types: z.record(z.string(), z.number()).optional(),
+      })
+    )
+    .optional(),
+  formatting: z.record(z.string(), z.number()).optional(),
+  reaction: z.number().optional(),
+  read_receipts: z.boolean().optional(),
+  reply: z.number().optional(),
+  typing_notifications: z.boolean().optional(),
+});
+const roomFeaturesEventSchema = z.object({
+  content: roomFeaturesSchema.optional(),
+});
+const memberEventSchema = z.object({
+  content: z.object({ displayname: z.string().optional() }).optional(),
+});
+const syncAnswerSchema: z.ZodType<SyncAnswer> = z.looseObject({
+  next_batch: z.string(),
+  rooms: z
+    .looseObject({
+      join: z
+        .record(
+          z.string(),
+          z.looseObject({
+            ephemeral: z
+              .looseObject({
+                events: z
+                  .array(
+                    z.looseObject({
+                      content: z.unknown().optional(),
+                      type: z.string(),
+                    })
+                  )
+                  .optional(),
+              })
+              .optional(),
+            timeline: z
+              .looseObject({
+                events: z
+                  .array(
+                    z.looseObject({
+                      event_id: z.string().optional(),
+                      type: z.string(),
+                    })
+                  )
+                  .optional(),
+              })
+              .optional(),
+          })
+        )
+        .optional(),
+    })
+    .optional(),
 });
 
 const keptAccount = keptReader((path): { password?: string; token?: string } =>
@@ -91,7 +159,7 @@ const MXC =
   /^mxc:\/\/[^/]+\/([A-Za-z0-9_-]{2})([A-Za-z0-9_-]{2})([A-Za-z0-9_-]+)$/;
 export const mediaOf = (url: string, synapse = SYNAPSE) => {
   const m = MXC.exec(url);
-  return m?.[3]
+  return m?.[3] !== undefined && m[3] !== ""
     ? join(
         dirname(synapse),
         "media_store/local_content",
@@ -165,7 +233,7 @@ export function ghostPicturesOf(
         .all()
         .flatMap((r) => {
           const file = mediaOf(r.url, synapse);
-          if (!(file && existsSync(file))) {
+          if (file === undefined || file === "" || !existsSync(file)) {
             return [];
           }
           const { username } = parseJsonWith(
@@ -176,7 +244,12 @@ export function ghostPicturesOf(
           return [
             {
               bytes: readFileSync(file),
-              handles: [...sendersOf(r.id), ...(username ? [username] : [])],
+              handles: [
+                ...sendersOf(r.id),
+                ...(username !== undefined && username !== ""
+                  ? [username]
+                  : []),
+              ],
             },
           ];
         }),
@@ -210,7 +283,7 @@ export function chatPicturesOf(
           .all()
           .flatMap((r) => {
             const file = mediaOf(r.url, synapse);
-            return file && existsSync(file)
+            return file !== undefined && file !== "" && existsSync(file)
               ? [{ bytes: readFileSync(file), chat: r.room, handles: [] }]
               : [];
           }),
@@ -372,8 +445,8 @@ function featuresIn(hs: Database, room: string) {
     )
     .get(room);
   return row
-    ? (parseJsonWith(row.json, synapseEventJsonSchema, "room features event")
-        .content as RoomFeatures | undefined)
+    ? parseJsonWith(row.json, roomFeaturesEventSchema, "room features event")
+        .content
     : undefined;
 }
 
@@ -472,7 +545,7 @@ export function roomPeopleOf(room: string, ghost: string, synapse = SYNAPSE) {
 const KEPT = /[a-z0-9\-./]/;
 const UPPER = /[A-Z]/;
 export const localpartOf = (id: string) =>
-  [...id]
+  Array.from(id)
     .map((c) => {
       if (KEPT.test(c)) {
         return c;
@@ -503,11 +576,11 @@ export const CALL_MS = 10_000;
 export const REFUSED = /^4\d\d /;
 
 /** A call to the homeserver or a bridge as `auth`; throws `<status> <error>`, its `errcode` as the cause, when it refuses or answers nothing readable. */
-export async function matrixCall<T = Record<string, unknown>>(
+export async function matrixCall(
   url: string,
   auth: string,
   init: RequestInit = {}
-): Promise<T> {
+): Promise<Record<string, unknown>> {
   const res = await fetch(url, {
     signal: AbortSignal.timeout(CALL_MS),
     ...init,
@@ -516,14 +589,29 @@ export async function matrixCall<T = Record<string, unknown>>(
       "Content-Type": "application/json",
     },
   });
-  const body = await res.json().catch(() => undefined); // Unreadable: failed.
-  if (!(res.ok && body)) {
-    const errcode: unknown = body?.errcode;
-    throw new Error(`${res.status} ${body?.error ?? errcode ?? url}`, {
+  let body: unknown;
+  try {
+    body = await res.json();
+  } catch {
+    // Unreadable: failed.
+  }
+  const obj =
+    typeof body === "object" && body !== null && !Array.isArray(body)
+      ? Object.fromEntries(Object.entries(body))
+      : undefined;
+  if (!(res.ok && obj !== undefined)) {
+    const errcode: unknown = obj?.errcode;
+    const errText =
+      typeof obj?.error === "string" && obj.error !== ""
+        ? obj.error
+        : typeof errcode === "string" && errcode !== ""
+          ? errcode
+          : url;
+    throw new Error(`${res.status} ${errText}`, {
       cause: errcode,
     });
   }
-  return body;
+  return obj;
 }
 
 /**
@@ -573,18 +661,20 @@ export const SYNC_HOLD_MS = 30_000;
  * One `/sync` long poll as him, from `since` (none: an initial sync), held up to `SYNC_HOLD_MS`. The one `/sync`
  * (`scripts/gates/imports.test.ts`); `chat-sync` alone calls it.
  */
-export const readSync = (
+export const readSync = async (
   since: string | undefined,
   { homeserver, token }: { homeserver: string; token: string }
-) =>
-  matrixCall<SyncAnswer>(
-    `${homeserver}/_matrix/client/v3/sync?${new URLSearchParams({
-      filter: SYNC_FILTER,
-      timeout: String(SYNC_HOLD_MS),
-      ...(since ? { since } : {}),
-    })}`,
-    token,
-    { signal: AbortSignal.timeout(SYNC_HOLD_MS + CALL_MS) }
+): Promise<SyncAnswer> =>
+  syncAnswerSchema.parse(
+    await matrixCall(
+      `${homeserver}/_matrix/client/v3/sync?${new URLSearchParams({
+        filter: SYNC_FILTER,
+        timeout: String(SYNC_HOLD_MS),
+        ...(since !== undefined && since !== "" ? { since } : {}),
+      })}`,
+      token,
+      { signal: AbortSignal.timeout(SYNC_HOLD_MS + CALL_MS) }
+    )
   );
 
 /** The names `users` show in `room` (their member event's `displayname`, else the id's localpart), in their order. */
@@ -605,13 +695,8 @@ export function memberNamesOf(
           users.map((u) => {
             const row = read.get(room, u);
             const name = row
-              ? (
-                  parseJsonWith(
-                    row.json,
-                    synapseEventJsonSchema,
-                    "room member event"
-                  ).content as { displayname?: string } | undefined
-                )?.displayname
+              ? parseJsonWith(row.json, memberEventSchema, "room member event")
+                  .content?.displayname
               : undefined;
             return [u, name];
           })
@@ -619,5 +704,12 @@ export function memberNamesOf(
       },
       SYNAPSE_MEMBER_NAME_SHAPE
     ) ?? new Map<string, string | undefined>();
-  return users.map((u) => shown.get(u) || u.slice(1).split(":")[0] || u);
+  return users.map((u) => {
+    const name = shown.get(u);
+    if (name !== undefined && name !== "") {
+      return name;
+    }
+    const local = u.slice(1).split(":")[0];
+    return local !== undefined && local !== "" ? local : u;
+  });
 }

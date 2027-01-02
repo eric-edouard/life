@@ -91,7 +91,10 @@ interface RecordRow {
 }
 
 /** "_$!<Home>!$_" (a label Contacts names) as "Home"; a label he typed as typed. */
-const labelOf = (l: string | null) => l?.replace(BUILT_IN_LABEL, "$1") || null;
+const labelOf = (l: string | null) => {
+  const cleaned = l?.replace(BUILT_IN_LABEL, "$1") ?? "";
+  return cleaned === "" ? null : cleaned;
+};
 
 const joined = (parts: (string | null | undefined)[], sep = ", ") =>
   parts.filter(Boolean).join(sep) || null;
@@ -103,7 +106,7 @@ export function birthdayOf(seconds: number | null, year: number | null) {
   }
   const day = fromAppleS(seconds).toISOString().slice(5, 10);
   const full =
-    year && year >= YEAR_KNOWN_FROM
+    year !== null && year >= YEAR_KNOWN_FROM
       ? `${String(year).padStart(4, "0")}-${day}`
       : "";
   return Birthday.safeParse(full).success ? full : `--${day}`;
@@ -135,7 +138,11 @@ const linesBy = (db: Database, sql: string) =>
     db
       .query<{ line: string | null; owner: number }, []>(sql)
       .all()
-      .filter((r) => r.line),
+      .flatMap((r) =>
+        r.line !== null && r.line !== ""
+          ? [{ line: r.line, owner: r.owner }]
+          : []
+      ),
     (r) => r.owner
   );
 
@@ -188,7 +195,9 @@ function readFrom(file: string): Contact[] {
         )
         .all()
         .flatMap((r) =>
-          r.line ? [{ ...r, line: stripDirectionMarks(r.line).trim() }] : []
+          r.line !== null && r.line !== ""
+            ? [{ ...r, line: stripDirectionMarks(r.line).trim() }]
+            : []
         ),
       (r) => r.owner
     );
@@ -240,8 +249,13 @@ function readFrom(file: string): Contact[] {
           a.country,
         ]);
         const label = labelOf(a.label);
-        return line
-          ? [{ city: a.city, line: label ? `${line} (${label})` : line }]
+        return line !== null
+          ? [
+              {
+                city: a.city,
+                line: label !== null ? `${line} (${label})` : line,
+              },
+            ]
           : [];
       });
       return [
@@ -256,23 +270,26 @@ function readFrom(file: string): Contact[] {
                 : [[line, plain]];
             })
           ),
-          company: person ? r.company : null,
+          company: person !== null ? r.company : null,
           handles: own.map((h) => h.line),
           id: r.uid,
           labels: Object.fromEntries(
             own.flatMap((h) => {
               const label = labelOf(h.label);
-              return label ? [[h.line, label]] : [];
+              return label !== null ? [[h.line, label]] : [];
             })
           ),
           name: person ?? r.company,
           profiles: (profiles.get(r.id) ?? []).flatMap((p) =>
-            SITE_ONLY.test(p.line as string) ? [] : [p.line as string]
+            SITE_ONLY.test(p.line) ? [] : [p.line]
           ),
           related: (kin.get(r.id) ?? []).flatMap((k) =>
-            k.name ? [{ label: labelOf(k.label), name: k.name }] : []
+            k.name !== null && k.name !== ""
+              ? [{ label: labelOf(k.label), name: k.name }]
+              : []
           ),
-          work: person ? joined([r.title, r.department, r.company]) : null,
+          work:
+            person !== null ? joined([r.title, r.department, r.company]) : null,
         },
       ];
     });
@@ -369,8 +386,11 @@ export function ownersOf(contacts: Contact[]) {
   const owners = new Map<string, Contact & { name: string }>();
   for (const c of contacts.toSorted((a, b) => a.id.localeCompare(b.id))) {
     const { name } = c;
-    for (const key of name ? c.handles.map(contactKeyOf) : []) {
-      if (name && key && !owners.has(key)) {
+    if (name === null || name === "") {
+      continue;
+    }
+    for (const key of c.handles.map(contactKeyOf)) {
+      if (key !== undefined && key !== "" && !owners.has(key)) {
         owners.set(key, { ...c, name });
       }
     }

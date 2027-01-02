@@ -95,7 +95,7 @@ const SPOKEN = /^([^:\n]{1,120}): ?([\s\S]*)$/;
 function stampedOf(line: string) {
   const match = IOS.exec(line) ?? ANDROID.exec(line);
   if (!match) {
-    return;
+    return undefined;
   }
   const [, a, , b, year, hh, mm, ss, ampm, rest] = match;
   return {
@@ -157,7 +157,7 @@ const scanStamps = (
 ): void => {
   let pending: ReturnType<typeof stampedOf>;
   let count = 0;
-  let isInvalid = false;
+  const state = { isInvalid: false };
   scan((raw) => {
     count += 1;
     const line = stripDirectionMarks(raw)
@@ -172,10 +172,10 @@ const scanStamps = (
     } else if (pending) {
       pending.rest += `\n${line}`;
     } else if (line.trim()) {
-      isInvalid = true;
+      state.isInvalid = true;
     }
   });
-  if (!pending || isInvalid) {
+  if (!pending || state.isInvalid) {
     throw shapeOf("whatsapp-txt", { counts: { lines: count } });
   }
   visit(pending);
@@ -187,17 +187,16 @@ const scanExport = (
   o: ExportOptions,
   visit: (m: ExportedMessage, chatName: string | null, n: number) => void
 ): Omit<WhatsappExport, "messages"> => {
-  let hasDay = false;
-  let hasMonth = false;
+  const seen = { day: false, month: false };
   scanStamps(scan, (s) => {
-    hasDay ||= s.a > 12;
-    hasMonth ||= s.b > 12;
+    seen.day ||= s.a > 12;
+    seen.month ||= s.b > 12;
   });
-  const dayFirst = hasDay || !hasMonth;
+  const dayFirst = seen.day || !seen.month;
   const at = (s: NonNullable<ReturnType<typeof stampedOf>>) => {
     const [day, month] = dayFirst ? [s.a, s.b] : [s.b, s.a];
     if (month < 1 || month > 12 || day < 1 || day > 31) {
-      return;
+      return undefined;
     }
     const hour =
       s.ampm !== undefined && s.ampm !== ""
@@ -212,8 +211,9 @@ const scanExport = (
   const count = new Map<string, number>();
   scanStamps(scan, (s) => {
     const spoken = SPOKEN.exec(s.rest);
-    if (at(s) !== undefined && spoken !== null) {
-      const name = (spoken[1] as string).trim();
+    const rawName = spoken?.[1];
+    if (at(s) !== undefined && rawName !== undefined) {
+      const name = rawName.trim();
       count.set(name, (count.get(name) ?? 0) + 1);
     }
   });
@@ -227,17 +227,18 @@ const scanExport = (
   scanStamps(scan, (s) => {
     const when = at(s);
     const spoken = SPOKEN.exec(s.rest);
-    if (when === undefined || spoken === null) {
+    const rawName = spoken?.[1];
+    if (when === undefined || rawName === undefined) {
       return;
     }
-    const name = (spoken[1] as string).trim();
+    const name = rawName.trim();
     visit(
       {
         at: when,
         fromMe: name === owner,
         sender: name === owner ? "me" : name,
         senderName: name,
-        text: spoken[2] ?? "",
+        text: spoken?.[2] ?? "",
       },
       chatName,
       n

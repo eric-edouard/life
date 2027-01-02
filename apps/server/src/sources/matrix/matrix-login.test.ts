@@ -104,7 +104,7 @@ test("a login goes step by step: his answers to each field, a code shown, until 
     const done = await submitLoginStep("testnet", shown, {});
     expect(done.complete?.user_login_id).toBe("u1");
   } finally {
-    server.stop();
+    await server.stop();
   }
   expect(seen.map((s) => s.path)).toEqual([
     "/_matrix/provision/v3/login/start/password",

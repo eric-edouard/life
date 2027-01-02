@@ -4,6 +4,9 @@ import { chmodSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { z } from "zod";
+
+import { parseJsonWith } from "../../core/json";
 import {
   noteData,
   notesFixture,
@@ -17,6 +20,12 @@ import { copyWhatsapp } from "../whatsapp/whatsapp-copy";
 
 // One bounded slice a copier pass (F6), fresh rows first, a lap a changed store opens continued until it wraps, and an
 // unchanged store with nothing open never opened. Made-up stores; slices of 4.
+
+const callDurationSchema = z.object({ duration: z.number() });
+const checkpointLapSchema = z.object({ lap: z.unknown().optional() });
+const readLap = (path: string) =>
+  parseJsonWith(readFileSync(path, "utf8"), checkpointLapSchema, "checkpoint")
+    .lap;
 
 const SLICE = 4;
 const AT = Date.parse("2026-10-01T23:30:00Z");
@@ -51,7 +60,11 @@ function phoneFixture() {
           "select id, payload from calls order by rowid"
         )
         .all()
-        .map((r) => [r.id, JSON.parse(r.payload).duration as number]);
+        .map((r) => [
+          r.id,
+          parseJsonWith(r.payload, callDurationSchema, "phone call payload")
+            .duration,
+        ]);
     } finally {
       archive.close();
     }
@@ -131,10 +144,10 @@ test("capture-open-lap-continues-without-stamp-change: an unchanged stamp never 
   const checkpoint = archiveCheckpointPath("phone", phone.dir);
   // Pass 1 opens the lap; passes 2 and 3 see the same stamp and still read on.
   expect([phone.copy(), phone.copy(), phone.copy()]).toEqual([0, 0, 1]);
-  expect(JSON.parse(readFileSync(checkpoint, "utf8")).lap).toBeDefined();
+  expect(readLap(checkpoint)).toBeDefined();
   // A full last slice leaves it open one more pass, which wraps it.
   expect(phone.copy()).toBe(0);
-  expect(JSON.parse(readFileSync(checkpoint, "utf8")).lap).toBeUndefined();
+  expect(readLap(checkpoint)).toBeUndefined();
 });
 
 test("capture-notes-old-edit-time-and-delete-flip-archived: a note arriving with an old edit time, and a deletion with no edit, are archived", () => {
@@ -172,9 +185,7 @@ test("capture-whatsapp-fresh-row-first-pass: a message arriving behind a 3-slice
   // The new message changes the store, which opens a 3-slice overlap lap: fresh rows still go first.
   add(100, "fresh", 0, "new", 5);
   expect(copy(5000)).toBe(1);
-  expect(
-    JSON.parse(readFileSync(archiveCheckpointPath("whatsapp", dir), "utf8")).lap
-  ).toBeDefined();
+  expect(readLap(archiveCheckpointPath("whatsapp", dir))).toBeDefined();
 });
 
 test("two copiers sharing one archive both move in one round, one with a backlog", () => {

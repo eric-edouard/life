@@ -1,7 +1,10 @@
 import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 
+import { z } from "zod";
+
 import { clock } from "../../core/clock";
+import { parseJsonWith } from "../../core/json";
 import { HOME } from "../../core/platform";
 import type {
   ChatFile,
@@ -70,6 +73,27 @@ export interface StoredFile {
   sticker: number | null;
 }
 
+const storedFileSchema = z.object({
+  inIcloud: z.number(),
+  mime: z.string().nullable(),
+  name: z.string().nullable(),
+  path: z.string().nullable(),
+  ref: z.string(),
+  size: z.number().nullable(),
+  sticker: z.number().nullable(),
+});
+
+export const parseStoredImessageFiles = (
+  json: string | undefined
+): StoredFile[] =>
+  parseJsonWith(json ?? "[]", storedFileSchema.array(), "imessage files");
+
+const isPlistDict = (v: Plist | undefined): v is Record<string, Plist> =>
+  typeof v === "object" &&
+  v !== null &&
+  !Array.isArray(v) &&
+  !(v instanceof Uint8Array);
+
 export const isSet = (n: number | bigint | null | undefined) =>
   n !== null && n !== undefined && BigInt(n) > 0n;
 export const guidOf = (id: string) => id.slice("imessage:".length);
@@ -91,18 +115,32 @@ export function linkOf(payload: Uint8Array | null):
     const found: Partial<Record<string, string>> = {};
     const walk = (v: Plist | undefined, depth: number) => {
       const o = deref(v);
-      if (!o || typeof o !== "object" || depth > 4 || o instanceof Uint8Array) {
+      if (
+        o === null ||
+        o === undefined ||
+        typeof o !== "object" ||
+        depth > 4 ||
+        o instanceof Uint8Array
+      ) {
         return;
       }
-      for (const [key, value] of Object.entries(o as Record<string, Plist>)) {
-        const d = deref(value);
-        if (
-          typeof d === "string" &&
-          ["title", "summary", "NS.relative"].includes(key)
-        ) {
-          found[key] ??= d;
-        } else {
-          walk(value, depth + 1);
+      if (Array.isArray(o)) {
+        for (const item of o) {
+          walk(item, depth + 1);
+        }
+        return;
+      }
+      if (isPlistDict(o)) {
+        for (const [key, value] of Object.entries(o)) {
+          const d = deref(value);
+          if (
+            typeof d === "string" &&
+            ["title", "summary", "NS.relative"].includes(key)
+          ) {
+            found[key] ??= d;
+          } else {
+            walk(value, depth + 1);
+          }
         }
       }
     };
@@ -128,9 +166,19 @@ function summaryVersionsOf(summary: Uint8Array | null) {
     return [];
   }
   try {
-    const { ec } = readBplist(summary) as { ec?: Record<string, Plist[]> };
-    return (ec?.["0"] ?? []).flatMap((part) => {
-      const { d, t } = part as { d?: number; t?: Uint8Array };
+    const root = readBplist(summary);
+    if (!isPlistDict(root) || !isPlistDict(root.ec)) {
+      return [];
+    }
+    const parts = root.ec["0"];
+    if (!Array.isArray(parts)) {
+      return [];
+    }
+    return parts.flatMap((part) => {
+      if (!isPlistDict(part)) {
+        return [];
+      }
+      const { d, t } = part;
       return t instanceof Uint8Array && typeof d === "number"
         ? [{ at: fromAppleS(d).toISOString(), text: textFromAttributedBody(t) }]
         : [];
@@ -165,7 +213,7 @@ export function imessageEditCheck(
         imessageEditCountOf(row.summary)
       )
     : "Messages holds no message of yours with that id";
-  if (problem) {
+  if (problem !== undefined && problem !== "") {
     throw no(problem);
   }
 }
@@ -195,12 +243,14 @@ export const imessageChatFileOf = (f: StoredFile): ChatFile => {
   return {
     kind: chatFileKindOf(mime, { sticker: f.sticker === 1 }),
     mime,
-    ...(f.name ? { name: f.name } : {}),
-    ...(path ? { path } : {}),
+    ...(f.name !== null && f.name !== "" ? { name: f.name } : {}),
+    ...(path !== undefined && path !== "" ? { path } : {}),
     // Not on this Mac only when its file is missing and Messages synced it to iCloud (offloaded); else gone from disk.
-    present: Boolean(path && existsSync(path)) || f.inIcloud !== 1,
+    present:
+      (path !== undefined && path !== "" && existsSync(path)) ||
+      f.inIcloud !== 1,
     ref: f.ref,
-    ...(f.size ? { size: f.size } : {}),
+    ...(f.size !== null && f.size !== 0 ? { size: f.size } : {}),
   };
 };
 
@@ -210,11 +260,15 @@ export function imessageMessageOf(
   r: Row,
   reactions: ChatReaction[]
 ): ChatMessage {
-  const all = (JSON.parse(r.files) as StoredFile[]).map(imessageChatFileOf);
+  const all = parseStoredImessageFiles(r.files).map(imessageChatFileOf);
   const sticker = all.find((f) => f.kind === "sticker");
   const files = all
     .filter((f) => f.kind !== "sticker")
-    .map((f) => (r.isAudio ? { ...f, kind: "voice" as const } : f));
+    .map((f) =>
+      r.isAudio !== null && r.isAudio !== 0
+        ? { ...f, kind: "voice" as const }
+        : f
+    );
   // An unsend: retracted, or (older Messages) edited down to nothing.
   let unsentAt: number | bigint | null = null;
   if (isSet(r.retracted)) {
@@ -238,13 +292,14 @@ export function imessageMessageOf(
     at: fromAppleNs(r.date).toISOString(),
     call: null,
     chat,
-    deleted: unsentAt ? { at: fromAppleNs(unsentAt).toISOString() } : null,
+    deleted:
+      unsentAt !== null ? { at: fromAppleNs(unsentAt).toISOString() } : null,
     delivery,
     edited:
-      versions.length > 1
+      r.edited !== null && versions.length > 1
         ? {
             approximate: false,
-            at: fromAppleNs(r.edited as number).toISOString(),
+            at: fromAppleNs(r.edited).toISOString(),
             versions: versions.length,
           }
         : null,
@@ -254,7 +309,8 @@ export function imessageMessageOf(
     kind: format ? "sticker" : kindOfFiles(files, Boolean(link)),
     link: link ?? null,
     reactions,
-    replyTo: r.replyTo ? messageIdOf(r.replyTo) : null,
+    replyTo:
+      r.replyTo !== null && r.replyTo !== "" ? messageIdOf(r.replyTo) : null,
     sender: r.fromMe ? "me" : (r.sender ?? "unknown"),
     senderName: null,
     sticker: format

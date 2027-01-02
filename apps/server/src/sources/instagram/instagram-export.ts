@@ -56,8 +56,10 @@ export const isInstagramExport = (folder: string) =>
 
 /** The export's text as written: Meta writes each UTF-8 byte as one character. */
 export function decoded(s: string) {
-  if ([...s].some((c) => c.charCodeAt(0) > 255)) {
-    return s;
+  for (let i = 0; i < s.length; i += 1) {
+    if (s.charCodeAt(i) > 255) {
+      return s;
+    }
   }
   const read = Buffer.from(s, "latin1").toString("utf8");
   // Bytes that are no UTF-8 were written as they are (a real "é"): kept.
@@ -125,7 +127,7 @@ function messageOf(
 ): ChatMessage | undefined {
   const said = decoded(raw.content ?? "");
   if (REACTION_TEXT.test(said)) {
-    return;
+    return undefined;
   }
   const files = KINDS.flatMap(([key, kind, fallback]) =>
     raw[key].flatMap((f): ExportFile[] => {
@@ -207,8 +209,11 @@ const chatFolders = (folder: string): Map<string, ChatFolder> => {
     const names = existsSync(root) ? readdirSync(root).sort() : [];
     for (const name of names) {
       const id = CHAT_DIR.exec(name)?.groups?.id;
-      const chat = id && chatFolder(join(root, name));
-      if (id && chat) {
+      if (id === undefined || id === "") {
+        continue;
+      }
+      const chat = chatFolder(join(root, name));
+      if (chat) {
         addChatFolder(chats, id, chat);
       }
     }
@@ -234,7 +239,9 @@ const readExportChatParts = function* readExportChatParts(
           .flatMap(
             (m) =>
               messageOf(m, (kind, name) =>
-                held.get(kind)?.has(name) ? join(dir, kind, name) : undefined
+                held.get(kind)?.has(name) === true
+                  ? join(dir, kind, name)
+                  : undefined
               ) ?? []
           )
           .sort((a, b) => a.ms - b.ms),
@@ -247,6 +254,6 @@ export { readExportChatParts };
 
 /** The messages whose files an export brought, written from `since` on: what an import describes. */
 export const readExportFileEvents = (since: Date) =>
-  readBridged(networkNamed(NETWORK), since).filter((e) =>
-    e.files?.some((f) => f.ref.startsWith(`${NETWORK}:export:`))
+  readBridged(networkNamed(NETWORK), since).filter(
+    (e) => e.files?.some((f) => f.ref.startsWith(`${NETWORK}:export:`)) === true
   );

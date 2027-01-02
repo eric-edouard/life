@@ -1,6 +1,8 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import { MIN } from "../../core/clock";
 import { log } from "../../core/log";
 import { TEST } from "../../core/paths";
@@ -46,20 +48,25 @@ export const isBridgeLinked = (network: string) =>
 /** The bridge's own provisioning secret and address, read from its config: never copied. */
 function provisioning(bridge: string) {
   const { appservice, provisioning: p } = configOf(bridge);
-  if (!(p?.shared_secret && appservice?.port)) {
+  if (
+    p?.shared_secret === undefined ||
+    p.shared_secret === "" ||
+    appservice?.port === undefined ||
+    appservice.port === 0
+  ) {
     throw new Error(`${bridge}: no provisioning secret or port in its config`);
   }
   return { port: appservice.port, secret: p.shared_secret };
 }
 
 /** A call to the bridge's provisioning API, as him. */
-export function provision<T = Record<string, unknown>>(
+export function provision(
   bridge: string,
   path: string,
   init: RequestInit = {}
 ) {
   const { port, secret } = provisioning(bridge);
-  return matrixCall<T>(
+  return matrixCall(
     `http://127.0.0.1:${port}/_matrix/provision/v3/${path}?user_id=${encodeURIComponent(OWNER)}`,
     secret,
     init
@@ -86,7 +93,7 @@ export function bridgeBlockOf(bridge: string, logins: Login[]) {
   }
   const down = logins.find((l) => !PASSING.has(l.state?.state_event ?? ""));
   return down
-    ? `${bridge} bridge ${down.state?.state_event ?? "unknown"}${down.state?.message ? `: ${down.state.message}` : ""}`
+    ? `${bridge} bridge ${down.state?.state_event ?? "unknown"}${down.state?.message !== undefined && down.state.message !== "" ? `: ${down.state.message}` : ""}`
     : undefined;
 }
 
@@ -112,9 +119,71 @@ const SIGNED_IN = new Set(["BACKFILLING", "CONNECTED"]);
 export const areSignedIn = (logins: Login[]) =>
   logins.every((l) => SIGNED_IN.has(l.state?.state_event ?? ""));
 
+const loginSchema: z.ZodType<Login> = z.looseObject({
+  state: z
+    .looseObject({
+      message: z.string().optional(),
+      state_event: z.string().optional(),
+    })
+    .optional(),
+});
+const loginIdSchema = z.looseObject({ id: z.string() });
+const loginStepSchema: z.ZodType<LoginStep> = z.looseObject({
+  complete: z.looseObject({ user_login_id: z.string().optional() }).optional(),
+  cookies: z
+    .looseObject({
+      extract_js: z.string().optional(),
+      fields: z
+        .array(
+          z.looseObject({
+            id: z.string(),
+            required: z.boolean().optional(),
+            sources: z
+              .array(
+                z.looseObject({
+                  cookie_domain: z.string().optional(),
+                  name: z.string(),
+                  request_url_regex: z.string().optional(),
+                  type: z.string(),
+                })
+              )
+              .optional(),
+          })
+        )
+        .optional(),
+      url: z.string().optional(),
+      user_agent: z.string().optional(),
+      wait_for_url_pattern: z.string().optional(),
+    })
+    .optional(),
+  display_and_wait: z
+    .looseObject({ data: z.string().optional(), type: z.string().optional() })
+    .optional(),
+  instructions: z.string().optional(),
+  login_id: z.string(),
+  step_id: z.string(),
+  type: z.enum(["complete", "cookies", "display_and_wait", "user_input"]),
+  user_input: z
+    .looseObject({
+      fields: z
+        .array(
+          z.looseObject({
+            description: z.string().optional(),
+            id: z.string(),
+            name: z.string().optional(),
+            type: z.string().optional(),
+          })
+        )
+        .optional(),
+    })
+    .optional(),
+});
+
 /** Whether each login has reported a state: just after a start one has none yet, which `blockOf` would read as down. */
 export const hasStates = (logins: Login[]) =>
-  logins.every((l) => l.state?.state_event);
+  logins.every(
+    (l) => l.state?.state_event !== undefined && l.state.state_event !== ""
+  );
 
 /** His logins, as the bridge itself says; throws when it isn't answering or answers with no list (never "never linked"). 3 s: the status snapshot waits for it; 30 s for a test's fake bridge, as a loaded Mac's check is no outage. */
 export async function readLogins(bridge: string, callerSignal?: AbortSignal) {
@@ -126,7 +195,7 @@ export async function readLogins(bridge: string, callerSignal?: AbortSignal) {
   if (!Array.isArray(logins)) {
     throw new TypeError(`${bridge}: whoami answered 200 with no logins list`);
   }
-  return logins as Login[];
+  return z.array(loginSchema).parse(logins);
 }
 /** Why the bridge isn't working now, as it says itself: not running, never linked, a login not connected; else none. */
 export async function readBlock(bridge: string) {
@@ -197,7 +266,9 @@ export function cookieValues(
             : pasted.cookies.get(s.name)
         )
         .find(Boolean);
-      return value ? [[f.id, value] as const] : [];
+      return value !== undefined && value !== ""
+        ? [[f.id, value] as const]
+        : [];
     })
   );
 }
@@ -217,11 +288,13 @@ export const startLogin = async (
   bridge: string,
   flow: string,
   signal?: AbortSignal
-) =>
-  await provision<LoginStep>(
-    bridge,
-    `login/start/${encodeURIComponent(flow)}`,
-    loginCall({}, signal)
+): Promise<LoginStep> =>
+  loginStepSchema.parse(
+    await provision(
+      bridge,
+      `login/start/${encodeURIComponent(flow)}`,
+      loginCall({}, signal)
+    )
   );
 
 /**
@@ -233,17 +306,20 @@ export const submitLoginStep = async (
   step: Pick<LoginStep, "login_id" | "step_id" | "type">,
   answers: Record<string, string>,
   signal?: AbortSignal
-) =>
-  await provision<LoginStep>(
-    bridge,
-    `login/step/${[step.login_id, step.step_id, step.type].map(encodeURIComponent).join("/")}`,
-    loginCall(answers, signal)
+): Promise<LoginStep> =>
+  loginStepSchema.parse(
+    await provision(
+      bridge,
+      `login/step/${[step.login_id, step.step_id, step.type].map(encodeURIComponent).join("/")}`,
+      loginCall(answers, signal)
+    )
   );
 
 /** Logs every login of his on the bridge out. */
 export async function unlinkBridge(bridge: string) {
   const who = await provision(bridge, "whoami");
-  for (const l of (who.logins ?? []) as { id: string }[]) {
+  const logins = z.array(loginIdSchema).parse(who.logins ?? []);
+  for (const l of logins) {
     await provision(bridge, `logout/${encodeURIComponent(l.id)}`, {
       method: "POST",
     });

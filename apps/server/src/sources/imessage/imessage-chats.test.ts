@@ -95,14 +95,16 @@ test("imessage-tapback-is-chat-reaction: a tapback is a reaction on its message,
     associated_message_guid: "bp:g1",
     associated_message_type: 2006,
   });
-  expect(reads.page(BEN, {}, 10)).toEqual([
-    expect.objectContaining({
+  const page = reads.page(BEN, {}, 10);
+  expect(page).toHaveLength(1);
+  expect(page).toMatchObject([
+    {
       id: id("g1"),
       reactions: [
         { fromMe: true, key: "👍", sender: "me" },
         { fromMe: false, key: "🔥", sender: BEN },
       ],
-    }),
+    },
   ]);
   expect(reads.chatList(new Date(0)).map((c) => c.last.id)).toEqual([id("g1")]);
   // Memory reads structured tapbacks; removals never become a line. Messaging still folds removals on their targets.
@@ -244,7 +246,7 @@ test("a sticker, a voice note, a link and a reply; the page's text is `read`'s, 
     )
   );
   for (const m of [link, voiceNote, stickerMessage, plain]) {
-    expect(m?.text).toBe(read.get(m?.id as string) as string);
+    expect(read.get(m?.id ?? "")).toBe(m?.text);
   }
   expect(plain?.text).toBe("Ça marche");
 });
@@ -327,11 +329,11 @@ test("in place: a read receipt, an edit or an unsend changing a row in place mov
   const { add, db, reads } = setUp();
   const mine = add("m1", 1, "hi", { is_from_me: 1 });
   const before = reads.inPlace?.().get(BEN);
-  expect(reads.inPlace?.().get(BEN)).toBe(before as string);
+  expect(reads.inPlace?.().get(BEN)).toBe(before);
   const moved = (sql: string) => {
     const was = reads.inPlace?.().get(BEN);
     db.run(sql, [ns(2), mine]);
-    expect(reads.inPlace?.().get(BEN)).not.toBe(was as string);
+    expect(reads.inPlace?.().get(BEN)).not.toBe(was);
   };
   moved("update message set date_read = ? where ROWID = ?");
   moved("update message set date_edited = ? where ROWID = ?");

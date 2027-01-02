@@ -56,7 +56,10 @@ function param(header: string, name: string) {
   const value = parts.map((m) => m[3]).join("");
   // Percent-encoded when the first part is `name*=` or `name*0*=`: quoted-printable with % for = (it has no bare =).
   const [, index, star] = parts[0] ?? [];
-  const extended = !index || star ? EXTENDED.exec(value) : null;
+  const extended =
+    index === undefined || index === "" || (star !== undefined && star !== "")
+      ? EXTENDED.exec(value)
+      : null;
   if (single || !extended) {
     return single?.[1] ?? (value || undefined);
   }
@@ -115,7 +118,7 @@ function childrenOf(part: Part): Part[] | null {
     return null;
   }
   const boundary = param(part.headers.get("content-type") ?? "", "boundary");
-  return boundary
+  return boundary !== undefined && boundary !== ""
     ? part.body
         .split(`--${boundary}`)
         .slice(1)
@@ -131,7 +134,10 @@ function textOf(part: Part): { html: boolean; text: string } | null {
   if (parts) {
     const children = parts
       .map(textOf)
-      .filter((t): t is { html: boolean; text: string } => !!t?.text.trim());
+      .filter(
+        (t): t is { html: boolean; text: string } =>
+          t !== null && t.text.trim() !== ""
+      );
     // A partial .emlx can keep an empty text/plain next to the full HTML.
     return children.find((t) => !t.html) ?? children[0] ?? null;
   }
@@ -164,7 +170,7 @@ function filesOf(part: Part, emlx: string, id: string, at = ""): SourceFile[] {
   const named =
     param(part.headers.get("content-disposition") ?? "", "filename") ??
     param(type, "name");
-  if (!named) {
+  if (named === undefined || named === "") {
     return [];
   }
   const name = decodeWords(named);
@@ -196,7 +202,7 @@ export function mimePart(raw: string, section: string) {
       part = parts?.[Number(i) - 1];
     }
     if (!part) {
-      return;
+      return undefined;
     }
   }
   return bytesOf(
@@ -234,11 +240,11 @@ export function emlxPath(
   const store = readdirSync(mbox).find((d) =>
     existsSync(join(mbox, d, "Data"))
   );
-  if (!store) {
+  if (store === undefined || store === "") {
     return null;
   }
   const thousands = Math.floor(rowid / 1000);
-  const digits = thousands ? [...String(thousands)].toReversed() : [];
+  const digits = thousands ? String(thousands).split("").toReversed() : [];
   const dir = join(mbox, store, "Data", ...digits, "Messages");
   return (
     [`${rowid}.emlx`, `${rowid}.partial.emlx`]

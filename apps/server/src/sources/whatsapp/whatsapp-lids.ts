@@ -72,7 +72,7 @@ export function whatsappChatKeysOf(
   whatsapp?: string
 ) {
   const phone = phoneOf(chat);
-  if (!phone) {
+  if (phone === undefined || phone === "") {
     return [chat];
   }
   const lids = [...readWhatsappLidPhones(bridges, whatsapp)].flatMap(
@@ -102,7 +102,7 @@ export const readWhatsappLidPhones = (bridges = BRIDGES, whatsapp?: string) =>
 /** The chat a key is read under, the reverse of `whatsappChatKeysOf` over the same `lids`: a `@lid`'s phone JID when its phone is known, else itself. */
 export const whatsappChatKeyOf = (key: string, lids: Map<string, string>) => {
   const phone = key.endsWith("@lid") ? lids.get(key) : undefined;
-  return phone ? whatsappJidOf(phone) : key;
+  return phone !== undefined && phone !== "" ? whatsappJidOf(phone) : key;
 };
 
 /** A phone's WhatsApp id: `<digits>@s.whatsapp.net`. */

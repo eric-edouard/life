@@ -43,12 +43,12 @@ export function proveAutomation(
 ): Promise<AutomationProof> {
   mkdirSync(LIFE_STATE_DIR, { recursive: true });
   const owner = takeOwned(AUTOMATION_CHECK_LOCK);
-  if (!owner) {
+  if (owner === null) {
     throw notDone("a check of Messages is already running");
   }
-  return testAutomation(handles, o).finally(() =>
-    releasePath(AUTOMATION_CHECK_LOCK, owner)
-  );
+  return testAutomation(handles, o).finally(() => {
+    releasePath(AUTOMATION_CHECK_LOCK, owner);
+  });
 }
 
 async function testAutomation(
@@ -64,7 +64,7 @@ async function testAutomation(
       )
       .get(JSON.stringify(handles.map((h) => h.toLowerCase())))
   )?.guid;
-  if (!chat) {
+  if (chat === undefined || chat === "") {
     throw notDone("Messages has no chat with yourself yet");
   }
   if (await m.isInFront()) {
@@ -103,10 +103,11 @@ async function testAutomation(
       testRows: rows
         .filter(
           (r) =>
-            r.linked ||
-            (r.text || textFromAttributedBody(r.attributedBody) || "").includes(
-              AUTOMATION_TEST_TEXT
-            )
+            r.linked !== 0 ||
+            (r.text !== null && r.text !== ""
+              ? r.text
+              : textFromAttributedBody(r.attributedBody)
+            ).includes(AUTOMATION_TEST_TEXT)
         )
         .map((r) => messageIdOf(r.guid)),
     });
@@ -128,8 +129,12 @@ async function testAutomation(
             .catch(() => null)
         : null;
     keep();
-    if (message) {
-      await m.retract(chat, message, all).catch(() => undefined);
+    if (message !== null && message !== "") {
+      try {
+        await m.retract(chat, message, all);
+      } catch {
+        // Best-effort cleanup before rethrowing the original send error.
+      }
     }
     throw e;
   }
@@ -140,7 +145,7 @@ async function testAutomation(
       await run();
       proof.push({ act });
     } catch (e) {
-      proof.push({ act, why: (e as Error).message });
+      proof.push({ act, why: e instanceof Error ? e.message : String(e) });
     } finally {
       keep();
     }
@@ -163,14 +168,16 @@ async function testAutomation(
     m.replaceText(chat, message, `${AUTOMATION_TEST_TEXT}: edited`, all)
   );
   await step("unsend", async () => {
-    if (replied) {
+    if (replied !== undefined && replied !== "") {
       await m.retract(chat, replied, all);
     }
     await m.retract(chat, message, all);
   });
   await step("read", () => m.markChatRead(chat, all));
   await step("typing", () => m.isTyping(chat, all));
-  const acts = proof.flatMap((p) => (p.why ? [] : [p.act]));
+  const acts = proof.flatMap((p) =>
+    p.why !== undefined && p.why !== "" ? [] : [p.act]
+  );
   if (acts.length > 0) {
     changeImessageAutomation({ acts, provenFor: automationBuildNow() });
   }

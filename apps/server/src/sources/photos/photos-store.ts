@@ -86,6 +86,12 @@ function lexemesOf(blob: Uint8Array) {
   );
 }
 
+const isPlistDict = (v: Plist | undefined): v is Record<string, Plist> =>
+  typeof v === "object" &&
+  v !== null &&
+  !Array.isArray(v) &&
+  !(v instanceof Uint8Array);
+
 /** The street-level address of a reverse-geocoded location (an NSKeyedArchiver archive of a postal address). */
 export function addressOf(blob: Uint8Array | null) {
   if (!blob) {
@@ -93,12 +99,12 @@ export function addressOf(blob: Uint8Array | null) {
   }
   try {
     const { deref, root } = readKeyedArchive(blob);
-    const top = root as { postalAddress?: Plist } | null | undefined;
-    const postal = deref(top?.postalAddress) as
-      | Record<string, Plist>
-      | undefined;
+    const postal = isPlistDict(root) ? deref(root.postalAddress) : undefined;
+    if (!isPlistDict(postal)) {
+      return "";
+    }
     return (["_street", "_subLocality", "_city", "_country"] as const)
-      .map((k) => deref(postal?.[k]))
+      .map((k) => deref(postal[k]))
       .filter((v): v is string => typeof v === "string" && v !== "$null")
       .map((v) => v.replaceAll("\n", ", "))
       .join(", ");
@@ -240,16 +246,27 @@ export function namedPersons(rows: PersonRow[], contacts: Contact[]) {
     let p = byId.get(id);
     // A merge never loops; the bound is only so that a store that does cannot hang a read.
     for (const _ of byId.keys()) {
-      if (!p?.merged) {
+      if (p === undefined || p.merged === null || p.merged === 0) {
         break;
       }
       p = byId.get(p.merged);
     }
-    const handle = p?.uri ? handles.get(p.uri) : undefined;
-    if (p?.name && p.confidence < OWNER_CONFIDENCE) {
+    const handle =
+      p?.uri !== null && p?.uri !== undefined && p.uri !== ""
+        ? handles.get(p.uri)
+        : undefined;
+    if (
+      p !== undefined &&
+      p.name !== null &&
+      p.name !== "" &&
+      p.confidence < OWNER_CONFIDENCE
+    ) {
       named.set(id, {
         id: p.id,
-        who: { name: p.name, ...(handle ? { handle } : {}) },
+        who: {
+          name: p.name,
+          ...(handle !== undefined && handle !== "" ? { handle } : {}),
+        },
       });
     }
   }
@@ -278,10 +295,12 @@ export function imageFilesOf(
     )
   ).find((p) => existsSync(p));
   const original =
-    directory && file ? join(root, "originals", directory, file) : undefined;
+    directory !== null && directory !== "" && file !== null && file !== ""
+      ? join(root, "originals", directory, file)
+      : undefined;
   return {
-    ...(original && existsSync(original) ? { original } : {}),
-    ...(preview ? { preview } : {}),
+    ...(original !== undefined && existsSync(original) ? { original } : {}),
+    ...(preview !== undefined ? { preview } : {}),
   };
 }
 
@@ -353,15 +372,21 @@ export function readSlips(
     const path = files.original ?? files.preview;
     const seen = words?.some((w) => isAmountWord(w, q.amount));
     // Words read without the amount rule it out; none read yet (or none at all) leave it unread.
-    if (!path || (words?.length && !seen)) {
+    if (
+      path === undefined ||
+      path === "" ||
+      (words !== undefined && words.length > 0 && seen !== true)
+    ) {
       return [];
     }
     return [
       {
-        amount: seen ? "seen" : "unread",
+        amount: seen === true ? "seen" : "unread",
         at: fromAppleS(r.date).toISOString(),
         path,
-        ...(r.savedBy ? { savedBy: r.savedBy } : {}),
+        ...(r.savedBy !== null && r.savedBy !== ""
+          ? { savedBy: r.savedBy }
+          : {}),
       },
     ];
   });

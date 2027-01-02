@@ -34,7 +34,7 @@ function setUp(as: "line" | "instagram" | "telegram" = "line") {
   const copy = (now = Date.now()) =>
     copyBridged("line", archive, now, hs.synapse);
   const reads = bridgedMessaging(
-    { ...networkNamed(as), name: "line" } as ReturnType<typeof networkNamed>,
+    { ...networkNamed(as), name: "line" },
     { archive, synapse: hs.synapse }
   );
   const text = (body: string, sender = ANA, extra?: object, ts?: number) =>
@@ -89,7 +89,7 @@ test("a page is newest first, its ids and texts exactly `read`'s, its keyset pag
     }).map((e) => [e.id, e.text])
   );
   for (const m of first) {
-    expect(m.text).toBe(read.get(m.id) as string);
+    expect(read.get(m.id)).toBe(m.text);
   }
 });
 
@@ -160,10 +160,10 @@ test("reactions, a reply, a link, a GIF, a voice note and stickers by format", (
     replyTo: idOf(streamOf(hi)),
   });
   expect(first?.reactions).toEqual([{ fromMe: true, key: "👍", sender: "me" }]);
-  expect(reads.fileOf(ROOM, link?.id as string, "preview")?.ref).toBe(
+  expect(reads.fileOf(ROOM, link?.id ?? "", "preview")?.ref).toBe(
     "line:mxc://life.local/og1"
   );
-  expect(reads.fileOf(ROOM, lottie?.id as string, "sticker")).toMatchObject({
+  expect(reads.fileOf(ROOM, lottie?.id ?? "", "sticker")).toMatchObject({
     kind: "sticker",
     name: "a.tgs",
   });
@@ -245,10 +245,8 @@ test("versions: an edit A→B→A is 3 texts oldest first, each at its own edit'
     at: at(90),
     versions: 3,
   });
-  expect(deleted).toMatchObject({
-    deleted: { at: expect.any(String) },
-    text: "oops",
-  });
+  expect(typeof deleted?.deleted?.at).toBe("string");
+  expect(deleted?.text).toBe("oops");
   expect(reads.versions(ROOM, idOf(streamOf(gone)))).toEqual([]);
 });
 

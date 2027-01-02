@@ -39,7 +39,7 @@ const parseRoomJson = <T extends z.ZodType>(
   schema: T,
   fallback: z.infer<T>
 ): z.infer<T> =>
-  json
+  json !== null && json !== undefined && json !== ""
     ? parseJsonWith(json, schema, "bridged read-through room json")
     : fallback;
 
@@ -305,10 +305,9 @@ export function readBridgedThrough(
           mine: (hisRead && newestTo(chat, hisRead.event, false)) ?? null,
           network: networkMarksOf(hs, has, chat, his),
           theirs:
-            (theirRead &&
-              !isGroup &&
-              newestTo(chat, theirRead.event, true)?.id) ||
-            null,
+            theirRead !== undefined && !isGroup
+              ? (newestTo(chat, theirRead.event, true)?.id ?? null)
+              : null,
           unread: typeof n === "number" ? n : null,
         });
       }

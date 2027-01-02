@@ -19,7 +19,10 @@ export function copyWhatsappExport(from: string, copies = whatsappCopiesDir()) {
   const bytes = readFileSync(text);
   const hex = digest("sha256", bytes, 12);
   const name = exportChatNameOf(text) ?? exportChatNameOf(from);
-  const path = join(copies, `${hex}${name ? ` ${name}` : ""}.txt`);
+  const path = join(
+    copies,
+    `${hex}${name !== undefined && name !== "" ? ` ${name}` : ""}.txt`
+  );
   const isNew = !(
     existsSync(copies) &&
     readdirSync(copies).some((f) => whatsappCopyOf(f)?.id === hex)
