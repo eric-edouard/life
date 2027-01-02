@@ -104,7 +104,8 @@ struct ComputerScreenNotice: View {
         Task {
             defer { isUnlocking = false }
             switch await settingsActions.unlockHostOutcome() {
-            case .unlocked: open()
+            // Opened meanwhile, what this page says is old: its screen can show.
+            case .unlocked, .alreadyOpen: open()
             case .cancelled: break
             case .failed(let why, _): failure = why
             }

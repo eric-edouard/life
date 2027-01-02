@@ -326,6 +326,11 @@ class AnswersTest {
         outcome = HostUnlock.Outcome.Failed("Can’t reach your computer")
         answers.tap(card, "unlock")!!.join()
         assertNull(missing())
+        // Open already, nothing checked that it is him: the card says so and sends nothing.
+        outcome = HostUnlock.Outcome.AlreadyOpen("Already unlocked")
+        answers.tap(card, "unlock")!!.join()
+        assertEquals("Already unlocked", (answers.states.value["dec_1"] as? ActionState.Failed)?.failure?.reason)
+        assertNull(missing())
         assertTrue(call.requests.isEmpty())
     }
 
