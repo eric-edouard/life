@@ -64,7 +64,7 @@ export interface Row {
 }
 
 export interface StoredFile {
-  inIcloud: number;
+  inIcloud: number | null;
   mime: string | null;
   name: string | null;
   path: string | null;
@@ -74,7 +74,7 @@ export interface StoredFile {
 }
 
 const storedFileSchema = z.object({
-  inIcloud: z.number(),
+  inIcloud: z.number().nullable(),
   mime: z.string().nullable(),
   name: z.string().nullable(),
   path: z.string().nullable(),

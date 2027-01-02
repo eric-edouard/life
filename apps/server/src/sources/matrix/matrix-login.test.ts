@@ -7,6 +7,7 @@ import {
   bridgeBlockOf,
   hasStates,
   readBlock,
+  readLogins,
   signInOf,
   startLogin,
   submitLoginStep,
@@ -122,4 +123,54 @@ test("a bridge just started has logins with no state yet: not settled until each
   expect(hasStates([{ state: { state_event: "" } }])).toBe(false);
   expect(hasStates([{ state: { state_event: "BAD_CREDENTIALS" } }])).toBe(true);
   expect(hasStates([])).toBe(true); // not linked is settled: bridgeBlockOf says so
+});
+
+test("readLogins and startLogin accept null optional fields from mautrix-go", async () => {
+  const server = Bun.serve({
+    fetch(req) {
+      const { pathname } = new URL(req.url);
+      if (pathname.endsWith("/whoami")) {
+        return Response.json({
+          logins: [
+            { state: null },
+            { state: { message: null, state_event: "CONNECTED" } },
+          ],
+        });
+      }
+      return Response.json({
+        complete: null,
+        cookies: null,
+        display_and_wait: null,
+        instructions: null,
+        login_id: "L",
+        step_id: "s1",
+        type: "user_input",
+        user_input: {
+          fields: [{ description: null, id: "email", name: null, type: null }],
+        },
+      });
+    },
+    hostname: "127.0.0.1",
+    port: 0,
+  });
+  const dir = join(BRIDGES, "nulltest");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(
+    join(dir, "config.yaml"),
+    `appservice:\n  port: ${server.port}\nprovisioning:\n  shared_secret: s3cret\n`
+  );
+  try {
+    const logins = await readLogins("nulltest");
+    expect(logins).toHaveLength(2);
+    expect(logins[0]?.state).toBeUndefined();
+    expect(logins[1]?.state?.message).toBeUndefined();
+    expect(logins[1]?.state?.state_event).toBe("CONNECTED");
+    const step = await startLogin("nulltest", "password");
+    expect(step.complete).toBeUndefined();
+    expect(step.instructions).toBeUndefined();
+    expect(step.user_input?.fields?.[0]?.id).toBe("email");
+    expect(step.user_input?.fields?.[0]?.name).toBeUndefined();
+  } finally {
+    await server.stop();
+  }
 });

@@ -385,3 +385,15 @@ test("page-merge-binary-order: mixed-case ids tied across iMessage and SMS page 
   expect(seen).toEqual([id("a"), id("Z"), id("B")]);
   expect(reads.chatList(new Date(0))[0]?.lastIncoming?.id).toBe(id("a"));
 });
+
+test("attachment with null ck_sync_state parses cleanly and counts as present", () => {
+  const { add, db, reads } = setUp();
+  const msg = add("n1", 1, "￼");
+  db.run(
+    "insert into attachment values (1, 'a-null', null, 'image/png', 'photo.png', 42, 0, 0, null)"
+  );
+  db.run("insert into message_attachment_join values (?, 1)", [msg]);
+  expect(reads.page(BEN, {}, 1)).toMatchObject([
+    { files: [{ name: "photo.png", present: true }] },
+  ]);
+});

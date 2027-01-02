@@ -119,64 +119,70 @@ const SIGNED_IN = new Set(["BACKFILLING", "CONNECTED"]);
 export const areSignedIn = (logins: Login[]) =>
   logins.every((l) => SIGNED_IN.has(l.state?.state_event ?? ""));
 
+const opt = <T extends z.ZodType>(schema: T) =>
+  schema
+    .nullable()
+    .transform((v) => v ?? undefined)
+    .optional();
+
 const loginSchema: z.ZodType<Login> = z.looseObject({
-  state: z
-    .looseObject({
-      message: z.string().optional(),
-      state_event: z.string().optional(),
+  state: opt(
+    z.looseObject({
+      message: opt(z.string()),
+      state_event: opt(z.string()),
     })
-    .optional(),
+  ),
 });
 const loginIdSchema = z.looseObject({ id: z.string() });
 const loginStepSchema: z.ZodType<LoginStep> = z.looseObject({
-  complete: z.looseObject({ user_login_id: z.string().optional() }).optional(),
-  cookies: z
-    .looseObject({
-      extract_js: z.string().optional(),
-      fields: z
-        .array(
+  complete: opt(z.looseObject({ user_login_id: opt(z.string()) })),
+  cookies: opt(
+    z.looseObject({
+      extract_js: opt(z.string()),
+      fields: opt(
+        z.array(
           z.looseObject({
             id: z.string(),
-            required: z.boolean().optional(),
-            sources: z
-              .array(
+            required: opt(z.boolean()),
+            sources: opt(
+              z.array(
                 z.looseObject({
-                  cookie_domain: z.string().optional(),
+                  cookie_domain: opt(z.string()),
                   name: z.string(),
-                  request_url_regex: z.string().optional(),
+                  request_url_regex: opt(z.string()),
                   type: z.string(),
                 })
               )
-              .optional(),
+            ),
           })
         )
-        .optional(),
-      url: z.string().optional(),
-      user_agent: z.string().optional(),
-      wait_for_url_pattern: z.string().optional(),
+      ),
+      url: opt(z.string()),
+      user_agent: opt(z.string()),
+      wait_for_url_pattern: opt(z.string()),
     })
-    .optional(),
-  display_and_wait: z
-    .looseObject({ data: z.string().optional(), type: z.string().optional() })
-    .optional(),
-  instructions: z.string().optional(),
+  ),
+  display_and_wait: opt(
+    z.looseObject({ data: opt(z.string()), type: opt(z.string()) })
+  ),
+  instructions: opt(z.string()),
   login_id: z.string(),
   step_id: z.string(),
   type: z.enum(["complete", "cookies", "display_and_wait", "user_input"]),
-  user_input: z
-    .looseObject({
-      fields: z
-        .array(
+  user_input: opt(
+    z.looseObject({
+      fields: opt(
+        z.array(
           z.looseObject({
-            description: z.string().optional(),
+            description: opt(z.string()),
             id: z.string(),
-            name: z.string().optional(),
-            type: z.string().optional(),
+            name: opt(z.string()),
+            type: opt(z.string()),
           })
         )
-        .optional(),
+      ),
     })
-    .optional(),
+  ),
 });
 
 /** Whether each login has reported a state: just after a start one has none yet, which `blockOf` would read as down. */

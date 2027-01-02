@@ -65,12 +65,16 @@ export function readBplist(bytes: Uint8Array): Plist {
         return Object.fromEntries(
           Array.from({ length: size }, (_, i) => {
             const key = ref(i);
-            if (typeof key !== "string") {
+            if (
+              typeof key !== "string" &&
+              typeof key !== "number" &&
+              typeof key !== "boolean"
+            ) {
               throw new TypeError(
-                "binary property list dictionary key is not a string"
+                "binary property list dictionary key is not a primitive"
               );
             }
-            return [key, ref(size + i)];
+            return [String(key), ref(size + i)];
           })
         );
       default:

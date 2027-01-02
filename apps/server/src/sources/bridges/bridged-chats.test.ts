@@ -14,7 +14,7 @@ import {
 import type { ChatMessage } from "../../wire/chat-message";
 import { openBridged } from "../archive/archive-store";
 import { archivedMessageId } from "../archive/archived";
-import { networkNamed } from "../shared/networks";
+import { NETWORKS, networkNamed } from "../shared/networks";
 import { bridgedMessaging } from "./bridged-chats";
 import { copyBridged } from "./bridged-copy";
 import { readRoomMembers } from "./bridged-read-through";
@@ -33,8 +33,17 @@ function setUp(as: "line" | "instagram" | "telegram" = "line") {
   const archive = mkdtempSync(join(tmpdir(), "archive-"));
   const copy = (now = Date.now()) =>
     copyBridged("line", archive, now, hs.synapse);
+  const picked = networkNamed(as);
+  const line = NETWORKS[0];
   const reads = bridgedMessaging(
-    { ...networkNamed(as), name: "line" },
+    {
+      ...line,
+      callOf: picked.callOf ?? line.callOf,
+      ...(picked.linkTitleOf !== undefined
+        ? { linkTitleOf: picked.linkTitleOf }
+        : {}),
+      unavailableOf: picked.unavailableOf ?? (() => undefined),
+    },
     { archive, synapse: hs.synapse }
   );
   const text = (body: string, sender = ANA, extra?: object, ts?: number) =>

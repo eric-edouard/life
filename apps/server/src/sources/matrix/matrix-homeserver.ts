@@ -70,34 +70,39 @@ const matrixAccountSchema = z.object({
 const ghostMetadataSchema = z.object({
   username: z.string().optional(),
 });
+const opt = <T extends z.ZodType>(schema: T) =>
+  schema
+    .nullable()
+    .transform((v) => v ?? undefined)
+    .optional();
 const roomFeaturesSchema: z.ZodType<RoomFeatures> = z.looseObject({
-  allowed_reactions: z.array(z.string()).optional(),
-  delete: z.number().optional(),
-  delete_max_age: z.number().optional(),
-  edit: z.number().optional(),
-  edit_max_age: z.number().optional(),
-  edit_max_count: z.number().optional(),
-  file: z
-    .record(
+  allowed_reactions: opt(z.array(z.string())),
+  delete: opt(z.number()),
+  delete_max_age: opt(z.number()),
+  edit: opt(z.number()),
+  edit_max_age: opt(z.number()),
+  edit_max_count: opt(z.number()),
+  file: opt(
+    z.record(
       z.string(),
       z.looseObject({
-        caption: z.number().optional(),
-        max_size: z.number().optional(),
-        mime_types: z.record(z.string(), z.number()).optional(),
+        caption: opt(z.number()),
+        max_size: opt(z.number()),
+        mime_types: opt(z.record(z.string(), z.number())),
       })
     )
-    .optional(),
-  formatting: z.record(z.string(), z.number()).optional(),
-  reaction: z.number().optional(),
-  read_receipts: z.boolean().optional(),
-  reply: z.number().optional(),
-  typing_notifications: z.boolean().optional(),
+  ),
+  formatting: opt(z.record(z.string(), z.number())),
+  reaction: opt(z.number()),
+  read_receipts: opt(z.boolean()),
+  reply: opt(z.number()),
+  typing_notifications: opt(z.boolean()),
 });
 const roomFeaturesEventSchema = z.object({
-  content: roomFeaturesSchema.optional(),
+  content: opt(roomFeaturesSchema),
 });
 const memberEventSchema = z.object({
-  content: z.object({ displayname: z.string().optional() }).optional(),
+  content: opt(z.object({ displayname: opt(z.string()) })),
 });
 const syncAnswerSchema: z.ZodType<SyncAnswer> = z.looseObject({
   next_batch: z.string(),

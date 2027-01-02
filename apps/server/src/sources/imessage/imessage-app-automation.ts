@@ -135,11 +135,8 @@ export function messagesAutomation({
         join(IMESSAGE_CLI_DIR, "data"),
         ...args,
       ]);
-      if (
-        done.killed !== null &&
-        done.killed !== undefined &&
-        done.killed !== false
-      ) {
+      const isKilled = Boolean(done.killed);
+      if (isKilled) {
         throw r.unsure(`Messages didn't answer: read the chat`);
       }
       if (done.code !== 0) {
