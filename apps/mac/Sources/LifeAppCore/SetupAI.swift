@@ -229,8 +229,12 @@ extension Setup {
             if !row.enabled {
                 return .notReady("\(row.label) is turned off for agents. Open AI accounts to turn it on.")
             }
-            if !row.signedIn {
+            if row.canSignIn {
                 return .notReady("Sign in to \(row.label) in AI accounts so Ask Life can run.")
+            }
+            // Not signed in and no sign-in offered: its state is unread, not a sign-out.
+            if !row.signedIn {
+                return .notReady("Life couldn’t confirm \(row.label) is ready. Check it in AI accounts.")
             }
             return .notReady(row.note ?? "\(row.label) is not ready for agents yet.")
         }
@@ -242,11 +246,7 @@ extension Setup {
         if let row { return .ready(row.label) }
         if agents == nil, let why = agentsWhy { return .notReady(why) }
         if agents == nil, !isCatalogRead { return .checking("Checking agent account…") }
-        return .notReady(
-            hasNoAccount
-                ? "No agent account is ready yet. Open AI accounts to sign in."
-                : "No ready agent account found yet. Open AI accounts to check status."
-        )
+        return .notReady("No ready agent account found yet. Open AI accounts to check status.")
     }
     /// Whether a managed Codex update, removal or model operation is running.
     public var isCodexBusy: Bool { codexAction != nil }
