@@ -74,7 +74,7 @@ public struct ThreadEntry: Identifiable, Equatable, Sendable, Codable {
     public var screen: MainSessionScreen?
     public var failure: String {
         switch code {
-        case .agentServiceOff: return "Life’s agents are off, so nothing can answer yet."
+        case .agentServiceOff: return "Automatic work is off, so Life can’t answer."
         case .agentServiceUnreachable: return "Life’s agents did not answer. Try again in a moment."
         case .interrupted, .blocked, .questionClosed, .wakeAlreadyAsked, .wakeDismissed, .unknown, nil:
             return why.flatMap { $0.isEmpty ? nil : $0 } ?? "I couldn’t answer that."
@@ -2216,6 +2216,7 @@ public final class LifeThread {
         pending[at].isRefused = nil
         askedKey = key
         (pending[at].phase, pending[at].key, pending[at].why) = (.sending, key, nil)
+        (pending[at].code, pending[at].failureAction) = (nil, nil)
         traces[pending[at].key] = AskTrace(began: now())
         asksSent += 1
         // An answer to a question stays where he reads it.
@@ -2791,7 +2792,7 @@ public final class LifeThread {
                     "Life couldn’t accept this message. Check the text and attachments, then try again."
                 } else { failure.reason }
             update(id) {
-                ($0.phase, $0.why, $0.code) = (.failed, why, nil)
+                ($0.phase, $0.why, $0.code, $0.failureAction) = (.failed, why, nil, nil)
                 $0.mayHaveGone = mayHaveLeft ? true : nil
             }
         }

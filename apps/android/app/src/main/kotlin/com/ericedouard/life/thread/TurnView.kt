@@ -777,6 +777,8 @@ private fun Ending(
         when {
             isNoVoiceProfile -> if (isLatest) VoiceForFailedAsk(app, entry)
             isVoiceConfirmed || (voiceClip != null && voicePairingId != null) || entry.spokenTurn != null -> {}
+            FailedAskSetupStep.isFor(entry, isLatest) ->
+                if (isLatest) SetupForFailedAsk(app.store.settingsModel, entry, app::openAskLifeSetup) { AskAgain(app, entry) }
             entry.action == FailureAction.AGENTS_SETTINGS -> Pill("Settings › AI usage", primary = false) {
                 app.openSettings(SettingsOpening(listOf(SettingsPath.Area(SettingsArea.AiUsage))))
             }

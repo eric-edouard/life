@@ -369,6 +369,8 @@ object AskCode {
 object FailureAction {
     const val AGENTS_SETTINGS = "open_agents_settings"
     const val AI_ACCOUNTS = "open_ai_accounts"
+    /** No AI was ever set up for Ask Life. Never a pause, an outage or a sign-out. */
+    const val SET_UP_AI = "set_up_ai"
     const val SIGN_IN = "sign_in_on_computer"
 }
 

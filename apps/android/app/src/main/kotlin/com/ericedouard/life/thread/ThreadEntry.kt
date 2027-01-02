@@ -123,7 +123,7 @@ data class ThreadEntry(
 
     val failure: String
         get() = when (code) {
-            AskCode.SERVICE_OFF -> "Life’s agents are off, so nothing can answer yet."
+            AskCode.SERVICE_OFF -> "Automatic work is off, so Life can’t answer."
             AskCode.SERVICE_UNREACHABLE -> "Life’s agents did not answer. Try again in a moment."
             else -> why?.ifEmpty { null } ?: "I couldn’t answer that."
         }
