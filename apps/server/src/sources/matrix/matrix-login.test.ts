@@ -174,3 +174,37 @@ test("readLogins and startLogin accept null optional fields from mautrix-go", as
     await server.stop();
   }
 });
+
+test("submitLoginStep accepts unknown bridge step types for callers to handle", async () => {
+  const server = Bun.serve({
+    fetch() {
+      return Response.json({
+        login_id: "L",
+        step_id: "passkey",
+        type: "webauthn",
+      });
+    },
+    hostname: "127.0.0.1",
+    port: 0,
+  });
+  const dir = join(BRIDGES, "unknowntype");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(
+    join(dir, "config.yaml"),
+    `appservice:\n  port: ${server.port}\nprovisioning:\n  shared_secret: s3cret\n`
+  );
+  try {
+    const next = await submitLoginStep(
+      "unknowntype",
+      { login_id: "L", step_id: "s1", type: "user_input" },
+      {}
+    );
+    expect(next).toEqual({
+      login_id: "L",
+      step_id: "passkey",
+      type: "webauthn",
+    });
+  } finally {
+    await server.stop();
+  }
+});
