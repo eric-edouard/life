@@ -20,7 +20,6 @@ import {
   isSpeechModelAllowed,
   isVoiceAnswering,
   readVoiceInputs,
-  stopSpeechService,
   voicePathsHere,
   voiceSpeechModeOf,
 } from "./voice";
@@ -152,23 +151,35 @@ export async function readVoiceRecognition(
   );
 }
 
-/**
- * His Try again: a speech service that failed is stopped, so the `voiceStart` after it starts its install over instead
- * of waiting out its pause. One still downloading, or answering, is left alone: nothing is downloaded twice.
- */
-export async function stopFailedSpeech({
-  home = identityHomeOf(voicePathsHere()),
-  read = () => readVoiceRecognition(),
-  stop = stopSpeechService,
-}: {
-  home?: string;
-  read?: () => Promise<VoiceRecognition | null>;
-  stop?: () => Promise<void>;
-} = {}) {
-  if ((await read())?.state !== "failed") {
-    return;
+/** Try again skips a failed install's pause. Never interrupt a download that resumed during the health check. */
+export async function retryFailedSpeech(
+  inputs: VoiceInputs,
+  reload: () => Promise<void>,
+  {
+    isOwn = isOwnLife(),
+    isAnswering = () => isVoiceAnswering(IDENTITY_URL),
+  } = {}
+): Promise<boolean> {
+  if (!isOwn || !inputs.speechModelsConsent) {
+    return false;
   }
-  await stop();
-  // Said before it starts, so a second tap finds it under way.
-  recordInstalling(home, "Preparing local speech…");
+  const home = identityHomeOf(inputs.at);
+  const record = readSpeechRecord(home);
+  if (!record) {
+    return false;
+  }
+  const unchanged = () => {
+    const current = readSpeechRecord(home);
+    return current?.at === record.at && current?.state === record.state;
+  };
+  const speech = await voiceRecognitionOf(inputs, { isAnswering, record });
+  if (speech?.state !== "failed" || !unchanged()) {
+    return false;
+  }
+  await reload();
+  // A second tap should see progress, but the new job may already have written its own.
+  if (unchanged()) {
+    recordInstalling(home, "Preparing local speech…");
+  }
+  return true;
 }
