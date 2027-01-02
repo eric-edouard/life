@@ -99,6 +99,19 @@ struct AIAccountsOverviewTests {
         }
     }
 
+    @Test func aFailedAskSignsInHereOnlyForAnAccountKnownMissing() {
+        for missing in [MacStep.Status.needed, .broken] {
+            #expect(FailedAskAccountStep(missing, wasMissing: false) == .signInHere)
+            #expect(FailedAskAccountStep(missing, wasMissing: true) == .signInHere)
+        }
+        for other in [MacStep.Status.unknown, .waiting, nil] {
+            #expect(FailedAskAccountStep(other, wasMissing: false) == .atComputer)
+            #expect(FailedAskAccountStep(other, wasMissing: true) == .atComputer)
+        }
+        #expect(FailedAskAccountStep(.done, wasMissing: false) == .atComputer)
+        #expect(FailedAskAccountStep(.done, wasMissing: true) == .repaired)
+    }
+
     @Test func memoryConfiguredProviderExcludesDeferredNotSetUp() throws {
         func memory(_ provider: String) throws -> AIAccountsOverview.Memory {
             let json = """

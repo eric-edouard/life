@@ -434,6 +434,13 @@ public enum OwnerVoiceRecovery {
             .contains("doesn’t know your voice")
     }
 
+    /// Recording sets up a voice only where the refusal and his computer both say none is: an unread status, or a voice
+    /// that wasn't recognized, is no missing setup.
+    public static func canRecordMissingVoice(failure: String, status: OwnerVoiceStatus?) -> Bool {
+        guard let status, isNoVoiceProfileMessage(failure) else { return false }
+        return status.state == .needed && status.canRecord
+    }
+
     /// True when a failed, unanswered spoken entry is an unverified voice refusal (not a calm dismissal, and not a
     /// missing owner voice profile).
     public static func isSpokenVoiceRefusal(

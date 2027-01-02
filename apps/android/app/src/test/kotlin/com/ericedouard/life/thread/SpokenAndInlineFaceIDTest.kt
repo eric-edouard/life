@@ -11,6 +11,7 @@ import com.ericedouard.life.answers.OwnerCheck
 import com.ericedouard.life.answers.OwnerProof
 import com.ericedouard.life.answers.SaysItIsHim
 import com.ericedouard.life.answers.wireJson
+import com.ericedouard.life.settings.MacStep
 import com.ericedouard.life.voicePairingKey
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.LifeAPI
@@ -19,6 +20,7 @@ import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.voice.OwnerVoiceCandidateBatcher
 import com.ericedouard.life.voice.OwnerVoiceExactCandidates
 import com.ericedouard.life.voice.OwnerVoiceRecovery
+import com.ericedouard.life.voice.OwnerVoiceStatus
 import com.ericedouard.life.voice.VoiceClip
 import com.ericedouard.life.voice.VoiceTurn
 import java.io.File
@@ -200,6 +202,31 @@ class SpokenAndInlineFaceIDTest {
         val entry = ThreadEntry.of(wire, "entry-9")
         assertTrue(entry.isSpoken)
         assertEquals(VoiceTurn(jobA, 2), entry.spokenTurn)
+    }
+
+    @Test fun onlyAVoiceKnownMissingOffersRecording() {
+        val missing = "Life doesn’t know your voice yet. Teach it in Life’s setup on your computer."
+        val needed = OwnerVoiceStatus(OwnerVoiceStatus.State.Needed)
+        assertTrue(OwnerVoiceRecovery.canRecordMissingVoice(missing, needed))
+        assertFalse(OwnerVoiceRecovery.canRecordMissingVoice(missing, needed.copy(takesRecordings = false)))
+        assertFalse(OwnerVoiceRecovery.canRecordMissingVoice(missing, null))
+        for (state in OwnerVoiceStatus.State.entries - OwnerVoiceStatus.State.Needed) {
+            assertFalse("$state", OwnerVoiceRecovery.canRecordMissingVoice(missing, OwnerVoiceStatus(state)))
+        }
+        assertFalse(OwnerVoiceRecovery.canRecordMissingVoice(OwnerVoiceRecovery.REFUSAL_MESSAGE, needed))
+    }
+
+    @Test fun aFailedAskSignsInHereOnlyForAnAccountKnownMissing() {
+        for (wasMissing in listOf(false, true)) {
+            for (missing in listOf(MacStep.Status.Needed, MacStep.Status.Broken)) {
+                assertEquals(FailedAskAccountStep.SignInHere, FailedAskAccountStep.of(missing, wasMissing))
+            }
+            for (other in listOf(MacStep.Status.Unknown, MacStep.Status.Waiting, null)) {
+                assertEquals(FailedAskAccountStep.AtComputer, FailedAskAccountStep.of(other, wasMissing))
+            }
+        }
+        assertEquals(FailedAskAccountStep.AtComputer, FailedAskAccountStep.of(MacStep.Status.Done, wasMissing = false))
+        assertEquals(FailedAskAccountStep.Repaired, FailedAskAccountStep.of(MacStep.Status.Done, wasMissing = true))
     }
 
     /** C68 — `confirmWithSingleRetry` retries transient errors once and hides quietly on 403/404/cancel/refusal. */

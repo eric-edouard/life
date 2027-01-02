@@ -48,6 +48,11 @@ object OwnerVoiceRecovery {
         return lower.contains("doesn’t know your voice") || lower.contains("doesn't know your voice")
     }
 
+    /** Recording sets up a voice only where the refusal and his computer both say none is: an unread status, or a voice
+     * that wasn't recognized, is no missing setup. */
+    fun canRecordMissingVoice(failure: String, status: OwnerVoiceStatus?): Boolean =
+        isNoVoiceProfileMessage(failure) && status?.state == OwnerVoiceStatus.State.Needed && status.canRecord
+
     /** Eligible only on a failed, unanswered spoken entry with a valid voice-refusal turn ref on a paired host. */
     fun canConfirmSpokenRefusal(
         isFailed: Boolean,
