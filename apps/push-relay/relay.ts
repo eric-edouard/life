@@ -77,9 +77,10 @@ const Body = z
 /** The pusher from the relay's env, by whose token it is: the app's own APNs key and its topic (the app's bundle id), and
  * Google's sending key. Thrown at start when one is missing, so a release without it is put back. */
 const pusherIn = (env: Env): Pusher => {
-  const apple = env.APNS_TOPIC
-    ? apnsPusherFrom(env, "production", env.APNS_TOPIC)
-    : undefined;
+  const apple =
+    env.APNS_TOPIC !== undefined && env.APNS_TOPIC !== ""
+      ? apnsPusherFrom(env, "production", env.APNS_TOPIC)
+      : undefined;
   const account = env.FCM_SERVICE_ACCOUNT ?? "";
   if (!apple || account === "") {
     throw new Error(
@@ -171,7 +172,9 @@ export function pushRelayOf(env: Env, pusher: Pusher = pusherIn(env)) {
       );
       return new Response(answer.body, {
         headers: {
-          ...(answer.apnsId ? { "apns-id": answer.apnsId } : {}),
+          ...(answer.apnsId !== undefined && answer.apnsId !== ""
+            ? { "apns-id": answer.apnsId }
+            : {}),
           ...(push.kind === "liveActivity" && answer.host !== undefined
             ? { "apns-environment": answer.host }
             : {}),
@@ -204,7 +207,7 @@ export function pushRelayOf(env: Env, pusher: Pusher = pusherIn(env)) {
     const now = Date.now();
     // Fly's proxy, since the socket's address is Fly's own; a request it did not stamp has no caller to hold.
     const caller = request.headers.get("fly-client-ip");
-    if (!caller) {
+    if (caller === null || caller === "") {
       return badRequest();
     }
     const tooMany = responseOf({ reason: "TooManyRequests" }, 429);

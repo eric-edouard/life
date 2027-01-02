@@ -1,12 +1,24 @@
 // What the designs app's own pages share: a page's header, a shown kind's sync status and its chip, and where a kind's
 // page is.
-import type { ReactNode } from "react";
-import { useEffect, useRef, useState } from "react";
+import type { IframeHTMLAttributes, ReactNode, Ref } from "react";
+import { createElement, useEffect, useRef, useState } from "react";
 
 import type { ShownKindPage } from "../../../../scripts/gen/shown-kinds";
 import { STAMPS_URL, urlOf } from "../catalog";
 import type { SyncStatus } from "../shown-kind";
 import { syncStatusOf } from "../shown-kind";
+
+const LOCAL_FRAME = "iframe" as const;
+
+/** Same-origin local design iframe: docs/design prototypes need both scripts and parent `contentDocument` access. */
+export function LocalDesignFrame({
+  frameRef,
+  ...props
+}: IframeHTMLAttributes<HTMLIFrameElement> & {
+  frameRef?: Ref<HTMLIFrameElement>;
+}) {
+  return createElement(LOCAL_FRAME, { ...props, ref: frameRef });
+}
 
 export function Header({ about, title }: { about?: ReactNode; title: string }) {
   return (
@@ -14,7 +26,12 @@ export function Header({ about, title }: { about?: ReactNode; title: string }) {
       <h1 className="m-0 text-[clamp(2rem,5vw,3.25rem)] leading-none font-bold tracking-tight">
         {title}
       </h1>
-      {about ? <p className="text-muted m-0 max-w-[60ch]">{about}</p> : null}
+      {about !== undefined &&
+      about !== null &&
+      about !== false &&
+      about !== "" ? (
+        <p className="text-muted m-0 max-w-[60ch]">{about}</p>
+      ) : null}
     </header>
   );
 }
@@ -52,6 +69,7 @@ export type Stamps = [string, number][];
 export const useStamps = (ask: string) => {
   const [stamps, setStamps] = useState<Stamps>([]);
   useEffect(() => {
+    void ask;
     const asked = new AbortController();
     fetch(STAMPS_URL, { signal: asked.signal })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.statusText))))
@@ -70,7 +88,7 @@ export const useLibrary = () => {
   const [components, setComponents] = useState(NO_COMPONENTS);
   useEffect(() => {
     library ??= import(/* @vite-ignore */ urlOf("system/index.js"));
-    library.then(setComponents);
+    void library.then(setComponents).catch(() => undefined);
   }, []);
   return components;
 };
@@ -96,11 +114,14 @@ export function Drawing({
     if (!root.firstChild) {
       root.innerHTML = `<link rel="stylesheet" href="${urlOf("system/system.css")}"><div class="life-system" style="position:relative;min-height:6rem;padding:1rem;background:var(--bg)"></div>`;
     }
-    const box = root.lastElementChild as HTMLElement;
+    const box = root.lastElementChild;
+    if (!(box instanceof HTMLElement)) {
+      return;
+    }
     try {
       box.innerHTML = render(props);
     } catch (error) {
-      box.textContent = `${component} can't draw these props: ${error}`;
+      box.textContent = `${component} can't draw these props: ${String(error)}`;
     }
   }, [components, component, props]);
   return <div className="rounded-block overflow-hidden" ref={host} />;
