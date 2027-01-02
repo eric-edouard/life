@@ -301,6 +301,12 @@ private func decodeFixCard(
     #expect(
         signedOut.computerStep(for: "imessage", integrations: absent, settings: try settings([access: "needed"])) == nil
     )
+    // A check that couldn't be read is no refusal.
+    let unread = try integrations(
+        "source:imessage", #"{"kind":"permission","check":"full_disk_access","done":false,"isUnread":true}"#)
+    #expect(
+        signedOut.computerStep(for: "imessage", integrations: unread, settings: try settings([access: "needed"])) == nil
+    )
 
     // A network the phone can't sign in to has its own step there; one it can keeps Reconnect.
     let both = try settings([access: "needed", "network:line": "needed"])

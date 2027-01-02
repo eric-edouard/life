@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { hasFullDiskAccessFor } from "../core/file-access";
+import { readFullDiskAccessFor } from "../core/file-access";
 import { permissionsHelperPath } from "../core/platform";
 import { allowlistEnv, exec, TimedOut } from "../core/proc";
 import {
@@ -465,7 +465,9 @@ export const reminders: TodoListBackend = {
   },
   prefix: "reminder",
   async readAccess() {
-    if (!hasFullDiskAccessFor(REMINDERS_STORE.dir)) return "full_disk_access";
+    const disk = readFullDiskAccessFor(REMINDERS_STORE.dir);
+    if (disk === null) return "unknown";
+    if (!disk) return "full_disk_access";
     return (await reminders.lists(2000)).length > 0 ? "readable" : "no_list";
   },
   readLagMs: 2000,

@@ -8,6 +8,7 @@ import type { SpeechServiceRecord } from "../platform/speech-install";
 import {
   IDENTITY_URL,
   readSpeechRecord,
+  recordInstalling,
   RESTARTS_WITHIN,
   SPEAKER_BYTES,
 } from "../platform/speech-install";
@@ -148,4 +149,37 @@ export async function readVoiceRecognition(
       () => Promise.resolve(undefined)
     )
   );
+}
+
+/** Try again skips a failed install's pause. Never interrupt a download that resumed during the health check. */
+export async function retryFailedSpeech(
+  inputs: VoiceInputs,
+  reload: () => Promise<void>,
+  {
+    isOwn = isOwnLife(),
+    isAnswering = () => isVoiceAnswering(IDENTITY_URL),
+  } = {}
+): Promise<boolean> {
+  if (!isOwn || inputs.speechModelsConsent !== true) {
+    return false;
+  }
+  const home = identityHomeOf(inputs.at);
+  const record = readSpeechRecord(home);
+  if (!record) {
+    return false;
+  }
+  const unchanged = () => {
+    const current = readSpeechRecord(home);
+    return current?.at === record.at && current.state === record.state;
+  };
+  const speech = await voiceRecognitionOf(inputs, { isAnswering, record });
+  if (speech?.state !== "failed" || !unchanged()) {
+    return false;
+  }
+  await reload();
+  // A second tap should see progress, but the new job may already have written its own.
+  if (unchanged()) {
+    recordInstalling(home, "Preparing local speech…");
+  }
+  return true;
 }

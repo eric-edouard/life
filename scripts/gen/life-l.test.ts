@@ -63,7 +63,8 @@ describe("the L mark", () => {
   });
 
   test("the phone's Glyph(.life) is an L, not upside down: its foot is at the bottom of the 24 grid", () => {
-    const { "apps/ios/LifeUI/LifeLMark.swift": swift = "" } = markFilesOf();
+    const { "apps/ios/LifeUI/Design/LifeLMark.swift": swift = "" } =
+      markFilesOf();
     const d = String(GLYPH_PATH.exec(swift)?.groups?.d)
       .trim()
       .replace(SWIFT_LINE_JOIN, " ");

@@ -241,6 +241,91 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
     #expect(bar(failed, isAnswerable: false) == .done)
 }
 
+/// A mail Google refused offers its own account's sign-in beside Try again: the send that just failed first, else Life's
+/// record; never from words alone, nor while the same Send is not there to try again.
+@Test func aMailGoogleRefusedNamesTheAccountToSignInTo() throws {
+    func stored(_ more: String, canRetry: Bool = true) throws -> RequestForOwner.NotSent {
+        try JSONDecoder.wire.decode(
+            RequestForOwner.NotSent.self,
+            from: Data(
+                #"{"at":"2027-01-02T09:00:00Z","canRetry":\#(canRetry),"reason":"Google refused access"\#(more)}"#.utf8
+            ))
+    }
+    func bar(
+        _ notSent: RequestForOwner.NotSent?, action: ActionState<ActionProof> = .idle, tapped: String? = nil,
+        isAnswerable: Bool = true
+    ) -> DraftBarState {
+        .of(
+            action: action, tapped: tapped, send: "send", isRedrafting: false, isAnswerable: isAnswerable,
+            notSent: notSent)
+    }
+    let line = "Not sent: Google refused access"
+    let kept = try stored(#","googleAddress":"ana@example.test""#)
+    #expect(bar(kept) == .notSent(line, googleAddress: "ana@example.test"))
+    #expect(bar(kept).controls == [.discard, .edit, .change, .tryAgain])
+    // The same words without the account, and a Send that can't go again (past its deadline), offer none.
+    #expect(try bar(stored("")) == .notSent(line))
+    #expect(try bar(stored(#","googleAddress":"ana@example.test""#, canRetry: false)) == .open(failure: line))
+
+    // The send that just failed speaks for itself: its own account, or none though Life's older record has one.
+    var refused = ActionFailure(reason: line, retry: .allowed)
+    refused.googleAddress = "ben@example.test"
+    #expect(
+        bar(kept, action: .failed(refused, steps: []), tapped: "send")
+            == .notSent(line, googleAddress: "ben@example.test"))
+    let other = ActionFailure(reason: "Mail is down", retry: .allowed)
+    #expect(bar(kept, action: .failed(other, steps: []), tapped: "send") == .notSent("Mail is down"))
+    #expect(
+        bar(nil, action: .failed(refused, steps: []), tapped: "send", isAnswerable: false) == .notSent(line))
+
+    // Sending, sent or maybe sent: none.
+    #expect(bar(kept, action: .running(steps: [], limit: nil), tapped: "send") == .sending)
+    refused.mayHaveHappened = true
+    #expect(bar(kept, action: .failed(refused, steps: []), tapped: "send") == .mayHaveGone)
+    #expect(bar(kept, isAnswerable: false) == .done)
+}
+
+/// A draft macOS refused to send names the app to allow, by Life's own word alone: never from the reason's words, for an
+/// app this version doesn't know, or while the same Send is not there to try again.
+@Test func aDraftMacOSRefusedNamesTheAppToAllow() throws {
+    let line = "Not sent: Life isn’t allowed to use Messages (-1743)"
+    func stored(_ target: String?, canRetry: Bool = true) throws -> RequestForOwner.NotSent {
+        let more = target.map { #","automationTarget":"\#($0)""# } ?? ""
+        let reason = "Life isn’t allowed to use Messages (-1743)"
+        return try JSONDecoder.wire.decode(
+            RequestForOwner.NotSent.self,
+            from: Data(
+                #"{"at":"2027-01-02T09:00:00Z","canRetry":\#(canRetry),"reason":"\#(reason)"\#(more)}"#.utf8))
+    }
+    func bar(
+        _ notSent: RequestForOwner.NotSent?, action: ActionState<ActionProof> = .idle, tapped: String? = nil,
+        isAnswerable: Bool = true
+    ) -> DraftBarState {
+        .of(
+            action: action, tapped: tapped, send: "send", isRedrafting: false, isAnswerable: isAnswerable,
+            notSent: notSent)
+    }
+    let kept = try stored("messages")
+    #expect(bar(kept) == .notSent(line, automationTarget: .messages))
+    #expect(bar(kept).controls == [.discard, .edit, .change, .tryAgain])
+    #expect(try bar(stored("mail")) == .notSent(line, automationTarget: .mail))
+    #expect(try bar(stored(nil)) == .notSent(line))
+    #expect(try bar(stored("calendar")) == .notSent(line))
+    #expect(try bar(stored("messages", canRetry: false)) == .open(failure: line))
+
+    // The send that just failed speaks for itself, whatever Life's older record holds.
+    var refused = ActionFailure(reason: line, retry: .allowed)
+    refused.automationTarget = .mail
+    #expect(
+        bar(kept, action: .failed(refused, steps: []), tapped: "send") == .notSent(line, automationTarget: .mail))
+    let other = ActionFailure(reason: "Messages is down", retry: .allowed)
+    #expect(bar(kept, action: .failed(other, steps: []), tapped: "send") == .notSent("Messages is down"))
+    #expect(bar(nil, action: .failed(refused, steps: []), tapped: "send", isAnswerable: false) == .notSent(line))
+    #expect(bar(kept, action: .running(steps: [], limit: nil), tapped: "send") == .sending)
+    refused.mayHaveHappened = true
+    #expect(bar(kept, action: .failed(refused, steps: []), tapped: "send") == .mayHaveGone)
+}
+
 /// The owner's table of 23 Dec 2026 ("The draft's controls"): what stands under a draft in each state. A Send that may
 /// have gone is never offered twice.
 @Test func theRowUnderADraftFollowsWhereItStands() {

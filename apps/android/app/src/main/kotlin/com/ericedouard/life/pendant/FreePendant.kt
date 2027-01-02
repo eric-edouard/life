@@ -17,8 +17,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.pendant.PendantPairing.Reason
-import com.ericedouard.life.settings.ChoiceRow
-import com.ericedouard.life.settings.phone.PendantPicture
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.title
@@ -94,7 +92,7 @@ fun FreePendant(
         )
         if (page == PendantFreeing.Save && kind == null) {
             Said("Which pendant?")
-            Column { for (each in PendantKind.entries) ChoiceRow(each.label, isPicked = picked == each) { picked = each } }
+            Column { for (each in PendantKind.entries) PendantChoiceRow(each.label, isPicked = picked == each) { picked = each } }
         }
         Wide(page.button, primary = true) { next() }
         when (page) {

@@ -1,5 +1,8 @@
 package com.ericedouard.life.settings.phone
 
+import com.ericedouard.life.settings.DayPicture
+import com.ericedouard.life.settings.Yesterday
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,7 +40,6 @@ import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.isLargeText
 import com.ericedouard.life.ui.small
-import com.ericedouard.life.settings.AreaRows
 import com.ericedouard.life.settings.BlockedChannelRows
 import com.ericedouard.life.settings.ChoiceSelector
 import com.ericedouard.life.settings.INTERRUPTING_CHANNELS
@@ -48,7 +50,6 @@ import com.ericedouard.life.settings.Setting
 import com.ericedouard.life.settings.SettingEditorOf
 import com.ericedouard.life.settings.SettingsArea
 import com.ericedouard.life.settings.SettingsAsk
-import com.ericedouard.life.settings.SettingsAskPage
 import com.ericedouard.life.settings.SettingsFrame
 import com.ericedouard.life.settings.SettingsMap
 import com.ericedouard.life.settings.SettingsPath
@@ -61,7 +62,7 @@ import com.ericedouard.life.settings.text
 
 /** When Life may interrupt him: the one choice, what it makes of yesterday, then his exceptions in his words. */
 @Composable
-internal fun InterruptionsArea(app: App) {
+internal fun InterruptionsArea(app: App, areaRows: @Composable (SettingsView) -> Unit) {
     val instructions = app.store.instructions
     val context = LocalContext.current
     fun areOn() = NotificationManagerCompat.from(context).areNotificationsEnabled()
@@ -115,7 +116,7 @@ internal fun InterruptionsArea(app: App) {
         OwnWordsList(
             app, "Exceptions", empty = "Nothing yet. Tell Life when to act differently.", lines = { it.isException }, add = "Add exception",
             detail = { line -> yesterday?.notifications?.count { line.id in it.heldBy }?.takeIf { it > 0 }?.let { "Held $it yesterday" } },
-        ) { app.pages.open(SettingsAskPage(SettingsAsk.exception)) }
+        ) { app.openSettingsAsk(SettingsAsk.exception) }
         if (level != null) Said(DayPicture.rest(level))
         val msgSetting = view.setting(SettingsMap.MESSAGE_NOTIFICATIONS)
         val msgShown = msgSetting?.let(app.store.settingsModel::shown)
@@ -128,7 +129,7 @@ internal fun InterruptionsArea(app: App) {
         view.setting(SettingsMap.NOTIFICATION_SOUNDS)?.let {
             SettingsRow(app, SettingsPath.NotificationSounds, it.label, "What each notification sounds like")
         }
-        AreaRows(app, view, SettingsArea.Interruptions)
+        areaRows(view)
     }
 }
 

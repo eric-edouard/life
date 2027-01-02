@@ -13,7 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.ericedouard.life.Pairing
+import com.ericedouard.life.maclink.Pairing
 import com.ericedouard.life.answers.Answers
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.pairing.Half

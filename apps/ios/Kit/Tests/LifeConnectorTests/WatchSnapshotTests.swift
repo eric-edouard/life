@@ -71,6 +71,14 @@ private func decodeCard(
         #expect(cleared.visibleWaitingCount(now: t0 + 5) == nil)
     }
 
+    /// The Watch says "Nothing’s waiting" on a count of zero alone.
+    @Test func anEmptyListIsNeverMistakenForNoNews() {
+        let empty = WatchSnapshot(sequence: 1, sentAt: t0, cardsReadAt: t0, waitingCount: 0)
+        #expect(empty.visibleWaitingCount(now: t0) == 0)
+        #expect(empty.visibleWaitingCount(now: t0 + WatchSnapshot.droppedAfter) == nil)
+        #expect(WatchSnapshot(sequence: 1, sentAt: t0).visibleWaitingCount(now: t0) == nil)
+    }
+
     @Test func cleanAndSensitiveCardFactoryStripDraftAndActions() {
         #expect(WatchSnapshot.clean("  Hello\u{0007}\n  world\t! ", maxChars: 20) == "Hello world !")
         #expect(WatchSnapshot.clean("abcdefghij", maxChars: 6) == "abcde…")

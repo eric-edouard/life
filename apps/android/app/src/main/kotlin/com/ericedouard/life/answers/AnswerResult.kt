@@ -41,9 +41,24 @@ import java.time.Instant
         val canRetry: Boolean? = null,
         /** The message someone wrote since the card was asked, which refused it. */
         val wrote: Wrote? = null,
+        /** A `not_sent` because Google refused this account, the draft's own sender: the one to sign in to again. */
+        val googleAddress: String? = null,
+        /** A `not_sent` because macOS won't let Life use this app: the one to allow. */
+        val automationTarget: AutomationTarget? = null,
         val channel: String? = null,
         val to: String? = null,
     )
+
+    /** The Mac app a refused send goes through, which Life must be allowed to use (Privacy & Security, Automation). */
+    @Serializable(with = AutomationTarget.Reader::class)
+    enum class AutomationTarget(override val wire: String, /** As macOS lists it under Life. */ val appName: String) : WireWord {
+        MESSAGES("messages", "Messages"), MAIL("mail", "Mail"), UNKNOWN("unknown", "the app");
+
+        /** Null for an app this version has no words for: it offers nothing. */
+        val known: AutomationTarget? get() = takeIf { it != UNKNOWN }
+
+        object Reader : WireWordReader<AutomationTarget>("AutomationTarget", entries, UNKNOWN)
+    }
 
     @Serializable data class Wrote(val at: WireInstant? = null, val by: String? = null, val text: String? = null)
 

@@ -16,6 +16,7 @@ const OWN_CLOCK = new Set([
   "apps/server/src/core/clock.ts",
   "scripts/release/ota-page.ts",
   "scripts/release/ota-server.ts",
+  "scripts/release/ota-server-push.ts",
   "scripts/gates/run-step.ts",
 ]);
 

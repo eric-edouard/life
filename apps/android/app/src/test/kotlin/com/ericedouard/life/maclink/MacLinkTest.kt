@@ -1,9 +1,6 @@
 package com.ericedouard.life.maclink
 
 import com.ericedouard.life.FakePreferences
-import com.ericedouard.life.LifePairing
-import com.ericedouard.life.PairLink
-import com.ericedouard.life.Pairing
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.LifeCredentials
 import com.ericedouard.life.connector.LifeError

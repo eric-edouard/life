@@ -20,11 +20,17 @@ struct ComputerScreenKeys: View {
     @Environment(LifeSettingsActions.self) private var settingsActions
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
+    @Environment(\.dynamicTypeSize) private var size
+    @Environment(\.verticalSizeClass) private var height
 
     var body: some View {
         VStack(spacing: Metrics.Spacing.s) {
             if !screen.canControl { lookOnly }
             if view.isOutOfReach { outOfReach }
+            if let why = view.updateNeeded {
+                note(why) { RowButton(title: PhoneCopy.openUpdates) { door.openUpdates() } }
+                    .appears(Motion.fade)
+            }
             if fillsCard {
                 // His card's key takes Refocus's place.
                 if isAwayFromFocus { refocus.frame(maxWidth: .infinity, alignment: .leading) }
@@ -63,6 +69,10 @@ struct ComputerScreenKeys: View {
         }
         .padding(.horizontal, Metrics.Spacing.l)
         .padding(.bottom, Metrics.Spacing.s)
+        .motion(Motion.standard, value: view.updateNeeded)
+        .onChange(of: view.updateNeeded) { _, why in
+            if let why { AccessibilityNotification.Announcement(why).post() }
+        }
         .onChange(of: view.notice) { _, notice in
             guard let notice else { return }
             toasts.post(
@@ -118,10 +128,16 @@ struct ComputerScreenKeys: View {
     }
 
     private func note(_ words: String, @ViewBuilder action: () -> some View) -> some View {
-        HStack(spacing: Metrics.Spacing.m) {
-            Text(words).font(.line).foregroundStyle(Palette.fg)
+        let layout =
+            size.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Metrics.Spacing.m))
+            : AnyLayout(HStackLayout(spacing: Metrics.Spacing.m))
+        return layout {
+            Text(words).font(.line).foregroundStyle(Palette.fg).fixedSize(horizontal: false, vertical: true)
             action()
         }
+        // A phone on its side has no room for more, as for the keys below.
+        .dynamicTypeSize(...(height == .compact ? DynamicTypeSize.accessibility1 : .accessibility5))
         .padding(Metrics.Spacing.m)
         .barGlass(in: .rect(cornerRadius: Metrics.Radius.pill))
         .frame(maxWidth: Metrics.cardReadingWidth)
@@ -220,6 +236,7 @@ struct ComputerScreenKeys: View {
             case .copiedOnly: postToast("Copied to computer", isDone: true)
             case .empty: postToast("iPhone clipboard is empty", isDone: false)
             case .tooLarge: postToast("Clipboard text is too large (64 KB max)", isDone: false)
+            case .needsUpdate: break  // Said above the keys, with Open Updates.
             case .failed(let why): postToast(why, isDone: false)
             }
         }
@@ -234,6 +251,7 @@ struct ComputerScreenKeys: View {
             case .empty: postToast("Computer clipboard is empty", isDone: false)
             case .image: postToast("Computer clipboard has an image, not text", isDone: false)
             case .tooLarge: postToast("Computer clipboard is too large (64 KB max)", isDone: false)
+            case .needsUpdate: break  // Said above the keys, with Open Updates.
             case .failed(let why): postToast(why, isDone: false)
             }
         }

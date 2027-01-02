@@ -65,7 +65,7 @@ public enum BrowserTurn {
 
     /// What the turn came to on `POST /browser-turn`.
     public enum Outcome: String, UnknownTolerant, Sendable {
-        case waiting, solved, signedIn, codeNeeded, failed
+        case waiting, solved, signedIn, codeNeeded, approvalNeeded, failed
         case unknown
     }
 
@@ -74,8 +74,15 @@ public enum BrowserTurn {
         public let outcome: Outcome
         public let why: String
         public let view: View?
+        public let approval: SiteSignIn.Approval?
+        public let onePasswordOtp: SiteSignIn.OnePasswordOtp?
 
-        public init(outcome: Outcome, why: String, view: View? = nil) {
+        public init(
+            outcome: Outcome, why: String, view: View? = nil, approval: SiteSignIn.Approval? = nil,
+            onePasswordOtp: SiteSignIn.OnePasswordOtp? = nil
+        ) {
+            self.approval = approval
+            self.onePasswordOtp = onePasswordOtp
             (self.outcome, self.why, self.view) = (outcome, why, view)
         }
     }
@@ -99,6 +106,7 @@ public enum BrowserTurn {
         public private(set) var actions: [Action] = []
         /// Terminal outcome returned when the turn moves on (`signedIn`, `codeNeeded`, `solved`, `failed`, `unknown`).
         public private(set) var endedOutcome: Outcome?
+        public private(set) var challenge: Answer?
 
         public init() {}
 
@@ -128,9 +136,10 @@ public enum BrowserTurn {
                 isActive = false
                 endedOutcome = answer.outcome
                 (view, actions) = (nil, [])
-            case .codeNeeded:
+            case .codeNeeded, .approvalNeeded:
                 isActive = false
-                endedOutcome = .codeNeeded
+                challenge = answer
+                endedOutcome = answer.outcome
                 (view, actions) = (nil, [])
             case .failed, .unknown:
                 isActive = false

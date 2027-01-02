@@ -8,6 +8,7 @@ import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeOAuth
 import com.ericedouard.life.connector.MCPClient
+import com.ericedouard.life.settings.hub.SettingsPage
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.TabbedPages
 import com.ericedouard.life.toasts.Toasts
@@ -39,7 +40,6 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.ericedouard.life.settings.phone.ComputerSleep
 import com.ericedouard.life.settings.phone.SleepChoices
 import com.ericedouard.life.settings.privacy.choose
 

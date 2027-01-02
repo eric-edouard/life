@@ -1,8 +1,7 @@
 package com.ericedouard.life.settings
 
-import kotlinx.serialization.Serializable
-import com.ericedouard.life.settings.phone.ComputerSleep
 import com.ericedouard.life.settings.privacy.ProfilePart
+import kotlinx.serialization.Serializable
 
 /** One of Settings' eight areas, each with its page (`#5504`). */
 @Serializable enum class SettingsArea(
@@ -28,6 +27,18 @@ import com.ericedouard.life.settings.privacy.ProfilePart
 @Serializable enum class AiPage { Memory, Agents, SpendingLimit, Limits, Models }
 
 @Serializable enum class PrivacyPage { Sources, AboutYou, Hidden, ConnectedLives, ConnectedApps, Receipts, Diagnostics }
+
+/** A page keyed by a [SettingsPath], so subpackages can check the top page without depending on `settings.hub`. */
+interface SettingsPathOwner {
+    val path: SettingsPath
+}
+
+/** Whether this app draws the page: until it does, no row and no search leads there. */
+val SettingsPath.isBuilt: Boolean
+    get() = when (this) {
+        is SettingsPath.Phone -> page != PhonePage.PhoneBackup
+        else -> true
+    }
 
 /** A page Settings pushes. */
 @Serializable sealed interface SettingsPath {

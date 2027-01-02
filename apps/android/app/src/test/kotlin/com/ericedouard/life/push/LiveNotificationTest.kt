@@ -314,10 +314,21 @@ class LiveNotificationTest {
         assertEquals("Waiting", controller.current?.shortChip)
         assertTrue(HeyLifeWait.entries.all { it.compact.length <= 7 })
 
+        // His words wait for his tap: it says why, can be swiped off, and never goes stale.
+        val needsSend = waiting.copy(waitingOn = HeyLifeWait.NeedsSend, waitLine = "Couldn’t confirm your voice.")
+        assertTrue(controller.publish(LiveNotificationSnapshot.fromAsk("pair-live", needsSend, 2_300L, 900_000L)))
+        assertEquals("Couldn’t confirm your voice.", controller.current?.title)
+        assertEquals("Where is my umbrella", controller.current?.body)
+        assertFalse(controller.current!!.isOngoing)
+
         val answering = ask.copy(phase = SpokenAskState.Phase.Answering(42, "Looking it up"))
         assertTrue(controller.publish(LiveNotificationSnapshot.fromAsk("pair-live", answering, 3_000L, 3_100L)))
         assertEquals("On it", controller.current?.title)
         assertTrue(controller.current!!.isOngoing)
+        // Having waited for his tap never blocks the answer.
+        val answered = ask.copy(phase = SpokenAskState.Phase.Answered(42, "By the door."))
+        assertTrue(controller.publish(LiveNotificationSnapshot.fromAsk("pair-live", answered, 4_000L, 4_100L)))
+        assertEquals("Life answered", controller.current?.title)
     }
 
     @Test fun locationSwitchDefaultsOnClearsOnOffAndKeepsTheChoice() {

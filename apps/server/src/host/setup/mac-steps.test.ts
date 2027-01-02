@@ -1,10 +1,10 @@
-import { describe, expect, it, test } from "bun:test";
+import { describe, expect, it, spyOn, test } from "bun:test";
 import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { HOUR } from "../../core/clock";
 import { LIFE_STATE_DIR } from "../../core/paths";
-import { HOME } from "../../core/platform";
+import { HOME, isMac } from "../../core/platform";
 import {
   readSettings,
   SETTINGS,
@@ -19,6 +19,7 @@ import {
   SETUP_CATALOG,
 } from "../../wire/settings/mac-step-catalog";
 import { openSetupOf } from "../platform/host-platform-mac";
+import * as macAccess from "../platform/mac-access";
 import { computerScreenStepOf, readSetupSteps } from "../status/setup-steps";
 import {
   macStepStatusOf,
@@ -61,6 +62,27 @@ test("every Mac step has its words and a pane to open, and each network has an i
   ]);
 });
 
+test("send recovery opens only the Automation pane on a Mac, with no global grant status", async () => {
+  const id = "permission:automation";
+  const opened: string[] = [];
+  expect(macStepsOf().some((s) => s.id === id)).toBe(false);
+  const result = openMacSetupStep(
+    id,
+    undefined,
+    () => Promise.reject(new Error("unexpected setup prompt")),
+    (check) => {
+      opened.push(check);
+      return Promise.resolve();
+    }
+  );
+  const outcome = await result.catch((e: unknown) => {
+    if (e instanceof Error && e.message.includes("no Mac step")) return null;
+    throw e;
+  });
+  expect(outcome).toEqual(isMac ? { id, status: "unknown" } : null);
+  expect(opened).toEqual(isMac ? ["automation"] : []);
+});
+
 test("agent accounts is a step only while agents are on: before, there is nothing to set up", () => {
   const before = readSettings();
   try {
@@ -99,9 +121,11 @@ test("a Mac step opened reads waiting until its status changes, an hour at most;
   expect((await readMacStepStatuses([pair], now + HOUR)).get("pair")).toBe(
     "needed"
   );
-  await expect(openMacSetupStep("password", now, open)).rejects.toThrow(
-    "no Mac step `password`"
-  );
+  for (const id of ["password", "network:retired"]) {
+    await expect(openMacSetupStep(id, now, open)).rejects.toThrow(
+      'On the computer, open "Set up Life…" from Life\'s menu'
+    );
+  }
   expect(opened).toEqual(["pair"]);
 });
 
@@ -534,7 +558,7 @@ test("the computer's screen asks for the Mac only when it is on and can show not
 
 test("screen-words-missing-setup: Windows without text reading needs the computer's screen step only while it remembers the screen here", async () => {
   const steps = macStepsOf().filter((step) => step.id === "computer_screen");
-  const statusWith = async (screen: object, ok: boolean) =>
+  const statusWith = async (screen: object, ok?: boolean) =>
     (
       await readMacStepStatuses(
         steps,
@@ -543,7 +567,10 @@ test("screen-words-missing-setup: Windows without text reading needs the compute
         undefined,
         undefined,
         undefined,
-        () => Promise.resolve({ language: "de-DE", ok })
+        () =>
+          ok === undefined
+            ? Promise.reject(new Error("OCR unavailable"))
+            : Promise.resolve({ language: "de-DE", ok })
       )
     ).get("computer_screen");
   mkdirSync(HOME, { recursive: true });
@@ -556,6 +583,7 @@ test("screen-words-missing-setup: Windows without text reading needs the compute
   rmSync(ACCESS_STATUSES, { force: true });
   process.env.LIFE_EVENTKIT = helper;
   try {
+    expect(await statusWith({ remembersWords: true })).toBe("unknown");
     expect(await statusWith({ remembersWords: true }, false)).toBe("needed");
     expect(await statusWith({ remembersWords: true }, true)).toBe("done");
     expect(await statusWith({ remembersWords: false }, false)).toBe("done");
@@ -565,6 +593,49 @@ test("screen-words-missing-setup: Windows without text reading needs the compute
   } finally {
     delete process.env.LIFE_EVENTKIT;
     rmSync(helper, { force: true });
+    rmSync(ACCESS_STATUSES, { force: true });
+  }
+});
+
+test("a failed permission helper leaves active checks unknown even after a grant", async () => {
+  const ids = [
+    "permission:screen_recording",
+    "permission:accessibility",
+    "computer_screen",
+    "unlock",
+  ];
+  const steps = FIXED_MAC_STEPS.filter(
+    (s) => ids.includes(s.id) || s.permission === "full_disk_access"
+  );
+  const current = Settings.parse({
+    host: { screenOnPhone: true, unlockFromPhone: true },
+    sources: [],
+    todoList: { backend: "reminders" },
+  });
+  using access = spyOn(macAccess, "readAccessNow").mockRejectedValue(
+    new Error("helper unavailable")
+  );
+  using disk = spyOn(macAccess, "readFullDiskAccess").mockReturnValue(
+    "missing"
+  );
+  const check = async () => {
+    const statuses = await readMacStepStatuses(steps, 0, current);
+    for (const id of ids) expect(statuses.get(id)).toBe("unknown");
+    expect(statuses.get("permission:full_disk_access")).toBe("needed");
+  };
+  rmSync(ACCESS_STATUSES, { force: true });
+  try {
+    await check();
+    writeFileSync(
+      ACCESS_STATUSES,
+      JSON.stringify({
+        statuses: { accessibility: "done", screen_recording: "done" },
+      })
+    );
+    await check();
+    expect(access).toHaveBeenCalledTimes(2);
+    expect(disk).toHaveBeenCalledTimes(2);
+  } finally {
     rmSync(ACCESS_STATUSES, { force: true });
   }
 });
@@ -607,18 +678,21 @@ test("unlock Mac step is done when off or Accessibility is granted, and needed w
 });
 
 test("device- and feature-aware permission gating: dead TCC permissions stay done, offloaded satellite sources require no local permission, and feature permissions only demand access when enabled", async () => {
-  const helper = join(HOME, "fake-eventkit-perm-gate");
   const permSteps = macStepsOf().filter((s) => s.permission !== undefined);
-  mkdirSync(HOME, { recursive: true });
-  writeFileSync(
-    helper,
-    `#!/bin/sh\necho '${JSON.stringify({ accessibility: "missing", automation: "missing", calendars: "missing", contacts: "missing", full_disk_access: "missing", photos: "missing", reminders: "missing", screen_recording: "missing" })}'\n`
-  );
-  chmodSync(helper, 0o755);
-  process.env.LIFE_EVENTKIT = helper;
+  using access = spyOn(macAccess, "readAccessNow").mockResolvedValue({
+    statuses: {
+      accessibility: "missing",
+      automation: "missing",
+      calendars: "missing",
+      contacts: "missing",
+      full_disk_access: "missing",
+      photos: "missing",
+      reminders: "missing",
+      screen_recording: "missing",
+    },
+  });
   const prev = readSettings();
   try {
-    rmSync(ACCESS_STATUSES, { force: true });
     // Minimal config: no local FDA sources, Photos & Screen offloaded to satellite, calls/unlock/reminders off.
     const minimal = Settings.parse({
       photos: { source: "satellite" },
@@ -723,10 +797,21 @@ test("device- and feature-aware permission gating: dead TCC permissions stay don
         )
       ).get("permission:calendars")
     ).toBe("done");
+
+    const local = Settings.parse({ sources: ["photos"] });
+    const disk = async () =>
+      (await readMacStepStatuses(permSteps, undefined, local)).get(
+        "permission:full_disk_access"
+      );
+    using absent = spyOn(photosSource, "storeAbsent").mockReturnValue(true);
+    expect(await disk()).toBe("done");
+    absent.mockReturnValue(false);
+    expect(await disk()).toBe("needed");
+    access.mockResolvedValue({ statuses: {} });
+    expect(await disk()).toBe("unknown");
+    access.mockResolvedValue({ statuses: { full_disk_access: "done" } });
+    expect(await disk()).toBe("done");
   } finally {
     writeSettings(SETTINGS, prev);
-    delete process.env.LIFE_EVENTKIT;
-    rmSync(helper, { force: true });
-    rmSync(ACCESS_STATUSES, { force: true });
   }
 });

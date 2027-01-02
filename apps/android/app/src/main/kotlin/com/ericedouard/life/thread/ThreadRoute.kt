@@ -1,5 +1,7 @@
 package com.ericedouard.life.thread
 
+import com.ericedouard.life.connector.AskedFrom
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -44,23 +46,19 @@ import androidx.lifecycle.compose.currentStateAsState
 import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.answers.RequestForOwner
-import com.ericedouard.life.cards.CardPage
 import com.ericedouard.life.connection.HostMovePausedBar
 import com.ericedouard.life.onboarding.INTERVIEW_TAB
 import com.ericedouard.life.onboarding.Interview
 import com.ericedouard.life.onboarding.isInterviewing
 import com.ericedouard.life.pairing.Half
 import com.ericedouard.life.pluginchat.PluginChatRoute
-import com.ericedouard.life.settings.AgentWorkList
+import com.ericedouard.life.settings.agents.AgentWorkList
 import com.ericedouard.life.settings.AiPage
-import com.ericedouard.life.settings.privacy.BackupPage
-import com.ericedouard.life.settings.PairPage
+import com.ericedouard.life.settings.PhonePage
 import com.ericedouard.life.settings.SettingsArea
 import com.ericedouard.life.settings.SettingsMap
 import com.ericedouard.life.settings.SettingsOpening
-import com.ericedouard.life.settings.SettingsPage
 import com.ericedouard.life.settings.SettingsPath
-import com.ericedouard.life.settings.openSettings
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn
@@ -107,7 +105,9 @@ fun ThreadRoute(app: App) {
             ScrollingColumn(padding) {
                 val isUnread = Half.Life in pairing.unread
                 QuietNote(if (isUnread) pairing.unreadWords(Half.Life) else "Pair this phone with Life to see your thread.")
-                Pill(if (isUnread) "Pair again" else "Pair with Life", primary = !isUnread) { app.pages.open(PairPage) }
+                Pill(if (isUnread) "Pair again" else "Pair with Life", primary = !isUnread) {
+                    app.openSettings(SettingsOpening(listOf(SettingsPath.Phone(PhonePage.Pair))))
+                }
             }
         }
         return
@@ -333,19 +333,10 @@ internal fun SetupLineNotice(app: App) {
         SetupLineRow(line) {
             when (line) {
                 is SetupLine.Problem -> app.openFix(line.request)
-                is SetupLine.Several -> app.pages.open(SettingsPage)
+                is SetupLine.Several -> app.openSettingsHome()
                 is SetupLine.Fixed -> {}
             }
         }
-    }
-}
-
-/** A broken setup's fix, from its line, its notification or Settings; any other request opens its card (the iPhone's `openFix`). */
-internal fun App.openFix(request: RequestForOwner) {
-    when (val fix = SetupFix.of(request)) {
-        is SetupFix.Page -> openSettings(SettingsOpening(listOf(fix.path)))
-        SetupFix.Backup -> pages.open(BackupPage)
-        SetupFix.Card, null -> pages.open(CardPage(request.ref))
     }
 }
 

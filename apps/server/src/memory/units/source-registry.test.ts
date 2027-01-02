@@ -63,7 +63,7 @@ test("without a start he picked, History's words say the days each night reads",
     readFileSync(
       join(
         import.meta.dir,
-        "../../../../ios/Kit/Sources/LifeNavigation/Navigation/HistoryReach.swift"
+        "../../../../ios/Kit/Sources/LifeSettingsMeta/AI/HistoryReach.swift"
       ),
       "utf8"
     )

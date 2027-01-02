@@ -4,6 +4,30 @@ import com.ericedouard.life.settings.MacStep
 import com.ericedouard.life.settings.SettingsView
 import kotlinx.serialization.json.JsonPrimitive
 
+/** What his tap can do about speech that failed (iOS `SpeechFailureStep`). */
+internal sealed interface SpeechFailureStep {
+    /** His yes, given again, starts the install over. */
+    data object TryAgain : SpeechFailureStep
+    /** Nothing here starts it: the computer tries by itself, and his tap reads how it stands. */
+    data object CheckAgain : SpeechFailureStep
+    /** It was never installed there: the `transcription` step is. */
+    data class SetUp(val isRepair: Boolean) : SpeechFailureStep
+
+    companion object {
+        fun of(settings: SettingsView?): SpeechFailureStep {
+            val step = SpeechSetupStep.of(settings)
+            return when {
+                // A named mode is installed by the computer itself, whatever the step says of Recordings.
+                settings?.speechModels?.mode == null ->
+                    if (step is SpeechSetupStep.AtComputer) SetUp(step.isRepair) else CheckAgain
+                // Never a yes he didn’t give.
+                settings.setting("voice.speechModelsConsent")?.value == JsonPrimitive(true) -> TryAgain
+                else -> CheckAgain
+            }
+        }
+    }
+}
+
 /** The step that gives his computer its speech service (iOS `SpeechSetup`). */
 internal sealed interface SpeechSetupStep {
     /** The speech models wait for his yes, given on this phone. */

@@ -1,6 +1,7 @@
 import Foundation
 import LifeMessaging
 import LifeNavigation
+import LifeSettingsMeta
 import LifeReadState
 import LifeSettingsCore
 import LifeTransport
@@ -369,7 +370,7 @@ extension LifeStore {
         awake.id = UIApplication.shared.beginBackgroundTask(withName: "unlock") { awake.end() }
         defer { awake.end() }
         let outcome = await unlock.run(api: api, isOutOfReach: isOutOfReach, state: unlock.state(settings.value))
-        if outcome == .unlocked { await refreshSettings() }
+        if outcome == .unlocked || outcome == .alreadyOpen { await refreshSettings() }
         return outcome
     }
 

@@ -1,3 +1,5 @@
+@testable import LifeSettingsMeta
+@testable import LifeActions
 import CryptoKit
 import Foundation
 import LocalAuthentication

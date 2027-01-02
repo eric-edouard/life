@@ -11,7 +11,6 @@ import com.ericedouard.life.settings.Said
 import com.ericedouard.life.settings.Setting
 import com.ericedouard.life.settings.SettingLine
 import com.ericedouard.life.settings.SettingsAsk
-import com.ericedouard.life.settings.SettingsAskPage
 import com.ericedouard.life.settings.SettingsHeading
 import com.ericedouard.life.settings.SettingsMap
 import com.ericedouard.life.settings.SettingsView
@@ -53,5 +52,5 @@ internal fun DiagnosticsRows(app: App, view: SettingsView) {
     }
     Received(shared, "Names, messages, recordings")
     if (examples.isNotEmpty()) Said(examples.joinToString(prefix = if (examples.size == 1) "Example: " else "Examples: ") { "“$it”" })
-    Pill("Send a problem report", primary = false, Modifier.inset.padding(vertical = 12.dp)) { app.pages.open(SettingsAskPage(SettingsAsk.problemReport)) }
+    Pill("Send a problem report", primary = false, Modifier.inset.padding(vertical = 12.dp)) { app.openSettingsAsk(SettingsAsk.problemReport) }
 }

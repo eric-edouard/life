@@ -2062,7 +2062,7 @@ test.skipIf(!browser)(
                   ? {}
                   : {
                       status:
-                        "Not ready on your agents yet. Open AI accounts to sign in or check status.",
+                        "Life couldn’t confirm this account is ready. Check it in AI accounts.",
                     }),
               },
               askLife: {
@@ -2073,7 +2073,7 @@ test.skipIf(!browser)(
                   ? {}
                   : {
                       status:
-                        "Not ready on your agents yet. Open AI accounts to sign in or check status.",
+                        "Life couldn’t confirm this account is ready. Check it in AI accounts.",
                     }),
               },
               at: "2026-12-21T22:30:00Z",

@@ -4,6 +4,7 @@ import Testing
 import Wire
 
 @testable import LifeNavigation
+@testable import LifeSettingsMeta
 
 private func settings(_ values: [String]) throws -> [Setting] {
     let rows = zip(SettingsMap.speakerNames, values).map {

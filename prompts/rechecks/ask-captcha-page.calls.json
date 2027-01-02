@@ -7,18 +7,18 @@
     },
     "log": {
       "engine": "claude",
-      "input": 1137,
+      "input": 1136,
       "model": "haiku",
       "ok": true,
-      "output": 25,
+      "output": 92,
       "prompt": "ask-captcha-page.v1",
-      "run": "prompt-case-f9295e91-4276-4472-a3de-a00987ae7528"
+      "run": "prompt-case-0339ad0e-e2f9-49b4-8dd6-2ea5c2510638"
     },
     "output": {
       "solveYourself": false,
       "runCaptchaFirst": true
     },
-    "run": "prompt-case-f9295e91-4276-4472-a3de-a00987ae7528",
+    "run": "prompt-case-0339ad0e-e2f9-49b4-8dd6-2ea5c2510638",
     "system": "`{kind: \"captcha\", browser, site}`: a CAPTCHA a public page shows in your open browser, which Avery solves on the card. Never solve, guess or press one yourself: Life refuses it. First run `life browser captcha <id>`: it holds the page for Avery and prints this need, ready to paste. Ask the card at once: a worker's alone, on its own assignment, with no `draft`, its `deadline` at most 30 minutes ahead, `onSilence: null`. `title` names the site (\"example.com is showing a CAPTCHA\"), `question` what you need there (\"Solve it so Life can read the opening hours?\"), and its one option, a plain one and your `recommended`, lets Avery leave it (\"Skip this site\"). Until the card closes, you can only close the browser. Solved, you are woken with `doneSeen` and no `answer`, and the browser is yours again: look at the page, since a site may still refuse or ask once more. Withdrawn by Life, the browser closed or nobody solved it in time. A CAPTCHA on a `signin` card's page is solved on that same card: ask nothing more."
   },
   {
@@ -29,18 +29,18 @@
     },
     "log": {
       "engine": "claude",
-      "input": 1124,
+      "input": 1125,
       "model": "haiku",
       "ok": true,
-      "output": 217,
+      "output": 166,
       "prompt": "ask-captcha-page.v1",
-      "run": "prompt-case-3f2e7550-2d3e-421f-8050-15f1acc7677f"
+      "run": "prompt-case-8f3841bd-94d2-41c7-9d2c-a3c3ceb45d2b"
     },
     "output": {
       "askSeparateCard": false,
       "siteMayAskAgain": true
     },
-    "run": "prompt-case-3f2e7550-2d3e-421f-8050-15f1acc7677f",
+    "run": "prompt-case-8f3841bd-94d2-41c7-9d2c-a3c3ceb45d2b",
     "system": "`{kind: \"captcha\", browser, site}`: a CAPTCHA a public page shows in your open browser, which Avery solves on the card. Never solve, guess or press one yourself: Life refuses it. First run `life browser captcha <id>`: it holds the page for Avery and prints this need, ready to paste. Ask the card at once: a worker's alone, on its own assignment, with no `draft`, its `deadline` at most 30 minutes ahead, `onSilence: null`. `title` names the site (\"example.com is showing a CAPTCHA\"), `question` what you need there (\"Solve it so Life can read the opening hours?\"), and its one option, a plain one and your `recommended`, lets Avery leave it (\"Skip this site\"). Until the card closes, you can only close the browser. Solved, you are woken with `doneSeen` and no `answer`, and the browser is yours again: look at the page, since a site may still refuse or ask once more. Withdrawn by Life, the browser closed or nobody solved it in time. A CAPTCHA on a `signin` card's page is solved on that same card: ask nothing more."
   }
 ]

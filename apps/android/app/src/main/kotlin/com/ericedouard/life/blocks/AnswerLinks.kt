@@ -2,6 +2,7 @@ package com.ericedouard.life.blocks
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -11,39 +12,29 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
-import com.ericedouard.life.answers.AnswerRequest
-import com.ericedouard.life.answers.RequestThreadItem
-import com.ericedouard.life.answers.isDiscarded
-import com.ericedouard.life.answers.isRedoing
-import com.ericedouard.life.cards.CardRow
 import com.ericedouard.life.cards.cardPage
-import com.ericedouard.life.cards.copyCardTitle
-import com.ericedouard.life.cards.hisClock
-import com.ericedouard.life.cards.rowLongPressLaterEffect
 import com.ericedouard.life.evidence.Evidence
 import com.ericedouard.life.evidence.EvidencePage
-import com.ericedouard.life.matters.MatterRow
-import com.ericedouard.life.matters.Matters
 import com.ericedouard.life.pageOf
 import com.ericedouard.life.sealedpage.SealedVisualView
+import com.ericedouard.life.settings.PhonePage
+import com.ericedouard.life.settings.SettingLine
+import com.ericedouard.life.settings.SettingsOpening
+import com.ericedouard.life.settings.SettingsPath
+import com.ericedouard.life.settings.SettingsRow
 import com.ericedouard.life.shell.LinkAction
-import com.ericedouard.life.thread.GroupedThreadRequestRow
-import com.ericedouard.life.thread.RequestSettles
-import com.ericedouard.life.thread.ThreadRequestPresentation
-import com.ericedouard.life.thread.ThreadRequestVolume
-import com.ericedouard.life.thread.isDrawnInline
 import com.ericedouard.life.ui.LocalOpenLink
 import com.ericedouard.life.ui.MarkdownWords
 import com.ericedouard.life.ui.Panel
-import com.ericedouard.life.ui.QuietNote
-import com.ericedouard.life.voice.VoicesPage
-import com.ericedouard.life.voice.VoicesRow
-import com.ericedouard.life.voice.openVoiceRefs
-import java.time.Instant
+
+/** Provided by `MainActivity` so `blocks/` can render inline thread request lists without importing `thread/`. */
+val LocalItemsBlock = staticCompositionLocalOf<@Composable (App, List<String>) -> Unit> {
+    error("MainActivity provides LocalItemsBlock")
+}
 
 /** The ref of a link to a record, which has no page of its own but Life's words for it; null for any other link. */
 internal fun recordOf(link: String): String? {
@@ -107,104 +98,70 @@ fun SealedVisualBlock(app: App, visual: LifeBlock.Visual) = WithInPlaceLinks(app
     )
 }
 
-/** Cards and matters Life lists, in its order, each once: inline-safe requests render through [GroupedThreadRequestRow]
- * planned by [ThreadRequestVolume.plan], matching iOS `CardList.swift` and `ThreadScreen.kt`. */
+/** Cards and matters Life lists, in its order, each once. */
 @Composable
-internal fun ItemsBlock(app: App, refs: List<String>) {
-    val page = app.thread.page
-    val context = LocalContext.current
-    val clock = hisClock()
-    val gone by app.discards.gone.collectAsStateWithLifecycle()
-    val queued by app.store.answers.queued.collectAsStateWithLifecycle()
-    val states by app.store.answers.states.collectAsStateWithLifecycle()
-    val savingRefs by app.store.answers.savingRefs.collectAsStateWithLifecycle()
-    val queuedRefs = remember(queued) { queued.mapTo(mutableSetOf()) { it.request.ref } }
-    val voiceCount = openVoiceRefs(page?.cards.orEmpty(), queuedRefs).size
-    // Fold individual VOICE card refs into the single "voices" row (matching iOS `CardRow.swift:25`).
-    val folded = refs.map { ref ->
-        val card = page?.card(ref)
-        if (card?.card?.group == com.ericedouard.life.answers.RequestForOwnerGroup.VOICE) "voices" else ref
-    }
-    val listed = folded.distinct().filter {
-        (it == "voices" && voiceCount > 0) || page?.card(it) != null || Matters.hasPage(it)
-    }
-    LaunchedEffect(listed, page) {
-        for (ref in listed) if (ref != "voices" && page?.card(ref) == null && app.matters[ref] == null) app.matters.read(ref)
-    }
-    if (listed.isEmpty()) return QuietNote("What Life lists here isn’t on this phone.")
+internal fun ItemsBlock(app: App, refs: List<String>) = LocalItemsBlock.current(app, refs)
 
-    val nowInstant = remember(listed, queuedRefs) { Instant.now() }
-    val volumeByRef = remember(listed, page, queuedRefs, gone) {
-        val items = mutableListOf<ThreadRequestVolume.Item>()
-        var otherRows = 0
-        for (ref in listed) {
-            val liveRef = page?.let { RequestThreadItem.latestRef(ref, it::card) } ?: ref
-            val card = page?.card(liveRef) ?: page?.card(ref)
-            if (card != null) {
-                val presentation = ThreadRequestPresentation.evaluate(
-                    ask = card,
-                    latestRef = liveRef,
-                    isWithdrawn = card.closed?.withdrawn != null,
-                    isQueued = card.ref in queuedRefs,
-                    isDiscarded = card.isDiscarded(gone),
-                )
-                items += ThreadRequestVolume.Item(ask = card, presentation = presentation)
-            } else {
-                otherRows += 1
+/** Resolved destination for one key inside a `life:settings` answer block (matches Swift's `SettingsPlace`). */
+internal sealed interface SettingsBlockItem {
+    data class Phone(val page: PhonePage) : SettingsBlockItem
+    data class SettingKey(val key: String) : SettingsBlockItem
+
+    companion object {
+        fun resolve(keys: List<String>?): List<SettingsBlockItem> =
+            keys.orEmpty().mapNotNull { raw ->
+                val key = raw.trim().ifEmpty { return@mapNotNull null }
+                val phone = PhonePage.entries.firstOrNull { it.id == key }
+                if (phone != null) Phone(phone) else SettingKey(key)
             }
+
+        fun titleOf(page: PhonePage): String = when (page) {
+            PhonePage.Permissions -> "Permissions"
+            PhonePage.Connection -> "Connection"
+            PhonePage.Diagnostics -> "Diagnostics"
+            PhonePage.PhoneBackup -> "Backup"
+            PhonePage.Pair -> "Pair with your computer"
         }
-        ThreadRequestVolume.plan(items = items, otherRowsCount = otherRows, isIndependentRun = false)
-            .associateBy { it.ref }
     }
-    // Primary cream verb pill applies only when exactly one open request is present (excluding settled cards and matters).
-    val openCount = listed.count { ref ->
-        ref == "voices" || (page?.card(RequestThreadItem.latestRef(ref, page::card)) ?: page?.card(ref))?.isAnswerable == true
+}
+
+/**
+ * Ask Life's inline settings block (`SettingsAnswerBlock.swift`, row A095): renders each setting named in `keys`
+ * with `SettingLine` (editable switches in place, value/detail and tap-to-open otherwise), resolves phone-only
+ * `PhonePage` keys to rows that open them, or shows a row to Settings when `keys` is empty/null.
+ */
+@Composable
+internal fun SettingsAnswerBlock(
+    app: App,
+    block: LifeBlock.Settings,
+    modifier: Modifier = Modifier,
+) {
+    val model = app.store.settingsModel
+    val view = model.view
+
+    LaunchedEffect(view == null) {
+        if (view == null) model.refresh()
     }
-    val isSoloOpen = openCount == 1
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (ref in listed) {
-            if (ref == "voices") {
-                VoicesRow(voiceCount, isSoloOpen = isSoloOpen) { app.pages.open(VoicesPage()) }
-                continue
-            }
-            // An ending check goes by its matter's ref: held, it is the card.
-            val liveRef = page?.let { RequestThreadItem.latestRef(ref, it::card) } ?: ref
-            val card = page?.card(liveRef) ?: page?.card(ref)
-            if (card != null) {
-                val planned = volumeByRef[card.ref]
-                val isBusy = states[card.ref]?.isRunning == true ||
-                    card.ref in queuedRefs ||
-                    card.ref in savingRefs ||
-                    card.card?.isRedoing == true
-                val later = rowLongPressLaterEffect(card, isQueued = card.ref in queuedRefs, now = nowInstant, clock = clock)
-                RequestSettles(card to planned, { (shown, plan) -> shown.isDrawnInline(plan) }) { (shown, plan) ->
-                    if (plan != null && shown.isDrawnInline(plan)) {
-                        GroupedThreadRequestRow(
-                            app = app,
-                            ask = shown,
-                            presentation = plan.presentation,
-                            plannedMode = plan.mode,
-                            isBusy = isBusy,
-                            laterEffect = later,
-                            onDismiss = null,
-                            isSoloOpen = isSoloOpen,
-                            isSentOnRecord = card.closed?.sent != null,
-                        )
-                    } else {
-                        CardRow(
-                            shown,
-                            app.store.answers,
-                            shown.isDiscarded(gone),
-                            laterEffect = later,
-                            onLater = if (later != null) ({ app.thread.answers.tell(AnswerRequest.later(shown.ref)) }) else null,
-                            onCopyTitle = { title -> copyCardTitle(context, title) { app.toasts.say("Copied") } },
-                            verb = if (shown.isAnswerable) ThreadRequestPresentation.verb(shown, ThreadRequestPresentation.Row) else null,
-                            isSoloOpen = isSoloOpen,
-                        ) { app.pages.open(app.cardPage(ref)) }
+
+    val items = remember(block.keys) { SettingsBlockItem.resolve(block.keys) }
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (items.isEmpty()) {
+            SettingsRow("Settings") { app.openSettingsHome() }
+        } else {
+            items.forEach { item ->
+                when (item) {
+                    is SettingsBlockItem.Phone -> {
+                        SettingsRow(SettingsBlockItem.titleOf(item.page)) {
+                            app.openSettings(SettingsOpening(listOf(SettingsPath.Phone(item.page))))
+                        }
+                    }
+                    is SettingsBlockItem.SettingKey -> {
+                        val setting = view?.setting(item.key)
+                        if (setting != null && view != null) {
+                            SettingLine(app, view, setting)
+                        }
                     }
                 }
-            } else {
-                MatterRow(app, ref, app.matters[ref]?.name)
             }
         }
     }

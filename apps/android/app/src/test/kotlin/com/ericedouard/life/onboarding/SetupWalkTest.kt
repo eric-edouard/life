@@ -3,7 +3,7 @@ package com.ericedouard.life.onboarding
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.settings.Integration
 import com.ericedouard.life.settings.ListedSetupStep
-import com.ericedouard.life.settings.phone.MyConversationsNeeds
+import com.ericedouard.life.settings.MyConversationsNeeds
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -32,10 +32,11 @@ class SetupWalkTest {
         state: String,
         setup: String? = null,
         isAllowed: Boolean = true,
+        isUnread: Boolean = false,
     ): Integration {
         val group = if (id.startsWith("network:")) "messaging" else "sources"
         val setupField = setup?.let { ""","setup":"$it"""" }.orEmpty()
-        val json = """{"id":"$id","name":"$id","icon":"x","privacy":"p","group":"$group","state":"$state","requirements":[{"kind":"permission","check":"full_disk_access","done":$isAllowed}]$setupField}"""
+        val json = """{"id":"$id","name":"$id","icon":"x","privacy":"p","group":"$group","state":"$state","requirements":[{"kind":"permission","check":"full_disk_access","done":$isAllowed,"isUnread":$isUnread}]$setupField}"""
         return LifeAPI.json.decodeFromString(json)
     }
 
@@ -248,6 +249,8 @@ class SetupWalkTest {
         val one = listOf(integration("source:notes", "connecting"), integration("source:imessage", "off"))
         assertEquals(SetupWalk.Standing.Lit, walk(steps(), one).standing(SetupPage.Past))
         assertEquals(SetupWalk.Standing.Lit, walk(steps(), listOf(integration("source:notes", "off", isAllowed = false))).standing(SetupPage.Past))
+        val unread = listOf(integration("source:notes", "off", isAllowed = false, isUnread = true))
+        assertEquals(emptyList<Integration>(), walk(steps(), unread).offeredSources)
     }
 
     @Test fun anUnreadListDoesNotBlockPhoneSetup() {

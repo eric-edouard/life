@@ -1,5 +1,15 @@
 import { expect, test } from "bun:test";
+import {
+  chmodSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
+import { WINDOWS } from "../../core/platform";
 import type { OpExecResult, OpRunner } from "./one-password-op";
 import {
   checkOnePasswordSignIn,
@@ -83,3 +93,22 @@ test("a delayed Connect never reinstalls credentials after Disconnect or a newer
     await disconnectOnePassword({ runner });
   }
 });
+
+test.skipIf(WINDOWS)(
+  "1Password refuses linked and shared connections without rewriting them",
+  () => {
+    const dir = mkdtempSync(join(tmpdir(), "life-vault-"));
+    try {
+      const file = join(dir, "connection");
+      writeFileSync(file, JSON.stringify(CONNECTION), { mode: 0o600 });
+      expect(readOnePasswordConnection(file)).toEqual(CONNECTION);
+      const link = join(dir, "link");
+      symlinkSync(file, link);
+      expect(readOnePasswordConnection(link)).toBeUndefined();
+      chmodSync(file, 0o644);
+      expect(readOnePasswordConnection(file)).toBeUndefined();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+);

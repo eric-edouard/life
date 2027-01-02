@@ -284,6 +284,22 @@ const readWithKept = async (
   }
 };
 
+/** Availability only. No account labels, browser lease, request to the site or claim that cookies still work. */
+export async function checkKeptSite(
+  { assignment, checkKept }: { assignment: string; checkKept: string },
+  deps: KeptReadDeps = {}
+) {
+  const url = new URL(checkKept);
+  if (url.protocol !== "https:" || url.username || url.password)
+    throw notDone("Give an HTTPS address without credentials.");
+  await refuseKeptUse(assignment, url.origin, deps);
+  const profiles = await (deps.store ?? keptProfiles).list();
+  await refuseKeptUse(assignment, url.origin, deps);
+  return {
+    kept: profiles.some((p) => p.state === "active" && p.origin === url.origin),
+  };
+}
+
 /** A worker's read of a site he is kept signed in to, with no card: one page (`open`) or one file (`save`) of it. */
 const readKeptSite = async (
   read: KeptRead,

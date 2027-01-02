@@ -5,8 +5,8 @@ import com.ericedouard.life.messaging.changeCodeSaves
 import com.ericedouard.life.messaging.CodeSaves
 import okhttp3.ResponseBody.Companion.toResponseBody
 import okhttp3.MediaType.Companion.toMediaType
-import com.ericedouard.life.PairLink
-import com.ericedouard.life.LifePairing
+import com.ericedouard.life.maclink.PairLink
+import com.ericedouard.life.maclink.LifePairing
 import com.ericedouard.life.answers.ActionFailure
 import com.ericedouard.life.answers.CallError
 import com.ericedouard.life.connector.FakeLife.Companion.answer

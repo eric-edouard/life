@@ -1,5 +1,9 @@
 package com.ericedouard.life.settings.phone
 
+import com.ericedouard.life.settings.ComputerSleep
+
+import com.ericedouard.life.settings.SettingsReminders
+
 import com.ericedouard.life.connector.OutOfReachReason
 import com.ericedouard.life.settings.SettingsPlace
 import android.content.res.Configuration
@@ -75,8 +79,7 @@ import com.ericedouard.life.screen.ComputerScreenPage
 import com.ericedouard.life.screen.readComputerStill
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.Tab
-import com.ericedouard.life.thread.AskedFrom
-import com.ericedouard.life.thread.Jump
+import com.ericedouard.life.connector.AskedFrom
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.heading
@@ -93,14 +96,13 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import com.ericedouard.life.settings.AreYouSure
-import com.ericedouard.life.settings.AreaRows
 import com.ericedouard.life.settings.AskForChange
 import com.ericedouard.life.settings.privacy.AssistantAddress
 import com.ericedouard.life.settings.ChoiceRow
 import com.ericedouard.life.settings.Landing
 import com.ericedouard.life.settings.MacStep
 import com.ericedouard.life.settings.OnComputer
-import com.ericedouard.life.settings.PairPage
+import com.ericedouard.life.settings.PhonePage
 import com.ericedouard.life.settings.RemindAgain
 import com.ericedouard.life.settings.Said
 import com.ericedouard.life.settings.Setting
@@ -114,8 +116,9 @@ import com.ericedouard.life.settings.SettingsFrame
 import com.ericedouard.life.settings.SettingsHeading
 import com.ericedouard.life.settings.SettingsMap
 import com.ericedouard.life.settings.SettingsModel
+import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPath
-import com.ericedouard.life.settings.SettingsPathPage
+import com.ericedouard.life.settings.SettingsPathOwner
 import com.ericedouard.life.settings.SettingsRow
 import com.ericedouard.life.settings.SettingsView
 import com.ericedouard.life.settings.SkipSetupStep
@@ -212,7 +215,7 @@ data class ComputerState(
 
 /** His computer: how it is, live JPEG still thumbnail, unlocking and putting it to sleep, then its settings. */
 @Composable
-internal fun ComputerArea(app: App) {
+internal fun ComputerArea(app: App, areaRows: @Composable (SettingsView) -> Unit) {
     val state = app.computerState
     val lifecycleOwner = LocalLifecycleOwner.current
     val pairingStatus by app.store.pairing.status.collectAsStateWithLifecycle()
@@ -225,7 +228,7 @@ internal fun ComputerArea(app: App) {
     LaunchedEffect(isLandscape) {
         val rotatedSideways = isLandscape && !previousLandscape
         previousLandscape = isLandscape
-        val isTop = app.pages.top.page == SettingsPathPage(SettingsPath.Area(SettingsArea.Computer))
+        val isTop = (app.pages.top.page as? SettingsPathOwner)?.path == SettingsPath.Area(SettingsArea.Computer)
         val isScreenOn = app.store.settingsModel.view?.setting(SettingsMap.SCREEN_ON_PHONE)?.value?.isOn == true
         if (rotatedSideways && isTop && state.power == ComputerState.Power.Awake && state.isLocked == false && isScreenOn) {
             app.pages.open(ComputerScreenPage())
@@ -296,7 +299,7 @@ internal fun ComputerArea(app: App) {
         view.speechModels?.let {
             SpeechModelsRow(it, isEnabled = app.isLifeReached != false) { app.pages.open(SpeechModelsPage) }
         }
-        AreaRows(app, view, SettingsArea.Computer)
+        areaRows(view)
     }
 }
 
@@ -412,7 +415,7 @@ private fun ComputerLoadRow(app: App) {
                                     onClick = {
                                         menuOpen = false
                                         if (app.thread.ask(action.prompt, AskedFrom(open = "settings/computer", tab = "settings")) != null) {
-                                            app.thread.go(Jump.Target.Bottom)
+                                            app.thread.goToBottom()
                                             app.pages.closeAll(Tab.Life)
                                         }
                                     },
@@ -467,216 +470,6 @@ private fun SleepNow(app: App) {
     }
 }
 
-/** The computer: faithful laptop, Mac mini + screen, or headless Mac mini, with open/shut lid, pause bars, lock, or live still. */
-@Composable
-internal fun LaptopPicture(
-    state: ComputerState,
-    still: ImageBitmap? = null,
-    hostComputer: SettingsView.HostComputer? = null,
-    showMark: Boolean = true,
-    isPaused: Boolean = false,
-    onOpenScreen: (() -> Unit)? = null,
-) {
-    val brand = Brand.current
-    val mark = painterResource(R.drawable.ic_mark)
-    val isMini = hostComputer?.shape == "mini"
-    val isHeadless = isMini && hostComputer?.hasScreen == false
-    val clickable = if (onOpenScreen != null) {
-        Modifier
-            .clickable(role = Role.Button, onClick = onOpenScreen)
-            .semantics { contentDescription = "See my computer" }
-    } else Modifier
-
-    Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), Alignment.Center) {
-        Box(
-            Modifier
-                .widthIn(max = 240.dp)
-                .fillMaxWidth()
-                .aspectRatio(200f / 132f)
-                .then(clickable),
-            contentAlignment = Alignment.TopCenter,
-        ) {
-            Canvas(Modifier.fillMaxSize()) {
-                val unit = size.width / 200f
-                fun bar(x: Float, y: Float, width: Float, height: Float, radius: Float, color: Color) =
-                    drawRoundRect(color, Offset(x * unit, y * unit), Size(width * unit, height * unit), CornerRadius(radius * unit))
-                val isAwake = state.power == ComputerState.Power.Awake
-                val isAsleep = state.power == ComputerState.Power.Asleep
-                val frameColor = brand.ink.copy(alpha = if (isAsleep) 0.14f else 0.22f).compositeOver(brand.page)
-
-                if (isHeadless) {
-                    // Headless Mac mini: compact body alone + status LED (never a screen or closed lid).
-                    bar(28f, 50f, 144f, 54f, 14f, frameColor)
-                    if (isAwake && !isPaused) {
-                        drawCircle(brand.ink.copy(alpha = 0.85f), 4.5f * unit, Offset(152f * unit, 84f * unit))
-                    }
-                    return@Canvas
-                }
-
-                if (isMini) {
-                    // Mac mini + display (screen + stand + mini box beside corner).
-                    bar(86f, 104f, 28f, 22f, 0f, brand.tint)
-                    bar(62f, 124f, 76f, 6f, 3f, brand.tint)
-                    bar(8f, 0f, 184f, 112f, 10f, frameColor)
-                    bar(15f, 7f, 170f, 98f, 5f, if (isAsleep) Color.Black else if (isAwake) brand.page else brand.card)
-                    bar(142f, 104f, 54f, 26f, 7f, frameColor)
-                    if (isAwake && !isPaused) {
-                        drawCircle(brand.ink.copy(alpha = 0.85f), 2.8f * unit, Offset(184f * unit, 118f * unit))
-                    }
-                } else {
-                    // Laptop: lid shuts when asleep/offline (Pick #1).
-                    if (isAsleep) {
-                        bar(18f, 100f, 164f, 12f, 5f, frameColor)
-                        bar(0f, 114f, 200f, 16f, 8f, brand.tint)
-                        return@Canvas
-                    }
-                    bar(18f, 0f, 164f, 112f, 11f, frameColor)
-                    bar(25f, 7f, 150f, 98f, 5f, if (isAwake) brand.page else brand.card)
-                    bar(0f, 114f, 200f, 16f, 8f, brand.tint)
-                }
-
-                if (isAsleep) return@Canvas
-                if (isPaused) {
-                    // Pick #3: two calm bars mean paused.
-                    bar(90f, 40f, 7f, 32f, 3f, brand.muted)
-                    bar(103f, 40f, 7f, 32f, 3f, brand.muted)
-                    return@Canvas
-                }
-                if (!isAwake) {
-                    // Unknown: quiet dot in center, never claims awake or asleep.
-                    drawCircle(brand.muted.copy(alpha = 0.45f), 5f * unit, Offset(100f * unit, 56f * unit))
-                    return@Canvas
-                }
-                if (still != null && state.isLocked != true) {
-                    val bx = (if (isMini) 15f else 25f) * unit
-                    val by = 7f * unit
-                    val bw = (if (isMini) 170f else 150f) * unit
-                    val bh = 98f * unit
-                    val bezel = Path().apply {
-                        addRoundRect(RoundRect(bx, by, bx + bw, by + bh, CornerRadius(5f * unit)))
-                    }
-                    clipPath(bezel) {
-                        drawRect(Color.Black, Offset(bx, by), Size(bw, bh))
-                        val scale = minOf(bw / still.width.toFloat(), bh / still.height.toFloat())
-                        val dw = (still.width * scale).roundToInt().coerceAtLeast(1)
-                        val dh = (still.height * scale).roundToInt().coerceAtLeast(1)
-                        val dx = (bx + (bw - dw) / 2f).roundToInt()
-                        val dy = (by + (bh - dh) / 2f).roundToInt()
-                        drawImage(image = still, dstOffset = IntOffset(dx, dy), dstSize = IntSize(dw, dh))
-                    }
-                } else {
-                    if (state.isLocked == true) {
-                        bar(84f, 53f, 32f, 26f, 6f, brand.ink)
-                        drawArc(
-                            brand.ink, startAngle = 180f, sweepAngle = 180f, useCenter = false, topLeft = Offset(90f * unit, 38f * unit),
-                            size = Size(20f * unit, 30f * unit), style = Stroke(width = 5f * unit),
-                        )
-                    } else if (showMark) {
-                        translate(left = 76f * unit, top = 32f * unit) {
-                            with(mark) { draw(Size(48f * unit, 48f * unit), colorFilter = ColorFilter.tint(brand.ink)) }
-                        }
-                    }
-                    state.battery?.let { pct ->
-                        val clamped = pct.coerceIn(0, 100)
-                        val fill = if (clamped < 20) brand.flag else brand.ink
-                        drawRoundRect(
-                            brand.muted, Offset(141f * unit, 14f * unit), Size(24f * unit, 11f * unit),
-                            CornerRadius(2.5f * unit), style = Stroke(width = 1.6f * unit),
-                        )
-                        bar(166f, 17f, 2.5f, 5f, 1f, brand.muted)
-                        val inner = (20f * clamped / 100f).coerceAtLeast(2f)
-                        bar(143f, 16f, inner, 7f, 1.5f, fill)
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** When his computer may sleep: his two switches read as one choice, and what holds now. */
-data class ComputerSleep(
-    /** Null when Life couldn't read it. */
-    val choice: Choice?,
-    val power: SettingsView.HostPower? = null,
-    val isWaiting: Boolean = false,
-    /** What the computer does now against his choice, in words. */
-    val exception: String? = null,
-) {
-    /** `asleep`: the hours of a made-up day it sleeps. */
-    enum class Choice(val title: String, val asleep: Set<Int>) {
-        Never("Never", emptySet()),
-        WhenIdle("When no agent works", (1..5).toSet()),
-        System("System default", (0..6).toSet() + setOf(13, 14, 23)),
-    }
-
-    val isPluggedInOnly: Boolean get() = power?.isPluggedInOnly == true
-    val line: String? get() = when {
-        power?.state == "stillHeld" -> "Sleep is still disabled"
-        choice == Choice.Never && isPluggedInOnly -> "Awake while plugged in"
-        else -> choice?.title
-    }
-
-    companion object {
-        fun of(view: SettingsView, shown: (Setting) -> JsonElement?): ComputerSleep {
-            fun isOn(key: String): Boolean? = view.setting(key)?.let { setting -> shown(setting)?.takeIf(setting::isKnown)?.isOn }
-            val never = isOn(SettingsMap.NEVER_SLEEP) ?: return ComputerSleep(null)
-            // A computer without this setting sleeps as its system says; one that couldn't read it is not guessed at.
-            val keep = if (view.setting(SettingsMap.KEEP_AWAKE) == null) false else isOn(SettingsMap.KEEP_AWAKE)
-            val power = view.hostPower
-            return ComputerSleep(
-                choice = when {
-                    never -> Choice.Never
-                    keep == null -> null
-                    keep -> Choice.WhenIdle
-                    else -> Choice.System
-                },
-                power = power,
-                isWaiting = view.macStep("power")?.status == MacStep.Status.Waiting,
-                exception = when (power?.state) {
-                    "battery" -> "The battery is low, so it can sleep for now."
-                    "heat" -> "It’s too hot, so it can sleep for now."
-                    "stillHeld" -> "Sleep is still disabled. Check before closing the lid."
-                    "unplugged" -> "Life lets your computer sleep until it detects power."
-                    "on" -> if (power.isHeld) null else "Life hasn’t confirmed that the computer will stay awake."
-                    "pluggedIn", null -> null
-                    else -> if (power.isHeld) "Another app keeps it awake now." else null
-                },
-            )
-        }
-    }
-}
-
-/** His choice of when the computer sleeps, on its way: it stands for two switches, so one goes at a time and a tap on
- * another meanwhile does nothing. In the app's scope: leaving the page never leaves it half done. */
-class SleepChoices(private val model: SettingsModel, private val scope: CoroutineScope) {
-    var pending by mutableStateOf<ComputerSleep.Choice?>(null)
-        private set
-
-    fun choose(choice: ComputerSleep.Choice) {
-        val view = model.view ?: return
-        val never = view.setting(SettingsMap.NEVER_SLEEP) ?: return
-        if (pending != null || choice == ComputerSleep.of(view, model::shown).choice) return
-        val isNever = JsonPrimitive(choice == ComputerSleep.Choice.Never)
-        fun send(confirmed: Boolean) {
-            pending = choice
-            val picks = model.picksOf(SettingsMap.KEEP_AWAKE)
-            scope.launch {
-                try {
-                    if (model.shown(never) != isNever && model.sent(never, isNever, confirmed) != SettingSave.Saved) return@launch
-                    if (choice == ComputerSleep.Choice.Never) return@launch
-                    // From the read after the first change, of the same Life. His own tap on this switch meanwhile stands.
-                    val keep = model.view?.setting(SettingsMap.KEEP_AWAKE)?.takeIf { it.readFrom == never.readFrom } ?: return@launch
-                    val isKept = JsonPrimitive(choice == ComputerSleep.Choice.WhenIdle)
-                    if (model.picksOf(keep.key) == picks && model.shown(keep) != isKept) model.sent(keep, isKept, confirmed = false)
-                } finally {
-                    pending = null
-                }
-            }
-        }
-        if (model.shown(never) == isNever) send(confirmed = false) else model.asking(never, isNever, ::send)
-    }
-}
-
 @Composable
 internal fun SleepRows(app: App, view: SettingsView) {
     val model = app.store.settingsModel
@@ -716,31 +509,6 @@ internal fun SleepRows(app: App, view: SettingsView) {
     view.setting(SettingsMap.KEEP_AWAKE)?.let {
         val covered = sleep.choice == ComputerSleep.Choice.Never && !sleep.isPluggedInOnly && sleep.exception == null
         SettingLine(app, view, it, if (covered) "Already covered by Keep awake" else null)
-    }
-}
-
-/** A made-up day in 24 bars, the hours asleep low and grey. */
-@Composable
-private fun DayExample(choice: ComputerSleep.Choice) {
-    val brand = Brand.current
-    Column(Modifier.inset.padding(vertical = 16.dp), Arrangement.spacedBy(8.dp)) {
-        BasicText("Example", style = small(brand.muted))
-        BasicText("Available ${24 - choice.asleep.size} of 24 hours", style = heading(brand.ink))
-        Row(Modifier.fillMaxWidth().height(56.dp), Arrangement.spacedBy(3.dp), Alignment.Bottom) {
-            repeat(24) { hour ->
-                val isAsleep = hour in choice.asleep
-                Box(
-                    Modifier.weight(1f).height(if (isAsleep) 8.dp else 56.dp)
-                        .background(if (isAsleep) brand.tint else brand.ink, RoundedCornerShape(3.dp)),
-                )
-            }
-        }
-        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-            listOf("Midnight", "Noon", "Midnight").forEach { BasicText(it, style = small(brand.muted)) }
-        }
-        if (choice != ComputerSleep.Choice.Never) {
-            BasicText("While asleep, Life can’t listen, answer or remind you.", style = small(brand.muted))
-        }
     }
 }
 
@@ -789,7 +557,7 @@ internal fun ConnectionContent(app: App) {
                     onRefreshSettings = app::refreshSettings,
                 )
             }
-            SettingsRow("Pairing", "What this phone is paired with") { app.pages.open(PairPage) }
+            SettingsRow("Pairing", "What this phone is paired with") { app.openSettings(SettingsOpening(listOf(SettingsPath.Phone(PhonePage.Pair)))) }
             model.view?.let { ConnectionSettings(app, it) }
         }
     }
@@ -811,8 +579,7 @@ internal data object SpeechModelsPage : SettingsPlace {
         PageFrame(app, "Speech") { padding ->
             SpeechModelsContent(
                 padding = padding,
-                model = app.store.settingsModel,
-                isReached = app.isLifeReached != false,
+                app = app,
                 onClose = { app.pages.back() },
             )
         }
@@ -842,7 +609,7 @@ internal class ComputerSpeechSetup(private val app: App) : SpeechSetup {
                 containerColor = Brand.current.page,
             ) {
                 Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 8.dp).padding(bottom = 28.dp)) {
-                    SpeechModelsBody(model, isReached = app.isLifeReached != false, onClose = close)
+                    SpeechModelsBody(app, onClose = close)
                 }
             }
         }

@@ -1,5 +1,8 @@
 package com.ericedouard.life.messaging
 
+import com.ericedouard.life.cards.AsideLine
+import com.ericedouard.life.cards.DraftAside
+
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth

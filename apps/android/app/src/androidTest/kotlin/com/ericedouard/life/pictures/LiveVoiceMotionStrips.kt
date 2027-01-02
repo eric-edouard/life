@@ -33,7 +33,7 @@ import com.ericedouard.life.livevoice.LiveVoiceBar
 import com.ericedouard.life.livevoice.LiveVoiceInfo
 import com.ericedouard.life.livevoice.LiveVoiceState
 import com.ericedouard.life.thread.AskField
-import com.ericedouard.life.thread.AskedFrom
+import com.ericedouard.life.connector.AskedFrom
 import com.ericedouard.life.thread.THREAD_TAB
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Design

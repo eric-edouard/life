@@ -9,8 +9,9 @@ public enum DraftBarState: Sendable, Equatable {
     case suggesting
     /// Every answer; `failure` says why his last tap that sends nothing didn't go.
     case open(failure: String?)
-    /// Nothing went: why, and Try again in Send's place.
-    case notSent(String)
+    /// Nothing went: why, and Try again in Send's place. `googleAddress`: the account Google refused, to sign in to first.
+    /// `automationTarget`: the Mac app Life must be allowed to use first.
+    case notSent(String, googleAddress: String? = nil, automationTarget: AnswerResult.AutomationTarget? = nil)
     /// Some messages went and the rest surely did not: says how far it went. Only the open remainder card offers Send.
     case partlySent(String, canSend: Bool = false)
     /// Life changes its words: the old ones stand until then.
@@ -70,7 +71,11 @@ public enum DraftBarState: Sendable, Equatable {
                 // Someone wrote first: the card says who (`blockedBy`), with every answer.
                 if isSend, failure.wrote != nil, failure.stopped == nil { return .open(failure: nil) }
                 // The same tap could not work (the draft changed): why, over every answer, as for Life's own record.
-                return isSend && failure.canTryAgain ? .notSent(failure.reason) : .open(failure: failure.reason)
+                guard isSend, failure.canTryAgain else { return .open(failure: failure.reason) }
+                guard isAnswerable else { return .notSent(failure.reason) }
+                return .notSent(
+                    failure.reason, googleAddress: failure.googleAddress,
+                    automationTarget: failure.automationTarget?.known)
             }
         }
         if let scheduledFor { return .scheduled(at: scheduledFor) }
@@ -79,7 +84,9 @@ public enum DraftBarState: Sendable, Equatable {
         if let stopLine { return .partlySent(stopLine, canSend: true) }
         if isRedrafting { return .redrafting }
         guard let notSent, notSent.wrote == nil else { return .open(failure: nil) }
-        return notSent.canRetry ? .notSent(notSent.line) : .open(failure: notSent.line)
+        guard notSent.canRetry else { return .open(failure: notSent.line) }
+        return .notSent(
+            notSent.line, googleAddress: notSent.googleAddress, automationTarget: notSent.automationTarget?.known)
     }
 
     /// What the row under the draft offers, in order.

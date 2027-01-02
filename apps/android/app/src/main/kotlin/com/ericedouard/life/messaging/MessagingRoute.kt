@@ -12,12 +12,11 @@ import com.ericedouard.life.answers.NetworkName
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.cards.CardPage
 import com.ericedouard.life.search.SearchField
-import com.ericedouard.life.settings.phone.PhoneSettings
-import com.ericedouard.life.settings.PairPage
+import com.ericedouard.life.settings.PhoneSettings
 import com.ericedouard.life.settings.SettingSave
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPath
-import com.ericedouard.life.settings.openSettings
+import com.ericedouard.life.settings.hub.PairPage
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.Tab

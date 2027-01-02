@@ -2742,10 +2742,10 @@
     "ruling": "Owner ruling 18 Dec 2026, \"Old agents are nuked\": tool-result rewriting had no runtime caller on the embedded T3 and was removed."
   },
   {
-    "after": ["sha256:d1db9b28d6c4b667"],
+    "after": ["sha256:b5f64cdb5057ac5b"],
     "before": ["sha256:2a4402a4cc002d50"],
     "key": "tool:read_integrations",
-    "ruling": "Owner authorized the reviewed #4458 repair on 21 Dec 2026. Shorter setup summary for the tool list. The full page and permissions are unchanged. The owner said yes on 23 Dec 2026 (\"Yes to all six decisions\"): the credits requirement names `isUnread`, a balance that couldn’t be read (#4778). Approved by the Unblocker (thread 3e4de0be) under the owner's delegation of 23 Dec 2026 (\"Feel free to make recommended decisions on my behalf\"), not the owner's own ruling (#4930): `howFarBack` choices show no price while a source just turned on is still counted. Undo: restore the old help text and drop this part. Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes. The owner requested setup recovery on 2 Jan 2027 (plan/2027-01-02-setup-recovery.md). Distinguish a failed check from a confirmed need for setup so agents and apps offer help only for a known cause. The tool now names the two existing ways to open that setup, fixAt and openStep. Help text only."
+    "ruling": "Owner authorized the reviewed #4458 repair on 21 Dec 2026. Shorter setup summary for the tool list. The full page and permissions are unchanged. The owner said yes on 23 Dec 2026 (\"Yes to all six decisions\"): the credits requirement names `isUnread`, a balance that couldn’t be read (#4778). Approved by the Unblocker (thread 3e4de0be) under the owner's delegation of 23 Dec 2026 (\"Feel free to make recommended decisions on my behalf\"), not the owner's own ruling (#4930): `howFarBack` choices show no price while a source just turned on is still counted. Undo: restore the old help text and drop this part. Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes. The owner requested setup recovery on 2 Jan 2027 (plan/2027-01-02-setup-recovery.md). Distinguish a failed check from a confirmed need for setup so agents and apps offer help only for a known cause. The tool now names the two existing ways to open that setup, fixAt and openStep. Help text only, trimmed back under the 17,000-character total description cap."
   },
   {
     "after": ["sha256:4f878c30efa2dc8e"],
@@ -4102,5 +4102,11 @@
     "before": ["1"],
     "key": "refusal:Not done: ${s.label} can't send this: ${refusal}.",
     "ruling": "The owner's setup recovery request (plan/2027-01-02-setup-recovery.md, Gmail, 2 Jan 2027) requires the account refusal to survive until the caller can act on it. #7011 now renders the words from either the string or the typed refusal in this same sentence. No change to send authority."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: no Mac step `${id}`. Mac steps: ${steps.map((s) => s.id).join(\", \")}.",
+    "ruling": "The owner asked on 2 Jan 2027 for a way forward from setup failures (plan/2027-01-02-setup-recovery.md, Computer update and stale status). An unavailable step still opens nothing. Replace internal IDs with the setup menu shared by Mac and Windows."
   }
 ]

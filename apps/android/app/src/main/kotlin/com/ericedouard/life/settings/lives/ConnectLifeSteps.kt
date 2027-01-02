@@ -49,7 +49,7 @@ import com.ericedouard.life.settings.Said
 import com.ericedouard.life.settings.SettingField
 import com.ericedouard.life.settings.WhileInFront
 import com.ericedouard.life.settings.inset
-import com.ericedouard.life.thread.shareAnswerText
+import com.ericedouard.life.ui.shareAnswerText
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.CopyButton
 import com.ericedouard.life.ui.QrCode

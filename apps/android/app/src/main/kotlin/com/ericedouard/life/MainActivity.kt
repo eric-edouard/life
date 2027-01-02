@@ -12,13 +12,19 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.ericedouard.life.blocks.LocalItemsBlock
+import com.ericedouard.life.cards.LocalChatFormattedText
 import com.ericedouard.life.cards.SystemOwnerPrompt
+import com.ericedouard.life.messaging.ChatFormattedText
+import com.ericedouard.life.messaging.ChatMessage
 import com.ericedouard.life.pendant.LocalSyncSwitch
 import com.ericedouard.life.pendant.SyncSwitch
-import com.ericedouard.life.settings.phone.PhoneReport
+import com.ericedouard.life.connector.PhoneReport
 import com.ericedouard.life.share.Shared
+import com.ericedouard.life.shell.LocalAskField
 import com.ericedouard.life.shell.Shell
 import com.ericedouard.life.shell.Shortcuts
+import com.ericedouard.life.thread.AskField
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
@@ -64,7 +70,27 @@ class MainActivity : ComponentActivity() {
             }
         }
         setContent {
-            CompositionLocalProvider(LocalSyncSwitch provides sync) { Shell(app, cameForward = sync::follow) }
+            CompositionLocalProvider(
+                LocalSyncSwitch provides sync,
+                LocalItemsBlock provides { a, refs -> ThreadItemsBlock(a, refs) },
+                LocalAskField provides { a, from, prompt, isSendBlocked, onAnswerSubmitted, sent ->
+                    AskField(a, from, prompt = prompt, isSendBlocked = isSendBlocked, onAnswerSubmitted = onAnswerSubmitted, sent = sent)
+                },
+                LocalChatFormattedText provides { text, formatting, channel, style, ink, linkColour, mentionColour, mentionNames, showLinkDestinations, modifier ->
+                    ChatFormattedText(
+                        text = text,
+                        formatting = formatting,
+                        channel = channel,
+                        style = style,
+                        ink = ink,
+                        linkColour = linkColour,
+                        mentionColour = mentionColour,
+                        mentions = mentionNames.map { ChatMessage.Mention(it) },
+                        showLinkDestinations = showLinkDestinations,
+                        modifier = modifier,
+                    )
+                },
+            ) { Shell(app, cameForward = sync::follow) }
         }
     }
 

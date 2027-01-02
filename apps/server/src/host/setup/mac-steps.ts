@@ -8,17 +8,18 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { OUTPUTS } from "../../core/outputs";
 import { LIFE_STATE_DIR, TEST } from "../../core/paths";
+import { automationPermissionStep } from "../../core/platform";
 import { exec } from "../../core/proc";
 import { refuseOutwardInCopy } from "../../core/replay";
 import { readOpenRouterKey } from "../../core/secret";
 import type { Settings } from "../../core/settings";
 import { settings } from "../../core/settings";
 import type { AccessStatuses } from "../../memory/asks/access";
-import { readAccessStatuses } from "../../memory/asks/access";
 import { readOwnerEntry } from "../../memory/identity/read-truth";
 import { OBSERVATIONS } from "../../memory/store/memory-paths";
 import { enabledSources, SOURCES } from "../../memory/units/sources";
 import { matrixService } from "../../sources/matrix/matrix-service";
+import type { Descriptor } from "../../sources/shared/contract";
 import { NETWORKS } from "../../sources/shared/networks";
 import type {
   MacStep,
@@ -30,12 +31,17 @@ import {
   networkStepOf,
 } from "../../wire/settings/mac-step-catalog";
 import { hasPairedPhone } from "../connector/oauth-store";
+import { safe } from "../health/safe-read";
 import type { IntegrationState } from "../integrations/integration-health";
 import { isWorkingOrConnecting } from "../integrations/integration-health";
 import { integrationsNow } from "../integrations/integrations";
 import { effectiveVoiceTranscriberOf } from "../platform/computer";
 import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
-import { readAccessNow } from "../platform/mac-access";
+import {
+  openAccessPaneOnMac,
+  readAccessNow,
+  readFullDiskAccess,
+} from "../platform/mac-access";
 import { notifyArgs } from "../platform/notify";
 import { clearDisplayProbes } from "../settings/display-probes";
 import type { SetupStepFact } from "./shared-setup-facts";
@@ -119,21 +125,25 @@ export const transcriptionStepStatus = (
 };
 
 /** Whether any enabled source in `current` reads a local Full Disk Access-protected store. */
-export const needsLocalFullDiskAccess = (current: Settings): boolean =>
+export const needsLocalFullDiskAccess = (
+  current: Settings,
+  isAbsent: (source: Descriptor) => boolean
+): boolean =>
   current.todoList?.backend === "reminders" ||
-  enabledSources(undefined, current.sources).some((d) =>
-    d.photos !== undefined
-      ? current.photos?.source !== "satellite"
-      : d.integration?.requirements.some((r) => r.kind === "permission") ===
-        true
-  );
+  enabledSources(undefined, current.sources).some((d) => {
+    const needsAccess =
+      d.photos !== undefined
+        ? current.photos?.source !== "satellite"
+        : d.integration?.requirements.some((r) => r.kind === "permission");
+    return needsAccess === true && !isAbsent(d);
+  });
 
-/** The Mac's access statuses: read now through the permissions helper, else as last read (Life.app not running it). */
-export const readAccess = async (): Promise<AccessStatuses> => {
+/** A stale grant cannot answer a failed check. The disk probe is independent of the helper. */
+const readAccess = async (): Promise<AccessStatuses> => {
   try {
     return await readAccessNow();
   } catch {
-    return readAccessStatuses();
+    return { statuses: { full_disk_access: readFullDiskAccess() } };
   }
 };
 
@@ -143,9 +153,8 @@ const statusOf = ({ state }: SetupStepFact): MacStepStatus =>
 
 /**
  * Each step's status now, by id: from the integrations (the AI, Google, each network), the voice server's key, the
- * backup, a paired phone, the connector's public address and the access statuses; `unknown` when the AI's or Google's
- * check could not answer; `waiting` while a step opened on his
- * Mac still stands as it was then (an hour at most).
+ * backup, a paired phone, the connector's public address and the access statuses. An unavailable check is unknown.
+ * A step opened on his Mac waits while it still stands as it was then (an hour at most).
  */
 export async function readMacStepStatuses(
   steps = macStepsOf(),
@@ -186,8 +195,10 @@ export async function readMacStepStatuses(
     needs((s): boolean => s.id === "backup")
       ? readBackupStep(currentSettings, new Date(now)).then(statusOf)
       : ("needed" as const),
-    readsScreenHere && needs((s): boolean => s.id === "computer_screen")
-      ? readTextReading?.()
+    readsScreenHere &&
+    readTextReading &&
+    needs((s): boolean => s.id === "computer_screen")
+      ? safe(readTextReading)
       : undefined,
   ]);
   const stateOf = (id: string) =>
@@ -196,17 +207,14 @@ export async function readMacStepStatuses(
   const isPermissionRequired = (
     permission: NonNullable<MacStep["permission"]>
   ): boolean => {
-    const { host, screen, sources, todoList } = currentSettings;
+    const { host, sources, todoList } = currentSettings;
     switch (permission) {
       case "photos":
       case "contacts":
         // Life reads Photos.sqlite and AddressBook SQLite directly via Full Disk Access, never PHPhotoLibrary/CNContactStore.
         return false;
       case "screen_recording":
-        return (
-          host?.screenOnPhone === true ||
-          (screen?.remembersWords === true && screen.source !== "satellite")
-        );
+        return host?.screenOnPhone === true || readsScreenHere;
       case "accessibility":
         return (
           host?.screenOnPhone === true ||
@@ -224,18 +232,23 @@ export async function readMacStepStatuses(
       case "reminders":
         return todoList?.backend === "reminders";
       case "full_disk_access":
-        return needsLocalFullDiskAccess(currentSettings);
+        return needsLocalFullDiskAccess(
+          currentSettings,
+          (source) => !source.bridge && source.storeAbsent?.() === true
+        );
       default:
         return true;
     }
   };
+  const permissionStatus = (
+    permission: NonNullable<MacStep["permission"]>
+  ): MacStepStatus => {
+    const status = access?.statuses[permission];
+    if (status === "done" || !isPermissionRequired(permission)) return "done";
+    return status === undefined ? "unknown" : "needed";
+  };
   const readNow = (s: MacStep): MacStepStatus => {
-    if (s.permission) {
-      if (!isPermissionRequired(s.permission)) {
-        return "done";
-      }
-      return access?.statuses[s.permission] === "done" ? "done" : "needed";
-    }
+    if (s.permission) return permissionStatus(s.permission);
     switch (s.id) {
       case "ai": {
         // Life already learned something with it: it stopped, rather than was never set up.
@@ -259,26 +272,16 @@ export async function readMacStepStatuses(
         return "done";
       }
       case "computer_screen": {
-        // Off is his choice, and a hand he refused leaves only its own part off: never asked for again. Either
-        // of the two he turned on, without the screen's permission (never given, or lapsed), does nothing at all.
-        // Windows asks for none, but reads no words without its text reading for his language.
-        if (textReading?.ok === false) {
-          return "needed";
+        if (textReading !== undefined) {
+          if (!textReading.ok) return "unknown";
+          return textReading.value.ok ? "done" : "needed";
         }
-        return [currentSettings.host?.screenOnPhone, readsScreenHere].includes(
-          true
-        ) &&
-          access !== undefined &&
-          access.statuses.screen_recording !== "done"
-          ? "needed"
-          : "done";
+        if (access) return permissionStatus("screen_recording");
+        return readsScreenHere ? "unknown" : "done";
       }
       case "unlock": {
-        // Off is his choice; when on, Accessibility on the Mac must be granted for unlock to type at the lock screen.
-        return currentSettings.host?.unlockFromPhone === true &&
-          access !== undefined &&
-          access.statuses.accessibility !== "done"
-          ? "needed"
+        return currentSettings.host?.unlockFromPhone === true && access
+          ? permissionStatus("accessibility")
           : "done";
       }
       case "reach": {
@@ -350,13 +353,23 @@ async function openPane(step: MacStep, access?: AccessStatuses) {
 export async function openMacSetupStep(
   id: string,
   now = clock().getTime(),
-  open = openPane
+  open = openPane,
+  openAccessPane = openAccessPaneOnMac
 ) {
+  // Send recovery opens the pane alone. The helper's Automation status covers Messages, never Mail.
+  if (
+    automationPermissionStep !== undefined &&
+    id === automationPermissionStep
+  ) {
+    refuseOutwardInCopy("opening a Mac step");
+    await openAccessPane("automation");
+    return { id, status: "unknown" };
+  }
   const steps = macStepsOf();
   const step = steps.find((s): boolean => s.id === id);
   if (!step) {
     throw new Error(
-      `Not done: no Mac step \`${id}\`. Mac steps: ${steps.map((s) => s.id).join(", ")}.`
+      "Not done: this setup step isn't available on this computer. On the computer, open \"Set up Life…\" from Life's menu to see what's left."
     );
   }
   const access = step.permission ? await readAccess() : undefined;

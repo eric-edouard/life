@@ -5,7 +5,7 @@ import WidgetKit
 
 /// Control Center (and Action button) toggle. Its value is the Pendant's reported state; while a request waits for
 /// the Pendant it says so instead of pretending the change happened. When no pendant is paired, the control stays
-/// disabled and shows the unpaired state.
+/// disabled and says where to pair: an action that opens the app would take the control off the Watch.
 struct RecordingControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: "RecordingControl", provider: Provider()) { value in
@@ -35,7 +35,7 @@ struct RecordingControl: ControlWidget {
             let pendantState = PendantState.load()
             switch pendantState {
             case .undecided:
-                return Value(isOn: false, label: "Pair a pendant", symbol: "plus.circle", pendantState: .undecided)
+                return Value(isOn: false, label: "Pair in Life", symbol: "plus.circle", pendantState: .undecided)
             case .absent:
                 return Value(isOn: false, label: "No pendant", symbol: "circle.dashed", pendantState: .absent)
             case .paired:

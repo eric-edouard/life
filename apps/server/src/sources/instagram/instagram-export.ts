@@ -22,8 +22,6 @@ const MESSAGE_FILE = /^message_\d{1,4}\.json$/;
 const FILE_NAME = /^[A-Za-z0-9][\w.-]{0,200}$/;
 /** The largest chat file read (the largest seen holds 6,000 messages in 2 MB). */
 export const MAX_JSON = 64 * 1024 * 1024;
-/** How close two times are for one message seen twice with the same words (a bridge stamps its own). */
-export const SAME_WITHIN = 2000;
 /** How many message instants a chat of the archive shares with an export's chat to be the same chat. */
 export const SAME_CHAT_AT = 3;
 /** What the export writes where a reaction was: no message. */

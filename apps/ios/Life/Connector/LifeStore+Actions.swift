@@ -1,6 +1,7 @@
 import Foundation
 import LifeActions
 import LifeMessaging
+import LifeNavigation
 import LifeThreadState
 import LifeTransport
 import LifeUI
@@ -151,6 +152,10 @@ extension LifeStore {
             switch await unlockHostOutcome() {
             case .unlocked: request.ownerVerified = true
             case .cancelled: return false
+            case .alreadyOpen:
+                await failAnswer(
+                    request, ActionFailure(reason: UnlockTrouble.alreadyOpen.title, retry: .allowed))
+                return false
             case .failed(let why):
                 await failAnswer(request, ActionFailure(reason: why, retry: .allowed))
                 return false

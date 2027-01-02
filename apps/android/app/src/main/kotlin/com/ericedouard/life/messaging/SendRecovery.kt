@@ -63,7 +63,19 @@ fun heldSend(
 @Composable
 internal fun HeldSendLine(
     held: HeldSend, words: String = held.why, isTrouble: Boolean = false, textAlign: TextAlign = TextAlign.Start, onRecover: (SendRecovery) -> Unit,
-) {
+) = WayOutLine(
+    words, isTrouble, textAlign,
+    label = when (held.recovery) {
+        null -> null
+        SendRecovery.Pair -> "Pair again"
+        is SendRecovery.Reconnect -> "Reconnect"
+        is SendRecovery.ShowPin -> "Show PIN"
+    },
+) { held.recovery?.let(onRecover) }
+
+/** Why nothing goes or went, and the one button that lifts it (`label`; null: none known). */
+@Composable
+internal fun WayOutLine(words: String, isTrouble: Boolean, textAlign: TextAlign = TextAlign.Start, label: String?, onTap: () -> Unit) {
     val brand = Brand.current
     Row(
         Modifier.fillMaxWidth().heightIn(min = MIN_TOUCH_TARGET_DP.dp),
@@ -71,13 +83,6 @@ internal fun HeldSendLine(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         BasicText(words, Modifier.weight(1f), style = small(if (isTrouble) brand.flag else brand.muted).copy(textAlign = textAlign))
-        held.recovery?.let { recovery ->
-            val label = when (recovery) {
-                SendRecovery.Pair -> "Pair again"
-                is SendRecovery.Reconnect -> "Reconnect"
-                is SendRecovery.ShowPin -> "Show PIN"
-            }
-            Pill(label, primary = false) { onRecover(recovery) }
-        }
+        label?.let { Pill(it, primary = false, onClick = onTap) }
     }
 }

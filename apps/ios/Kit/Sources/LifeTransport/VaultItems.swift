@@ -1,7 +1,9 @@
 import CryptoKit
 import Foundation
 import LifeWire
+import LocalAuthentication
 import MacLink
+import Security
 
 enum VaultSyncError: Error {
     case key, corrupt, local, stale, authentication, offline, unconfirmed
@@ -95,43 +97,111 @@ enum VaultItem: Equatable, CustomStringConvertible {
     }
 }
 
-struct VaultItemsKey {
-    private let key: SymmetricKey
+struct VaultItemsKey: Sendable {
+    enum Version: Sendable, Equatable { case v1, v2 }
 
-    init() { key = SymmetricKey(size: .bits256) }
+    let version: Version
+    private let rawKey: SymmetricKey
+    private let encryptionKey: SymmetricKey
+    let vault: String
+
+    init(version: Version = .v2) {
+        self.init(version: version, rawKey: SymmetricKey(size: .bits256))
+    }
+
+    init(version: Version, data: Data) throws {
+        guard data.count == 32 else { throw VaultSyncError.key }
+        self.init(version: version, rawKey: SymmetricKey(data: data))
+    }
+
+    private init(version: Version, rawKey: SymmetricKey) {
+        self.version = version
+        self.rawKey = rawKey
+        switch version {
+        case .v1:
+            self.encryptionKey = rawKey
+            self.vault = HMAC<SHA256>.authenticationCode(for: Data("life-items-id-v1".utf8), using: rawKey)
+                .map { String(format: "%02x", $0) }.joined()
+        case .v2:
+            let salt = Data("life-items-v2".utf8)
+            let idKey = HKDF<SHA256>.deriveKey(
+                inputKeyMaterial: rawKey, salt: salt, info: Data("id".utf8), outputByteCount: 32)
+            self.encryptionKey = HKDF<SHA256>.deriveKey(
+                inputKeyMaterial: rawKey, salt: salt, info: Data("encryption".utf8), outputByteCount: 32)
+            self.vault = idKey.withUnsafeBytes { $0.map { String(format: "%02x", $0) }.joined() }
+        }
+    }
 
     init(_ text: String) throws {
-        let base64 = text.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
-        guard text.utf8.count == 43, let data = Data(base64Encoded: base64 + "="), data.count == 32 else {
-            throw VaultSyncError.key
+        if text.hasPrefix("LV2.") {
+            let body = text.dropFirst(4)
+            let groups = body.split(separator: ".", omittingEmptySubsequences: false)
+            guard groups.count == 6, groups.allSatisfy({ $0.utf8.count == 8 }) else {
+                throw VaultSyncError.key
+            }
+            let joined = groups.joined()
+            guard let decoded = Self.decodeBase64URL(joined, expectedBytes: 36) else {
+                throw VaultSyncError.key
+            }
+            let keyBytes = decoded.prefix(32)
+            let checksum = decoded.suffix(4)
+            guard SHA256.hash(data: keyBytes).prefix(4).elementsEqual(checksum) else {
+                throw VaultSyncError.key
+            }
+            self.init(version: .v2, rawKey: SymmetricKey(data: keyBytes))
+            guard recovery == text else { throw VaultSyncError.key }
+        } else {
+            guard text.utf8.count == 43, let data = Self.decodeBase64URL(text, expectedBytes: 32) else {
+                throw VaultSyncError.key
+            }
+            self.init(version: .v1, rawKey: SymmetricKey(data: data))
+            guard recovery == text else { throw VaultSyncError.key }
         }
-        key = SymmetricKey(data: data)
-        guard recovery == text else { throw VaultSyncError.key }
     }
 
     var recovery: String {
-        key.withUnsafeBytes { Data($0).base64EncodedString() }
-            .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
-            .replacingOccurrences(of: "=", with: "")
+        let keyData = rawKey.withUnsafeBytes { Data($0) }
+        switch version {
+        case .v1:
+            return Self.encodeBase64URL(keyData)
+        case .v2:
+            let checksum = Data(SHA256.hash(data: keyData).prefix(4))
+            let encoded = Self.encodeBase64URL(keyData + checksum)
+            var groups: [Substring] = []
+            var start = encoded.startIndex
+            while start < encoded.endIndex {
+                let end = encoded.index(start, offsetBy: 8, limitedBy: encoded.endIndex) ?? encoded.endIndex
+                groups.append(encoded[start..<end])
+                start = end
+            }
+            return "LV2." + groups.joined(separator: ".")
+        }
     }
 
-    var vault: String {
-        HMAC<SHA256>.authenticationCode(for: Data("life-items-id-v1".utf8), using: key)
-            .map { String(format: "%02x", $0) }.joined()
+    private func aad(_ id: String) -> Data {
+        switch version {
+        case .v1: Data("life-items-v1/\(id)".utf8)
+        case .v2: Data("life-items-v2/\(id)".utf8)
+        }
     }
 
-    private func aad(_ id: String) -> Data { Data("life-items-v1/\(id)".utf8) }
-
-    func seal(_ item: VaultItem) throws -> CodeSaves.Record {
-        let id = SymmetricKey(size: .bits128).withUnsafeBytes { $0.map { String(format: "%02x", $0) }.joined() }
-        let clear = try JSONEncoder().encode(item.payload)
+    func seal(_ item: VaultItem, id: String? = nil, nonce: AES.GCM.Nonce? = nil) throws -> CodeSaves.Record {
+        let recordID =
+            id ?? SymmetricKey(size: .bits128).withUnsafeBytes { $0.map { String(format: "%02x", $0) }.joined() }
+        guard recordID.wholeMatch(of: /[0-9a-f]{32}/) != nil else { throw VaultSyncError.local }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.withoutEscapingSlashes]
+        let clear = try encoder.encode(item.payload)
         guard clear.count <= 65536 - 28, try item.payload.validated() == item,
-            let sealed = try AES.GCM.seal(clear, using: key, authenticating: aad(id)).combined
+            let sealed = try AES.GCM.seal(
+                clear, using: encryptionKey, nonce: nonce, authenticating: aad(recordID)
+            ).combined
         else { throw VaultSyncError.local }
-        return .init(id: id, sealed: sealed)
+        return .init(id: recordID, sealed: sealed)
     }
 
-    func open(_ host: CodeSaves?) throws -> [(id: String, item: VaultItem)] {
+    /// Authenticates and validates every record including deletion markers, returning live records with their original ciphertext.
+    func open(_ host: CodeSaves?) throws -> [(record: CodeSaves.Record, item: VaultItem)] {
         guard let host else { return [] }
         guard host.vault == vault else { throw VaultSyncError.key }
         let ids = host.records.map(\.id) + host.deleted
@@ -142,13 +212,190 @@ struct VaultItemsKey {
         return try host.records.compactMap { record in
             guard (28...65536).contains(record.sealed.count) else { throw VaultSyncError.corrupt }
             let clear = try AES.GCM.open(
-                AES.GCM.SealedBox(combined: record.sealed), using: key, authenticating: aad(record.id))
+                AES.GCM.SealedBox(combined: record.sealed), using: encryptionKey, authenticating: aad(record.id))
             let item = try JSONDecoder().decode(VaultItem.Payload.self, from: clear).validated()
             if case .deleted(let previous) = item {
                 guard removed.contains(previous) else { throw VaultSyncError.corrupt }
                 return nil
             }
-            return (record.id, item)
+            return (record, item)
         }
+    }
+
+    private static func encodeBase64URL(_ data: Data) -> String {
+        data.base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+    }
+
+    private static func decodeBase64URL(_ text: String, expectedBytes: Int) -> Data? {
+        guard
+            text.utf8.allSatisfy({
+                (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || $0 == 45 || $0 == 95
+            })
+        else { return nil }
+        let remainder = text.utf8.count % 4
+        guard remainder != 1 else { return nil }
+        let padding = remainder == 0 ? "" : String(repeating: "=", count: 4 - remainder)
+        let base64 = text.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/") + padding
+        guard let data = Data(base64Encoded: base64), data.count == expectedBytes,
+            encodeBase64URL(data) == text
+        else { return nil }
+        return data
+    }
+}
+
+/// Optional device-authenticated retention of a Vault sync recovery key, scoped to one pairing and vault ID.
+@preconcurrency @MainActor public final class VaultSyncKeyStore {
+    enum ReadResult: Sendable {
+        case read(VaultItemsKey)
+        case cancelled
+        case gone
+    }
+
+    nonisolated static let service = "life.vault-sync-key"
+
+    nonisolated private let items: any SavedLoginItems
+    private let hasBiometry: () -> Bool
+    private let faces: @Sendable () -> Data?
+
+    @preconcurrency public init(
+        items: any SavedLoginItems = SystemSavedLoginItems(),
+        hasBiometry: @escaping () -> Bool = {
+            LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
+        },
+        faces: @escaping @Sendable () -> Data? = MacPassword.enrolledFaces
+    ) {
+        (self.items, self.hasBiometry, self.faces) = (items, hasBiometry, faces)
+    }
+
+    public var canRemember: Bool { hasBiometry() }
+
+    static func account(for target: PairingTarget, vault: String) -> String {
+        "\(pairingPrefix(for: target))\(vault)"
+    }
+
+    private static func pairingPrefix(for target: PairingTarget) -> String {
+        "\(target.origin.absoluteString)|\(target.clientID ?? "")|"
+    }
+
+    func presence(for target: PairingTarget, vault: String) -> Bool? {
+        guard let accounts = accounts() else { return nil }
+        return accounts.contains(Self.account(for: target, vault: vault))
+    }
+
+    func save(_ key: VaultItemsKey, for target: PairingTarget) -> Bool {
+        guard hasBiometry(),
+            let access = SecAccessControlCreateWithFlags(
+                nil, kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly, .biometryCurrentSet, nil)
+        else { return false }
+        let account = Self.account(for: target, vault: key.vault)
+        let data = Data(key.recovery.utf8)
+        let query = Self.itemQuery(account)
+        let faceDigest = faces()
+        var item = query.merging([
+            kSecValueData as String: data,
+            kSecAttrAccessControl as String: access,
+            kSecAttrSynchronizable as String: false,
+        ]) { $1 }
+        if let faceDigest { item[kSecAttrGeneric as String] = faceDigest }
+        _ = items.delete(query)
+        return items.add(item) == errSecSuccess
+    }
+
+    func read(for target: PairingTarget, vault: String, reason: String) async -> ReadResult {
+        let account = Self.account(for: target, vault: vault)
+        return await Self.readOffMain(items, account: account, reason: reason, faces: faces)
+    }
+
+    @discardableResult
+    func forget(for target: PairingTarget, vault: String) -> Bool {
+        let status = items.delete(Self.itemQuery(Self.account(for: target, vault: vault)))
+        return status == errSecSuccess || status == errSecItemNotFound
+    }
+
+    @discardableResult
+    public func forget(for target: PairingTarget) -> Bool {
+        guard let rows = accounts() else { return false }
+        let prefix = Self.pairingPrefix(for: target)
+        var removed = true
+        for account in rows where account.hasPrefix(prefix) {
+            let status = items.delete(Self.itemQuery(account))
+            if status != errSecSuccess && status != errSecItemNotFound { removed = false }
+        }
+        return removed
+    }
+
+    @discardableResult
+    public func clearAll() -> Bool {
+        let status = items.delete([
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: Self.service,
+        ])
+        return status == errSecSuccess || status == errSecItemNotFound
+    }
+
+    private func accounts() -> [String]? {
+        let (status, result) = items.copyMatching(Self.listQuery)
+        if status == errSecItemNotFound { return [] }
+        guard status == errSecSuccess, let rows = result as? [[String: Any]] else { return nil }
+        return rows.compactMap { $0[kSecAttrAccount as String] as? String }
+    }
+
+    @concurrent nonisolated private static func readOffMain(
+        _ items: any SavedLoginItems, account: String, reason: String, faces: @Sendable () -> Data?
+    ) async -> ReadResult {
+        let context = LAContext()
+        context.localizedReason = reason
+        let query = itemQuery(account).merging([
+            kSecReturnData as String: true,
+            kSecUseAuthenticationContext as String: context,
+        ]) { $1 }
+        let (status, result) = items.copyMatching(query)
+        if status == errSecAuthFailed, !isEnrolledAnew(items, account: account, faces: faces()) {
+            return .cancelled
+        }
+        if status == errSecItemNotFound || status == errSecAuthFailed {
+            _ = items.delete(itemQuery(account))
+            return .gone
+        }
+        guard status == errSecSuccess, let data = result as? Data,
+            let text = String(bytes: data, encoding: .utf8),
+            let key = try? VaultItemsKey(text)
+        else {
+            if status == errSecSuccess { _ = items.delete(itemQuery(account)); return .gone }
+            return .cancelled
+        }
+        return .read(key)
+    }
+
+    nonisolated private static func isEnrolledAnew(
+        _ items: any SavedLoginItems, account: String, faces: Data?
+    ) -> Bool {
+        let rows = items.copyMatching(listQuery).1 as? [[String: Any]] ?? []
+        let kept = rows.first { $0[kSecAttrAccount as String] as? String == account }
+        guard let faces, let then = kept?[kSecAttrGeneric as String] as? Data else { return false }
+        return then != faces
+    }
+
+    nonisolated static func itemQuery(_ account: String) -> [String: Any] {
+        [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+        ]
+    }
+
+    nonisolated static var listQuery: [String: Any] {
+        let context = LAContext()
+        context.interactionNotAllowed = true
+        return [
+            kSecUseAuthenticationContext as String: context,
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecMatchLimit as String: kSecMatchLimitAll,
+            kSecReturnAttributes as String: true,
+        ]
     }
 }

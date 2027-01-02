@@ -66,6 +66,9 @@ import com.ericedouard.life.answers.isDiscarded
 import com.ericedouard.life.blocks.AnswerPart
 import com.ericedouard.life.blocks.AnswerParts
 import com.ericedouard.life.blocks.SealedVisualBlock
+import com.ericedouard.life.cards.CALENDAR_SETTING
+import com.ericedouard.life.cards.CardPage
+import com.ericedouard.life.cards.RechecksCalendar
 import com.ericedouard.life.cards.RequestCard
 import com.ericedouard.life.cards.RequestMediaPagerPage
 import com.ericedouard.life.cards.cardPage
@@ -75,10 +78,9 @@ import com.ericedouard.life.cards.holdsStill
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.proposePluginAction
 import com.ericedouard.life.evidence.Evidence
-import com.ericedouard.life.messaging.AsideLine
+import com.ericedouard.life.cards.AsideLine
 import com.ericedouard.life.messaging.ClippedWords
-import com.ericedouard.life.messaging.heldSendOf
-import com.ericedouard.life.messaging.openRecovery
+import com.ericedouard.life.heldSendLineOf
 import com.ericedouard.life.messaging.ownInPlaceOf
 import com.ericedouard.life.messaging.replacing
 import com.ericedouard.life.screen.ComputerScreenPage
@@ -87,13 +89,15 @@ import com.ericedouard.life.settings.HiddenInLifeTarget
 import com.ericedouard.life.settings.HowLifeHandles
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPath
-import com.ericedouard.life.settings.openSettings
 import com.ericedouard.life.settings.pluginSymbolDrawable
+import com.ericedouard.life.settings.phone.AUTOMATION_STEP
+import com.ericedouard.life.settings.phone.ComputerStepSheet
+import com.ericedouard.life.settings.privacy.GoogleSignIn
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn
 import com.ericedouard.life.thread.AskField
-import com.ericedouard.life.thread.AskedFrom
+import com.ericedouard.life.connector.AskedFrom
 import com.ericedouard.life.thread.RequestSettles
 import com.ericedouard.life.thread.ThreadRequestPresentation
 import com.ericedouard.life.thread.ThreadRequestRowState
@@ -534,6 +538,7 @@ private fun MatterInlineRequestRow(
     val states by app.store.answers.states.collectAsStateWithLifecycle()
     val isHeld = holdsStill(states[ask.ref], app.store.answers.answerGiven(ask.ref), card)
 
+    RechecksCalendar(card, app.pages, app.store.settingsModel, { ref -> app.thread.page?.card(ref) != null }, app.matters, app::refresh)
     LaunchedEffect(card.cardVersion) {
         rowState = rowState.onCardVersionChanged()
     }
@@ -602,6 +607,7 @@ private fun MatterInlineRequestRow(
                     adminRuns = app.store.adminRuns,
                     onOpenComputerScreen = { app.pages.open(ComputerScreenPage(it)) },
                     onOpenEncryption = { app.pages.open(com.ericedouard.life.settings.EncryptionPage) },
+                    onChooseCalendar = { app.openSettings(CALENDAR_SETTING) },
                     onSignInNetwork = { net -> app.openSettings(SettingsOpening(listOf(SettingsPath.ReconnectNetwork(net, NetworkName.of(net))))) },
                     draftEdits = app.draftEdits,
                     onCommitEdit = { app.commitDraftEdit() },
@@ -613,8 +619,10 @@ private fun MatterInlineRequestRow(
                     isFaded = replacing != null,
                     replacing = replacing,
                     own = app.ownInPlaceOf(ask.ref),
-                    held = app.heldSendOf(card),
-                    onRecover = app::openRecovery,
+                    onCheckWho = { app.pages.open(CardPage(it)) },
+                    heldSendLine = app.heldSendLineOf(card),
+                    googleSignIn = { address, close -> GoogleSignIn(app, address, isForDraft = true, close = close) },
+                    allowAutomation = { target, close -> ComputerStepSheet(app, AUTOMATION_STEP, automationTarget = target, close = close) },
                 )
                 if (rowState.isFullContentExpanded && (isHeld || (!isBusy && !hasCardLocalState))) {
                     // Out of sight while his answer runs, its room kept.

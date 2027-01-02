@@ -24,6 +24,7 @@ import {
   runBrowserUse,
 } from "../platform/browser-sessions";
 import type { BrowserTurnAction, BrowserView } from "../platform/browser-view";
+import type { SiteSignInApproval, SiteSignInOtp } from "./site-sign-in";
 
 // One shared lifecycle for every moment the owner acts directly in a browser of Life's on a card: sign-in CAPTCHAs
 // (`sign-in-by-his-word.ts`) and public page CAPTCHAs (`life browser captcha`). One per-card lock, one card-version
@@ -36,6 +37,7 @@ const TIME_IS_UP = "the CAPTCHA was not solved in time";
 
 /** What a browser turn comes to on `POST /browser-turn`. */
 export type BrowserTurnOutcome =
+  | "approvalNeeded"
   | "codeNeeded"
   | "failed"
   | "signedIn"
@@ -44,6 +46,8 @@ export type BrowserTurnOutcome =
   | "waiting";
 
 export interface BrowserTurnResult {
+  approval?: SiteSignInApproval;
+  onePasswordOtp?: SiteSignInOtp;
   outcome: BrowserTurnOutcome;
   view?: BrowserView;
   why: string;
@@ -144,7 +148,7 @@ const turns = new Map<string, ActiveTurnEntry>();
 /** Settled outcomes kept briefly for dropped-reply retries until `unregisterBrowserTurn` or a new turn clears `ref`. */
 const settledTurns = new Map<
   string,
-  { cardVersion: string; outcome: Exclude<BrowserTurnOutcome, "waiting"> }
+  { cardVersion: string; result: BrowserTurnResult }
 >();
 
 /** Registers `turn` for card `ref` and starts watching its card lifecycle. Replaces any prior turn on `ref`. */
@@ -346,7 +350,7 @@ const handleRegisteredTurn = async ({
   if (entry === undefined) {
     const settled = settledTurns.get(ref);
     if (settled?.cardVersion === cardVersion) {
-      return { outcome: settled.outcome, why: "" };
+      return settled.result;
     }
     throw notDone("this CAPTCHA is closed: start the sign-in again.");
   }
@@ -367,7 +371,7 @@ const handleRegisteredTurn = async ({
       if (turns.get(ref)?.turn !== turn) {
         const settled = settledTurns.get(ref);
         if (settled?.cardVersion === cardVersion) {
-          return { outcome: settled.outcome, why: "" };
+          return settled.result;
         }
         throw notDone("this CAPTCHA is closed: start the sign-in again.");
       }
@@ -405,10 +409,14 @@ const handleRegisteredTurn = async ({
       }
       if (result.outcome !== "waiting") {
         unregisterBrowserTurn(ref, turn);
-        if (result.outcome === "signedIn" || result.outcome === "codeNeeded") {
+        if (
+          result.outcome === "signedIn" ||
+          result.outcome === "codeNeeded" ||
+          result.outcome === "approvalNeeded"
+        ) {
           settledTurns.set(ref, {
             cardVersion: turn.cardVersion,
-            outcome: result.outcome,
+            result: { ...result, why: "" },
           });
         }
       }

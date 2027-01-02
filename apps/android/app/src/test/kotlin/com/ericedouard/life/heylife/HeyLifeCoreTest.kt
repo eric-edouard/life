@@ -2,7 +2,7 @@ package com.ericedouard.life.heylife
 
 import com.ericedouard.life.spokenask.*
 
-import com.ericedouard.life.Pairing
+import com.ericedouard.life.maclink.Pairing
 import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.LifeError
 import com.sun.net.httpserver.HttpServer
@@ -152,6 +152,65 @@ class HeyLifeCoreTest {
         session.onPairingChanged("pair-oakridge")
         assertNull(session.state)
         assertFalse(session.isStopping(capped.id))
+    }
+
+    @Test fun aRefusedRecordingKeepsWordsForHisTapAndEndsAWordlessAskAtOnce() {
+        val line = "Life couldn’t match your voice."
+        val wordless = HeyLifeSession()
+        val quiet = wordless.onWake("pair-maple", 10_000L, 10_500L)!!
+        wordless.onVerdict(quiet.id, HeyLifeVerified(why = "not_his"), "pair-maple")
+        assertFalse(wordless.onRecordingTimedOut(quiet.id, "Too late.", "pair-maple"))
+        wordless.onEntryEnded(quiet.id, entry = 4, line = line, pairingId = "pair-maple")
+        assertEquals(SpokenAskState.Phase.EntryEnded(4, line, false), wordless.state!!.phase)
+
+        val session = HeyLifeSession()
+        val ask = session.onWake("pair-maple", 10_000L, 10_500L)!!
+        session.onWords(ask.id, "Hey Life, water the ferns")
+        session.onVerdict(ask.id, HeyLifeVerified(why = "not_his"), "pair-maple")
+        session.onEntryEnded(ask.id, entry = 4, line = line, pairingId = "pair-maple")
+        val kept = session.state!!
+        assertEquals(HeyLifeWait.NeedsSend, kept.waitingOn)
+        assertEquals(line, kept.waitLine)
+        assertEquals("Hey Life, water the ferns", kept.words)
+        assertTrue(kept.canSend && kept.canCancel && kept.isBeforeEntry && !kept.isFinal)
+        assertNull("waiting for his tap makes no sound", HeyLifeCueRouter.kindFor(kept))
+        // A late refused check never brings the wait back.
+        session.onVerdict(ask.id, HeyLifeVerified(why = "timeout"), "pair-maple")
+        assertEquals(HeyLifeWait.NeedsSend, session.state?.waitingOn)
+
+        assertEquals("Hey Life, water the ferns", session.onPreviewSent(ask.id, "pair-maple", 12_000L))
+        assertNull(session.state?.waitLine)
+        assertFalse(session.state!!.canSend)
+        assertNull("one tap sends once", session.onPreviewSent(ask.id, "pair-maple", 12_000L))
+        session.onPreviewHeld(ask.id, "Couldn’t reach your computer.", "pair-maple")
+        assertTrue("words that did not go can go again", session.state!!.canSend)
+        session.onAnswering(ask.id, entry = 5, pairingId = "pair-maple")
+        assertNull(session.state?.waitingOn)
+
+        // A request that did run ends in its own row.
+        val ran = HeyLifeSession()
+        val interrupted = ran.onWake("pair-maple", 10_000L, 10_500L)!!
+        ran.onWords(interrupted.id, "Hey Life, water the ferns")
+        ran.finishListening(interrupted.id, "pair-maple")
+        ran.onEntryEnded(interrupted.id, entry = 6, line = "Stopped.", canContinue = true, pairingId = "pair-maple")
+        assertEquals(SpokenAskState.Phase.EntryEnded(6, "Stopped.", true), ran.state!!.phase)
+    }
+
+    @Test fun eachReasonForWaitingHasItsPlainLine() {
+        val lines = mapOf(
+            "not_his" to "Couldn’t confirm your voice.",
+            "short_greeting" to "Request was too short to confirm.",
+            "timeout" to "Your computer didn’t answer in time.",
+            "request_failed" to "Your computer didn’t answer in time.",
+            "language" to "Waiting for full transcription took too long.",
+            "packet_gap_120" to "Some audio was dropped.",
+            "no_speech" to "Couldn’t hear that clearly enough.",
+            "no_clean_sample" to "Couldn’t hear that clearly enough.",
+            "words_outside_turns" to "Couldn’t hear that clearly enough.",
+            "something_new" to "Your recording hasn’t arrived yet.",
+            null to "Your recording hasn’t arrived yet.",
+        )
+        for ((why, line) in lines) assertEquals(line, HeyLifeWait.recordingLine(why))
     }
 
     @Test fun verdictNullStaysTranscribingAndLateAskIdsAreIgnored() {

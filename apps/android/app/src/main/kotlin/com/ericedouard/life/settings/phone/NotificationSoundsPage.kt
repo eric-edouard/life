@@ -26,10 +26,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.R
-import com.ericedouard.life.messaging.ChatFace
-import com.ericedouard.life.messaging.ChatPicture
-import com.ericedouard.life.messaging.ChatPictures
-import com.ericedouard.life.messaging.NetworkMark
+import com.ericedouard.life.connector.ChatPicture
+import com.ericedouard.life.ui.NetworkMark
 import com.ericedouard.life.settings.PlainRow
 import com.ericedouard.life.settings.Said
 import com.ericedouard.life.settings.SamplePlayButton
@@ -56,7 +54,8 @@ import kotlinx.coroutines.withContext
 internal fun NotificationSoundsRows(
     view: SettingsView,
     model: SettingsModel,
-    pictures: ChatPictures,
+    onWantPictures: suspend (List<String>) -> Unit,
+    face: @Composable (name: String, picture: ChatPicture?, partyKind: String?, isGroup: Boolean) -> Unit,
     hasPendant: Boolean,
     networks: List<MessagingNetwork>,
     isReachable: Boolean,
@@ -95,10 +94,7 @@ internal fun NotificationSoundsRows(
     }
     if (own != null && (own.people.isNotEmpty() || own.chats.isNotEmpty())) {
         val ids = (own.people.map { it.picture } + own.chats.map { it.picture }).mapNotNull { it?.oneID }
-        LaunchedEffect(ids) { pictures.want(ids) }
-        val face = @Composable { name: String, picture: ChatPicture?, partyKind: String?, isGroup: Boolean ->
-            ChatFace(name, picture, partyKind, emptyList(), pictures, isGroup, size = 40.dp)
-        }
+        LaunchedEffect(ids) { onWantPictures(ids) }
         SettingsHeading("Their own sound")
         own.people.forEach { row(SoundPlace.Person(it.ref, it.name)) { face(it.name, it.picture, it.partyKind, false) } }
         own.chats.forEach { row(SoundPlace.Chat(it.ref, it.name)) { face(it.name, it.picture, it.partyKind, it.isGroup) } }

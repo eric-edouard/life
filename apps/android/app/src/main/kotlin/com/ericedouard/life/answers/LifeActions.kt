@@ -95,7 +95,8 @@ class LifeActions(
                 AnswerResult.SendState.NOT_SENT -> ActionEvent.Failed(
                     ActionFailure(
                         reason?.let { "Not sent: $it" } ?: "It did not go. Nothing was sent.",
-                        isRetryAllowed = send.canRetry == true, wrote = send.wrote,
+                        isRetryAllowed = send.canRetry == true, wrote = send.wrote, googleAddress = send.googleAddress,
+                        automationTarget = send.automationTarget,
                     ),
                 )
                 AnswerResult.SendState.MAY_HAVE_GONE -> ActionEvent.Failed(unsure(reason ?: "Life isn’t sure if this sent."))

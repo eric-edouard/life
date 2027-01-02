@@ -1,5 +1,7 @@
 package com.ericedouard.life.messaging
 
+import com.ericedouard.life.ui.dayLine
+
 import com.ericedouard.life.answers.HisClock
 import com.ericedouard.life.ui.newMessagesWords
 import com.ericedouard.life.ui.withoutTail
@@ -99,13 +101,6 @@ fun ChatMessage.Call.line(time: String): String {
         else -> "${minutes / 60} h ${minutes % 60} min"
     }
     return "${kind.replaceFirstChar(Char::uppercase)} · $length"
-}
-
-/** A day between messages: "Today", "Yesterday", "Thu 3 Dec", with its year before this one. */
-fun dayLine(day: LocalDate, today: LocalDate): String = when (day) {
-    today -> "Today"
-    today.minusDays(1) -> "Yesterday"
-    else -> DateTimeFormatter.ofPattern(if (day.year == today.year) "EEE d MMM" else "EEE d MMM yyyy", Locale.ENGLISH).format(day)
 }
 
 /** Where a day begins or messages pick up after an hour of quiet: "Today 19:46" (`DateSeparator.swift`). */

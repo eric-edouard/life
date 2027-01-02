@@ -87,6 +87,8 @@ struct DraftAnswerBar: View {
     private struct Line: Equatable {
         let words: String
         let isTrouble: Bool
+        /// What refused his last Send is his to lift, with Try again still there.
+        var recovery: SendRecovery?
     }
 
     /// Its time came while it was on screen: Send means now.
@@ -268,13 +270,14 @@ struct DraftAnswerBar: View {
             }
             if let line = isHeld ? stood?.line : line {
                 let holdsSend = keepsRecoveryRoom && !isHeld && row.controls.contains { $0.isSend }
+                let way = line.recovery ?? (holdsSend ? recovery : nil)
                 HStack(spacing: Metrics.Spacing.s) {
                     Text(line.words).font(.line).foregroundStyle(line.isTrouble ? Palette.flag : Palette.muted)
                         .multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier(AID.askFailure(ref))
-                    if holdsSend, let recovery { SendRecoveryButton(recovery: recovery).appears(Motion.fade) }
+                    if let way { SendRecoveryButton(recovery: way).appears(Motion.fade) }
                 }
-                .frame(minHeight: holdsSend ? Metrics.tapTarget : nil)
+                .frame(minHeight: holdsSend || way != nil ? Metrics.tapTarget : nil)
                 .heldOutOfSight(isHeld)
                 .appears(Motion.fade)
             }
@@ -341,7 +344,10 @@ struct DraftAnswerBar: View {
 
     private var line: Line? {
         switch state {
-        case .notSent(let why): Line(words: why, isTrouble: true)
+        case .notSent(let why, let address, let target):
+            Line(
+                words: why, isTrouble: true,
+                recovery: address.map(SendRecovery.signInToGoogle) ?? target.map(SendRecovery.allowAutomation))
         case .partlySent(let why, _): Line(words: why, isTrouble: true)
         case .open(let failure?): Line(words: failure, isTrouble: true)
         case .mayHaveGone:

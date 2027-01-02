@@ -1,6 +1,6 @@
 package com.ericedouard.life.voice
 
-import com.ericedouard.life.Pairing
+import com.ericedouard.life.maclink.Pairing
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.LifeAPI
@@ -35,6 +35,7 @@ class OwnerVoiceTest {
     @Volatile private var exemplars = 2
     @Volatile private var isDown = false
     @Volatile private var refuses = false
+    @Volatile private var status = 200
 
     init {
         computer.createContext("/voice/owner-voice") {

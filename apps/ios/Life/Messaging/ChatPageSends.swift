@@ -327,6 +327,8 @@ struct ChatPageSends: View {
                         canRetry: failure.canTryAgain && !sends.isGoing
                             && messaging.canSend(in: target, through: one.card.draft.channel),
                         isFinal: !failure.canTryAgain,
+                        recovery: failure.canTryAgain
+                            ? failure.automationTarget?.known.map(SendRecovery.allowAutomation) : nil,
                         delete: { Motion.animate { sends.delete(one.id) } }
                     ) {
                         let drafts = DraftReply(life: life, target: target).replaced(by: one.card)

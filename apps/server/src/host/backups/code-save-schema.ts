@@ -35,10 +35,15 @@ export const CodeChange = z
     vault,
     save: record.optional(),
     remove: id.optional(),
-    create: z.literal(true).optional(),
     unlessCommitted: z.literal(true).optional(),
   })
   .refine(({ save, remove, unlessCommitted }) =>
     save ? !unlessCommitted && save.id !== remove : remove !== undefined
   );
 export type CodeChange = z.infer<typeof CodeChange>;
+
+export const VaultReplacement = z.strictObject({
+  expected: CodeSaves.nullable(),
+  replacement: CodeSaves.refine((value) => value.deleted.length === 0),
+});
+export type VaultReplacement = z.infer<typeof VaultReplacement>;

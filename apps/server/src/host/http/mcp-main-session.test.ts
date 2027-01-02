@@ -150,15 +150,40 @@ test("no words is his presence; an agent service that is off, ends with no answe
   expect((gone as { what: string }).what).toStartWith(
     "Life’s agent service can't be reached"
   );
-  setSettings({ agentService: null });
-  expect(
-    await askLifeMainSession({ words: "Hello" }, () => undefined, url)
-  ).toEqual({
-    code: "agent_service_off",
-    kind: "error",
-    what: "Run agents is off (settings: agentService)",
-  });
-  setSettings({ agentService: {} });
+});
+
+test("only an actual ask with no previous service choice offers setup, and neither off state starts an agent", async () => {
+  const count = asks.length;
+  try {
+    setSettings({ agentService: null });
+    const ask = () =>
+      askLifeMainSession({ words: "Hello" }, () => undefined, url);
+    expect(await ask()).toEqual({
+      kind: "error",
+      action: "set_up_ai",
+      what: "Set up AI to ask Life questions.",
+    });
+    expect(
+      await askLifeMainSession(
+        { key: "stop", stop: true },
+        () => undefined,
+        url
+      )
+    ).toEqual({
+      code: "agent_service_off",
+      kind: "error",
+      what: "Run agents is off (settings: agentService)",
+    });
+    setSettings({ agentService: { off: true }, aiDeferred: true });
+    expect(await ask()).toEqual({
+      kind: "error",
+      code: "agent_service_off",
+      what: "Automatic work is off, so Life can’t answer.",
+    });
+    expect(asks).toHaveLength(count);
+  } finally {
+    setSettings({ agentService: {}, aiDeferred: null });
+  }
 });
 
 test("truncated NDJSON, broken stream, and unreadable non-ask JSON return MainSessionAnswer errors instead of throwing", async () => {

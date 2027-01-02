@@ -108,7 +108,7 @@ export function createActivity({ back, read }) {
               }),
             copyChip(() => text)
           ),
-        ].filter((x) => x !== false)
+        ].filter(Boolean)
       );
     };
     /** @param {number | null} from */
