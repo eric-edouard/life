@@ -4,6 +4,11 @@ import {
   connectorAddressOf,
   connectorOrigin,
 } from "../connector/connector-http";
+import {
+  readWebAddressCertInfo,
+  readWebAddressState,
+  remoteOf,
+} from "../connector/web-address-state";
 import type { BackupProblem } from "../health/backup-status";
 import { backupProblemOf, readBackup } from "../health/backup-status";
 import { readBackupTarget } from "../platform/backup-target";
@@ -90,8 +95,19 @@ export const readBackupStep = async (
     mustSetupShowKey()
   );
 
-/** An address from outside that is set, not one Life has reached. */
-export const readReachStep = (): SetupStepFact =>
-  connectorAddressOf(connectorOrigin()).connectorAddress === undefined
-    ? needed()
-    : done(false);
+/** A custom origin is configured but untested. Only Life's own certificate can prove an outage. */
+export function readReachStep(now: Date, origin = connectorOrigin()): SetupStepFact {
+  if (connectorAddressOf(origin).connectorAddress === undefined) return needed();
+  try {
+    const { address } = readWebAddressState();
+    if (address === undefined || origin !== `https://${address}`) return done(false);
+    const expires = readWebAddressCertInfo()?.notAfter.toISOString() ?? null;
+    const remote = remoteOf(origin, { address: origin, expires }, now);
+    if (remote === "stopped") {
+      return { reason: "Life’s web address certificate expired.", state: "broken" };
+    }
+    return remote === "on" ? done(false) : { state: "unknown" };
+  } catch {
+    return { state: "unknown" };
+  }
+}

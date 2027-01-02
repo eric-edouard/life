@@ -2,7 +2,11 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 
 import { createSetupActions, googleSignInWhy } from "./setup/setup-actions.js";
-import { createAddressActions } from "./setup/setup-address.js";
+import {
+  createAddressActions,
+  isWebAddressSettling,
+  webAddressStateOf,
+} from "./setup/setup-address.js";
 import { AGENTS } from "./setup/setup-agents.js";
 import {
   isAlone,
@@ -33,6 +37,9 @@ import {
   speechStatusOf,
   stepAnswerOf,
 } from "./setup/setup-steps.js";
+
+const futureExpiry = () => new Date(Date.now() + 30 * 86_400_000).toISOString();
+const pastExpiry = () => new Date(Date.now() - 86_400_000).toISOString();
 
 const before = structuredClone(S);
 afterEach(() => {
@@ -207,11 +214,11 @@ describe("windows-setup-closing", () => {
     S.webState = "loaded";
     expect(ui().done()).toContain("Not set up");
 
-    // Once address has its certificate (expires != null), the live URL appears with Copy.
+    // Once address has its certificate (future expires), the live URL appears with Copy.
     S.web = {
       address: "https://k7p2m9x4qa.hostedbyme.app",
       canChange: true,
-      expires: "2027-03-01T00:00:00Z",
+      expires: futureExpiry(),
     };
     const readyHtml = ui().done();
     expect(readyHtml).toContain("https://k7p2m9x4qa.hostedbyme.app");
@@ -477,7 +484,7 @@ test("Windows shows an address as public and picked once, and says so when it ca
   expect(stepAnswerOf("address", { S })).toBe("Use this name");
   const kept = openAddress({
     address: "https://garden.hostedbyme.app",
-    expires: "2027-03-01T00:00:00Z",
+    expires: futureExpiry(),
   });
   expect(kept).toContain("Your Life is online");
   expect(kept).not.toContain("web-name");
@@ -490,6 +497,7 @@ test("a name on its way sits beside the address that works, and only that one ca
   const renaming = openAddress({
     address: "https://abcdef2345.hostedbyme.app",
     canChange: true,
+    expires: futureExpiry(),
     pendingName: "garden",
   });
   expect(renaming).toContain("Setting up garden.hostedbyme.app");
@@ -505,6 +513,138 @@ test("a name on its way sits beside the address that works, and only that one ca
   expect(first).toContain("Setting up garden.hostedbyme.app");
   expect(first).not.toContain("existing address");
   expect(first).not.toContain("data-copy-text");
+});
+
+test("expired web address certificates never claim online or ready, never spin, and recover on recheck", async () => {
+  const fixedNow = Date.parse("2027-01-02T12:00:00Z");
+  const address = "https://garden.hostedbyme.app";
+  expect(webAddressStateOf(null, fixedNow)).toBe("absent");
+  expect(webAddressStateOf({ address: null, name: "abc.hostedbyme.app" }, fixedNow)).toBe("absent");
+  expect(webAddressStateOf({ address: null, pendingName: "garden" }, fixedNow)).toBe("pending");
+  const statusOf = (expires: string | null) =>
+    webAddressStateOf({ address, expires }, fixedNow);
+  expect(statusOf(null)).toBe("pending");
+  expect(statusOf("2027-01-02T12:00:01Z")).toBe("ready");
+  expect(statusOf("2027-01-02T12:00:00Z")).toBe("expired");
+  expect(statusOf("2027-01-01T00:00:00Z")).toBe("expired");
+  expect(statusOf("not-a-date")).toBe("unknown");
+  const unread = openAddress({ address, expires: "not-a-date" });
+  expect(unread).toContain("Life couldn’t read the address.");
+  expect(unread).not.toContain("Certificate expired");
+  expect(unread).not.toContain("data-copy-text");
+  const awaiting = openAddress({ address, expires: null, canChange: true });
+  expect(awaiting).not.toContain("data-copy-text");
+  expect(awaiting).not.toContain("Current address.");
+
+  const expiredAt = pastExpiry();
+  // Fixed custom address with expired certificate cannot claim online or spin.
+  const expiredFixed = openAddress({
+    address: "https://garden.hostedbyme.app",
+    expires: expiredAt,
+    renewFailed: "ACME server unreachable",
+  });
+  expect(expiredFixed).toContain("Web address stopped");
+  expect(expiredFixed).toContain("Certificate expired");
+  expect(expiredFixed).not.toContain("ACME server unreachable");
+  expect(expiredFixed).toContain("data-retry-web");
+  expect(expiredFixed).not.toContain("Your Life is online");
+  expect(expiredFixed).not.toContain("Secure and reachable.");
+  expect(expiredFixed).not.toContain('<span class="spin">');
+  expect(expiredFixed).not.toContain("data-copy-text");
+  expect(stepAnswerOf("address", { S })).toBe("Close");
+  expect(isWebAddressSettling(S)).toBe(true);
+
+  // Random address (canChange: true) with expired certificate cannot claim Current address / Nothing to do.
+  const expiredRandom = openAddress({
+    address: "https://k7p2m9x4qa.hostedbyme.app",
+    canChange: true,
+    expires: expiredAt,
+  });
+  expect(expiredRandom).toContain("Web address stopped");
+  expect(expiredRandom).toContain("Certificate expired");
+  expect(expiredRandom).toContain("Pick my own");
+  expect(expiredRandom).toContain("data-retry-web");
+  expect(expiredRandom).not.toContain("Current address. Nothing to do.");
+  expect(expiredRandom).not.toContain("Your Life is online");
+
+  // Pending rename over an expired address does not claim the old address stays active.
+  const pendingOverExpired = openAddress({
+    address: "https://k7p2m9x4qa.hostedbyme.app",
+    canChange: true,
+    expires: expiredAt,
+    pendingName: "garden",
+  });
+  expect(pendingOverExpired).toContain("Setting up garden.hostedbyme.app");
+  expect(pendingOverExpired).not.toContain("existing address stays active");
+  expect(pendingOverExpired).not.toContain("data-copy-text");
+
+  // Closing ("done") page shows Certificate expired + Check again, never Setting up… or custom rename prompt.
+  Object.assign(S, {
+    app: { phonePaired: true, started: true },
+    done: true,
+    hasBackup: true,
+    ints: [{ group: "sources", id: "google", state: "working" }],
+    web: {
+      address: "https://k7p2m9x4qa.hostedbyme.app",
+      canChange: true,
+      expires: expiredAt,
+    },
+    webState: "loaded",
+  });
+  const doneExpired = createStepsUI({
+    S,
+    hasEnabledSources: () => true,
+  }).done();
+  expect(doneExpired).toContain("Certificate expired");
+  expect(doneExpired).toContain("data-retry-web");
+  expect(doneExpired).not.toContain("Setting up…");
+  expect(doneExpired).not.toContain("data-copy-text");
+  expect(doneExpired).not.toContain("Choose a custom web address");
+
+  // A slow poll started before renewal. Its result must not undo the newer check.
+  const poll = Promise.withResolvers<{ code: number; out: string }>();
+  const stale = JSON.stringify(S.web);
+  const responses = [
+    poll.promise,
+    Promise.resolve({ code: 1, out: "" }),
+    Promise.resolve({
+      code: 0,
+      out: JSON.stringify({ address, expires: futureExpiry() }),
+    }),
+  ];
+  const { readWebStatus } = createAddressActions({
+    S,
+    command: () => {
+      const next = responses.shift();
+      if (!next) throw new Error("Unexpected address read");
+      return next;
+    },
+    draw: () => undefined,
+    json: (text: string): unknown => JSON.parse(text),
+    leave: () => undefined,
+  });
+  const slow = readWebStatus(true);
+  const ui = createStepsUI({ S, hasEnabledSources: () => true });
+  const recheck = readWebStatus();
+  expect(ui.address()).toContain("data-retry-web disabled");
+  expect(ui.done()).toContain("data-retry-web disabled");
+  await recheck;
+  expect(ui.address()).toContain("Couldn’t check again");
+  expect(ui.done()).toContain("Couldn’t check again");
+  await readWebStatus();
+  poll.resolve({ code: 0, out: stale });
+  await slow;
+  const doneRenewed = createStepsUI({
+    S,
+    hasEnabledSources: () => true,
+  }).done();
+  expect(doneRenewed).toContain("https://garden.hostedbyme.app");
+  expect(doneRenewed).toContain(
+    'data-copy-text="https://garden.hostedbyme.app"'
+  );
+  const addressRenewed = createStepsUI({ S }).address();
+  expect(addressRenewed).toContain("Your Life is online");
+  expect(addressRenewed).toContain("Secure and reachable.");
 });
 
 test("D7 Windows progressSteps groups sources and messaging under one dot and hides dots on standalone outside pages", () => {
@@ -638,7 +778,7 @@ test("A rename that lands while the page waits shows its new address", async () 
         out: JSON.stringify({
           address: "https://fresh-name.hostedbyme.app",
           canChange: false,
-          expires: "2027-03-01T00:00:00Z",
+          expires: futureExpiry(),
           pendingName: null,
         }),
       }),

@@ -2,6 +2,7 @@
 // Life keeps for this PC is the default; "Pick my own" makes it a field, each name he stops on checked by the relay, then
 // the answer takes it, each stage ticking as it passes.
 
+import pageNow from "../page-clock.js";
 import { esc, whyLine } from "./setup-agents.js";
 
 /** @typedef {{ address?: string | null, canChange?: boolean, customPick?: string | null, expires?: string | null, name?: string | null, pendingName?: string | null, refused?: string | null, renewFailed?: string | null }} WebStatus
@@ -30,9 +31,22 @@ const labelOf = (/** @type {string | null | undefined} */ address) =>
 const isSet = (/** @type {string | null | undefined} */ value) =>
   (value ?? "") !== "";
 const hasAddress = (/** @type {WebState} */ S) => isSet(S.web?.address);
-/** The address once it has its certificate, so it answers from outside. */
+/** Whether a web address is absent, still provisioning, live, or has an expired certificate.
+ * @param {WebStatus | null | undefined} web
+ * @param {number} [now]
+ * @returns {"absent" | "expired" | "pending" | "ready" | "unknown"} */
+export function webAddressStateOf(web, now = pageNow()) {
+  if (!isSet(web?.address)) {
+    return isSet(web?.pendingName) ? "pending" : "absent";
+  }
+  if (!isSet(web?.expires)) return "pending";
+  const until = Date.parse(web?.expires ?? "");
+  if (!Number.isFinite(until)) return "unknown";
+  return until > now ? "ready" : "expired";
+}
+/** The address once it has a live certificate, so it answers from outside. */
 const readyAddress = (/** @type {WebState} */ S) =>
-  isSet(S.web?.expires) ? S.web?.address : null;
+  webAddressStateOf(S.web) === "ready" ? (S.web?.address ?? null) : null;
 const isPending = (/** @type {WebState} */ S) => isSet(S.web?.pendingName);
 /** The name kept for this PC: its random one, or his pick that waits on the phone. */
 const shownName = (/** @type {WebState} */ S) =>
@@ -42,7 +56,9 @@ const isPicking = (/** @type {WebState} */ S) =>
   S.web !== null &&
   S.webPhase === "picking" &&
   !isPending(S) &&
-  (!hasAddress(S) || S.web.canChange === true);
+  (!hasAddress(S) ||
+    (S.web.canChange === true &&
+      (S.webOwn || webAddressStateOf(S.web) === "ready")));
 
 /** The address is on its way, or its first read failed (Life restarts for a few seconds after a source is added): its
  * status is worth reading again. */
@@ -69,7 +85,7 @@ const isWellFormed = (name) =>
 
 export const addressAnswerOf = (/** @type {WebState} */ S) => {
   if (!isPicking(S)) {
-    return "Done";
+    return webAddressStateOf(S.web) === "expired" ? "Close" : "Done";
   }
   if (!S.webOwn) {
     return hasAddress(S) ? "Done" : "Continue";
@@ -236,7 +252,9 @@ const top = (question, lead) =>
   `<h2 class="q">${question}</h2><p class="lead">${esc(lead)}</p>`;
 
 const pickingHtml = (/** @type {WebState} */ S) => {
-  const lead = hasAddress(S)
+  const lead = webAddressStateOf(S.web) === "expired"
+    ? "This address has stopped. You can rename it once."
+    : hasAddress(S)
     ? "Claude and ChatGPT reach this PC here. You can keep this random address or rename it once."
     : "Claude and ChatGPT reach the Life on this PC here. It already has one; keep it, or pick a name you’ll recognise.";
   const line = S.webOwn
@@ -250,20 +268,38 @@ const pickingHtml = (/** @type {WebState} */ S) => {
 const onlineHtml = (address, S) =>
   `${top("Your Life is online", "Add it to Claude or ChatGPT whenever you like; your phone shows how.")}<div class="tile">${addressLine(nameHtml(labelOf(address)))}<div class="web-status">${good("Secure and reachable.")}${copyChip(address)}</div>${whyLine(S.web?.renewFailed)}</div>`;
 
+/** Keep Check again in place while the last known address is stopped.
+ * @param {string | undefined} state */
+export const expiredAddressHtml = (state) => {
+  const checking = state === "checking";
+  const words = checking
+    ? "Checking…"
+    : state === "failed"
+      ? "Couldn’t check again"
+      : "Certificate expired";
+  return `<span class="flag" role="status">${words}</span><button type="button" class="chip sm" data-retry-web${checking ? " disabled" : ""}>Check again</button>`;
+};
+
 const afterHtml = (/** @type {WebState} */ S) => {
   if (S.webPhase === "making") {
     return `${top("Making it yours", "Under a minute. This page can stay open.")}<div class="tile">${addressLine(nameHtml(S.webName === "" ? shownName(S) : S.webName))}</div>${stagesHtml(S)}`;
   }
+  const status = webAddressStateOf(S.web);
   if (isPending(S)) {
     const address = S.web?.address ?? "";
+    const hasActive = status === "ready";
     // The address that works now stays at hand: only it can be copied.
-    return `${top("Finishing your new address", `Setting up ${S.web?.pendingName}${SUFFIX} in the background.${address === "" ? "" : " Your existing address stays active."}`)}${address === "" ? "" : `<div class="tile">${addressLine(nameHtml(labelOf(address)))}<div class="web-status">${good("Current address.")}${copyChip(address)}</div></div>`}`;
+    return `${top("Finishing your new address", `Setting up ${S.web?.pendingName}${SUFFIX} in the background.${hasActive ? " Your existing address stays active." : ""}`)}${hasActive ? `<div class="tile">${addressLine(nameHtml(labelOf(address)))}<div class="web-status">${good("Current address.")}${copyChip(address)}</div></div>` : ""}`;
+  }
+  if (status === "expired") {
+    const address = S.web?.address ?? "";
+    return `${top("Web address stopped", "This address’s certificate expired. Life renews it automatically while this PC is online.")}<div class="tile">${addressLine(nameHtml(labelOf(address)))}<div class="web-status">${expiredAddressHtml(S.webState)}${S.web?.canChange === true ? chip("own", "Pick my own") : ""}</div></div>`;
   }
   const ready = readyAddress(S);
-  if (S.webPhase === "later" && hasAddress(S) && S.web?.canChange === true) {
+  if (S.webPhase === "later" && ready !== null && S.web?.canChange === true) {
     return `${top("Couldn’t finish the rename yet", "Your existing address still works. You can try again now or come back later.")}<div class="chips chips-start">${chip("again", "Try again")}</div>`;
   }
-  if (ready !== null && ready !== undefined) {
+  if (ready !== null) {
     return onlineHtml(ready, S);
   }
   return S.webPhase === "waiting"
@@ -279,8 +315,8 @@ const afterHtml = (/** @type {WebState} */ S) => {
 
 /** The page's body under its mark. */
 export const addressHtml = (/** @type {WebState} */ S) => {
-  if (S.web === null) {
-    const isFailed = S.webState === "failed";
+  if (S.web === null || webAddressStateOf(S.web) === "unknown") {
+    const isFailed = S.web !== null || S.webState === "failed";
     return `${top("Your Life’s web address", "You can close this page and choose an address later from setup.")}<div class="tile"><div class="web-status" role="status">${isFailed ? `${bad("Life couldn’t read the address.")}<button type="button" class="chip" data-retry-web>Try again</button>` : spin + say("Checking…")}</div></div>`;
   }
   return isPicking(S) ? pickingHtml(S) : afterHtml(S);
@@ -297,16 +333,24 @@ export const addressHtml = (/** @type {WebState} */ S) => {
 export function createAddressActions({ command, draw, json, leave, S }) {
   let timer = 0;
   let checking = new AbortController();
+  let generation = 0;
+  let reading = false;
 
   const stop = () => {
     clearTimeout(timer);
     checking.abort();
   };
 
-  async function readWebStatus() {
-    S.webState = "checking";
-    const result = await command(["web-address", "status"]);
-    const read = result.code === 0 ? json(result.out) : null;
+  // A recheck can overtake a poll. Only the newest read can replace what he sees.
+  async function readWebStatus(background = false) {
+    if (background && reading) return;
+    const current = ++generation;
+    reading = true;
+    if (!background) S.webState = "checking";
+    const result = await command(["web-address", "status"]).catch(() => null);
+    if (current !== generation) return;
+    reading = false;
+    const read = result?.code === 0 ? json(result.out) : null;
     const status =
       typeof read === "object" && read !== null
         ? /** @type {WebStatus} */ (read)
@@ -381,6 +425,8 @@ export function createAddressActions({ command, draw, json, leave, S }) {
   /** @param {string[]} args */
   async function pick(args) {
     stop();
+    generation += 1;
+    reading = false;
     S.webPassed = [];
     S.webPhase = "making";
     draw();
@@ -432,6 +478,7 @@ export function createAddressActions({ command, draw, json, leave, S }) {
    * @param {string} [name] */
   function webTap(action, name = "") {
     if (action === "own") {
+      S.webPhase = "picking";
       S.webOwn = true;
       typeWebName("");
       /** @type {HTMLInputElement | null} */

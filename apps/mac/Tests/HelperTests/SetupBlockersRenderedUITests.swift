@@ -150,12 +150,52 @@ internal struct SetupBlockersRenderedUITests {
         #expect(gateway.picked == ["garden", nil])
 
         gateway.status =
-            #"{"address":"https://abcdef2345.hostedbyme.app","canChange":true,"expires":"2027-03-01T00:00:00Z","pendingName":"garden"}"#
+            #"{"address":"https://abcdef2345.hostedbyme.app","canChange":true,"expires":"2099-03-01T00:00:00Z","pendingName":"garden"}"#
         page.setup.address.phase = .picking
         await page.setup.address.read()
         await page.settle { page.says("Finishing your new address") }
         #expect(page.says("Current address."))
         try await page.capture("mac-p2-address-renaming")
+    }
+
+    @Test("rendered-expired-web-address-never-claims-online-or-spins-and-recovers-on-recheck")
+    internal func addressExpiredRecoversOnRecheck() async throws {
+        let gateway: FakeGateway = .init()
+        gateway.status =
+            #"{"address":"https://sam-notes.hostedbyme.app","canChange":false,"expires":"2020-01-01T00:00:00Z","renewFailed":"acme timeout"}"#
+        let page: Page = try .init(info: ["started": true], step: .address, gateway: { gateway })
+        defer { page.close() }
+        page.setup.jump(to: .address)
+        await page.show { page.says("Your web address certificate expired") }
+        #expect(page.says("Certificate expired.") && page.says("Life renews it automatically"))
+        #expect(!page.says("acme timeout"))
+        #expect(!page.says("Your Life is online") && !page.says("Making it yours"))
+        #expect(!page.says("Current address. Nothing to do."))
+        #expect(page.button("Done") == nil && page.button("Close") != nil)
+        #expect(page.button("Copy") == nil && page.button("Check again") != nil)
+
+        // Failed recheck stays honest and keeps Check again and Close in place.
+        gateway.status = nil
+        _ = page.button("Check again")?.accessibilityPerformPress?()
+        await page.settle { page.says("Life couldn’t read the address.") }
+        #expect(page.button("Check again") != nil && page.button("Close") != nil && page.button("Copy") == nil)
+
+        gateway.status =
+            #"{"address":"https://sam-notes.hostedbyme.app","canChange":false,"expires":"2099-01-01T00:00:00Z"}"#
+        _ = page.button("Check again")?.accessibilityPerformPress?()
+        await page.settle { page.says("Your Life is online") }
+        #expect(page.says("Secure and reachable.") && page.button("Copy") != nil && page.button("Done") != nil)
+        #expect(!page.says("Your web address certificate expired"))
+
+        // Random expired address keeps Pick my own usable without inviting Copy.
+        gateway.status =
+            #"{"address":"https://k3f9q2m7xa.hostedbyme.app","canChange":true,"expires":"2020-01-01T00:00:00Z"}"#
+        await page.setup.address.read()
+        await page.settle { page.button("Pick my own") != nil }
+        #expect(page.button("Check again") != nil && page.button("Close") != nil && page.button("Copy") == nil)
+        _ = page.button("Pick my own")?.accessibilityPerformPress?()
+        await page.settle { page.says("3 to 30 letters, numbers or hyphens.") }
+        #expect(page.says("3 to 30 letters, numbers or hyphens."))
     }
 
     @Test("rendered-a-phone-not-paired-after-three-minutes-says-what-to-check")

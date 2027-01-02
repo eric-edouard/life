@@ -14,7 +14,9 @@ import { thrownErrorOf } from "../../core/thrown-error";
 import { text } from "../connector/connector-http";
 import { macLinkAddress } from "../connector/mac-link";
 import {
+  readWebAddressCertInfo,
   readWebAddressState,
+  WEB_ADDRESS_CERT,
   writeWebAddressState,
 } from "../connector/web-address-state";
 import { recordOwnerChange } from "../health/owner-changes";
@@ -31,12 +33,10 @@ import {
   nameToAsk,
   randomNameOf,
   readAccountUri,
-  readWebAddressCertInfo,
   serveSafely,
   setWebAddressServer,
   TLS_PORT_FAILED,
   watchTransparencyIfDue,
-  WEB_ADDRESS_CERT,
   withCertificate,
 } from "./web-address-acme";
 import type { ParsedRelayAnswer } from "./web-address-rules";

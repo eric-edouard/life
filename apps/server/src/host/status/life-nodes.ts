@@ -403,6 +403,8 @@ export interface PhoneRead {
   /** When the phone last reported; null before it ever did; absent when it could not be read. */
   heardAt?: string | null;
   isPaired?: boolean;
+  /** True when the owner skipped optional remote access setup (`setupSkipped` includes `"reach"`). */
+  isRemoteSkipped?: boolean;
   now: Date;
   /** Absent when it could not be proven either way. */
   remote?: "none" | "on" | "stopped";
@@ -447,7 +449,7 @@ export function phoneNodeOf(r: PhoneRead): OverviewNode {
   if (r.remote === "stopped") {
     return overviewNodeOf({
       ...base,
-      action: page("Open phone setup", "pair"),
+      action: page("Open web address", "address"),
       health: "broken",
       line: "Stopped",
       status:
@@ -459,6 +461,28 @@ export function phoneNodeOf(r: PhoneRead): OverviewNode {
   return overviewNodeOf({
     ...base,
     action: page("Connect a phone", "pair"),
+    ...(r.remote === "none" && r.isRemoteSkipped !== true
+      ? {
+          controls: [
+            {
+              choices: [
+                {
+                  confirm: null,
+                  does: { kind: "page", page: "address" },
+                  id: "open",
+                  label: "Set up",
+                },
+              ],
+              detail: "Reach Life from outside your network.",
+              fix: null,
+              id: "web-address",
+              label: "Web address",
+              look: "button",
+              now: null,
+            },
+          ],
+        }
+      : {}),
     health: "ok",
     line: words,
     status: words,

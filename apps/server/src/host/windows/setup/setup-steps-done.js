@@ -1,5 +1,6 @@
 // Done, sources, and identity step HTML renderers for the Windows setup page (`setup-steps.js`).
 
+import { expiredAddressHtml, webAddressStateOf } from "./setup-address.js";
 import { aiReadinessOf, esc, mark, whyLine } from "./setup-agents.js";
 import { invalidPhone } from "./setup-state.js";
 import { srcState } from "./setup-steps-helpers.js";
@@ -37,26 +38,23 @@ export function doneStepHtml({ S, aiIntegration, hasEnabledSources }) {
         : transcriber === "hybrid"
           ? "Voice notes are transcribed here on this PC, and other languages in the cloud, as you chose."
           : "Voice notes are transcribed as you chose in setup.";
+  const webStatus = webAddressStateOf(state.web);
   const webReadyAddress =
-    typeof state.web?.address === "string" &&
-    state.web.address !== "" &&
-    typeof state.web.expires === "string" &&
-    state.web.expires !== ""
-      ? state.web.address
-      : null;
+    webStatus === "ready" ? (state.web?.address ?? null) : null;
+  const webExpired = webStatus === "expired";
   const webPending =
     (typeof state.web?.pendingName === "string" &&
       state.web.pendingName !== "") ||
-    (typeof state.web?.address === "string" &&
-      state.web.address !== "" &&
-      webReadyAddress === null);
+    webStatus === "pending";
   let webRow;
   if (webReadyAddress !== null) {
     webRow = `<div class="kv"><span>Web address</span><span class="web-val"><b class="addr-inline">${esc(webReadyAddress)}</b><button type="button" class="chip sm" data-copy-text="${esc(webReadyAddress)}">Copy</button></span></div>`;
   } else if (webPending) {
     webRow =
       '<div class="kv"><span>Web address</span><span class="web-val">Setting up…</span></div>';
-  } else if (state.webState === "failed") {
+  } else if (webExpired) {
+    webRow = `<div class="kv"><span>Web address</span><span class="web-val">${expiredAddressHtml(state.webState)}</span></div>`;
+  } else if (webStatus === "unknown" || state.webState === "failed") {
     webRow =
       '<div class="kv"><span>Web address</span><span class="web-val"><span class="flag">Couldn’t check</span><button type="button" class="chip sm" data-retry-web>Retry</button></span></div>';
   } else if (state.webState === "loaded") {
@@ -116,7 +114,8 @@ export function doneStepHtml({ S, aiIntegration, hasEnabledSources }) {
               step: "backup",
               title: "Turn on encrypted backup",
             }
-          : state.web?.canChange === true &&
+          : webStatus === "ready" &&
+              state.web?.canChange === true &&
               (state.web.pendingName ?? "") === ""
             ? {
                 actionLabel: "Web address",

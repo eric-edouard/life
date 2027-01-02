@@ -11,14 +11,27 @@ struct AddressStep: View {
 
     private func pick() { Task { await picker.pick() } }
 
+    private var showsExpired: Bool {
+        picker.isExpired
+            && picker.pendingName == nil
+            && picker.phase != .making
+            && picker.phase != .waiting
+            && !(picker.canChange && (picker.isOwn || picker.refused != nil) && picker.phase == .picking)
+    }
+
     private var showsPicking: Bool {
-        picker.phase == .picking && (picker.currentAddress == nil || (picker.canChange && picker.pendingName == nil))
+        picker.phase == .picking
+            && (picker.currentAddress == nil
+                || (picker.canChange && picker.pendingName == nil
+                    && (!picker.isExpired || picker.isOwn || picker.refused != nil)))
     }
 
     var body: some View {
         Group {
             if picker.isUnread && picker.phase == .picking {
                 SetupPage(setup: setup, answer: "Done", act: { setup.finish() }) { unread }
+            } else if showsExpired {
+                SetupPage(setup: setup, answer: "Close", isAnswerCream: false, act: { setup.finish() }) { expired }
             } else if showsPicking {
                 SetupPage(
                     setup: setup,
@@ -70,20 +83,76 @@ struct AddressStep: View {
         }
     }
 
+    /// The address's certificate has expired: never claim online or done, never invite copying, and keep controls
+    /// steady across checks and read failures.
+    @ViewBuilder private var expired: some View {
+        Part(at: 0) { Mark() }
+        Part(at: 1) { Question("Your web address certificate expired") }
+        Part(at: 2) {
+            Lead(
+                "Remote access is paused until the certificate renews. Life renews it automatically while this Mac is online."
+            )
+        }
+        if let current = picker.currentAddress {
+            Part(at: 3) {
+                Plate {
+                    AddressLine(address: current, suffix: picker.suffix)
+                    VStack(alignment: .leading, spacing: Brand.Spacing.m) {
+                        HStack(spacing: Brand.Spacing.s) {
+                            if picker.isReading {
+                                Spinner().foregroundStyle(Brand.muted)
+                                StatusLine(.quiet, "Checking…")
+                            } else if picker.lastReadFailed {
+                                StatusLine(.bad, "Life couldn’t read the address.")
+                            } else {
+                                StatusLine(.bad, "Certificate expired.")
+                            }
+                        }
+                        .frame(minHeight: Brand.Size.statusSymbol, alignment: .leading)
+                        HStack(spacing: Brand.Spacing.row) {
+                            Chip(words: "Check again") { Task { await picker.read() } }
+                                .disabled(picker.isReading)
+                            if picker.canChange {
+                                QuietChip(words: "Pick my own") {
+                                    picker.phase = .picking
+                                    picker.pickOwn()
+                                }
+                                .disabled(picker.isReading)
+                            }
+                        }
+                        .frame(minHeight: Brand.Size.controlHeight)
+                    }
+                }
+            }
+        }
+    }
+
     /// The rename on its way, with the address that works now still at hand.
     @ViewBuilder private func finishing(_ pending: String) -> some View {
         Part(at: 1) { Question("Finishing your new address") }
         Part(at: 2) {
-            Lead("Setting up \(pending)\(picker.suffix) in the background. Your existing address stays active.")
+            Lead(
+                picker.readyAddress != nil
+                    ? "Setting up \(pending)\(picker.suffix) in the background. Your existing address stays active."
+                    : "Setting up \(pending)\(picker.suffix) in the background."
+            )
         }
         if let current = picker.currentAddress {
             Part(at: 3) {
                 Plate {
                     AddressLine(address: current, suffix: picker.suffix)
                     HStack {
-                        StatusLine(.ok, "Current address.")
-                        Spacer()
-                        CopyChip(text: current)
+                        if let ready = picker.readyAddress {
+                            StatusLine(.ok, "Current address.")
+                            Spacer()
+                            CopyChip(text: ready)
+                        } else if picker.isExpired {
+                            StatusLine(.bad, "Certificate expired.")
+                            Spacer()
+                        } else {
+                            StatusLine(.quiet, "Certificate isn’t ready yet.")
+                            Spacer()
+                        }
                     }
                 }
             }
@@ -137,11 +206,16 @@ struct AddressStep: View {
                         Chip(words: "Pick my own") { picker.pickOwn() }
                     }
                 } else if !picker.isOwn {
-                    StatusLine(
-                        .ok, picker.currentAddress != nil ? "Current address. Nothing to do." : "Ready. Nothing to do.")
+                    if picker.currentAddress == nil {
+                        StatusLine(.ok, "Ready. Nothing to do.")
+                    } else if picker.readyAddress != nil {
+                        StatusLine(.ok, "Current address. Nothing to do.")
+                    } else {
+                        StatusLine(.quiet, "Certificate isn’t ready yet.")
+                    }
                     Spacer()
-                    if let current = picker.readyAddress ?? picker.currentAddress {
-                        CopyChip(text: current)
+                    if let ready = picker.readyAddress {
+                        CopyChip(text: ready)
                     }
                     Chip(words: "Pick my own") { picker.pickOwn() }
                     if picker.canUseRandom {
@@ -189,22 +263,59 @@ struct AddressStep: View {
 
     // MARK: - After Continue
 
+    @ViewBuilder private func online(_ address: String) -> some View {
+        Part(at: 1) { Question("Your Life is online") }
+        Part(at: 2) { Lead("Add it to Claude or ChatGPT whenever you like; your phone shows how.") }
+        Part(at: 3) {
+            Plate {
+                AddressLine(address: address, suffix: picker.suffix)
+                HStack {
+                    StatusLine(.ok, "Secure and reachable.")
+                    Spacer()
+                    CopyChip(text: address)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var notReadyYet: some View {
+        Part(at: 1) { Question("It finishes by itself") }
+        Part(at: 2) {
+            Lead(
+                "Your address isn’t ready yet, and it’ll show up in Life on its own. Nothing to do; you can close this window."
+            )
+        }
+        if let current = picker.currentAddress {
+            Part(at: 3) {
+                Plate {
+                    AddressLine(address: current, suffix: picker.suffix)
+                    HStack(spacing: Brand.Spacing.row) {
+                        if picker.isReading {
+                            Spinner().foregroundStyle(Brand.muted)
+                            StatusLine(.quiet, "Checking…")
+                            Spacer()
+                        } else {
+                            StatusLine(
+                                picker.lastReadFailed ? .bad : .quiet,
+                                picker.lastReadFailed
+                                    ? "Life couldn’t read the address."
+                                    : "Certificate isn’t ready yet.")
+                            Spacer()
+                        }
+                        Chip(words: "Check again") { Task { await picker.read() } }
+                            .disabled(picker.isReading)
+                    }
+                    .frame(minHeight: Brand.Size.controlHeight)
+                }
+            }
+        }
+    }
+
     @ViewBuilder private var after: some View {
         Part(at: 0) { Mark() }
         switch picker.phase {
         case .ready(let address):
-            Part(at: 1) { Question("Your Life is online") }
-            Part(at: 2) { Lead("Add it to Claude or ChatGPT whenever you like; your phone shows how.") }
-            Part(at: 3) {
-                Plate {
-                    AddressLine(address: address, suffix: picker.suffix)
-                    HStack {
-                        StatusLine(.ok, "Secure and reachable.")
-                        Spacer()
-                        CopyChip(text: address)
-                    }
-                }
-            }
+            online(address)
         case .waiting:
             Part(at: 1) { Question("Waiting on your iPhone") }
             Part(at: 2) {
@@ -215,7 +326,7 @@ struct AddressStep: View {
         case .later:
             if let pending = picker.pendingName {
                 finishing(pending)
-            } else if picker.currentAddress != nil && picker.canChange {
+            } else if picker.currentAddress != nil && picker.canChange && picker.readyAddress != nil {
                 Part(at: 1) { Question("Couldn’t finish the rename yet") }
                 Part(at: 2) {
                     Lead("Your existing address still works. You can try again now or come back later.")
@@ -224,29 +335,21 @@ struct AddressStep: View {
                     Chip(words: "Try again") { picker.phase = .picking }
                 }
             } else {
-                Part(at: 1) { Question("It finishes by itself") }
-                Part(at: 2) {
-                    Lead(
-                        "Your address isn’t ready yet, and it’ll show up in Life on its own. Nothing to do; you can close this window."
-                    )
-                }
+                notReadyYet
             }
-        case .making, .picking:
+        case .picking:
             if let pending = picker.pendingName {
                 finishing(pending)
             } else if let address = picker.readyAddress {
-                Part(at: 1) { Question("Your Life is online") }
-                Part(at: 2) { Lead("Add it to Claude or ChatGPT whenever you like; your phone shows how.") }
-                Part(at: 3) {
-                    Plate {
-                        AddressLine(address: address, suffix: picker.suffix)
-                        HStack {
-                            StatusLine(.ok, "Secure and reachable.")
-                            Spacer()
-                            CopyChip(text: address)
-                        }
-                    }
-                }
+                online(address)
+            } else {
+                notReadyYet
+            }
+        case .making:
+            if let pending = picker.pendingName {
+                finishing(pending)
+            } else if let address = picker.readyAddress {
+                online(address)
             } else {
                 Part(at: 1) { Question("Making it yours") }
                 Part(at: 2) { Lead("Under a minute. The window can stay open.") }
