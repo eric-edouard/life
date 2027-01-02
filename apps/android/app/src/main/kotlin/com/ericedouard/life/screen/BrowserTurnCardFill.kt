@@ -38,7 +38,6 @@ import com.ericedouard.life.signin.SavedLogins
 import com.ericedouard.life.signin.expires
 import com.ericedouard.life.signin.loginImportSummary
 import com.ericedouard.life.signin.name
-import com.ericedouard.life.signin.expires
 import com.ericedouard.life.signin.rememberLoginImport
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.MIN_TOUCH_TARGET_DP

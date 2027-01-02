@@ -7,7 +7,7 @@ import { z } from "zod";
 import { clock, MIN, SECOND } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { notDone } from "../../core/refused";
+import { notDone, Refused } from "../../core/refused";
 import type { IsolatedBrowserSession } from "./browser-broker";
 import { launchIsolatedBrowser } from "./browser-broker";
 import type { PageTurnState } from "./browser-page-view";
@@ -593,16 +593,7 @@ export const lookAtOwnerBrowser = async (
         step: `browser-sessions.${hold.mode}`,
       });
     }
-    if (
-      error instanceof Error &&
-      error.message === "this is the only open window."
-    ) {
-      throw error;
-    }
-    if (
-      error instanceof Error &&
-      error.message === "that option cannot be selected."
-    ) {
+    if (error instanceof Refused) {
       throw error;
     }
     await closeHeld();

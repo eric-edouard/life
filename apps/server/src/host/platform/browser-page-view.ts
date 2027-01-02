@@ -1,11 +1,9 @@
 import { setTimeout as delay } from "node:timers/promises";
 
-import type { BrowserContext, Page } from "@browserbasehq/stagehand";
 import { z } from "zod";
 
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { notDone } from "../../core/refused";
 import type { OwnerBrowserDialog } from "./browser-broker";
 import type { Send } from "./browser-pipe";
 import type {
@@ -121,10 +119,20 @@ const KEY_SPECS: Record<
   Tab: { code: "Tab", key: "Tab", windowsVirtualKeyCode: 9 },
 };
 
+/** Minimal page handle `lookAtPageView` needs (satisfied by Stagehand `Page`). */
+interface PageLike {
+  pageId: string;
+}
+
 /** What `lookAtPageView` needs of the browser session. */
 export interface PageTurnBrowser {
   answerDialog: (accept: boolean, promptText?: string) => Promise<void>;
-  browser: { context: Pick<BrowserContext, "activePage" | "pages"> };
+  browser: {
+    context: {
+      activePage: () => PageLike | Promise<PageLike | undefined> | undefined;
+      pages: () => PageLike[] | Promise<PageLike[]>;
+    };
+  };
   pendingDialog: () => OwnerBrowserDialog | undefined;
   send: Send;
 }
@@ -353,7 +361,7 @@ const selectOptionScript = (index: number): string => `(() => {
 /** Resolves the front page and all open pages in `browser`; undefined when no pages remain. */
 const resolveActivePages = async (
   browser: PageTurnBrowser
-): Promise<{ active: Page; pages: Page[] } | undefined> => {
+): Promise<{ active: PageLike; pages: PageLike[] } | undefined> => {
   const pages = await browser.browser.context.pages();
   if (pages.length === 0) {
     return undefined;
@@ -408,8 +416,8 @@ const dispatchKey = async (
 const applyPageAction = async (
   browser: PageTurnBrowser,
   session: string,
-  page: Page,
-  pages: Page[],
+  page: PageLike,
+  pages: PageLike[],
   viewport: BrowserViewport,
   action: BrowserTurnAction
 ): Promise<boolean> => {
@@ -420,8 +428,9 @@ const applyPageAction = async (
     return false;
   }
   if (action.kind === "closeTab") {
+    // Ignore stale Close window taps if the popup already closed itself so the main checkout tab stays open.
     if (pages.length <= 1) {
-      throw notDone("this is the only open window.");
+      return false;
     }
     await send("Target.closeTarget", { targetId: page.pageId });
     await delay(NAV_SETTLE_MS);
@@ -505,14 +514,7 @@ const applyPageAction = async (
     return false;
   }
   // action.kind === "select"
-  const outcome = await evaluateAcrossTargets(
-    send,
-    session,
-    selectOptionScript(action.index)
-  );
-  if (outcome === "disabled") {
-    throw notDone("that option cannot be selected.");
-  }
+  await evaluateAcrossTargets(send, session, selectOptionScript(action.index));
   await delay(ACTION_SETTLE_MS);
   return false;
 };
@@ -547,7 +549,7 @@ const dialogSnapshotOf = (
 const ensurePageSession = async (
   browser: PageTurnBrowser,
   state: PageTurnState,
-  page: Page,
+  page: PageLike,
   viewport: BrowserViewport
 ): Promise<string> => {
   const shapeKey = `${viewport.width}x${viewport.height}`;
