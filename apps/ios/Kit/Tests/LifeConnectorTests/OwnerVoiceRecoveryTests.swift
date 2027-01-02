@@ -400,12 +400,12 @@ private func assertPlainCopy(_ text: String, sourceLocation: SourceLocation = #_
     #expect(oldHost == .hidden)
 }
 
-/// Every line Life says or said for a voice: none of them may bring the offer, only its flag.
+/// Every line Life says for a voice, and unrelated words: none of them may bring the offer, only its flag.
 @MainActor @Test func onlyLifesFlagAndAVoiceKnownMissingOfferRecording() throws {
     let lines = [
         "Life didn’t know your voice yet, so it did nothing.", OwnerVoiceRecovery.refusalMessage,
         "Life couldn’t check your voice. Say “Hey Life” to try again.",
-        "Life doesn’t know your voice yet. Teach it in Life’s setup on your computer.",
+        "Turn the blue dial on the kitchen radio.",
     ]
     func flag(_ line: String, _ more: String) throws -> Bool? {
         let json =

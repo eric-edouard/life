@@ -39,6 +39,24 @@ export const RUN_FAILURE = {
 /** What he sees when a restart cut the turn on his ask: never asked again on its own, its acts could run twice. */
 export const CUT_BY_RESTART = "Life restarted before it finished this.";
 
+/** A request from before the owner’s requests-only boundary. */
+const TOO_OLD = "That request was too old. Say it again if you still want it.";
+
+/** Every reason an ask refused for his voice ends with (`isVoiceRefusalAsk`): the intake stores one, the thread shows it. */
+export const VOICE_REFUSAL = {
+  notRecognized:
+    "Life didn’t recognize your voice. Say “Hey Life” to try again.",
+  notSetUp: "Life didn’t know your voice yet, so it did nothing.",
+  tooOld: TOO_OLD,
+  unchecked: "Life couldn’t check your voice. Say “Hey Life” to try again.",
+} as const;
+export type VoiceRefusal = (typeof VOICE_REFUSAL)[keyof typeof VOICE_REFUSAL];
+
+/** The reason stored on an ask the ledger says was refused for his voice. Any other words prove no reason: unchecked. */
+export const voiceRefusalOf = (stored: string | null): VoiceRefusal =>
+  Object.values(VOICE_REFUSAL).find((reason) => reason === stored) ??
+  VOICE_REFUSAL.unchecked;
+
 export type UsageWindowKind = "session" | "weekly" | "monthly" | "other";
 
 /** Shape of a verified T3 usage window (`UsageWindow` in `agent-choices.ts`), kept structural for wire purity. */

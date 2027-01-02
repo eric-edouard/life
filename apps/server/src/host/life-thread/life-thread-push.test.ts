@@ -22,6 +22,7 @@ import {
 } from "../../test-data/store-fixtures";
 import { apply } from "../../voice-server/voice-server-feed";
 import { openStore, storeFiles } from "../../voice-server/voice-store";
+import { VOICE_REFUSAL } from "../../wire/main-session-wire";
 import { ask as recordAsk, readAskForRef } from "../acts/asks";
 import { endSilentMarkedWakes } from "../watcher/spoken-ask/wake/marked-wake-ends";
 import { readLifeConversation } from "./life-thread";
@@ -490,14 +491,21 @@ describe("a spoken ask's wake", (): void => {
           silentKey,
         ]
       );
-      const old =
-        "Life doesn’t know your voice yet. Teach it in Life’s setup on your computer, or in Settings › Pendant › Voices and words › Voice recognition on iPhone.";
-      db.run("update thread_entry set error = ? where ask_key = ?", [
-        old,
-        silentKey,
-      ]);
+      const unrelated = "Turn the blue dial on the kitchen radio.";
+      // Each reason the intake stores shows as it is; words that are none of them never show, on any device.
+      for (const stored of [...Object.values(VOICE_REFUSAL), unrelated]) {
+        db.run("update thread_entry set error = ? where ask_key = ?", [
+          stored,
+          silentKey,
+        ]);
+        const error = stored === unrelated ? VOICE_REFUSAL.unchecked : stored;
+        for (const caller of [{ isHisPhone: true }, { isMacApp: true }, {}]) {
+          expect(await readLifeConversation(caller)).toMatchObject({
+            items: [{ id: 1 }, { error, id: 2 }],
+          });
+        }
+      }
       const page = await readLifeConversation({ isHisPhone: true });
-      expect(JSON.stringify(page)).not.toContain("on iPhone.");
       expect(page).toMatchObject({
         items: [
           {

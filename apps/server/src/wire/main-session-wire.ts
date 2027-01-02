@@ -148,6 +148,9 @@ export {
   type StoredFailure,
   type UsageStatusContext,
   usageWindowLabelOf,
+  VOICE_REFUSAL,
+  type VoiceRefusal,
+  voiceRefusalOf,
 } from "./main-session/failure-presentation";
 export {
   AskFile,

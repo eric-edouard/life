@@ -98,7 +98,6 @@ class HeyLifeCueRouter {
             "you stopped this.",
             "that wasn’t your voice, so life did nothing.",
             "life didn’t recognize your voice. say \"hey life\" to try again.",
-            "life doesn’t know your voice yet. teach it in life’s setup on your computer, or in settings › pendant › voices and words › voice recognition on iphone.",
             "life didn’t know your voice yet, so it did nothing.",
             "life couldn’t check your voice. say \"hey life\" to try again.",
             "someone else was talking when you pressed. say it again if you meant life.",
