@@ -1,8 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { basename, join, relative } from "node:path";
 
 import { writeWhole } from "../../core/files";
-import { oneAtATimeAcross, releasePath, takeOwned } from "../../core/lock";
+import { releasePath, takeOwned } from "../../core/lock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { isPathInAppMachineDir, isPathInAppState } from "../../core/platform";
@@ -59,9 +59,22 @@ export function needsPluginIconConversion(dataDir: string): boolean {
   );
 }
 
+/** Runs `run` holding the lock file `path`; throws at once when another run holds it, so a start never waits. */
+async function holding<T>(path: string, run: () => T | Promise<T>): Promise<T> {
+  const owner = takeOwned(path);
+  if (owner === null) {
+    throw new Error(`${basename(path)} is held: the next start converts`);
+  }
+  try {
+    return await run();
+  } finally {
+    releasePath(path, owner);
+  }
+}
+
 /**
  * Converts `dataDir`'s log beside a copy in `stateDir`, and returns how many lines changed. Throws with nothing
- * written while a run holds memory's lock, or when another line can't be read: a new file is read from its start.
+ * written while another run holds either lock, or when another line can't be read: a new file is read from its start.
  */
 export async function convertRetiredPluginIcons(o: {
   commit: boolean;
@@ -73,36 +86,30 @@ export async function convertRetiredPluginIcons(o: {
     throw new Error("a checkout never converts Life.app's live memory");
   }
   const file = fileOf(o.dataDir);
-  const memoryLock = memoryLockPath(o.dataDir);
-  const owner = takeOwned(memoryLock);
-  if (owner === null) {
-    throw new Error("memory is locked: the next start converts its cards");
-  }
-  try {
-    const inTurn = oneAtATimeAcross(join(o.stateDir, "owner-requests.lock"));
-    const changed = await inTurn(() => {
+  const requestsLock = join(o.stateDir, "owner-requests.lock");
+  return await holding(memoryLockPath(o.dataDir), async () => {
+    const changed = await holding(requestsLock, () => {
       const before = readFileSync(file, "utf8");
       const converted = convertedLogOf(before);
-      if (converted.changed > 0) {
-        for (const [n, line] of converted.lines.entries()) {
-          if (
-            line.trim() !== "" &&
-            !SubmittedRequestEvent.safeParse(JSON.parse(line)).success
-          ) {
-            throw new Error(`line ${n + 1} of the requests can't be read`);
-          }
+      if (converted.changed === 0) return 0;
+      for (const [n, line] of converted.lines.entries()) {
+        if (
+          line.trim() !== "" &&
+          !SubmittedRequestEvent.safeParse(JSON.parse(line)).success
+        ) {
+          throw new Error(`line ${n + 1} of the requests can't be read`);
         }
-        writePrivate(
-          join(
-            o.stateDir,
-            "migrations-backup",
-            `requests-for-owner-${o.now()}.jsonl`
-          ),
-          before
-        );
-        writeWhole(file, converted.text);
       }
-      return Promise.resolve(converted.changed);
+      writePrivate(
+        join(
+          o.stateDir,
+          "migrations-backup",
+          `requests-for-owner-${o.now()}.jsonl`
+        ),
+        before
+      );
+      writeWhole(file, converted.text);
+      return converted.changed;
     });
     if (changed > 0 && o.commit) {
       try {
@@ -116,7 +123,5 @@ export async function convertRetiredPluginIcons(o: {
       }
     }
     return changed;
-  } finally {
-    releasePath(memoryLock, owner);
-  }
+  });
 }

@@ -145,14 +145,20 @@ test.each([
   }
 });
 
-test("a run holding memory's lock leaves it for the next start", async () => {
+test.each([
+  ["memory's", (o: { dataDir: string }) => memoryLockPath(o.dataDir)],
+  [
+    "the requests'",
+    (o: { stateDir: string }) => join(o.stateDir, "owner-requests.lock"),
+  ],
+])("a run holding %s lock leaves it for the next start", async (_, lockOf) => {
   const life = install(`${OLD}\n`);
-  const lock = memoryLockPath(life.dataDir);
-  const night = takeOwned(lock);
-  if (night === null) throw new Error("the lock is taken");
+  const lock = lockOf(life);
+  const other = takeOwned(lock);
+  if (other === null) throw new Error("the lock is taken");
   await life.start();
   expect(life.log()).toBe(`${OLD}\n`);
-  releasePath(lock, night);
+  releasePath(lock, other);
   await life.start();
   expect(life.log()).toBe(`${NEW}\n`);
 });
