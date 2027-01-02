@@ -952,14 +952,14 @@ func nonAllowlistedAndInferenceToolsNeverRetryOnDrop(tool: String) async throws 
 }
 
 @Test func independentExclusionsAndMutationsNeverRetryOnDrop() async throws {
-    // Allowed tool with answerKey != nil
+    // Allowed tool with answerKey != nil: his tap, which may have left on the connection it lost
     do {
         let attempts = Mutex(0)
         let mcp = client(host: newHost()) { _ in
             attempts.withLock { $0 += 1 }
             return Reply(failure: .networkConnectionLost)
         }
-        await #expect(throws: MCPError.unreachable) {
+        await #expect(throws: MCPError.streamDropped) {
             try await mcp.call("read_life_conversation", answerKey: "tap-1")
         }
         #expect(attempts.withLock { $0 } == 1)

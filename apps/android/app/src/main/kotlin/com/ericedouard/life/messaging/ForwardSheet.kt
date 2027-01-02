@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -45,6 +46,7 @@ import com.ericedouard.life.answers.DraftDelivery
 import com.ericedouard.life.answers.NetworkName
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.ui.Brand
+import com.ericedouard.life.ui.MIN_TOUCH_TARGET_DP
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
 import com.ericedouard.life.ui.body
@@ -384,21 +386,22 @@ private fun ForwardPreviewContent(
             )
         }
 
-        if (lastLine != null) {
+        // Two lines or a button, whichever is taller, from the start: a read that lands or fails moves nothing below it.
+        val readRoom = with(LocalDensity.current) { maxOf(MIN_TOUCH_TARGET_DP.dp, body(brand.muted).lineHeight.toDp() * 2) }
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = readRoom),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             BasicText(
-                lastLine,
-                Modifier.semantics { contentDescription = "Last in this chat: $lastLine" },
+                lastLine ?: unread ?: "Reading newest in $chatName…",
+                Modifier.weight(1f).semantics { if (lastLine != null) contentDescription = "Last in this chat: $lastLine" },
                 style = body(brand.muted),
-                maxLines = 2,
+                // Why it failed is never cut.
+                maxLines = if (lastLine == null && unread != null) Int.MAX_VALUE else 2,
                 overflow = TextOverflow.Ellipsis,
             )
-        } else if (unread != null) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                BasicText(unread, Modifier.weight(1f), style = body(brand.muted))
-                Pill("Try again", primary = false, onClick = onReadAgain)
-            }
-        } else {
-            BasicText("Reading newest in $chatName…", style = body(brand.muted))
+            if (lastLine == null && unread != null) Pill("Try again", primary = false, onClick = onReadAgain)
         }
 
         Column(

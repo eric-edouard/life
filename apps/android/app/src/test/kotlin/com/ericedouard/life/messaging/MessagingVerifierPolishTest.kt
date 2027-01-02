@@ -203,6 +203,11 @@ class MessagingVerifierPolishTest {
         assertTrue(ChatAnswerEnd.OutOfReach.isForwardSettled)
         assertTrue(ChatAnswerEnd.NotAsked("Changed").isForwardSettled)
         assertTrue(failed(ActionFailure("Not sent", isRetryAllowed = true)).isForwardSettled)
+        // No try left this phone: it is his to send again. One that may have left is not.
+        assertTrue(failed(ActionFailure.of(CallError.Unreachable)).isForwardSettled)
+        assertTrue(failed(ActionFailure.of(CallError.Unsent("No sign-in."))).isForwardSettled)
+        assertFalse(failed(ActionFailure.of(CallError.StreamDropped)).isForwardSettled)
+        assertFalse(failed(ActionFailure.of(CallError.Failed("Life answered 502."))).isForwardSettled)
         assertFalse(failed(ActionFailure.of(CallError.TimedOut)).isForwardSettled)
         assertFalse(failed(ActionFailure.noAnswer).isForwardSettled)
         assertFalse(ChatAnswerEnd.Answered("dec_1", ActionState.Idle).isForwardSettled)

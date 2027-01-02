@@ -1,6 +1,8 @@
+@testable import LifeActions
 @testable import LifeMessaging
 import LifeNavigation
 @testable import LifeReadState
+@testable import LifeTransport
 @testable import LifeWire
 import Foundation
 import Synchronization
@@ -429,6 +431,86 @@ private func whatsappIntegration(_ more: String = #""requirements":[],"canReconn
     life.typedAnswer = { _ in throw MCPError.refused("That message changed since you previewed it.") }
     _ = await store.forward(mine, into: ben, seen: [])
     #expect(!store.isUnsureForward(mine, into: ben))
+}
+
+/// The first try was cut off before Life said it handed anything over, and its repeat was refused, the card being closed:
+/// the first may still go, so the forward stays claimed. Refused with no try cut off, it surely did not go.
+@Test(arguments: [(MCPError.streamDropped, true), (.unreachable, false)])
+@MainActor func aForwardCutOffThenRefusedIsNeverSentAgain(first: MCPError, isHeld: Bool) async throws {
+    let life = FakeLife()
+    life.answers = [{ _ in throw first }, { _ in throw MCPError.refused("Not done: it is no longer open.") }]
+    let store = await messaging(life)
+    store.answer = { request, paired in
+        let state = Mutex(ActionState<ActionProof>.idle)
+        await LifeActions(api: life, pause: { _ in }).answer(request, key: "tap-1", for: paired) { event in
+            state.withLock { $0.apply(event) }
+        }
+        return state.withLock { $0 }
+    }
+    let mine = try message(1)
+    let end = await store.forward(mine, into: ben, seen: [])
+    #expect(end.whyNotSent == "Not done: it is no longer open.")
+    #expect(life.keys.withLock { $0 } == ["tap-1", "tap-1"])
+    #expect(store.isUnsureForward(mine, into: ben) == isHeld)
+}
+
+/// How a forward's first try ended, how each repeat did (nil: the same), and whether it stays claimed.
+private struct ForwardEnd: Sendable {
+    let first: Reply
+    var repeated: Reply?
+    let isHeld: Bool
+
+    static let refusal: Reply = .json(resultMessage("Not done: it is no longer open.", isError: true))
+    static let lost: Reply = Reply(failure: .networkConnectionLost)
+    static let unreached: Reply = Reply(failure: .cannotConnectToHost)
+    static let turnedAway: Reply = Reply(failure: .userAuthenticationRequired)
+    static let all: [Self] = [
+        Self(first: lost, isHeld: true),
+        Self(first: lost, repeated: refusal, isHeld: true),
+        Self(first: lost, repeated: unreached, isHeld: true),
+        Self(first: lost, repeated: turnedAway, isHeld: true),
+        Self(first: Reply(status: 502), repeated: refusal, isHeld: true),
+        Self(first: Reply(status: 504), repeated: refusal, isHeld: true),
+        Self(first: Reply(failure: .timedOut), isHeld: true),
+        Self(first: unreached, isHeld: false),
+        Self(first: unreached, repeated: refusal, isHeld: false),
+        Self(first: turnedAway, isHeld: false),
+    ]
+}
+
+/// The real client under a forward, over a stub. A connection lost before any byte came back, or a proxy's page, may
+/// have carried it, so a refusal of its repeat gives nothing back. No connection at all, or a phone turned away, surely
+/// sent nothing: it is his to send again.
+@Test(arguments: ForwardEnd.all)
+@MainActor private func aForwardIsGivenBackOnlyWhenNothingCanHaveLeft(end: ForwardEnd) async throws {
+    let host = newHost()
+    let calls = Mutex(0)
+    let session = Stub.session(host: host) { _ in
+        let isFirst = calls.withLock { count in
+            count += 1
+            return count == 1
+        }
+        return isFirst ? end.first : end.repeated ?? end.first
+    }
+    let paired = LifeSession(
+        store: MemoryStore(credentials(host: host)), oauth: LifeOAuth(session: session) { epoch }
+    ) { epoch }
+    let api = MCPLifeAPI(client: MCPClient(session: paired, urlSession: session))
+    let store = await messaging(FakeLife())
+    store.answer = { request, _ in
+        let state = Mutex(ActionState<ActionProof>.idle)
+        await LifeActions(api: api, pause: { _ in }).answer(
+            request, key: "tap-1", for: PairedLife(origin: testURL("https://\(host)"), generation: 0)
+        ) { event in
+            state.withLock { $0.apply(event) }
+        }
+        return state.withLock { $0 }
+    }
+    let mine = try message(1)
+    let whyNotSent = await store.forward(mine, into: ben, seen: []).whyNotSent
+    #expect(whyNotSent != nil)
+    #expect(Stub.requested(host))
+    #expect(store.isUnsureForward(mine, into: ben) == end.isHeld)
 }
 
 @Test @MainActor func nothingGoesToAChatWhoseNetworkIsDown() async throws {

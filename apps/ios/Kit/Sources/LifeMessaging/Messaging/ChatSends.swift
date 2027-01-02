@@ -32,10 +32,11 @@ public enum ChatAnswerEnd: Sendable, Equatable {
         }
     }
 
-    /// It surely went, or surely did not: nothing was asked, or Life ended it so. In part, handed over then refused, or
-    /// with no word of its end, it is neither.
+    /// It surely went, or surely did not: nothing was asked, no try reached Life, or Life ended it so. In part, handed
+    /// over then refused, or with no word of its end, it is neither.
     var isForwardSettled: Bool {
         guard case .answered(_, let state) = self else { return true }
+        if case .failed(let failure, _) = state, failure.hasNeverLeft { return true }
         switch DraftDelivery(state) {
         case .sent: return true
         case .notSent:
