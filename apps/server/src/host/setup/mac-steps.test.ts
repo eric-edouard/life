@@ -99,9 +99,11 @@ test("a Mac step opened reads waiting until its status changes, an hour at most;
   expect((await readMacStepStatuses([pair], now + HOUR)).get("pair")).toBe(
     "needed"
   );
-  await expect(openMacSetupStep("password", now, open)).rejects.toThrow(
-    "no Mac step `password`"
-  );
+  for (const id of ["password", "network:retired"]) {
+    await expect(openMacSetupStep(id, now, open)).rejects.toThrow(
+      'On the computer, open "Set up Life…" from Life\'s menu'
+    );
+  }
   expect(opened).toEqual(["pair"]);
 });
 

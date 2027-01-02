@@ -4102,5 +4102,11 @@
     "before": ["1"],
     "key": "refusal:Not done: ${s.label} can't send this: ${refusal}.",
     "ruling": "The owner's setup recovery request (plan/2027-01-02-setup-recovery.md, Gmail, 2 Jan 2027) requires the account refusal to survive until the caller can act on it. #7011 now renders the words from either the string or the typed refusal in this same sentence. No change to send authority."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: no Mac step `${id}`. Mac steps: ${steps.map((s) => s.id).join(\", \")}.",
+    "ruling": "The owner asked on 2 Jan 2027 for a way forward from setup failures (plan/2027-01-02-setup-recovery.md, Computer update and stale status). An unavailable step still opens nothing. Replace internal IDs with the setup menu shared by Mac and Windows."
   }
 ]

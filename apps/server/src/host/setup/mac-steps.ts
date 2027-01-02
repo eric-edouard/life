@@ -356,7 +356,7 @@ export async function openMacSetupStep(
   const step = steps.find((s): boolean => s.id === id);
   if (!step) {
     throw new Error(
-      `Not done: no Mac step \`${id}\`. Mac steps: ${steps.map((s) => s.id).join(", ")}.`
+      "Not done: this setup step isn't available on this computer. On the computer, open \"Set up Life…\" from Life's menu to see what's left."
     );
   }
   const access = step.permission ? await readAccess() : undefined;
