@@ -43,10 +43,18 @@ The kept session lasts until the site ends it, you undo the card, or you sign ou
 
 Manage logins and payment cards in **Settings**, **Security**, **Your Vault**:
 
-- Saved logins stay on your phone (iPhone Keychain or Android Keystore) and require biometrics or your screen lock.
+- Saved logins use your device’s protected storage. You approve each use.
 - Payment cards are kept the same way. Tap **Add a card** to type one or bring it from your password app. The page shows only its brand, last four digits and expiry. Life does not pay by itself. When an agent hands you a shop's checkout, [Fill card](../control-your-computer/screen-and-clipboard.md#fill-your-card) types a saved card into the page. The Mac app keeps no payment cards.
 - Bring logins from another password app during setup or with **Bring logins**. See [Bring your logins](#bring-your-logins).
 - To use 1Password, connect a read-only service account token for one vault. This needs the 1Password CLI (version 2.18 or newer) on your computer. Disconnecting deletes the token and closes active 1Password sign-in sessions. A session you chose to keep stays until you sign out of it.
+
+## Sync through your computer
+
+Open **Your Vault** on a paired device. Start sync. Write down the recovery key or save it on another device before leaving the screen. Enter it each time you open sync, including on another paired device. This key is separate from the one for **Codes and passwords**.
+
+Sync runs only when you start it. Choose individual logins or cards, or use **Sync new items** to copy items found on just one side in both directions. This can bring back an item you deleted on only one device. If two versions differ, check which one you want to keep. Your computer stores encrypted copies. Agents can’t browse them. Your computer password stays on your phone.
+
+You can use saved items offline. Sync needs your computer to be reachable. Deleting the computer copy leaves copies on other devices and in earlier backups. If you lose the recovery key, your computer cannot recover those encrypted items for you.
 
 ## Bring your logins
 
@@ -56,12 +64,12 @@ Manage logins and payment cards in **Settings**, **Security**, **Your Vault**:
 
 You see which logins and cards arrived, never their passwords or card numbers, and Life keeps only the ones you save. If you cancel the check, your choices stay so you can save again. If Life can't use a file, you can choose another. For the same site and account, Life keeps your saved password or the first one that arrived. Editing an entry’s name doesn’t mean its password changed. If two cards look alike, Life asks you to unlock the saved card to compare them. Different cards get separate entries.
 
-Life takes website logins on HTTPS sites, up to 2,000 at a time. It also takes payment cards that have not expired, when the other app sends them. A CSV file holds no cards. Passkeys, verification codes, card PINs and notes stay behind. Everything happens on your phone: passwords are not sent to your computer until you approve a sign-in card.
+Life takes website logins on HTTPS sites, up to 2,000 at a time. It also takes payment cards that have not expired, when the other app sends them. A CSV file holds no cards. Passkeys, verification codes, card PINs and notes stay behind. Import saves items locally. Sync is a separate choice.
 
 ## Privacy and security
 
 - Reads: The card's URL, credentials or code you submit, and same-site pages the agent reads.
-- Stored: Passwords are not saved on your computer, and the temporary browser profile is deleted on close. If you stay signed in, the site's cookies stay on your computer, outside Life's backups and Time Machine. A 1Password token stays on your computer outside backups. Saved logins and payment cards stay on your phone. See [Storage and encryption](../privacy-and-security/storage-and-encryption.md).
+- Stored: The temporary browser profile is deleted on close. If you stay signed in, the site's cookies stay on your computer, outside Life's backups and Time Machine. A 1Password token stays on your computer outside backups. Your computer can store encrypted Vault copies if you choose to sync. See [Storage and encryption](../privacy-and-security/storage-and-encryption.md).
 - Leaves your computer: Life enters your credentials only on the site named on the card. If a sign-in or public page shows a CAPTCHA, the browser contacts Google reCAPTCHA, hCaptcha or Cloudflare Turnstile with your IP address, browser details, page address and presses (never your password). If 1Password is connected, your computer contacts 1Password for that vault.
 - Who approves: You, in the Life app. Connected assistants cannot approve website sign-in.
 - Turn it off: Decline a card, tap Undo to close the browser, sign out of a kept session, or remove logins and disconnect 1Password in **Settings**, **Security**, **Your Vault**.

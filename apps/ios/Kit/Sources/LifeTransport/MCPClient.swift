@@ -435,6 +435,23 @@ public struct MCPClient: Sendable {
         return try JSONDecoder.json().decode(SiteSignIn.MatchesAnswer.self, from: data)
     }
 
+    func readVaultItems(for target: PairingTarget) async throws -> CodeSaves? {
+        let data = try await files(
+            method: "GET", path: "vault/items", body: nil, type: nil, timeout: 15, for: target)
+        guard data.count <= 8 * 1024 * 1024 else { throw MCPError.failed("Encrypted copies are too large.") }
+        return try JSONDecoder().decode(CodeSaves?.self, from: data)
+    }
+
+    func changeVaultItems(_ change: CodeSaves.Change, for target: PairingTarget) async throws {
+        struct Reply: Decodable { let ok: Bool }
+        let data = try await files(
+            method: "POST", path: "vault/items", body: try JSONEncoder().encode(change),
+            type: "application/json", timeout: 15, for: target)
+        guard try JSONDecoder().decode(Reply.self, from: data).ok else {
+            throw MCPError.failed("Couldn’t confirm the change.")
+        }
+    }
+
     func readCodeSaves(for target: PairingTarget) async throws -> CodeSaves? {
         let data = try await files(
             method: "GET", path: "code-saves", body: nil, type: nil, timeout: 15, for: target)

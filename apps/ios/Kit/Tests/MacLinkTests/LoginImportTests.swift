@@ -259,3 +259,13 @@ private func transfer(_ items: [(urls: [String], credentials: [ASImportableCrede
     #expect(third.isComplete && third.cards.saved == 1)
     #expect(heldLogins.added.count == 1 && heldLogins.updated.count == 2 && heldCards.added.count == 1)
 }
+
+@Test func maskedAccountsAreDistinctWithinASite() {
+    let parsed = LoginImport.parseGooglePasswordCsv(
+        Data(
+            "url,username,password\nhttps://example.test,alex@example.test,one\nhttps://example.test,amy@example.test,two\n"
+                .utf8))
+    let labels = importAccountLabels(parsed.candidates)
+    #expect(Set(labels.values).count == 2)
+    #expect(labels.values.allSatisfy { $0.hasPrefix("a•••@example.test · Account ") })
+}

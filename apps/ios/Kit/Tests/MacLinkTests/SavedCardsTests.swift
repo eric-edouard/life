@@ -1,5 +1,6 @@
 import AuthenticationServices
 import Foundation
+import LocalAuthentication
 import Security
 import Synchronization
 import Testing
@@ -162,4 +163,29 @@ private func card(_ number: String = visa, _ year: Int = 2031, _ month: Int = 4,
     #expect(["0", "08", "08/", "08/2"].allSatisfy { PaymentCard.Expiry.whileTyping($0) == $0 })
     #expect(PaymentCard.Expiry.whileTyping("082") == "08/2")
     #expect(PaymentCard.Expiry.whileTyping("0829") == "08/29")
+}
+
+@MainActor @Test func syncCardUpdatesRequireTheExactReviewedSecretAndReference() throws {
+    let items = FakeSavedLoginItems()
+    let store = SavedCards(items: items, hasPasscode: { true })
+    let original = try #require(card(visa, 2099))
+    let changed = try #require(card(visa, 2099, code: "321"))
+    let context = LAContext()
+    #expect(store.saveFromSync(original, replacing: nil, context: context))
+    let item = try #require(items.added.first)
+    let ref = Data([1])
+    items.rows = [[kSecAttrAccount as String: "Visa|4242|2099-04", kSecValuePersistentRef as String: ref]]
+    let secret = try #require(item[kSecValueData as String] as? Data)
+    items.password = String(bytes: secret, encoding: .utf8)
+    #expect(!store.saveFromSync(changed, replacing: nil, context: context))
+    #expect(!store.saveFromSync(changed, replacing: (Data([2]), original), context: context))
+    #expect(!store.saveFromSync(original, replacing: (ref, changed), context: context))
+    #expect(items.updated.isEmpty)
+    #expect(store.saveFromSync(changed, replacing: (ref, original), context: context))
+    #expect(items.updated.count == 1)
+    let collision = try #require(card("4000000000024242", 2099))
+    #expect(store.saveFromSync(collision, replacing: nil, context: context))
+    #expect(items.added.last?[kSecAttrAccount as String] as? String == "Visa|4242|2099-04|2")
+    items.unavailable.withLock { $0 = true }
+    #expect(!store.saveFromSync(changed, replacing: (ref, original), context: context))
 }

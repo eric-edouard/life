@@ -62,6 +62,20 @@ class ComputerScreenCardFillTest {
         assertEquals(3, sent.size)
     }
 
+    @Test fun changingCardsDropsThePreviousManualFields() = runBlocking {
+        for (cancel in listOf(true, false)) {
+            answers += filled(Kind.Number)
+            fill.fill { card() }
+            if (!cancel) answers += CardFillOutcome.Failed("Offline")
+            fill.fill { if (cancel) null else card() }
+            assertEquals(ComputerScreenCardFill.Step.Ready, fill.step)
+            assertTrue(fill.byHand.isEmpty())
+            val before = sent.size
+            fill.put(Kind.Code)
+            assertEquals(before, sent.size)
+        }
+    }
+
     @Test fun aRefusedCheckSendsNothing() = runBlocking {
         assertEquals("Card not filled", fill.fill { null })
         assertEquals(ComputerScreenCardFill.Step.Ready, fill.step)

@@ -62,6 +62,15 @@ internal fun maskImportAccount(account: String): String {
     return if (trimmed.length <= 2) "${trimmed.first()}•••" else "${trimmed.first()}•••${trimmed.last()}"
 }
 
+internal fun importAccountLabels(candidates: List<ImportCandidate>): Map<String, String> = buildMap {
+    candidates.groupBy { it.site to maskImportAccount(it.account) }.values.forEach { group ->
+        group.forEachIndexed { index, login ->
+            val suffix = if (group.size > 1) " · Account ${index + 1}" else ""
+            put(login.id, maskImportAccount(login.account) + suffix)
+        }
+    }
+}
+
 /** What an import did, in words. */
 internal fun loginImportSummary(outcome: ImportBatchResult, isFile: Boolean): Pair<String, String> {
     val cards = outcome.cards ?: ImportBatchResult(0, 0, 0, 0)
@@ -150,6 +159,7 @@ internal fun LoginImportReviewDialog(
         }
     }
 
+    val labels = remember(parsed) { importAccountLabels(parsed.candidates) }
     val filteredCards = parsed.cards.indices.filter { parsed.cards[it].face.name.contains(query.trim(), ignoreCase = true) }
     val filtered = remember(parsed, query) {
         val q = query.trim().lowercase()
@@ -217,7 +227,7 @@ internal fun LoginImportReviewDialog(
                         }
                     }
                     items(filtered, key = { it.id }) { candidate: ImportCandidate ->
-                        Choice(candidate.site, maskImportAccount(candidate.account), candidate.id in selectedIds, isEnabled = !isSaving) { isChecked ->
+                        Choice(candidate.site, labels.getValue(candidate.id), candidate.id in selectedIds, isEnabled = !isSaving) { isChecked ->
                             selectedIds = if (isChecked) selectedIds + candidate.id else selectedIds - candidate.id
                         }
                     }

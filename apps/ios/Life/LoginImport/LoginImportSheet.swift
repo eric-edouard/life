@@ -14,8 +14,6 @@ struct LoginImportSheet: View {
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.scenePhase) private var scenePhase
     @State private var query = ""
-    /// Fewer than this fit on one screen.
-    private static let searchFrom = 8
 
     var body: some View {
         Group {
@@ -59,12 +57,12 @@ struct LoginImportSheet: View {
         let isAll =
             !(found.isEmpty && cards.isEmpty) && found.allSatisfy { run.selected.contains($0.id) }
             && run.selectedCards.isSuperset(of: cards)
-        let count = parsed.candidates.count + parsed.cards.count
+        let labels = importAccountLabels(parsed.candidates)
         return LazyVStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             Text(note(parsed)).font(.onboardingLead).foregroundStyle(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
-                if count > Self.searchFrom {
+                if parsed.candidates.count + parsed.cards.count > 1 {
                     TextField("Search", text: $query)
                         .font(.titleLight).autocorrectionDisabled().textInputAutocapitalization(.never)
                 }
@@ -80,7 +78,7 @@ struct LoginImportSheet: View {
                 }
             }
             ForEach(cards, id: \.self) { index in cardRow(index, parsed.cards) }
-            ForEach(found, id: \.id, content: row)
+            ForEach(found, id: \.id) { login in row(login, label: labels[login.id] ?? "") }
         }
         .disabled(run.isSaving)
         .sheetScroll {
@@ -105,9 +103,9 @@ struct LoginImportSheet: View {
         .fittedSheet(expands: true)
     }
 
-    private func row(_ login: ImportCandidate) -> some View {
+    private func row(_ login: ImportCandidate, label: String) -> some View {
         let isSelected = run.selected.contains(login.id)
-        return choice(login.origin.text, maskImportAccount(login.account), isSelected: isSelected) {
+        return choice(login.origin.text, label, isSelected: isSelected) {
             if isSelected { run.selected.remove(login.id) } else { run.selected.insert(login.id) }
         } mark: {
             ProductTile(product: KnownProduct(host: login.origin.host), name: login.origin.text)
