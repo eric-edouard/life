@@ -6,7 +6,7 @@ code:
   - apps/ios/Kit/Sources/HeyLife/**
   - apps/ios/Kit/Sources/AudioPipeline/Press/**
   - apps/ios/Life/Root/AppDelegate+Press.swift
-  - apps/ios/Life/Settings/Areas/PendantSettingsRows.swift
+  - apps/ios/Life/Settings/Areas/Pendant/PendantSettingsRows.swift
   - apps/ios/Life/Dictation/**
   - apps/ios/Kit/Sources/FieldDictation/**
   - apps/android/app/src/main/kotlin/com/ericedouard/life/heylife/**

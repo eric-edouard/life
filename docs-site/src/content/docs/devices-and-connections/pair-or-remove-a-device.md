@@ -7,11 +7,11 @@ code:
   - apps/server/src/host/connector/link-admission.ts
   - apps/server/src/host/http/tools/pairing-tools.ts
   - apps/server/src/host/http/new-phone-routes.ts
-  - apps/ios/Life/Settings/Areas/ConnectedAppsPage.swift
+  - apps/ios/Life/Settings/Areas/Messaging/ConnectedAppsPage.swift
   - apps/ios/Life/Settings/PairingCard.swift
-  - apps/ios/Life/Settings/Areas/NewPhoneSheet.swift
+  - apps/ios/Life/Settings/Areas/ThisPhone/NewPhoneSheet.swift
   - apps/android/app/src/main/kotlin/com/ericedouard/life/settings/phone/NewPhone.kt
-  - apps/android/app/src/main/kotlin/com/ericedouard/life/Pairing.kt
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/maclink/Pairing.kt
 ---
 
 Pair an iPhone or Android phone by scanning a 5-minute QR code on your computer. Open Life on the same Mac to pair the Mac app. Remove any device in **Settings**, **Security**, **Connected apps**.
