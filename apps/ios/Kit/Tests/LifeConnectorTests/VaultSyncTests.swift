@@ -6,6 +6,7 @@ import MacLink
 import Security
 import Synchronization
 import Testing
+import Wire
 
 private let recoveryV1 = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"
 
@@ -83,11 +84,16 @@ private func sharedVaultV2() throws -> CodeSaves {
 private final class LoginItems: SavedLoginItems {
     let password = Mutex<String?>("local")
     let ref = Data([1])
+    let extraCount = Mutex(0)
+    let listedOnMain = Mutex(false)
     let writes = Mutex(0)
     let readStatus = Mutex<OSStatus?>(nil)
 
     func copyMatching(_ query: [String: Any]) -> (OSStatus, AnyObject?) {
         if let override = readStatus.withLock({ $0 }) { return (override, nil) }
+        if query[kSecReturnData as String] as? Bool != true, Thread.isMainThread {
+            listedOnMain.withLock { $0 = true }
+        }
         guard let value = password.withLock({ $0 }) else { return (errSecItemNotFound, nil) }
         if query[kSecReturnData as String] as? Bool == true {
             guard query[kSecUseAuthenticationContext as String] is LAContext else { return (errSecAuthFailed, nil) }
@@ -97,7 +103,13 @@ private final class LoginItems: SavedLoginItems {
             kSecAttrServer as String: "example.test", kSecAttrProtocol as String: kSecAttrProtocolHTTPS,
             kSecAttrAccount as String: "demo@example.test", kSecValuePersistentRef as String: ref,
         ]
-        return (errSecSuccess, [row] as NSArray)
+        let extras = (0..<extraCount.withLock { $0 }).map { index in
+            var extra = row
+            extra[kSecAttrServer as String] = "site-\(index).test"
+            extra[kSecValuePersistentRef as String] = Data("extra-\(index)".utf8)
+            return extra
+        }
+        return (errSecSuccess, ([row] + extras) as NSArray)
     }
 
     func delete(_ query: [String: Any]) -> OSStatus { Issue.record("Sync cannot delete locally"); return errSecParam }
@@ -218,6 +230,8 @@ private final class FakeKeyItems: SavedLoginItems {
         PairedLife(origin: testURL("https://computer.test"), clientID: "client", generation: generation)
     }
 
+    var newItems: VaultSync.Action { .newItems((sync.rows ?? []).filter(\.isNew).map(\.id)) }
+
     func run(
         _ action: VaultSync.Action? = nil, entry: String? = nil, cards: SavedCards? = nil,
         useRemembered: Bool = false, useCloud: Bool = false
@@ -246,7 +260,7 @@ private final class FakeKeyItems: SavedLoginItems {
     visit.api.itemReplace = { req in
         try replace(req); throw VaultSyncError.offline
     }
-    await visit.run(.newItems)
+    await visit.run(visit.newItems)
     #expect(visit.sync.failure != nil)
     #expect(visit.sync.pendingResolution == .checking)
     visit.api.itemReplace = replace
@@ -267,6 +281,32 @@ private final class FakeKeyItems: SavedLoginItems {
     #expect(visit.sync.rows == nil && visit.sync.recovery == nil)
 }
 
+@MainActor @Test func vaultOnlyCopiesTheReviewedRowsAfterADeletion() async throws {
+    let visit = Visit()
+    let host = try sharedVault()
+    visit.host.withLock { $0 = host }
+    visit.items.password.withLock { $0 = "fictional-secret" }
+    visit.items.extraCount.withLock { $0 = 299 }
+    await visit.run(entry: recoveryV1)
+    let original = try #require(visit.sync.rows)
+    let same = try #require(original.first { $0.state == .synced })
+    let ids = original.filter(\.isNew).map(\.id)
+    try #require(ids.count == 299)
+    await visit.run(.delete(same.id))
+    #expect(visit.sync.rows?.contains { $0.id == same.id } == false)
+    await visit.run(.upload(ids[0]))
+    #expect(visit.sync.failure == nil)
+    await visit.run(.newItems([ids[1], ids[2]]))
+    #expect(visit.sync.failure == nil)
+    let after = try #require(visit.sync.rows)
+    #expect(after.filter { $0.state == .synced }.count == 3)
+    #expect(after.first { $0.name == "example.test" }?.state == .local)
+    #expect(!visit.items.listedOnMain.withLock { $0 })
+    let saved = visit.host.withLock { $0 }
+    await visit.run(.newItems([ids[3], same.id]))
+    #expect(visit.sync.failure != nil && visit.host.withLock { $0 } == saved)
+}
+
 @MainActor @Test func vaultLostReplyRetryAndDivergedReload() async throws {
     let visit = Visit()
     await visit.run()
@@ -275,7 +315,7 @@ private final class FakeKeyItems: SavedLoginItems {
     let replace = visit.api.itemReplace
     // Simulate lost write that did not land (exact old state remains).
     visit.api.itemReplace = { _ in throw VaultSyncError.offline }
-    await visit.run(.newItems)
+    await visit.run(visit.newItems)
     #expect(visit.sync.pendingResolution == .checking)
     await visit.sync.resolvePending(
         api: visit.api, logins: SavedLogins(items: visit.items, hasPasscode: { true }), cards: nil,
@@ -321,7 +361,7 @@ private final class FakeKeyItems: SavedLoginItems {
     await visit.run(entry: recoveryV1)
     #expect(visit.sync.rows?.count == 1)
     #expect(visit.sync.rows?.first?.state == .conflict)
-    await visit.run(.newItems)
+    await visit.run(visit.newItems)
     let row = try #require(visit.sync.rows?.first)
     visit.items.password.withLock { $0 = "edited" }
     await visit.run(.download(row.id))
@@ -449,11 +489,12 @@ private final class FakeKeyItems: SavedLoginItems {
     await visit.run(entry: recoveryV1)
     #expect(visit.sync.rows?.first?.state == .computer)
     visit.generation += 1
-    await visit.run(.newItems)
+    await visit.run(visit.newItems)
     #expect(visit.sync.failure != nil && visit.items.writes.withLock { $0 } == 0)
     await visit.run(entry: recoveryV1)
-    await visit.run(.newItems)
+    await visit.run(visit.newItems)
     #expect(visit.sync.rows?.first?.state == .synced && visit.items.writes.withLock { $0 } == 1)
+    #expect(!visit.items.listedOnMain.withLock { $0 })
 }
 
 @MainActor @Test func vaultDuplicateComputerRevisionsStayOutOfBulkSync() async throws {
@@ -466,7 +507,7 @@ private final class FakeKeyItems: SavedLoginItems {
     visit.items.password.withLock { $0 = nil }
     await visit.run(entry: recoveryV1)
     #expect(visit.sync.rows?.map(\.state) == [.duplicate, .duplicate])
-    await visit.run(.newItems)
+    await visit.run(visit.newItems)
     #expect(visit.items.writes.withLock { $0 } == 0)
     #expect(visit.host.withLock { $0 == host })
     let row = try #require(visit.sync.rows?.first)
@@ -522,7 +563,7 @@ private final class FakeKeyItems: SavedLoginItems {
     await visit.sync.confirmRotation(
         api: visit.api, logins: SavedLogins(items: visit.items, hasPasscode: { true }), cards: nil,
         current: { visit.paired }, entry: rotationCode)
-    #expect(visit.sync.failure == "Your Vault changed. Review it again before rotating.")
+    #expect(visit.sync.failure == "Your Vault changed. Compare again.")
 
     visit.api.itemReplace = replace
     visit.host.withLock { $0 = original }
@@ -536,7 +577,7 @@ private final class FakeKeyItems: SavedLoginItems {
     await visit.sync.confirmReset(
         api: visit.api, logins: SavedLogins(items: visit.items, hasPasscode: { true }), cards: nil,
         current: { visit.paired }, entry: resetCode)
-    #expect(visit.sync.failure == "Your Vault changed. Review it again before resetting.")
+    #expect(visit.sync.failure == "Your Vault changed. Compare again.")
 }
 
 @MainActor @Test func vaultResolvePendingRetryClearsStaleRowsOnPostFinishLocalFailure() async throws {
@@ -547,7 +588,7 @@ private final class FakeKeyItems: SavedLoginItems {
     #expect(visit.sync.rows?.first?.state == .local)
     let replace = visit.api.itemReplace
     visit.api.itemReplace = { _ in throw VaultSyncError.offline }
-    await visit.run(.newItems)
+    await visit.run(visit.newItems)
     #expect(visit.sync.pendingResolution == .checking)
     #expect(visit.sync.rows?.first?.state == .local)
 
@@ -650,7 +691,7 @@ private final class FakeKeyItems: SavedLoginItems {
     mismatch.cloudItems.stored.withLock { $0[v2.vault] = (Data(other.recovery.utf8), nil, true) }
     await mismatch.run(useCloud: true)
     #expect(mismatch.sync.needsKey && !mismatch.sync.hasCloudKey)
-    #expect(mismatch.sync.failure == "Your recovery key isn’t available in iCloud Keychain. Enter your recovery key.")
+    #expect(mismatch.sync.failure == "Your recovery key isn’t in iCloud Keychain. Type it instead.")
     #expect(mismatch.cloudKeyStore.presence(for: v2.vault) == false)
 
     // Manual unlock on another device hydrates syncKeyInCloud from existing cloud key.
@@ -710,4 +751,47 @@ private final class FakeKeyItems: SavedLoginItems {
     #expect(!resetVisit.sync.isResetting)
     #expect(resetVisit.cloudKeyStore.presence(for: newKey.vault) == false)
     #expect(resetVisit.cloudKeyStore.presence(for: resetKey.vault) == false)
+}
+
+@Test func vaultItemsKeyNormalizesWhitespaceAndLineBreaks() throws {
+    let key = try VaultItemsKey(version: .v2, data: Data(0..<32))
+    let groups = key.recovery.dropFirst(4).split(separator: ".").map(String.init)
+    let spaced = "  LV2. " + groups.joined(separator: " ") + "  \n"
+    let grid = "LV2.\n\(groups[0]) \(groups[1])\n\(groups[2]) \(groups[3])\n\(groups[4]) \(groups[5])\n"
+    #expect(try VaultItemsKey(spaced).vault == key.vault)
+    #expect(try VaultItemsKey(grid).vault == key.vault)
+    #expect(try VaultItemsKey("  \(recoveryV1)\n").vault == (try VaultItemsKey(recoveryV1)).vault)
+    // One wrong character still fails.
+    var bad = Array(grid)
+    if let lastIndex = bad.lastIndex(where: { $0.isLetter || $0.isNumber }) {
+        bad[lastIndex] = bad[lastIndex] == "A" ? "B" : "A"
+    }
+    #expect(throws: (any Error).self) { try VaultItemsKey(String(bad)) }
+}
+
+@MainActor @Test func vaultSyncPayloadTooLargeStaysOnReviewWithoutPendingWrite() async throws {
+    let visit = Visit()
+    await visit.run()
+    let code = try #require(visit.sync.recovery)
+    let spaced = "  " + code.replacingOccurrences(of: ".", with: " ").replacingOccurrences(of: "LV2 ", with: "LV2. ")
+    await visit.run(entry: spaced)
+    let initialRows = try #require(visit.sync.rows)
+    #expect(initialRows.first?.name == "example.test")
+    #expect(initialRows.first?.detail == "demo@example.test")
+    #expect(initialRows.first?.state == .local)
+
+    visit.api.itemReplace = { _ in throw VaultSyncPayloadTooLarge() }
+    await visit.run(visit.newItems)
+    #expect(visit.sync.pendingResolution == nil)
+    #expect(visit.sync.rows == initialRows)
+    #expect(visit.sync.failure == "Your computer’s Vault is full. Delete a computer copy before adding more.")
+}
+
+@Test func retainedSessionDecodesFractionalLastUsedAt() throws {
+    let json =
+        #"{"id":"s1","origin":"https://www.shop.example","account":"sam@mail.example","state":"active","lastUsedAt":"2026-12-28T09:41:12.345Z"}"#
+    let session = try JSONDecoder.json().decode(SiteSignIn.RetainedSession.self, from: Data(json.utf8))
+    #expect(session.siteLabel == "shop.example")
+    #expect(session.lastUsedAt == "2026-12-28T09:41:12.345Z")
+    #expect(session.lastUsedDate != nil)
 }

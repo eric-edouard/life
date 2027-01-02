@@ -363,6 +363,8 @@ public struct MCPClient: Sendable {
                 && ((400..<500).contains(status) || status == 503)
                 && answer.value(forHTTPHeaderField: "content-type")?.lowercased().hasPrefix("text/plain") == true:
                 throw MCPError.refused(words(data))
+            case 413 where path == "vault/items/replace":
+                throw VaultSyncPayloadTooLarge()
             // His sign-in, admin and vault refusals are Life's own words (`sign-in-routes.ts`, `admin-routes.ts`,
             // `vault-routes.ts`, `backup-routes.ts`, `computer-sign-in-routes.ts`, `google-accounts-routes.ts`,
             // `new-phone-routes.ts`): never secrets.

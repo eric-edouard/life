@@ -41,8 +41,15 @@ public enum SettingsLinks {
             "privacy/hidden": [.area(.privacy), .privacy(.hidden)],
             "privacy/other-sources": [.area(.privacy), .privacy(.sources), .privacy(.otherSources)],
             "privacy/receipts": [.area(.privacy), .more(.privacy), .privacy(.receipts)],
-            "privacy/saved-logins": [.area(.privacy), .more(.privacy), .vault],
+            "privacy/saved-logins": [.area(.security), .vault],
             "privacy/sources": [.area(.privacy), .privacy(.sources)],
+            "security/vault": [.area(.security), .vault],
+            "security/vault/logins": [.area(.security), .vault, .vaultPart(.logins)],
+            "security/vault/cards": [.area(.security), .vault, .vaultPart(.cards)],
+            "security/vault/computer-password": [.area(.security), .vault, .vaultPart(.computerPassword)],
+            "security/vault/signed-in-sites": [.area(.security), .vault, .vaultPart(.sites)],
+            "security/vault/1password": [.area(.security), .vault, .vaultPart(.onePassword)],
+            "security/vault/sync": [.area(.security), .vault, .vaultPart(.sync)],
         ]
         for area in SettingsArea.allCases {
             pages[area.rawValue] = [.area(area)]

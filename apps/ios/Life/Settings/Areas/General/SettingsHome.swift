@@ -17,7 +17,7 @@ struct VaultStatusRefresh: ViewModifier {
     @Environment(\.scenePhase) private var phase
 
     private struct Input: Equatable {
-        let computer: String?
+        let pairing: PairedLife?
         let revision: Int
         let hasPassword: Bool
     }
@@ -26,7 +26,7 @@ struct VaultStatusRefresh: ViewModifier {
         let input =
             phase == .active
             ? Input(
-                computer: life.pairedComputer, revision: vault.revision, hasPassword: life.unlock.memory.hasPassword)
+                pairing: life.pairedLife, revision: vault.revision, hasPassword: life.unlock.memory.hasPassword)
             : nil
         content.task(id: input) {
             if input != nil { await vault.refreshStatus() }
@@ -126,9 +126,10 @@ struct SettingsHome: View {
                     ) {
                         SharingPicture(recipients: shared(view)?.recipients ?? []).frame(maxWidth: .infinity)
                     }
-                    tile(.security, !showsPendantThing ? "Face, logins" : "Voice, face, logins", isReading: false) {
+                    tile(.security, !showsPendantThing ? "Face, apps" : "Voice, face, apps", isReading: false) {
                         SecurityPicture(showsVoice: showsPendantThing)
                     }
+                    vaultTile
                 }
             }
         }
@@ -278,6 +279,20 @@ struct SettingsHome: View {
         .pageZoomSource(id)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier(AID.settingsPreferences)
+    }
+
+    /// Your Vault, in the grid: fixed subtitle, no count or read on Settings home.
+    private var vaultTile: some View {
+        let id = zoomID(scope, "vault")
+        return Button {
+            door.openSettings(.vault, zoom: .from(id))
+        } label: {
+            face("Your Vault", "Logins and cards") { VaultTilePicture() }
+        }
+        .buttonStyle(SpringPressStyle(pressedScale: 0.97))
+        .pageZoomSource(id)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier(AID.vault)
     }
 
     /// Plugins, in the grid: shown only when at least one plugin is installed.
@@ -492,7 +507,7 @@ private struct AutomationPicture: View {
     }
 }
 
-/// Security's marks: voice (when a pendant is used), face, logins.
+/// Security's marks: voice (when a pendant is used), face, apps.
 private struct SecurityPicture: View {
     @Environment(VaultStore.self) private var vault
     var showsVoice = true
@@ -501,9 +516,36 @@ private struct SecurityPicture: View {
         HStack(spacing: Metrics.Spacing.l) {
             if showsVoice { Glyph(.wave, size: 24) }
             Glyph(vault.status?.biometry.sensor == .touch ? .touchID : .faceID, size: 24)
-            Glyph(.key, size: 24)
+            Glyph(.apps, size: 24)
         }
         .foregroundStyle(Palette.fg)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Your Vault's tile picture: three locked plates (key, key, card) centred in the tile box.
+private struct VaultTilePicture: View {
+    private static let plateHeight: CGFloat = 22
+    private static let plates: [(Glyph.Mark, CGFloat)] = [
+        (.key, 52),
+        (.key, 36),
+        (.card, 60),
+    ]
+
+    var body: some View {
+        VStack(spacing: 5) {
+            ForEach(Array(Self.plates.enumerated()), id: \.offset) { _, plate in
+                HStack(spacing: 7) {
+                    Glyph(plate.0, size: 13).foregroundStyle(Palette.fg)
+                    Capsule().fill(Palette.frame).frame(width: plate.1, height: Metrics.Spacing.xs)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 7)
+                .frame(width: 112, height: Self.plateHeight)
+                .background(Palette.tint, in: .rect(cornerRadius: 7, style: .continuous))
+            }
+        }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityHidden(true)
     }

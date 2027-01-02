@@ -474,6 +474,7 @@ class Store(internal val context: Context) {
     val signIns by lazy { createSignIns() }
     val macPassword by lazy { createMacPassword() }
     val unlockStore by lazy { createUnlockStore() }
+    val vaultSummary by lazy { createVaultSummary() }
 
     suspend fun unlockHost(): HostUnlock.Outcome {
         if (settingsModel.view == null) settingsModel.refresh()

@@ -24,55 +24,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.platform.LocalAutofillManager
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import com.ericedouard.life.settings.AreYouSure
-import com.ericedouard.life.settings.PlainRow
-import com.ericedouard.life.settings.RowButton
-import com.ericedouard.life.settings.Said
-import com.ericedouard.life.settings.SettingsHeading
-import com.ericedouard.life.settings.SettingsRow
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.ericedouard.life.settings.WhileInFront
 import com.ericedouard.life.settings.fieldColors
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.small
 import java.time.Instant
 import java.time.YearMonth
+import java.time.ZoneId
+import java.time.ZoneOffset
 import kotlinx.coroutines.launch
-
-/** The payment cards kept on this phone (brand, last four digits and expiry alone), and the way to add one. */
-@Composable
-internal fun CardsPart(saved: SavedLogins, cards: List<SavedCard>, bringFromApp: () -> Unit, reread: suspend () -> Unit) {
-    val scope = rememberCoroutineScope()
-    var toDelete by remember { mutableStateOf<SavedCard?>(null) }
-    var isAdding by remember { mutableStateOf(false) }
-    var problem by remember { mutableStateOf<String?>(null) }
-
-    SettingsHeading("Cards")
-    cards.forEach { card ->
-        PlainRow(card.name, card.expires, trailing = { RowButton("Delete", card.name) { toDelete = card } })
-    }
-    problem?.let { Said(it, isProblem = true) }
-    SettingsRow("Add a card", "From your password app, or type it") { isAdding = true }
-    if (isAdding) {
-        AddCardDialog(saved, bringFromApp = { isAdding = false; bringFromApp() }, onDismiss = { isAdding = false }) {
-            isAdding = false
-            scope.launch { reread() }
-        }
-    }
-    toDelete?.let { card ->
-        AreYouSure("Delete this card?", "${card.name}. Life can’t pay with it until you add it again.", "Delete", isDestructive = true) { isYes ->
-            toDelete = null
-            if (isYes) scope.launch {
-                problem = if (saved.delete(card)) null else "The card wasn’t deleted. Try again."
-                reread()
-            }
-        }
-    }
-}
 
 /** A payment card typed once, which autofill may fill. It is in these fields alone: gone with the dialog, and in no saved
  * state (`rememberTextFieldState` would put it there). */
@@ -84,11 +52,12 @@ internal fun AddCardDialog(saved: SavedLogins, bringFromApp: () -> Unit, onDismi
     val number = remember { TextFieldState() }
     val holder = remember { TextFieldState() }
     val expiry = remember { TextFieldState() }
-    val code = remember { TextFieldState() }
-    val secrets = remember { listOf(number, expiry, code) }
+    var code by remember { mutableStateOf(TextFieldState()) }
+    val secrets = remember(code) { listOf(number, expiry, code) }
     var problem by remember { mutableStateOf<String?>(null) }
     var isSaving by remember { mutableStateOf(false) }
     var needsScreenLock by remember { mutableStateOf(false) }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { code = TextFieldState() }
     // Back with a screen lock set: only the next tap saves.
     WhileInFront {
         if (needsScreenLock && saved.hasScreenLock()) {
@@ -150,12 +119,18 @@ internal fun AddCardDialog(saved: SavedLogins, bringFromApp: () -> Unit, onDismi
                     keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
                     onKeyboardAction = { save() }, shape = RoundedCornerShape(Brand.panel), colors = fieldColors(),
                 )
-                problem?.let { Text(it, style = small(Brand.current.flag)) }
+                problem?.let { Text(it, Modifier.testTag("vault.card.problem"), style = small(Brand.current.flag)) }
                 TextButton(enabled = !isSaving, onClick = bringFromApp) { Text("Bring it from your password app") }
             }
         },
         confirmButton = {
-            SaveButton(if (isSaving) "Saving…" else "Save card", !isSaving && number.text.isNotBlank() && expiry.text.isNotBlank(), needsScreenLock, ::save)
+            SaveButton(
+                if (isSaving) "Saving…" else "Save card",
+                !isSaving && number.text.isNotBlank() && expiry.text.isNotBlank(),
+                needsScreenLock,
+                ::save,
+                modifier = Modifier.testTag("vault.card.save"),
+            )
         },
         dismissButton = { TextButton(enabled = !isSaving, onClick = onDismiss) { Text("Cancel") } },
     )
@@ -172,11 +147,74 @@ internal fun typedExpiry(words: String): YearMonth? {
 
 private fun cardName(brand: String, lastFour: String) = "$brand ending $lastFour"
 private fun expires(month: YearMonth) = "Expires %02d/%02d".format(java.util.Locale.ROOT, month.monthValue, month.year % 100)
+private fun expired(month: YearMonth) = "Expired %02d/%02d. Add it again with its new date.".format(java.util.Locale.ROOT, month.monthValue, month.year % 100)
 
 internal val PaymentCard.Face.name get() = cardName(brand, lastFour)
 internal val PaymentCard.Face.expires get() = expires(expiry)
-internal val SavedCard.name get() = cardName(brand, lastFour) + if (position > 1) " · Card $position" else ""
+internal val SavedCard.name get() = cardName(brand, lastFour) + if (position > 1) ", card $position" else ""
 internal val SavedCard.expires get() = expires(YearMonth.parse(expiry))
+
+internal fun SavedCard.parsedExpiry(): YearMonth? = runCatching { YearMonth.parse(expiry) }.getOrNull()
+
+/** Matches `PaymentCard.of`: valid through the whole of its month plus a day of grace past UTC. */
+internal fun SavedCard.isExpired(now: Instant = Instant.now()): Boolean {
+    val month = parsedExpiry() ?: return true
+    val ends = month.plusMonths(1).atDay(2).atStartOfDay().toInstant(ZoneOffset.UTC)
+    return now >= ends
+}
+
+internal fun SavedCard.isExpiringThisMonth(now: Instant = Instant.now(), zone: ZoneId = ZoneId.systemDefault()): Boolean {
+    if (isExpired(now)) return false
+    val month = parsedExpiry() ?: return false
+    return month == YearMonth.from(now.atZone(zone))
+}
+
+internal fun SavedCard.expiryLine(now: Instant = Instant.now(), zone: ZoneId = ZoneId.systemDefault()): String {
+    val month = parsedExpiry() ?: return "Expired. Add it again with its new date."
+    return when {
+        isExpired(now) -> expired(month)
+        isExpiringThisMonth(now, zone) -> "Expires this month"
+        else -> expires(month)
+    }
+}
+
+/** Presentation-time `(brand, lastFour)` ordinals: `", card 1"`, `", card 2"` across cards sharing `(brand, lastFour)`
+ * regardless of differing expiries, in the order supplied. */
+internal fun cardDisplayNames(cards: List<SavedCard>): List<String> {
+    val totals = cards.groupingBy { it.brand to it.lastFour }.eachCount()
+    val seen = mutableMapOf<Pair<String, String>, Int>()
+    return cards.map { card ->
+        val key = card.brand to card.lastFour
+        val base = cardName(card.brand, card.lastFour)
+        if (totals.getValue(key) > 1) {
+            val ordinal = (seen[key] ?: 0) + 1
+            seen[key] = ordinal
+            "$base, card $ordinal"
+        } else {
+            base
+        }
+    }
+}
+
+/** Presentation-time `(brand, lastFour)` ordinals for distinct cards in Sync, regardless of differing expiries. */
+internal fun syncCardDisplayNames(cards: List<VaultItem.Card>): Map<Pair<String, YearMonth>, String> {
+    val distinct = cards.distinctBy { it.identity }
+    val totals = distinct.groupingBy { it.payment().face.let { face -> face.brand to face.lastFour } }.eachCount()
+    val seen = mutableMapOf<Pair<String, String>, Int>()
+    return distinct.associate { card ->
+        val face = card.payment().face
+        val key = face.brand to face.lastFour
+        val base = cardName(face.brand, face.lastFour)
+        val label = if (totals.getValue(key) > 1) {
+            val ordinal = (seen[key] ?: 0) + 1
+            seen[key] = ordinal
+            "$base, card $ordinal"
+        } else {
+            base
+        }
+        (card.number to YearMonth.of(card.year, card.month)) to label
+    }
+}
 
 /** "2 logins and 1 card", leaving out what there is none of. */
 internal fun loginsAndCards(logins: Int, cards: Int): String =

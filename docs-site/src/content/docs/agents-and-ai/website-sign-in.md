@@ -17,7 +17,7 @@ code:
   - apps/ios/Life/LoginImport/**
   - apps/ios/LoginImport/**
   - apps/ios/Life/Settings/Areas/Privacy/VaultPage.swift
-  - apps/ios/Life/Settings/Areas/VaultSyncSection.swift
+  - apps/ios/Life/Settings/Areas/Privacy/VaultSyncPage.swift
   - apps/ios/Kit/Sources/LifeTransport/VaultSync.swift
   - apps/server/src/host/http/code-save-routes.ts
   - apps/android/app/src/main/kotlin/com/ericedouard/life/browserturn/**
@@ -43,29 +43,29 @@ Declining a card blocks further sign-in cards for that site on that task.
 
 **Stay signed in on your computer** on the card is off by default. With it on, Life keeps the site's session on your computer, and any agent with full access can read that site again later without asking you. Agents can only open pages and save files this way. Clicking and typing still need an interactive card.
 
-The kept session lasts until the site ends it, you undo the card, or you sign out in **Settings**, **Security**, **Your Vault**, under **Signed in on your computer**. Signing out deletes the session from your computer. It does not end the session on the website.
+The kept session lasts until the site ends it, you undo the card, or you sign out in **Settings**, **Your Vault**, **Signed-in sites**. Signing out deletes the session from your computer. It does not end the session on the website.
 
 ## Your Vault
 
-Manage logins and payment cards in **Settings**, **Security**, **Your Vault**:
+Manage logins, payment cards, your computer password, signed-in sites, 1Password and Sync in **Settings**, **Your Vault** (also under **Security**):
 
-- Saved logins use your device’s protected storage. You approve each use.
-- Payment cards are kept the same way. Tap **Add a card** to type one or bring it from your password app. The page shows only its brand, last four digits and expiry. A website sign-in never approves a purchase. Life requires separate approval on your paired phone over the private link for one guest checkout. The shop controls the charge. Use a low-limit card. When an agent hands you a shop's checkout, [Fill card](../control-your-computer/screen-and-clipboard.md#fill-your-card) types a saved card into the page. The Mac app keeps no payment cards.
-- Bring logins from another password app during setup or with **Bring logins**. See [Bring your logins](#bring-your-logins).
-- To use 1Password, connect a read-only service account token for one vault. This needs the 1Password CLI (version 2.18 or newer) on your computer. Disconnecting deletes the token and closes active 1Password sign-in sessions. A session you chose to keep stays until you sign out of it.
+- **Logins**: saved logins use your device’s protected storage and unlock in place behind device authentication. Tap **Add a login** to type one by hand or **Bring logins** to import from another password app. You approve each use.
+- **Payment cards**: kept the same way on your phone. Tap **Add a card** to type one or **Bring cards** to import from your password app. The page shows only its brand, last four digits and expiry. A website sign-in never approves a purchase. Life requires separate approval on your paired phone over the private link for one guest checkout. The shop controls the charge. Use a low-limit card. When an agent hands you a shop's checkout, [Fill card](../control-your-computer/screen-and-clipboard.md#fill-your-card) types a saved card into the page. The Mac app keeps no payment cards.
+- **Signed-in sites**: lists websites kept signed in on your computer, most recently used first, with **Sign out** for each site.
+- **1Password**: connect a read-only service account token for one vault. This needs the 1Password CLI (version 2.18 or newer) on your computer. Disconnecting deletes the token and closes active 1Password sign-in sessions. A session you chose to keep stays until you sign out of it.
 - To let Life read sites without a tap, turn on **Sign in without asking** on the 1Password page (off by default). For a task you started, it signs in once with the one saved login that matches, and says so in the thread with Undo. Codes, CAPTCHAs and anything beyond reading still ask you. A harmful page met during a task could make the agent ask for another login in that vault, so keep sensitive ones out. Turning it off stops its sign-ins in progress.
 
 ## Sync through your computer
 
-Open **Your Vault** on a paired device. Start sync. Write down the recovery key or save it on another device before leaving the screen. Enter it on each new device. Where available, you can have the device remember it and unlock it with device authentication. On iPhone and Mac, you can also turn on **Sync key in iCloud Keychain** (off by default) so another Apple device can unlock your Vault recovery key with Face ID, Touch ID or your passcode without retyping it. This key is separate from the one for **Codes and passwords**.
+Open **Your Vault**, then **Sync** on a paired device. Tap **Compare**. On first setup, save your **Vault recovery key** before leaving Life, then type it back on the next step so you know it is readable (leaving during setup stops it and invalidates the unsaved key). Enter it on each new device. Where available, you can have the device remember it and unlock it with device authentication. On iPhone and Mac, you can also turn on **Keep the key in iCloud Keychain** (off by default) so your other Apple devices can unlock your copies with Face ID, Touch ID or your passcode without retyping it. This key is separate from the **Codes recovery key** in **Codes and passwords**.
 
 On a new phone, if your computer already keeps copies, the logins step of setup offers **Sync from your computer**.
 
-Sync runs only when you start it. Choose individual logins or cards, or use **Sync new items** to copy items found on just one side in both directions. This can bring back an item you deleted on only one device. If two versions differ, check which one you want to keep. Your computer stores encrypted copies. Agents can’t browse them. Your computer password stays on your phone.
+Sync runs only when you start it. In Review, decide any differing items first, copy new items one by one or together with **Copy N new items**, unfold **The same on both**, or open **Recovery key** to change the key or erase computer copies. Your computer stores encrypted copies. Agents can’t browse them. Your computer password, 1Password token and signed-in sites never sync.
 
-You can use saved items offline. Sync needs your computer to be reachable. Deleting the computer copy leaves copies on other devices and in earlier backups. To change your recovery key, open sync with the current key and save the new one before confirming. Earlier backups still need the old key.
+You can use saved items offline. Sync needs your computer to be reachable. Deleting the computer copy leaves copies on other devices and in earlier backups. If you delete an item on only one side, **Compare again** can list it as new. **Copy N new items** will then copy it back. To change your recovery key, open **Recovery key** inside **Sync**, choose **Change recovery key**, and keep both keys until the change is confirmed. Earlier backups still need the old key.
 
-If you lose the key and no device can open the computer copy, resetting starts an empty Vault on the computer. You lose any items stored only there. Check your devices for local copies first.
+If you lose the key and no device can open the computer copy, **Erase computer copies** starts an empty Vault on the computer after confirmation. You lose any items stored only there. Check your devices for local copies first.
 
 ## Bring your logins
 

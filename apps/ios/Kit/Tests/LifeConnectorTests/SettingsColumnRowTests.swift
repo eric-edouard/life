@@ -37,7 +37,14 @@ struct SettingsColumnRowTests {
             (.preferences, .preferences),
             (.preference("personality"), .preferences),
             (.learnedSkill("skill-1"), .preferences),
-            (.vault, .security),
+            (.vault, .vault),
+            (.vaultPart(.logins), .vault),
+            (.vaultPart(.cards), .vault),
+            (.vaultPart(.computerPassword), .vault),
+            (.vaultPart(.sites), .vault),
+            (.vaultPart(.onePassword), .vault),
+            (.vaultPart(.sync), .vault),
+            (.codes, .security),
             (.updates, .computer),
             (.ownerVoice, .pendant),
             (.ownerVoiceRecording, .pendant),
@@ -76,6 +83,10 @@ struct SettingsColumnRowTests {
             #expect(SettingsColumnRow.row(for: path) == expected)
         }
         #expect(SettingsColumnRow.selectedRow(for: []) == .overview)
+        #expect(SettingsColumnRow.selectedRow(for: [.area(.security), .vault]) == .vault)
+        #expect(SettingsColumnRow.selectedRow(for: [.area(.security), .vault, .vaultPart(.sync)]) == .vault)
+        #expect(SettingsColumnRow.selectedRow(for: [.vault, .codes]) == .security)
+        #expect(SettingsColumnRow.selectedRow(for: [.area(.security), .codes]) == .security)
     }
 
     @Test func everySettingsLinkMapsToNonOverviewColumnRow() {
@@ -188,6 +199,10 @@ struct SettingsColumnRowTests {
         #expect(!MacSettingsAvailability.isPathAvailable(.phone(.phoneBackup)))
         #expect(MacSettingsAvailability.isPathAvailable(.phone(.permissions)))
         #expect(!MacSettingsAvailability.isPathAvailable(.ownerVoice))
+        #expect(!MacSettingsAvailability.isPathAvailable(.vaultPart(.cards)))
+        #expect(!MacSettingsAvailability.isPathAvailable(.vaultPart(.computerPassword)))
+        #expect(MacSettingsAvailability.isPathAvailable(.vaultPart(.logins)))
+        #expect(MacSettingsAvailability.isPathAvailable(.vaultPart(.sync)))
         #expect(MacSettingsAvailability.isPathAvailable(.area(.computer)))
         #expect(MacSettingsAvailability.isPathAvailable(.computerSleep))
     }

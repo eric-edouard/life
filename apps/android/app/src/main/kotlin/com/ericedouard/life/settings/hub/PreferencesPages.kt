@@ -4,6 +4,7 @@ import com.ericedouard.life.settings.*
 
 import com.ericedouard.life.connector.OutOfReachReason
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
@@ -15,14 +16,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.padding
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.pendant.PendantState
 import com.ericedouard.life.pendant.pendantState
 import com.ericedouard.life.settings.privacy.connectedAppsLine
 import com.ericedouard.life.signin.PhoneBiometry
-import com.ericedouard.life.signin.loginsAndCards
+import com.ericedouard.life.signin.VaultSummary
+import com.ericedouard.life.ui.Brand
+import com.ericedouard.life.ui.Motion
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
+import com.ericedouard.life.ui.isReducedMotion
 import com.ericedouard.life.unlock.UnlockPage
 
 private const val MAX_SKILL_TEXT_LENGTH = 2_000
@@ -241,13 +246,14 @@ internal fun SecurityArea(app: App) {
         val biometry = PhoneBiometry.current(LocalContext.current)
         val unlockState = app.store.unlockStore.state(view)
         val unlockDetail = if (unlockState.isReady) "On, with ${biometry.name}" else unlockState.summary(biometry)
-        var vaultDetail by remember { mutableStateOf<String?>(null) }
-        WhileInFront {
-            val logins = app.store.savedLogins.list().size
-            val mac = if (app.store.macPassword.isKept(app.store.pairedMacLink())) 1 else 0
-            val cards = app.store.savedLogins.cards().size
-            vaultDetail = if (logins + mac + cards == 0) "Logins and cards. None yet" else "${loginsAndCards(logins + mac, cards)} on this phone"
-        }
+        val summary by app.store.vaultSummary.state.collectAsStateWithLifecycle()
+        WhileInFront { app.store.vaultSummary.refreshLocal() }
+        val (vaultDetail, vaultFlagged) = securityVaultSummaryLine(summary)
+        val vaultDetailAlpha by animateFloatAsState(
+            targetValue = if (vaultDetail.isEmpty()) 0f else 1f,
+            animationSpec = Motion.finiteSpec(Motion.Standard, isReducedMotion),
+            label = "securityVaultDetailAlpha",
+        )
         val place = com.ericedouard.life.pendant.pendantPlace(app).presence
         if (pendantState(app) == PendantState.Paired) {
             view.listed(place).firstOrNull { it.key == SettingsMap.HEY_LIFE_CHECK }?.let { setting ->
@@ -256,7 +262,12 @@ internal fun SecurityArea(app: App) {
         }
         SettingsRow("Unlock from phone", unlockDetail) { app.pages.open(UnlockPage) }
         SettingsRow(app, SettingsPath.Codes, "Codes and passwords", "From your messages")
-        SettingsRow(app, SettingsPath.Vault, "Your Vault", vaultDetail)
+        SettingsRow(
+            title = "Your Vault",
+            detail = vaultDetail,
+            isFlagged = vaultFlagged,
+            detailColor = (if (vaultFlagged) Brand.current.flag else Brand.current.muted).copy(alpha = vaultDetailAlpha),
+        ) { app.openSettings(SettingsOpening(listOf(SettingsPath.Vault))) }
         SettingsRow(app, SettingsPath.Privacy(PrivacyPage.ConnectedApps), "Connected apps", connectedAppsLine(view.pairedApps))
         val plugins = view.plugins
         val pendingPlugins = plugins.count { it.needsApproval == true || it.isPendingApproval }
@@ -285,4 +296,22 @@ internal fun SecurityArea(app: App) {
             },
         )
     }
+}
+
+/** Detail line for Security's Your Vault row (§5.9): never counts computer password; empty string reserves height while unread. */
+internal fun securityVaultSummaryLine(summary: VaultSummary.State): Pair<String, Boolean> {
+    val logins = summary.logins
+    val cards = summary.cards
+    if (logins is VaultSummary.Read.Unread && cards is VaultSummary.Read.Unread) return "" to false
+    if (logins is VaultSummary.Read.Failed && logins.last == null || cards is VaultSummary.Read.Failed && cards.last == null) {
+        return "Couldn’t read what’s saved" to true
+    }
+    val loginCount = logins.lastValue ?: 0
+    val cardCount = cards.lastValue?.count ?: 0
+    if (loginCount == 0 && cardCount == 0) return "Logins and cards. None yet" to false
+    val parts = buildList {
+        if (loginCount > 0) add(if (loginCount == 1) "1 login" else "$loginCount logins")
+        if (cardCount > 0) add(if (cardCount == 1) "1 card" else "$cardCount cards")
+    }
+    return parts.joinToString(", ") to false
 }

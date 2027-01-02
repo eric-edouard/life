@@ -1,6 +1,7 @@
 package com.ericedouard.life.signin
 
 import com.ericedouard.life.connector.CodeSaves
+import com.ericedouard.life.connector.LifeError
 import java.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -48,6 +49,8 @@ internal class VaultSync(
     sealed interface PendingResolution {
         class Committed(val comparison: Comparison) : PendingResolution
         class CanRetry(val pending: PendingWrite) : PendingResolution
+        /** Remote snapshot diverged from both expected and replacement: keep both keys on screen until explicit reload/leave. */
+        class NeedsReload(val pending: PendingWrite) : PendingResolution
     }
 
     var pending: PendingWrite? = null
@@ -63,7 +66,7 @@ internal class VaultSync(
 
     private suspend fun guard() {
         currentCoroutineContext().ensureActive()
-        if (!isPaired()) throw VaultProblem("Your pairing changed. Open Vault sync again.")
+        if (!isPaired()) throw VaultProblem("Connect to your paired computer and try again.")
     }
 
     private suspend fun verifyPhone(local: SavedLogins.Snapshot) {
@@ -72,7 +75,7 @@ internal class VaultSync(
         guard()
     }
 
-    private fun changed(): Nothing = throw VaultProblem("Your Vault changed. Compare again before choosing a copy.")
+    private fun changed(): Nothing = throw VaultProblem("Your Vault changed. Compare again.")
 
     private suspend fun verify(shown: Comparison) {
         guard()
@@ -194,10 +197,14 @@ internal class VaultSync(
             pending = null
         } catch (e: CancellationException) {
             throw e
+        } catch (e: Throwable) {
+            // HTTP 413 and client-side size cap are definite refusals: clear pending so Review stays usable.
+            if (isDefiniteFullRefusal(e)) pending = null
+            throw e
         }
     }
 
-    /** Resolves a lost reply: exact replacement commits, exact old state permits retry, anything else requires reload. */
+    /** Resolves a lost reply: exact replacement commits, exact old state permits retry, anything else keeps both keys visible (`NeedsReload`). */
     suspend fun resolvePending(previous: Comparison? = null): PendingResolution {
         val write = checkNotNull(pending) { "No pending update to resolve." }
         guard()
@@ -211,15 +218,12 @@ internal class VaultSync(
                 PendingResolution.Committed(compare(previous))
             }
             sameSnapshot(latest, write.expected) -> PendingResolution.CanRetry(write)
-            else -> {
-                pending = null
-                throw VaultProblem("Your Vault changed elsewhere. Reload and compare again.")
-            }
+            else -> PendingResolution.NeedsReload(write)
         }
     }
 
-    /** Retries a pending write only when the remote still matches its exact expected snapshot. */
-    suspend fun retryPending(previous: Comparison? = null): Comparison {
+    /** Retries a pending write only when the remote still matches its exact expected snapshot; keeps both keys on divergence. */
+    suspend fun retryPending(previous: Comparison? = null): PendingResolution {
         val write = checkNotNull(pending) { "No pending update to retry." }
         guard()
         val latest = read()
@@ -228,17 +232,20 @@ internal class VaultSync(
             key = write.nextKey
             hasComputerCopy = true
             pending = null
-            return compare(previous)
+            return PendingResolution.Committed(compare(previous))
         }
         if (!sameSnapshot(latest, write.expected)) {
-            pending = null
-            throw VaultProblem("Your Vault changed elsewhere. Reload and compare again.")
+            return PendingResolution.NeedsReload(write)
         }
         sendPending(write)
-        return compare(previous)
+        return PendingResolution.Committed(compare(previous))
     }
 
     fun clearPending() {
         pending = null
     }
 }
+
+internal fun isDefiniteFullRefusal(error: Throwable): Boolean =
+    (error is LifeError.Failed && error.status == 413) ||
+        (error is VaultProblem && error.words == VAULT_FULL_MESSAGE)

@@ -178,27 +178,27 @@ private func card(_ number: String = visa, _ year: Int = 2031, _ month: Int = 4,
     #expect(dec.isPast(expired))
 }
 
-@MainActor @Test func syncCardUpdatesRequireTheExactReviewedSecretAndReference() throws {
+@MainActor @Test func syncCardUpdatesRequireTheExactReviewedSecretAndReference() async throws {
     let items = FakeSavedLoginItems()
     let store = SavedCards(items: items, hasPasscode: { true })
     let original = try #require(card(visa, 2099))
     let changed = try #require(card(visa, 2099, code: "321"))
     let context = LAContext()
-    #expect(store.saveFromSync(original, replacing: nil, context: context))
+    #expect(await store.saveFromSync(original, replacing: nil, context: context, check: {}))
     let item = try #require(items.added.first)
     let ref = Data([1])
     items.rows = [[kSecAttrAccount as String: "Visa|4242|2099-04", kSecValuePersistentRef as String: ref]]
     let secret = try #require(item[kSecValueData as String] as? Data)
     items.password = String(bytes: secret, encoding: .utf8)
-    #expect(!store.saveFromSync(changed, replacing: nil, context: context))
-    #expect(!store.saveFromSync(changed, replacing: (Data([2]), original), context: context))
-    #expect(!store.saveFromSync(original, replacing: (ref, changed), context: context))
+    #expect(!(await store.saveFromSync(changed, replacing: nil, context: context, check: {})))
+    #expect(!(await store.saveFromSync(changed, replacing: (Data([2]), original), context: context, check: {})))
+    #expect(!(await store.saveFromSync(original, replacing: (ref, changed), context: context, check: {})))
     #expect(items.updated.isEmpty)
-    #expect(store.saveFromSync(changed, replacing: (ref, original), context: context))
+    #expect(await store.saveFromSync(changed, replacing: (ref, original), context: context, check: {}))
     #expect(items.updated.count == 1)
     let collision = try #require(card("4000000000024242", 2099))
-    #expect(store.saveFromSync(collision, replacing: nil, context: context))
+    #expect(await store.saveFromSync(collision, replacing: nil, context: context, check: {}))
     #expect(items.added.last?[kSecAttrAccount as String] as? String == "Visa|4242|2099-04|2")
     items.unavailable.withLock { $0 = true }
-    #expect(!store.saveFromSync(changed, replacing: (ref, original), context: context))
+    #expect(!(await store.saveFromSync(changed, replacing: (ref, original), context: context, check: {})))
 }

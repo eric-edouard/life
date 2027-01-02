@@ -31,14 +31,15 @@ final class VaultStore {
         let logins: Int?
         let cards: Int?
         let biometry: PhoneBiometry
-        let computer: String?
+        let pairing: PairedLife?
 
         @concurrent nonisolated static func read(
-            logins: SavedLogins, cards: SavedCards, computer: String?
+            logins: SavedLogins, cards: SavedCards, pairing: PairedLife?
         ) async -> Status {
             Status(
-                logins: logins.available()?.count, cards: cards.available()?.count,
-                biometry: .current, computer: computer)
+                logins: logins.available(requireComplete: true)?.count,
+                cards: cards.available(requireComplete: true)?.count,
+                biometry: .current, pairing: pairing)
         }
     }
 
@@ -48,16 +49,16 @@ final class VaultStore {
     func refreshStatus() async {
         readNumber += 1
         let number = readNumber
-        let computer = life?.pairedComputer
+        let pairing = life?.pairedLife
         async let password: Void? = life?.unlock.refreshPasswordPresence()
-        let next = await Status.read(logins: savedLogins, cards: savedCards, computer: computer)
+        let next = await Status.read(logins: savedLogins, cards: savedCards, pairing: pairing)
         _ = await password
-        guard number == readNumber, life?.pairedComputer == computer else { return }
+        guard number == readNumber, life?.pairedLife == pairing else { return }
         if status != next { status = next }
     }
 
     func unlockStatus(_ settings: SettingsView?) -> UnlockState {
-        guard let life, let status, status.computer == life.pairedComputer else { return .unknown }
+        guard let life, let status, status.pairing == life.pairedLife else { return .unknown }
         return life.unlock.displayState(
             settings, biometry: status.biometry)
     }

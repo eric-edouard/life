@@ -76,6 +76,12 @@ struct SettingsPageView: View {
         case .preference(let key): PreferenceDetailPage(key: key)
         case .codes: OwnerCodesPage()
         case .vault: VaultPage()
+        case .vaultPart(.logins): VaultLoginsPage()
+        case .vaultPart(.cards): VaultCardsPage()
+        case .vaultPart(.computerPassword): VaultComputerPasswordPage()
+        case .vaultPart(.sites): VaultSignedInSitesPage()
+        case .vaultPart(.onePassword): VaultOnePasswordPage()
+        case .vaultPart(.sync): VaultSyncPage()
         case .updates: UpdatesPage()
         case .ownerVoice: HeyLifePage()
         case .ownerVoiceRecording: HeyLifePage(begins: .voice)
@@ -134,7 +140,7 @@ extension SettingsPath {
             .pendantChange, .speechToText, .recordingPrivacy, .newVoices, .liveVoice, .liveVoiceVoices:
             .pendant
         case .phone, .textAndSpacing: .phone
-        case .privacy(.connectedApps), .vault, .codes: .security
+        case .privacy(.connectedApps), .vault, .vaultPart, .codes: .security
         case .privacy, .profile, .goalEdit, .addLanguage: .privacy
         case .computerSleep, .rememberedScreen, .computerSetup, .connectionAndSetup, .connectionDetails, .updates,
             .developer:

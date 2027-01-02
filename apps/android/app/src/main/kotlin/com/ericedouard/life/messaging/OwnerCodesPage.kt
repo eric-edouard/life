@@ -54,7 +54,7 @@ internal fun OwnerCodesPage(codes: OwnerCodes, padding: PaddingValues, openMessa
         }
     }
     SettingsColumn(padding) {
-        Said("What people sent you, kept locked.", isLarge = true)
+        Said("What people sent you in messages, kept locked.", isLarge = true)
         if (activity?.getSystemService(KeyguardManager::class.java)?.isDeviceSecure == false) {
             Said("Set a screen lock first. Life keeps codes only on a device that locks.")
             action("Open security settings", true) { activity.openSecuritySettings() }
@@ -69,16 +69,17 @@ internal fun OwnerCodesPage(codes: OwnerCodes, padding: PaddingValues, openMessa
         val recovery = codes.recoveryCode
         when {
             recovery != null -> {
-                Said("Keep this recovery key in your password manager. Without it or this device, Life can’t open your saved copies.")
+                Said("Keep this Codes recovery key in your password manager. Without it or this device, Life can’t open your saved copies.")
                 Text(recovery, Modifier.inset)
-                action("I’ve kept my recovery key", true) { codes.open(selected, save = selected != null, acknowledged = true) }
+                action("I’ve kept my Codes recovery key", true) { codes.open(selected, save = selected != null, acknowledged = true) }
             }
             codes.needsKey -> {
-                Said("Your copies are sealed on your computer. Enter your Vault recovery key to open them here.")
+                Said("Your copies are sealed on your computer. Enter your Codes recovery key to open them here.")
                 val entry = remember { TextFieldState() }
-                SecureTextField(entry, Modifier.fillMaxWidth().inset, label = { Text("Recovery key") },
+                SecureTextField(entry, Modifier.fillMaxWidth().inset, label = { Text("Codes recovery key") },
                     keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password))
-                action("Use my recovery key", true) { codes.open(code = entry.text.toString()) }
+                Said("This is not the key for Sync in Your Vault.")
+                action("Use my Codes recovery key", true) { codes.open(code = entry.text.toString()) }
             }
             !codes.unlocked -> {
                 Said("${codes.items.size} on this device · Locked")

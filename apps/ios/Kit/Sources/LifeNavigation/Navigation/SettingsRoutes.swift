@@ -69,6 +69,11 @@ public enum SettingsPlace: Hashable, Sendable {
 /// A page of AI usage under its own.
 public enum AIPage: Hashable, Sendable { case memory, agents, spendingLimit, limits, models }
 
+/// One part of Your Vault, pushed under `.vault`.
+public enum VaultPart: String, CaseIterable, Hashable, Sendable {
+    case logins, cards, computerPassword, sites, onePassword, sync
+}
+
 /// A page Settings pushes.
 public enum SettingsPath: Hashable, Sendable {
     case area(SettingsArea)
@@ -94,6 +99,7 @@ public enum SettingsPath: Hashable, Sendable {
     case learnedSkill(String)
     case codes
     case vault
+    case vaultPart(VaultPart)
     case updates
     case ownerVoice
     /// The same setup, straight to its recording: he asked for another sample.

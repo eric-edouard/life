@@ -136,8 +136,8 @@ object LoginImport {
     private val JsonElement?.text: String? get() = (this as? JsonPrimitive)?.contentOrNull
 
     /** One login Life may keep: an https site, an account and a password, each within bounds. An address without a scheme is
-     * https. The password is kept exactly as sent. */
-    private fun login(address: String, account: String, password: String, changedAt: Long? = null): ImportCandidate? {
+     * https. The password is kept exactly as sent. Shared by imports and manual "Add a login". */
+    fun login(address: String, account: String, password: String, changedAt: Long? = null): ImportCandidate? {
         val name = account.trim()
         val url = address.trim().let { if ("://" !in it && '.' in it && it.none(Char::isWhitespace)) "https://$it" else it }
         if (url.length > MAX_FIELD_CHARS || name.isEmpty() || name.length > MAX_FIELD_CHARS) return null

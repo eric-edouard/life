@@ -19,6 +19,37 @@ extension View {
                 interceptingBack: interceptingBack,
                 onWillDisappear: onWillDisappear))
     }
+
+    /// Keeps the native navigation bar visible while replacing Back with a confirming action (e.g. Vault Sync's
+    /// unconfirmed write step where leaving drops both visible keys).
+    func interceptingBack(_ isIntercepted: Bool, action: @escaping () -> Void) -> some View {
+        modifier(InterceptingBackNavigation(isIntercepted: isIntercepted, action: action))
+    }
+}
+
+private struct InterceptingBackNavigation: ViewModifier {
+    let isIntercepted: Bool
+    let action: () -> Void
+    @Environment(\.hasTrailingSideBar) private var hasTrailingSideBar
+
+    func body(content: Content) -> some View {
+        content
+            .navigationBarBackButtonHidden(isIntercepted)
+            .toolbar {
+                if isIntercepted {
+                    if hasTrailingSideBar {
+                        RailBackItem(action: action)
+                    } else {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Button(action: action) {
+                                Glyph(.back)
+                            }
+                            .accessibilityLabel(GlanceCopy.back)
+                        }
+                    }
+                }
+            }
+    }
 }
 
 private struct CustomHeaderBackNavigation: ViewModifier {

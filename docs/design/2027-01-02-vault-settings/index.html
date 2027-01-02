@@ -1,0 +1,478 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Your Vault in Settings</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../../../assets/brand/tokens.css">
+<style>
+@font-face{font-family:"DM Sans";font-weight:100 1000;font-display:swap;src:url(../../../assets/fonts/DMSans.ttf)}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{background:light-dark(#dfe1e4,#131416);color:var(--fg);font:450 15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+button,input,select{font:inherit;color:inherit;border:0;background:none;padding:0;text-align:inherit;letter-spacing:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
+svg.g{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+
+/* The workbench around the device */
+.bench{display:grid;grid-template-columns:264px minmax(0,1fr);height:100%}
+.index{overflow:auto;padding:24px 12px 40px;scrollbar-width:thin}
+.index h1{font:600 24px/1.1 var(--sans);letter-spacing:-.01em;padding:0 12px 4px;text-wrap:balance}
+.index>p{padding:0 12px 12px;color:var(--muted);font-size:13.5px}
+.index h2{font-size:13px;font-weight:600;color:var(--muted);padding:16px 12px 4px}
+.index .s{display:block;width:100%;padding:6px 12px;border-radius:12px;font-size:13.5px;min-height:32px}
+.index .s:hover{background:var(--wash)}
+.index .s[aria-current=true]{background:var(--tint);font-weight:600}
+.stage{display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-width:0}
+.bar{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;padding:16px 24px 8px}
+.seg{display:flex;background:var(--wash);border-radius:99px;padding:3px}
+.seg button{padding:6px 13px;border-radius:99px;font-size:13.5px;min-height:32px;white-space:nowrap}
+.seg button[aria-pressed=true]{background:var(--bg);font-weight:600}
+.pick{display:none}
+.hold{display:grid;place-items:center;overflow:hidden;min-height:0;position:relative}
+.note{padding:8px 24px 20px;min-height:76px;color:var(--muted);font-size:13.5px;max-width:86ch;text-wrap:pretty}
+.note b{color:var(--fg);font-weight:600}
+
+/* The devices */
+.dev{--k:1;position:relative;width:393px;height:852px;background:var(--bg);border-radius:54px;overflow:hidden;isolation:isolate;box-shadow:0 0 0 9px var(--frame);transform-origin:center;flex:none}
+.dev.big{--k:1.55}
+.dev.android{width:412px;height:880px;border-radius:38px;box-shadow:0 0 0 7px var(--frame)}
+.dev.duo{width:700px;height:800px;border-radius:34px}
+.dev.side{width:900px;height:640px;border-radius:34px}
+.dev.mac{width:1180px;height:780px;border-radius:14px;box-shadow:0 0 0 1px var(--line)}
+.status{position:absolute;inset:0 0 auto;height:50px;padding:17px 30px 0;display:flex;justify-content:space-between;font-weight:600;font-size:16px;z-index:5;pointer-events:none}
+.status i{width:26px;height:12px;border-radius:4px;background:var(--fg);margin-top:5px}
+.android .status{height:40px;padding:10px 24px 0;font-size:14px}
+.mac .status{display:none}
+.page{isolation:isolate;position:absolute;inset:0;background:var(--bg);overflow:hidden auto;scrollbar-width:none;padding:52px 20px 116px}
+.page::-webkit-scrollbar{display:none}
+.mac .page{left:232px;padding:18px 36px 110px}
+.side .page{padding:44px 96px 108px 28px}
+.android .page{padding-top:44px}
+.nav{height:44px;display:flex;align-items:center;margin:4px 0 12px -4px}
+.disc{width:44px;height:44px;border-radius:50%;background:var(--glass);display:grid;place-items:center;backdrop-filter:blur(18px)}
+.android .nav .disc{background:none;margin-left:-8px}
+.side .nav{position:absolute;right:16px;top:64px;margin:0}
+.ask{position:absolute;left:16px;right:16px;bottom:26px;height:52px;border-radius:26px;background:color-mix(in srgb,var(--glass),transparent 10%);backdrop-filter:blur(24px) saturate(1.3);display:flex;align-items:center;padding:0 20px;color:var(--muted);font-size:16px;z-index:4}
+.foot{position:absolute;left:0;right:0;bottom:0;height:104px;background:linear-gradient(transparent,var(--bg) 62%);pointer-events:none;z-index:3}
+.mac .foot{left:232px}
+.mac .ask{left:268px;right:36px;max-width:560px}
+.side .ask{right:96px;left:28px}
+.android .ask{background:color-mix(in srgb,var(--fg) 11%,var(--bg));backdrop-filter:none}
+.col{position:absolute;inset:0 auto 0 0;width:232px;padding:52px 12px 0;background:var(--card);display:none}
+.mac .col{display:block}
+.col span,.col button{display:flex;align-items:center;width:100%;height:36px;padding:0 12px;border-radius:12px;font-size:15px}
+.col span{color:var(--muted)}
+.col hr{border:0;height:16px}
+.col [aria-current=true]{background:var(--tint);font-weight:600}
+.lights{position:absolute;left:18px;top:18px;display:none;gap:8px}.lights i{width:12px;height:12px;border-radius:50%;background:var(--frame)}.mac .lights{display:flex}
+
+/* Settings' own parts */
+.t{font:600 calc(30px*var(--k)/max(1,var(--k)*.72))/1.15 var(--sans);letter-spacing:-.012em;text-wrap:balance}
+.q{color:var(--muted);font-size:calc(16px*var(--k));line-height:1.35;margin-top:4px;margin-bottom:16px;text-wrap:pretty}
+.h{font-size:calc(13px*var(--k));font-weight:600;color:var(--muted);margin:24px 0 2px}
+.row{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;padding:8px 0;position:relative}
+button.row::before{content:"";position:absolute;inset:0 -10px;border-radius:14px;background:transparent;transition:background .15s;z-index:-1}
+button.row:hover::before{background:var(--wash)}
+button.row:active{transform:scale(.985)}
+button.row{transition:transform .25s cubic-bezier(.2,.9,.3,1.2)}
+.tile{width:32px;height:32px;border-radius:9px;background:var(--tint);display:grid;place-items:center;flex:none;font-weight:600;font-size:15px;position:relative}
+.tile svg.g{width:18px;height:18px}
+.tile.op{background:var(--tint);color:light-dark(#145fe4,#5b91ff)}.tile.op svg{width:20px;height:20px;fill:currentColor}
+.w{flex:1;min-width:0;position:relative}
+.w b{display:block;font-size:calc(16px*var(--k));font-weight:600;line-height:1.25;overflow-wrap:anywhere}
+.w small{display:block;font-size:calc(13.5px*var(--k));line-height:1.35;min-height:1.35em;color:var(--muted);text-wrap:pretty}
+.flag{color:var(--flag)!important}.ok{color:var(--ok)!important}
+.chev{color:var(--faint);transform:scaleX(-1)}.chev svg.g{width:15px;height:15px}
+.p{font-size:calc(15px*var(--k));line-height:1.42;text-wrap:pretty}
+.p+.p{margin-top:8px}.mut{color:var(--muted)}.sm{font-size:calc(13.5px*var(--k))}
+.pill{display:inline-flex;align-items:center;justify-content:center;gap:8px;text-align:center;min-height:52px;padding:8px 20px;border-radius:26px;font-weight:600;font-size:calc(16px*min(var(--k),1.35));width:100%;background:var(--tint);transition:transform .2s,opacity .2s;line-height:1.2}
+.pill.f{background:var(--fg);color:var(--on)}
+.pill.c{width:auto;min-height:44px;padding:0 15px;font-size:calc(13.5px*min(var(--k),1.35));background:none;position:relative;flex:none}
+.pill.c::before{content:"";position:absolute;inset:6px 0;border-radius:16px;background:var(--tint);z-index:-1}
+.pill.m{min-height:44px;font-size:calc(15px*min(var(--k),1.35));padding:6px 14px}
+.pill:active{transform:scale(.97)}
+.pill:disabled{opacity:.38;cursor:default}
+.pill.d{color:var(--flag)}.pill.f.d{background:var(--flag);color:var(--on)}
+.pair{display:flex;gap:8px;margin-bottom:12px}.pair .pill{flex:1}
+.big .pair{flex-direction:column}.big .row{flex-wrap:wrap}.big .row .pill.c{margin-left:44px}.big .row:has(>.pill.c) .w{flex-basis:calc(100% - 44px)}
+.stackv{display:grid;gap:8px}
+.slot{height:52px;display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.big .slot{height:auto;min-height:52px}
+.slot .n{flex:1;font-size:calc(15px*var(--k));color:var(--muted)}
+.find{flex:1;height:44px;border-radius:22px;background:var(--tint);display:flex;align-items:center;gap:8px;padding:0 14px;min-width:0}
+.find svg{color:var(--muted)}
+.find input{flex:1;min-width:0;outline:0;height:44px;font-size:16px}
+.find:focus-within,.fld:focus-within{outline:2px solid var(--muted)}
+::placeholder{color:var(--muted);opacity:1}
+.fld{display:block;background:var(--tint);border-radius:12px;padding:8px 14px;margin-bottom:8px}
+.fld span{display:block;font-size:calc(13px*var(--k));color:var(--muted)}
+.fld input{width:100%;height:28px;outline:0;font-size:16px}
+.stat{min-height:38px;padding-top:6px;font-size:calc(13.5px*var(--k));line-height:1.35;text-wrap:pretty}
+.sw{width:51px;height:31px;border-radius:16px;background:var(--tint);padding:2px;flex:none;transition:background .25s}
+.sw::after{content:"";display:block;width:27px;height:27px;border-radius:50%;background:#fff;transition:transform .3s cubic-bezier(.3,1.2,.4,1)}
+.sw[aria-checked=true]{background:var(--switch-on)}.sw[aria-checked=true]::after{transform:translateX(20px)}
+.sp{width:16px;height:16px;border-radius:50%;border:2px solid color-mix(in srgb,currentColor 30%,transparent);border-top-color:currentColor;animation:sp .8s linear infinite}
+@keyframes sp{to{rotate:1turn}}
+.two{display:block}
+.mac .two{display:grid;grid-template-columns:1fr 1fr;gap:0 56px;max-width:1000px}
+.mac .one{max-width:560px}
+.two>div>.h:first-child,.h.first{margin-top:0}
+
+/* Locked plates: the rows themselves, their words missing */
+.plates .row{border-radius:14px;padding:8px 0}
+.plates .bed{position:absolute;inset:3px 0;border-radius:14px;background:var(--tint);opacity:0;transition:opacity .3s .12s;z-index:-1}
+.plates .ttl{position:relative}
+.plates .bar0{position:absolute;left:0;top:50%;height:10px;margin-top:-5px;border-radius:5px;background:var(--frame);opacity:0;transition:opacity .2s,filter .2s}
+.plates .row .tile{background:transparent}
+.plates .row .tile>*{grid-area:1/1;transition:opacity .25s}
+.plates .row .tile .l{display:grid;place-items:center;width:32px;height:32px;border-radius:9px;background:var(--tint)}
+.plates .words{transition:opacity .3s,filter .3s;transition-delay:calc(var(--i)*40ms + 60ms)}
+.plates .row .pill.c{transition:opacity .25s .24s}
+.locked .bed{opacity:1;transition-delay:.1s}.locked .bar0{opacity:1;transition-delay:.15s}
+.locked .words,.locked .pill.c{opacity:0;filter:blur(6px);transition-delay:0s;pointer-events:none}
+.locked .tile .l,.plates:not(.locked) .tile svg{opacity:0}
+.locked .rest{display:none}
+.rest{animation:fin .3s .24s both}
+.rest .bed{display:none}
+.gone{opacity:.55}
+.cnt{height:24px;text-align:center;color:var(--muted);font-size:calc(13.5px*var(--k));margin-top:6px;transition:opacity .2s}
+
+/* Pictures */
+.pic{display:flex;align-items:center;justify-content:center;gap:0;height:112px;margin:0 0 16px;color:var(--frame)}
+.big .pic{display:none}
+.pic svg{height:112px;width:300px;overflow:visible}
+.pic .bd{fill:light-dark(#dcdee1,#17191d);stroke:var(--frame);stroke-width:4}
+.pic .pl{fill:var(--tint)}.pic .gl{fill:none;stroke:var(--fg);stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.pic .ln{stroke:var(--frame);stroke-width:5;stroke-linecap:round}
+.pic .lf{stroke:var(--fg);stroke-width:5;stroke-linecap:round;stroke-dasharray:1;stroke-dashoffset:calc(1 - var(--f,0));transition:stroke-dashoffset .4s,stroke .3s;opacity:min(1,calc(var(--f,0)*9))}
+.pic.same .lf{stroke:var(--ok)}
+
+/* Recovery key */
+.key{position:relative;background:var(--card);border-radius:18px;padding:14px 16px;margin:10px 0}
+.key h4{font-size:calc(13px*var(--k));font-weight:600;color:var(--muted);margin-bottom:6px;min-height:20px}
+.key code{display:grid;grid-template-columns:auto auto;justify-content:start;gap:4px 20px;font:450 calc(17px*min(var(--k),1.35))/1.35 var(--font-mono);letter-spacing:.02em}
+.key code i{grid-column:1/-1;font-style:normal;color:var(--muted)}
+.big .key code{grid-template-columns:auto}
+.key .disc{position:absolute;right:8px;top:8px;width:44px;height:44px}
+.key .tip{position:absolute;right:8px;top:-22px;background:var(--raised);border-radius:99px;font-size:11.5px;padding:5px 11px;animation:pop .4s cubic-bezier(.3,1.5,.4,1)}
+.block{background:var(--card);border-radius:18px;padding:14px 16px;margin:8px 0}
+.block b{font-weight:600;font-size:calc(16px*var(--k));display:block}
+.block .stackv{margin-top:10px}
+.facts{display:grid;gap:8px;margin:10px 0 16px}
+.fact{display:flex;justify-content:space-between;gap:16px;font-size:calc(15px*var(--k))}.fact span:first-child{color:var(--muted)}
+.more{width:44px;height:44px;display:grid;place-items:center;color:var(--muted);flex:none}
+.menu{position:absolute;right:0;top:48px;background:var(--raised);border-radius:18px;padding:6px;z-index:3;animation:pop .25s}
+.menu button{padding:11px 14px;color:var(--flag);font-size:15px;white-space:nowrap}
+ol{padding:0;margin:14px 0;list-style:none;display:grid;gap:12px;counter-reset:n}
+ol li{counter-increment:n;display:flex;gap:12px;font-size:calc(15px*var(--k))}
+ol li::before{content:counter(n);width:24px;height:24px;border-radius:50%;background:var(--tint);display:grid;place-items:center;font-size:13px;font-weight:600;flex:none}
+
+/* Settings' first screen */
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px}
+.duo .grid,.side .grid{grid-template-columns:repeat(3,1fr)}
+.sq{background:var(--tile);border-radius:26px;height:158px;padding:16px;display:flex;flex-direction:column;justify-content:flex-end;position:relative;transition:transform .25s}
+button.sq:active{transform:scale(.97)}
+.sq .im{flex:1;display:grid;place-items:center;gap:0}
+.sq b{font-weight:600;font-size:16px}.sq small{color:var(--muted);font-size:13.5px}
+.sq .im .r{display:flex;gap:16px}.sq .im .r svg.g{width:24px;height:24px}
+.minis{display:grid;gap:5px;width:112px}
+.minis span{height:22px;border-radius:7px;background:var(--tint);display:flex;align-items:center;gap:7px;padding:0 7px}
+.minis svg.g{width:13px;height:13px}.minis i{height:5px;border-radius:3px;background:var(--frame)}
+.dim{opacity:.45}
+
+/* Sheets and confirms */
+.veil{position:absolute;inset:0;background:rgb(0 0 0/.5);z-index:8;animation:fin .25s}
+.sheet{position:absolute;left:8px;right:8px;bottom:8px;max-height:calc(100% - 60px);overflow:auto;background:var(--raised);border-radius:44px;padding:24px 20px;z-index:9;animation:up .42s cubic-bezier(.25,1,.35,1)}
+.android .sheet{border-radius:28px;inset:auto 24px 50%;transform:translateY(50%);animation:fin .25s}
+.duo .sheet,.side .sheet,.mac .sheet{left:50%;right:auto;width:440px;margin-left:-220px;bottom:auto;top:50%;translate:0 -50%;border-radius:28px;animation:fin .25s}
+.sheet .t{text-align:center;font-size:24px;padding:0 44px}.sheet .lead{text-align:center;color:var(--muted);margin:6px 0 18px;text-wrap:balance}
+.sheet .x{position:absolute;right:16px;top:16px}
+.relay{display:flex;justify-content:center;align-items:center;height:96px;margin-bottom:12px}
+.relay span{width:72px;height:72px;border-radius:50%;background:var(--tint);display:grid;place-items:center}
+.relay svg.o{width:38px;height:38px;fill:light-dark(#145fe4,#5b91ff)}
+.relay i{width:64px;height:5px;border-radius:3px;background:var(--frame);margin:0 12px;transition:background .3s}.relay i.on{background:var(--ok)}
+.life{width:26px;height:33px;background:var(--fg);-webkit-mask:url(../../../assets/brand/life-l.svg) center/contain no-repeat;mask:url(../../../assets/brand/life-l.svg) center/contain no-repeat}
+
+@keyframes fin{from{opacity:0}}
+@keyframes up{from{transform:translateY(60%)}}
+@keyframes pop{from{opacity:0;scale:.6}}
+@keyframes nxt{from{opacity:0;transform:translateX(var(--dx))}}
+.one .lead{color:var(--muted);margin:4px 0 12px}
+.step{animation:nxt .35s .04s cubic-bezier(.2,.9,.3,1) both}
+.fade{animation:fin .3s both}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01s!important;animation-delay:0s!important;transition-duration:.01s!important;transition-delay:0s!important}}
+@media (max-width:820px){
+ .bench{grid-template-columns:1fr}.index{display:none}.pick{display:block;background:var(--wash);border-radius:99px;padding:9px 14px;max-width:100%}
+ .bar{padding:12px 12px 6px;gap:8px}.seg{max-width:100%;overflow:auto}.note{padding:8px 16px 14px}
+}
+</style>
+</head>
+<body>
+<div class="bench">
+  <nav class="index" id="index" aria-label="Screens"></nav>
+  <main class="stage">
+    <div class="bar">
+      <select class="pick" id="pick" aria-label="Screen"></select>
+      <div class="seg" id="devs" role="group" aria-label="Device"></div>
+      <div class="seg" id="modes" role="group" aria-label="Appearance"></div>
+      <div class="seg" id="text" role="group" aria-label="Text size"></div>
+    </div>
+    <div class="hold" id="hold"><div class="dev" id="dev"></div></div>
+    <p class="note" id="note" aria-live="polite"></p>
+  </main>
+</div>
+<script>
+"use strict";
+/* Made-up sites, accounts and keys only. Nothing here is real and nothing is sent anywhere. */
+const P={
+ key:"M3.5 12a3.5 3.5 0 1 0 7 0 3.5 3.5 0 1 0-7 0M10.5 12H21v4M17 12v3",
+ card:"M5.5 5.5h13A2.5 2.5 0 0 1 21 8v8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 16V8a2.5 2.5 0 0 1 2.5-2.5ZM3 10h18M7 15h4",
+ computer:"M5 4.5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2ZM8 20h8M12 16.5V20",
+ globe:"M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 3a14 14 0 0 0 0 18 14 14 0 0 0 0-18M3 12h18",
+ sync:"M8 3 4 7l4 4M4 7h16M16 21l4-4-4-4M20 17H4",
+ chat:"M20.5 11.5a8.5 8.5 0 0 1-12.4 7.6L3.500 20.500l1.400-4.600A8.500 8.500 0 1 1 20.500 11.500Z",
+ back:"m14.500 5-7 7 7 7",close:"M6 6l12 12M18 6 6 18",tick:"m5 12.500 4.500 4.500L19 7.500",
+ copy:"M10 8H20A2 2 0 0 1 22 10V20A2 2 0 0 1 20 22H10A2 2 0 0 1 8 20V10A2 2 0 0 1 10 8ZM4 16C2.900 16 2 15.100 2 14V4C2 2.900 2.900 2 4 2H14C15.100 2 16 2.900 16 4",
+ search:"M16.500 16.500 21 21M17 11a6 6 0 1 1-12 0 6 6 0 0 1 12 0Z",more:"M5.500 12h.01M12 12h.01M18.500 12h.01",
+ face:"M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M9 9.500V11M15 9.500V11M9 15q3 2.200 6 0",
+ wave:"M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2",
+ apps:"M5 3h4a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM15 3h4a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM5 13h4a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2ZM15 13h4a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2Z",
+ lock:"M6.500 11h11a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2ZM8 11V7a4 4 0 0 1 8 0v4"};
+const G=n=>`<svg class="g" viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n]}"/></svg>`;
+const OP='<path d="M12 0c6.627 0 12 5.373 12 12 0 6.628-5.373 12-12 12S0 18.628 0 12C0 5.373 5.373 0 12 0m-.893 4.860c-.485 0-.727.001-.913.095a.870.870 0 0 0-.378.379c-.094.185-.095.428-.095.912v2.747c0 .120 0 .182.016.238q.020.075.065.138a1 1 0 0 0 .175.162l.695.564c.113.092.170.139.190.194a.220.220 0 0 1 0 .150c-.020.056-.077.102-.190.194l-.695.564a1 1 0 0 0-.175.162.400.400 0 0 0-.065.138 1 1 0 0 0-.016.238v6.019c0 .485 0 .728.095.913a.870.870 0 0 0 .378.378c.186.094.428.094.913.094h1.786c.485 0 .727 0 .913-.094a.870.870 0 0 0 .378-.378c.095-.185.095-.428.095-.913v-2.747c0-.120 0-.182-.016-.238a.400.400 0 0 0-.065-.138 1 1 0 0 0-.175-.162l-.695-.564c-.113-.092-.170-.138-.191-.193a.220.220 0 0 1 0-.152c.020-.055.078-.100.190-.193l.696-.564a1 1 0 0 0 .175-.162.400.400 0 0 0 .065-.138 1 1 0 0 0 .016-.238V6.246c0-.484 0-.727-.095-.912a.870.870 0 0 0-.378-.379c-.186-.094-.428-.094-.913-.094Z"/>';
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const $=s=>document.querySelector(s);
+const KEY1=["LV2.","Q7MRT2KD","4HXW9PBC","N6VGJ3ZA","8EYS5FQU","T2LKR7MW","C9DPX4HN"],KEY2=["LV2.","B3WZN8RE","K5TGQ2XJ","7MHCV9LA","P4UDS6YF","R8NKB3TW","X2EJG7QM"];
+const SITES=["bank","books","cinema","clinic","garden","library","museum","news","shop","shop","tickets","trains"];
+const base12=()=>SITES.map((s,i)=>({site:s+".example",acct:i==9?"studio@mail.example":i%3?"sam@mail.example":"sam.rivera"}));
+const many=()=>{const a=["north","river","blue","little","open","city"],b=["bakery","bikes","books","cloud","films","flights","forum","games","garden","hotel"],o=base12();a.forEach(x=>b.forEach((y,j)=>{for(let k=0;k<5;k++)o.push({site:`${x}-${y}${k?k+1:""}.example`,acct:j%2?"sam@mail.example":"sam.rivera"})}));return o.slice(0,300).sort((p,q)=>p.site.localeCompare(q.site))};
+const fresh=()=>({stack:["home"],unread:false,away:false,noPass:false,broken:false,
+ logins:base12(),open:false,find:"",said:{},
+ cards:[["Visa ending 4242","Expires 08/29"],["Visa ending 4242, card 2","Expires 11/28"],["Mastercard ending 4444","Expired 03/26. Add it again with its new date.",1]],
+ pw:true,pwErr:"",sites:[["shop.example","sam@mail.example, last used 28 December"],["trains.example","sam.rivera, last used 19 December"]],
+ op:"on",auto:false,sync:{step:"start",stat:"",rem:true,done:{},fold:false,last:null,older:false},sheet:null,confirm:null,status:""});
+let S=fresh(),dev="iphone",theme="dark",big=false,cur="hub-full",dx="24px",tick=0;
+const isMac=()=>dev=="mac",isA=()=>dev=="android",D=()=>isMac()?"Mac":isA()?"phone":"iPhone",CHK=()=>isMac()?"Touch ID":isA()?"your screen lock":"Face ID";
+const vis=()=>isMac()?S.cards.slice(0,0):S.cards;
+const title=(t,q)=>`<h1 class="t">${t}</h1>${q?`<p class="q">${q}</p>`:""}`;
+const row=(a,icon,t,d,cls="",end)=>`<button class="row" data-a="${a}">${icon}<span class="w"><b>${t}</b><small class="${cls}">${d||""}</small></span>${end??`<span class="chev">${G("back")}</span>`}</button>`;
+const still=(icon,t,d,end="",cls="",x="")=>`<div class="row ${x}">${icon}<span class="w"><b>${t}</b><small class="${cls}">${d||""}</small></span>${end}</div>`;
+const tile=n=>`<span class="tile">${G(n)}</span>`,letter=s=>`<span class="tile">${esc(s[0].toUpperCase())}</span>`,opTile=`<span class="tile op"><svg viewBox="0 0 24 24" aria-hidden="true">${OP}</svg></span>`;
+const pill=(a,t,c="",dis)=>`<button class="pill ${c}" data-a="${a}" ${dis?"disabled":""}>${t}</button>`;
+const sw=(a,on,l)=>`<button class="sw" role="switch" aria-checked="${!!on}" aria-label="${l}" data-a="${a}"></button>`;
+const plural=(n,w)=>`${n} ${w}${n==1?"":"s"}`;
+const devPic=(fill=0,same=0)=>{const pl=(x,y,w,g)=>`<rect class="pl" x="${x}" y="${y}" width="${w}" height="24" rx="7"/><svg x="${x+5}" y="${y+4}" width="16" height="16" viewBox="0 0 24 24"><path class="gl" d="${P[g]}"/></svg><rect x="${x+26}" y="${y+10}" width="${w-34}" height="4" rx="2" fill="currentColor"/>`;
+ const left=isMac()?`<rect class="bd" x="2" y="22" width="106" height="68" rx="8"/>${pl(16,32,78,"key")}${pl(16,60,62,"key")}<rect x="-8" y="94" width="126" height="7" rx="3.500" fill="currentColor"/>`:`<rect class="bd" x="22" y="2" width="68" height="108" rx="15"/>${pl(32,24,48,"key")}${pl(32,52,48,"card")}${pl(32,80,48,"key")}`;
+ return `<div class="pic ${same?"same":""}" style="--f:${fill}" aria-hidden="true"><svg viewBox="0 0 300 112">${left}<path class="ln" d="M126 58H158"/><path class="lf" pathLength="1" d="M126 58H158"/><rect class="bd" x="184" y="22" width="106" height="68" rx="8"/>${pl(198,32,78,fill||S.stack.at(-1)=="sync"?"lock":"globe")}${pl(198,60,62,fill||S.stack.at(-1)=="sync"?"lock":"key")}<rect x="174" y="94" width="126" height="7" rx="3.500" fill="currentColor"/></svg></div>`};
+
+/* ---------- pages ---------- */
+const V={};
+V.home=()=>{const q=(n,p,t,d)=>`<div class="sq dim"><div class="im"><div class="r">${p.map(G).join("")}</div></div><b>${t}</b><small>${d}</small></div>`;
+ return `<h1 class="t" style="font-size:44px;margin-top:8px">All good</h1><div class="grid">${q(1,["chat"],"Interruptions","Life decides")}${q(1,["sync"],"Automation","Asks first")}${q(1,["apps"],"AI usage","Plenty left")}${q(1,["wave"],"Preferences","How Life speaks")}${q(1,["computer"],"Privacy","5 services get data")}<button class="sq" data-a="go:security"><div class="im"><div class="r">${G("wave")}${G("face")}${G("apps")}</div></div><b>Security</b><small>Voice, face, apps</small></button><button class="sq" data-a="go:hub" id="vaultTile"><div class="im"><div class="minis"><span>${G("key")}<i style="width:52px"></i></span><span>${G("key")}<i style="width:36px"></i></span><span>${G("card")}<i style="width:60px"></i></span></div></div><b>Your Vault</b><small>Logins and cards</small></button></div>`};
+V.security=()=>title("Security","Who can use Life, and what opens with your face.")+`<div class="one">${still(tile("wave"),"Hey Life","Only your voice",`<span class="chev">${G("back")}</span>`,"","dim")}${isMac()?"":still(tile("key"),`Unlock from ${D()}`,"On",`<span class="chev">${G("back")}</span>`,"","dim")}${row("go:codes",tile("chat"),"Codes and passwords","From your messages")}${row("go:hub",tile("lock"),"Your Vault",S.unread?"":isMac()?plural(S.logins.length,"login"):`${plural(S.logins.length,"login")}, ${plural(S.cards.length,"card")}`)}${still(tile("apps"),"Connected apps","3 apps",`<span class="chev">${G("back")}</span>`,"","dim")}</div>`;
+V.hub=()=>{const u=S.unread,n=S.logins.length,c=S.cards.length,ex=S.cards.filter(x=>x[2]).length,f=(v,cl="")=>u?["",""]:[v,cl];
+ const L=S.noPass?[`Needs a passcode on this ${D()}`,"flag"]:S.broken?["Couldn't read them. Tap to try again","flag"]:f(n?`${n} saved`:"None yet. Bring or add them"),
+ C=S.noPass?[`Needs a passcode on this ${D()}`,"flag"]:S.broken?["Couldn't read them. Tap to try again","flag"]:f(c?`${c} saved${ex?`, ${ex} expired`:""}`:"None yet"),
+ W=f(S.pw?"Saved, for Unlock and Run once":"Not saved"),
+ T=f(S.away=="never"?"Your computer isn't answering":S.sites.length?plural(S.sites.length,"site"):"None"),
+ O=f(S.away=="never"?"Your computer isn't answering":S.op=="on"?"Connected to Household":S.op=="bad"?"Connected, but needs attention":"Not connected",S.op=="bad"?"flag":""),y=S.sync.last;
+ const k=(...a)=>u?a[0]:a[0].replace("<small",'<small data-in');
+ const own=`<h2 class="h first">${isMac()?"In this Mac's Keychain":`On this ${D()}`}</h2>${row("go:logins",tile("key"),"Logins",...L)}${isMac()?still(tile("card"),"Payment cards","Kept on your phone. This Mac keeps logins only.","","","dim2"):row("go:cards",tile("card"),"Payment cards",...C)+row("go:password",tile("computer"),"Computer password",...W)}`,
+ cmp=`<h2 class="h">${isMac()?"Kept by Life on your computer":"On your computer"}</h2>${row("go:sites",tile("globe"),"Signed-in sites",...T)}${row("go:op",opTile,"1Password",...O)}${S.away===true?`<p class="sm mut">Your computer isn't answering. This is from 9:12.</p>`:""}`,
+ cp=`<h2 class="h">Copies</h2>${row("go:sync",tile("sync"),"Sync",y||"Copy to your other devices",/decision/.test(y||"")?"flag":"")}`,
+ cd=`<h2 class="h">From your messages</h2>${row("go:codes",tile("chat"),"Codes and passwords","Kept apart, with its own key")}`;
+ return title("Your Vault",isMac()?"What Life can use to sign in.":"What Life can use to sign in and pay.")+(isMac()?`<div class="two"><div>${own}${cd}</div><div>${cmp.replace('class="h"','class="h first"')}${cp}</div></div>`:devPic()+own+cmp+cp+cd)};
+V.logins=()=>{const a=S.logins,off=S.noPass;let h=title("Logins","Life asks before it uses one.")+`<div class="one">`;
+ const empty=!a.length&&!S.broken&&!off;
+ h+=`<div class="pair">${pill("sheet:add","Add a login","m",off)}${pill("none","Bring logins","m "+(empty?"f":""),off)}</div>`;
+ if(off)return h+`<p class="p flag">${isMac()?"Set a password for your Mac user in System Settings, then try again.":"Set a passcode in Settings, then try again."}</p><p class="p mut">Logins saved before are erased when the passcode is turned off.</p></div>`;
+ if(S.broken)return h+`<p class="p flag">Couldn't read saved logins.</p><div style="margin-top:12px">${pill("fixread","Try again","m")}</div></div>`;
+ if(empty)return h+`<p class="p mut" style="margin-top:4px">None yet. You can also tap Save login when Life asks you to sign in.</p></div>`;
+ const wid=[.56,.38,.5,.44];
+ const r=(x,i)=>{const s=S.said["l"+x.site+x.acct];return `<div class="row ${s?"gone":""}" style="--i:${Math.min(i,4)}"><i class="bed"></i><span class="tile">${G("key")}<span class="l">${esc(x.site[0].toUpperCase())}</span></span><span class="w"><i class="bar0" style="width:${wid[i%4]*100}%"></i><span class="words"><b>${esc(x.site)}</b><small>${s||esc(x.acct)}</small></span></span>${s?"":`<button class="pill c" data-a="del:${i}" aria-label="Delete ${esc(x.site)}, ${esc(x.acct)}">Delete</button>`}</div>`};
+ return h+`<div class="slot" id="slot">${slot()}</div><div class="plates ${S.open?"":"locked"}" id="plates"><div>${a.slice(0,4).map(r).join("")}</div>${S.open?`<div class="rest">${a.slice(4,60).map((x,i)=>r(x,i+4)).join("")}</div>`:""}</div><p class="cnt" id="cnt">${S.open?"":`${plural(a.length,"login")}, locked`}</p><p class="p mut" id="nomatch" hidden></p></div>`};
+const slot=()=>!S.open?pill("unlock",isA()?"Show logins":`Show with ${CHK()}`,"f"):`${S.logins.length>8?`<label class="find fade">${G("search")}<input id="find" placeholder="Search ${S.logins.length} logins" aria-label="Search logins" autocomplete="off"></label>`:`<span class="n fade">${plural(S.logins.length,"login")}</span>`}<button class="pill c fade" data-a="lock">Lock</button>`;
+V.cards=()=>isMac()?phoneOnly("Payment cards"):title("Payment cards","Life asks before it pays with one.")+`<div class="one"><div class="pair">${pill("none","Add a card","m "+(S.cards.length?"":"f"))}${pill("none","Bring cards","m")}</div>${S.cards.length?S.cards.map((c,i)=>{const s=S.said["c"+i];return still(tile("card"),c[0],s||c[1],s?"":`<button class="pill c" data-a="delcard:${i}" aria-label="Delete ${c[0]}">Delete</button>`,c[2]&&!s?"flag":"",s?"gone":"")}).join(""):`<p class="p mut">None yet. Life keeps the number on this ${D()} and shows only its last four digits.</p>`}</div>`;
+const phoneOnly=t=>title(t,"On your phone")+`<p class="p mut one">${t=="Payment cards"?"Payment cards are kept on your phone. This Mac keeps logins only.":"The computer password is kept on your phone."}</p>`;
+V.password=()=>isMac()?phoneOnly("Computer password"):title("Computer password","The password you type to open your computer.")+`<div class="one"><div class="pic" aria-hidden="true"><svg viewBox="0 0 300 112"><rect class="bd" x="116" y="2" width="68" height="108" rx="15"/><svg x="137" y="20" width="26" height="26" viewBox="0 0 24 24"><path class="gl" d="${P.face}" /></svg><circle cx="150" cy="78" r="18" fill="${S.pw?"var(--fg)":"var(--tint)"}"/><svg x="139" y="67" width="22" height="22" viewBox="0 0 24 24"><path d="${S.pw?P.key:"M3.500 12a3.500 3.500 0 1 0 7 0 3.500 3.500 0 1 0-7 0M10.500 12H21"}" fill="none" stroke="${S.pw?"var(--on)":"var(--muted)"}" stroke-width="2" stroke-linecap="round"/></svg></svg></div>${S.pw?`<p class="p">Saved on this ${D()}, behind ${CHK()}.</p><h2 class="h">Used for</h2>${row("none",tile("lock"),`Unlock from ${D()}`,"Opens your computer's lock screen")}${still(tile("computer"),"Run once","Runs one command as administrator when you approve it")}<div style="margin-top:16px">${pill("delpw",`Delete from this ${D()}`)}</div><p class="stat ${S.pwErr?"flag":"mut"}">${S.pwErr||`Unlock stays on for your computer. Turn it off in Unlock from ${D()}.`}</p>`:`<p class="p mut">Not saved on this ${D()}. Life asks for it when you set up Unlock.</p><div style="margin-top:16px">${pill("savepw","Set up Unlock","f")}</div>`}</div>`;
+V.sites=()=>title("Signed-in sites","Websites kept signed in on your computer.")+`<div class="one">${S.sites.length?`<p class="p mut" style="margin-bottom:8px">Agents with full access can open pages and save files on these sites without asking you again. They can't click or type there.</p>${S.sites.map((x,i)=>{const s=S.said["s"+i],busy=s=="busy",rev=s=="rev";return still(letter(x[0]),x[0],rev?"Signing out when its browser closes":s=="out"?"Signed out":x[1],s=="out"||rev?"":`<button class="pill c" data-a="signout:${i}" ${S.away||busy?"disabled":""} aria-label="Sign out of ${x[0]}">${busy?'<i class="sp"></i>Signing out':"Sign out"}</button>`,"",s=="out"?"gone":"")}).join("")}${S.away?`<p class="p sm mut" style="margin:6px 0">Your computer isn't answering. This is from 9:12.</p>`:""}<p class="p sm mut" style="margin-top:12px">Signing out deletes the session from your computer. The website may still list it under your account there.</p>`:`<p class="p mut">None. When you sign in for an agent, you can turn on Stay signed in on your computer.</p>`}</div>`;
+V.codes=()=>title("Codes and passwords","What people sent you in messages, kept locked.")+`<div class="one"><p class="p mut">Gate codes, Wi-Fi passwords and the like, from messages you open. This page has its own encrypted copies and its own key.</p><label class="fld" style="margin-top:16px"><span>Codes recovery key</span><input type="password" autocomplete="off" aria-label="Codes recovery key"></label><p class="p sm mut">This is not the key for Sync in Your Vault.</p><div style="margin-top:14px">${pill("none","Open my copies","f")}</div></div>`;
+V.op=()=>`<div class="one">${opBody()}</div>`;
+
+/* ---------- 1Password ---------- */
+const WARN="For a task you started, Life reads a site with the one saved login that matches, in a one-time session. Codes, CAPTCHAs and anything beyond reading still ask you. A harmful page could make it ask for another login in this vault, so keep sensitive ones out. Turning this off stops its sign-ins in progress.";
+const opBody=()=>{const o=S.op,pic=`<div class="relay" aria-hidden="true"><span><svg class="o" viewBox="0 0 24 24">${OP}</svg></span><i class="${o=="on"?"on":""}"></i><span><i class="life" style="margin:0;border-radius:0;background:var(--fg);width:26px;height:33px"></i></span></div>`,
+ st=(t,d,b)=>`${pic}<div class="step" style="--dx:${dx}"><h2 class="t">${t}</h2><p class="p lead">${d}</p>${b}</div>`;
+ if(o=="tool")return st("One thing is missing","Your computer needs 1Password's command line tool first.",`<ol><li>Install "op" 2.18 or later on your computer</li><li>Come back here</li></ol>${pill("opset:off","Check again","f")}`);
+ if(o=="off")return st("Connect 1Password","Life can sign in for you, and asks before it uses a login.",`<ol><li>Put logins in a vault of their own</li><li>Make a service account that reads only it</li><li>Paste its token here</li></ol>${pill("opset:paste","I have the token","f")}`);
+ if(o=="paste"||o=="check")return st(o=="paste"?"Paste the token":"Checking the token",o=="paste"?isMac()?"It is kept with Life on your computer.":`It is kept on your computer, never on this ${D()}.`:"Your computer asks 1Password.",`<label class="fld"><span>Service account token</span><input type="password" autocomplete="off" value="${o=="check"?"made-up":""}" ${o=="check"?"disabled":""}></label>${o=="paste"?pill("opconnect","Connect","f"):pill("none",'<i class="sp"></i>Checking',"f")}<p class="stat"></p>`);
+ const facts=`<div class="facts"><div class="fact"><span>Vault</span><span>Household</span></div><div class="fact"><span>Tool</span><span>op ${o=="bad"?"2.16, too old":"2.30"}</span></div></div>`;
+ if(o=="bad")return st("1Password needs attention","The connection is still saved, but sign-ins won't work until op 2.18 or later is on your computer.",facts+`<div class="stackv">${pill("opset:on","Check again","f")}${pill("opoff","Disconnect")}</div>`);
+ return st("1Password is connected","Life sees only the vault Household.",facts+`<div class="row"><span class="w"><b>Sign in without asking</b></span>${sw("auto",S.auto,"Sign in without asking")}</div><p class="p sm mut" style="margin-bottom:16px">${WARN}</p>${pill("opoff","Disconnect")}`)};
+
+/* ---------- sync ---------- */
+const keyPlate=(k,t,id)=>`<div class="key"><h4>${t}</h4><code aria-label="${t}">${k.map((x,i)=>i?`<span>${x}</span>`:`<i>${x}</i>`).join("")}</code>${isA()?"":`<button class="disc" data-a="copy:${id}" aria-label="Copy ${t.toLowerCase()}">${G(S.sync.copied==id?"tick":"copy")}</button>${S.sync.copied==id?'<span class="tip">Copied</span>':""}`}</div>`;
+const fld=(l)=>`<label class="fld"><span>${l}</span><input type="password" id="keyin" autocomplete="off"></label>`;
+const rem=()=>`<div class="row"><span class="w"><b>Remember on this ${D()}</b><small>Opens with ${CHK()}. Forgotten if ${isA()?"your biometrics change":CHK()+" changes"}.</small></span>${sw("rem",S.sync.rem,"Remember on this "+D())}</div>`;
+const cloud=()=>S.sync.ic&&!isA()?`<div class="row"><span class="w"><b>Keep the key in iCloud Keychain</b><small>Your other Apple devices can then open the copies without typing it. Apple can't read it. Turning this off removes it from all of them.</small></span>${sw("cloud",S.sync.cl,"Keep the key in iCloud Keychain")}</div>`:"";
+const ITEMS=()=>[["a","shop.example","sam@mail.example","clash"],...(isMac()?[]:[["b","Visa ending 4242","Expires 08/29","dup"]]),["c","bank.example","sam.rivera","here"],["d","cinema.example","sam@mail.example","here"],["e","garden.example","sam@mail.example","there"],["f","library.example","sam@mail.example","there"],["g","museum.example","sam@mail.example","there"]];
+V.sync=()=>{const y=S.sync,p={start:0,busy:.5,save:0,type:0,open:0,openkey:0,stopped:0,review:y.allsame?1:.5,key:.5,change:.5,erase:.5,pending:.5,lost:0}[y.step]??0,
+ T=(t,d)=>`${t?`<h2 class="t" style="font-size:${big?30:24}px;margin-bottom:6px" tabindex="-1">${t}</h2>`:""}${d?`<p class="p mut">${d}</p>`:""}`,
+ st=()=>`<p class="stat ${y.flag?"flag":"mut"}" role="status">${y.stat||""}</p>`,gap='<div style="height:14px"></div>';let b="";
+ const q=(...a)=>`<div class="stackv">${a.join("")}</div>`;
+ if(y.step=="start"||y.step=="busy")b=T("",`Life compares this ${D()} with the locked copies on your computer. You choose what to copy.${isMac()?" This Mac syncs logins only. Sync cards on your phone.":""}`)+gap+pill("compare",y.step=="busy"?'<i class="sp"></i>Comparing':"Compare","f")+(y.stat?st():`<p class="stat mut">Your computer password, 1Password token and signed-in sites never sync.</p>`);
+ if(y.step=="save")b=T("Save your recovery key","It opens the copies on your other devices. Life can't show it again or reset it for you.")+keyPlate(KEY1,"Vault recovery key","k1")+`<p class="p">Write it down before you leave Life. Leaving stops setup, and this key won't work.</p>`+gap+q(pill("sy:type","I saved it","f"),pill("sy:start:b","Cancel"));
+ if(y.step=="type")b=T("Type your recovery key","This makes sure you can read what you saved.")+gap+fld("Recovery key")+rem()+cloud()+gap+q(pill("typed","Continue","f",!y.typed),pill("sy:save:b","Show the key again"))+st();
+ if(y.step=="open")b=T("Open your copies",y.ic=="only"?"Your Vault recovery key is in iCloud Keychain.":`This ${D()} remembers your Vault recovery key.`)+gap+q(y.ic=="only"&&!isA()?pill("opened","Open with iCloud Keychain","f"):pill("opened",`Open with ${CHK()}`,"f")+(y.ic&&!isA()?pill("opened","Open with iCloud Keychain"):""),pill("sy:openkey","Type the key instead"))+st();
+ if(y.step=="openkey")b=T("Open your copies","Type your Vault recovery key. You saved it when you set up Sync.")+gap+fld("Recovery key")+rem()+gap+q(pill("opened","Open","f",!y.typed),pill("sy:lost","I lost the key"))+st();
+ if(y.step=="lost")b=T("If the key is lost","Another device that remembers it can change it in Sync. If none does, you can erase the copies on your computer and start again. What's saved on your devices stays.")+gap+q(pill("sy:openkey:b","Back to typing it","f"),pill("erase","Erase computer copies","d"));
+ if(y.step=="stopped")b=y.had?T("Nothing changed","Your current key still works. The new key you saw won't.")+gap+pill("compare","Compare again","f"):T("Setup stopped","Setup stopped when you left Life. The key you saw won't work. Start again to get a new one.")+gap+pill("sy:save","Start again","f");
+ if(y.step=="review"){const it=ITEMS(),dn=y.done,m=i=>`<button class="more" data-a="menu:${i}" aria-label="More">${G("more")}</button>${y.menu==i?`<div class="menu"><button data-a="delcopy:${i}">Delete the computer's copy</button></div>`:""}`,
+  dec=y.allsame?[]:it.filter(x=>x[3]=="clash"||x[3]=="dup"),cp=y.allsame?[]:it.filter(x=>x[3]=="here"||x[3]=="there"),nd=dec.filter(x=>!dn[x[0]]).length,nc=cp.filter(x=>!dn[x[0]]).length;
+  const hd=nd?plural(nd,"item")+(nd==1?" needs":" need")+" your decision":nc?`${nc} to copy`:y.allsame?"Everything is the same":"All done";
+  const A=(dec.length?`${dec.map(x=>`<div class="block"><b>${x[1]}</b><p class="p sm mut">${x[2]}. ${dn[x[0]]?"":x[3]=="clash"?"The two copies differ. Life can't tell which is newer.":`Your computer has 2 copies. Copy 2 is the same as this ${D()}'s.`}</p>${dn[x[0]]?`<p class="p sm ok fade" style="margin-top:6px">${dn[x[0]]}</p>`:`<div class="stackv">${x[3]=="clash"?pill("keep:"+x[0]+":here",`Keep this ${D()}'s copy`,"m")+pill("keep:"+x[0]+":there","Keep the computer's copy","m"):pill("keep:"+x[0]+":there","Use copy 1","m")+pill("delcopy:"+x[0],"Delete copy 1","m")}</div>`}</div>`).join("")}`:"")
+  +(cp.length?`<h2 class="h">To copy</h2><div style="margin:8px 0 2px">${pill("copyall",y.copying?'<i class="sp"></i>Copying':nc?`Copy ${plural(nc,"new item")}`:"Copied","f",!nc)}</div><p class="stat mut">${y.stat||"Copies both ways. Items that differ stay as they are."}</p>${cp.map(x=>still(x[1].startsWith("Visa")?tile("card"):letter(x[1]),x[1],dn[x[0]]?`<span class="ok fade">${dn[x[0]]}</span>`:x[3]=="here"?`Only on this ${D()}`:"Only on your computer",dn[x[0]]?"":`<button class="pill c" data-a="copyone:${x[0]}" aria-label="Copy ${x[1]}">Copy</button>`+(x[3]=="there"?m(x[0]):""))).join("")}`:st());
+  const ns=y.allsame?12:5,B=`<h2 class="h ${isMac()?"first":""}">The same on both</h2>${row("fold",tile("tick"),plural(ns,"item"),y.fold?"Tap to fold":"Tap to see them","",`<span class="chev" style="transform:rotate(${y.fold?90:-90}deg)">${G("back")}</span>`)}${y.fold?`<div class="fade">${["books.example","clinic.example","news.example","tickets.example","trains.example"].map(s=>still(letter(s),s,"sam@mail.example")).join("")}</div>`:""}${isMac()?"":`<h2 class="h">Won't copy</h2>${still(tile("card"),"Mastercard ending 4444","Expired. Add it again with its new date in Payment cards.")}`}${isA()&&!y.combined?`<div class="block" style="margin-top:20px"><b>Ask once per sync</b><p class="p sm mut">Your saved items open one by one today. Combine them so your check is asked once.</p><div class="stackv">${pill("combine","Combine","m")}</div></div>`:""}<h2 class="h">Key</h2>${row("sy:key",tile("key"),"Recovery key",y.older?"An older kind. Change it when you can":y.rem?`Remembered on this ${D()}`:"Not remembered here")}<div style="margin-top:12px">${pill("compare","Compare again","m")}</div>`;
+  b=T(hd)+(isMac()?`<div class="two"><div>${A}</div><div>${B}</div></div>`:A+B)}
+ if(y.step=="key")b=T("Recovery key","")+rem()+cloud()+row("sy:change",tile("key"),"Change recovery key","Get a new one. Every copy on your computer is locked again with it."+(y.older?" Your key is an older kind. The new kind catches typing mistakes.":""))+`<button class="row" data-a="erase">${tile("sync")}<span class="w"><b class="flag">Erase computer copies</b><small>Start again with a new key. Nothing on your devices is deleted.</small></span><span class="chev">${G("back")}</span></button><div style="margin-top:16px">${pill("sy:review:b","Back to your copies","m")}</div>`;
+ if(y.step=="change"||y.step=="erase"){const e=y.step=="erase";b=T("Save your new key",e?"The old copies are erased only after you type this key.":"Keep both until the change is confirmed.")+keyPlate(KEY1,e?"Previous key":"Current key","k1")+keyPlate(KEY2,"New key","k2")+gap+fld("New recovery key")+q(pill(e?"erasedo":"changedo",y.wait?`<i class="sp"></i>${e?"Erasing":"Changing"}`:e?"Erase and start again":"Change key",e?"f d":"f",!y.typed&&!y.wait),pill("sy:"+(e?"key":"key")+":b","Cancel"))+st()}
+ if(y.step=="pending"){const r=y.res;b=T("Not confirmed yet","Your computer didn't answer in time, so Life can't tell if the change was saved. Keep this screen open and keep both keys.")+gap+q(r=="retry"?pill("changedo","Try again","f")+pill("check","Check"):r=="reload"?pill("compare","Compare again","f"):pill("check",y.wait?'<i class="sp"></i>Checking':"Check","f"))+`<p class="stat ${r?"flag":"mut"}" role="status">${r=="retry"?"The change did not go through. You can safely try again.":r=="reload"?"Your computer has something else now. Keep both keys, then compare again.":""}</p>`+keyPlate(KEY1,"Previous key","k1")+keyPlate(KEY2,"New key","k2")}
+ return title("Sync","Copies for your other devices, locked with a key only you have.")+`<div class="${isMac()&&y.step=="review"?"":"one"}">${/save|change|erase|pending/.test(y.step)?"":devPic(p,y.allsame&&y.step=="review")}<div class="${y.anim?"step":""}" style="--dx:${dx}">${b}</div></div>`};
+
+/* ---------- sheets ---------- */
+const sheet=()=>{const c=S.confirm;
+ if(c)return `<div class="veil" data-a="no"></div><div class="sheet" role="alertdialog" aria-modal="true" aria-label="${c.t}"><h2 class="t" style="padding:0 8px">${c.t}</h2><p class="p lead">${c.d}</p><div class="stackv">${pill("yes",c.b,c.calm?"f":"f d")}${pill("no","Cancel")}</div></div>`;
+ if(S.sheet=="add")return `<div class="veil" data-a="close"></div><div class="sheet" role="dialog" aria-modal="true" aria-label="Add a login"><button class="disc x" data-a="close" aria-label="Close">${G("close")}</button><h2 class="t">Add a login</h2><p class="p lead">Saved on this ${D()}, behind ${CHK()}. Life asks before it uses it.</p><label class="fld"><span>Website</span><input id="nsite" inputmode="url" autocomplete="off" value="${esc(S.pre||"")}"></label><p class="p sm mut" style="margin:0 14px 10px">The address of its sign-in page, like accounts.shop.example.</p><label class="fld"><span>Username or email</span><input id="nacct" autocomplete="off" value="${S.pre?"sam@mail.example":""}"></label><label class="fld"><span>Password</span><input id="npass" type="password" autocomplete="new-password" value="${S.pre?"made-up":""}"></label>${pill("savelogin",isA()?`Save with ${CHK()}`:"Save login","f")}<p class="stat flag" id="addstat" role="status">${S.addErr||""}</p></div>`;
+ return ""};
+
+/* ---------- drawing ---------- */
+const parent={security:"home",hub:"security"};
+function draw(how){const d=$("#dev"),old=d.querySelector(".page"),top=how?0:old?.scrollTop||0,pg=S.stack.at(-1),key=pg+S.sync.step+S.op+dev+big+cur,held=!how&&key==draw.key?[...old.querySelectorAll('.row,.block,.row .w')].map(e=>e.offsetHeight):null;draw.key=key;
+ d.className=`dev ${{iphone:"",android:"android",duo:"duo",side:"side",mac:"mac"}[dev]} ${big?"big":""}`;
+ const home=pg=="home"&&isMac()?"security":pg,can=S.stack.length>1&&!(isMac()&&S.stack.length<3);
+ const nav=can?`<div class="nav"><button class="disc" data-a="back" aria-label="Back">${G("back")}</button></div>`:home=="home"?'<div class="nav" style="margin-left:0"><b style="font-weight:600">Settings</b></div>':'<div class="nav"></div>';
+ const inVault=S.stack.includes("hub")&&pg!="codes",cb=(id,t)=>`<button data-a="col:${id}" aria-current="${id=="hub"?inVault:!inVault}">${t}</button>`;
+ const col=`<div class="lights"><i></i><i></i><i></i></div><div class="col"><span>Overview</span><hr><span>Pendant</span><span>Phone</span><span>Computer</span><hr><span>Interruptions</span><span>Automation</span><span>AI usage</span><span>Preferences</span><span>Privacy</span>${cb("security","Security")}${cb("hub","Your Vault")}<hr><span>All settings</span></div>`;
+ d.innerHTML=`<div class="status"><span>9:41</span><i></i></div>${col}<div class="page" tabindex="-1">${nav}${V[home]()}</div><div class="foot"></div><div class="ask">Ask for any change</div>${sheet()}`;
+ const p=d.querySelector(".page");if(held){const now=p.querySelectorAll('.row,.block,.row .w');if(now.length==held.length)now.forEach((e,i)=>e.style.minHeight=held[i]+'px')}p.scrollTop=top;S.sync.anim=false;
+ const calm=matchMedia("(prefers-reduced-motion:reduce)").matches;
+ if(how&&!calm){if(isMac()||how=="back")p.animate([{opacity:0},{opacity:1}],{duration:240});else if(how.r)p.animate([{clipPath:how.r,opacity:.2},{clipPath:"inset(0 round 34px)",opacity:1}],{duration:420,easing:"cubic-bezier(.2,.9,.25,1)"})}
+ p.addEventListener("input",input);d.querySelector(".sheet input:not([disabled])")?.focus({preventScroll:true})}
+const input=e=>{if(e.target.id=="find"){const q=e.target.value.trim().toLowerCase();let n=0;document.querySelectorAll("#plates .row").forEach(r=>{const hit=r.querySelector(".words").textContent.toLowerCase().includes(q);r.style.display=hit?"":"none";n+=hit});const m=$("#nomatch");m.hidden=!!n;m.textContent=`No login matches “${e.target.value.trim()}”.`}
+ if(e.target.id=="keyin"){S.sync.typed=!!e.target.value.trim();const b=e.target.closest(".step,.one").querySelector(".stackv .pill.f");if(b)b.disabled=!S.sync.typed}};
+const fromEl=el=>{const d=$("#dev"),z=d.getBoundingClientRect(),s=z.width/d.offsetWidth,r=el.getBoundingClientRect();return{r:`inset(${(r.top-z.top)/s}px ${(z.right-r.right)/s}px ${(z.bottom-r.bottom)/s}px ${(r.left-z.left)/s}px round 18px)`}};
+const later=(f,ms)=>{const t=++tick;setTimeout(()=>{if(t==tick)f()},ms)};
+const step=(s,back)=>{dx=back?"-24px":"24px";Object.assign(S.sync,{step:s,stat:"",flag:false,typed:false,wait:false,anim:true,menu:null});draw();const p=$("#dev .page");p.scrollTop=0};
+const ask=(t,d,b,f,calm)=>{S.confirm={t,d,b,f,calm};draw()};
+const count=()=>{const it=ITEMS(),y=S.sync,dec=it.filter(x=>/clash|dup/.test(x[3])&&!y.done[x[0]]).length,cp=it.filter(x=>/here|there/.test(x[3])&&!y.done[x[0]]).length;y.last=y.allsame||!dec&&!cp?"All the same, checked at 9:41":dec?`${dec} need${dec==1?"s":""} your decision`:`${cp} to copy, checked at 9:41`};
+const A={
+ go(p,x,el){S.find="";S.stack.push(p);draw(fromEl(el))},
+ back(){const y=S.sync;if(S.stack.at(-1)=="sync"){if(y.step=="pending")return ask("Leave without checking?","Both keys disappear from this screen. Keep the two you saved.","Leave",()=>{S.stack.pop();y.step="start";draw("back")});y.step="start";y.allsame=false;y.done={}}
+  S.stack.pop();S.open=false;S.said={};draw("back")},
+ col(p){S.open=false;S.stack=p=="hub"?["home","hub"]:["home","security"];draw("x")},
+ none(){},
+ sheet(w){S.sheet=w;S.addErr="";dx="24px";draw()},close(){S.sheet=null;S.pre="";draw()},
+ yes(){const f=S.confirm.f;S.confirm=null;f()},no(){S.confirm=null;draw()},
+ unlock(){S.open=true;const p=$("#plates"),r=p.querySelectorAll(".row");p.classList.remove("locked");$("#slot").innerHTML=slot();$("#cnt").textContent="";if(S.logins.length>4){const t=document.createElement("div");t.innerHTML=V.logins();const rest=t.querySelector(".rest");if(rest)p.append(rest)}},
+ lock(){S.open=false;S.logins=S.logins.filter(x=>!S.said["l"+x.site+x.acct]);S.said={};const p=$("#plates");p.querySelector(".rest")?.remove();p.querySelectorAll(".row").forEach(r=>r.style.display="");p.classList.add("locked");$("#slot").innerHTML=slot();$("#cnt").textContent=`${plural(S.logins.length,"login")}, locked`;$("#nomatch").hidden=true},
+ del(i){const x=S.logins[i];ask("Delete this login?",`${x.acct} on ${x.site}${S.sync.last?". A copy on your computer stays. Delete that in Sync.":""}`,"Delete",()=>{S.said["l"+x.site+x.acct]="Deleted";draw();$(".rest")?.style.setProperty("animation","none")})},
+ delcard(i){ask("Delete this card?",`${S.cards[i][0]}. Life can't pay with it until you add it again.`,"Delete",()=>{S.said["c"+i]="Deleted";draw()})},
+ delpw(){ask("Delete the computer password?","You type it again the next time you unlock or run something.","Delete",()=>{if(S.pwFail){S.pwErr="Couldn't delete the computer password. Try again.";S.pwFail=false}else{S.pw=false;S.pwErr=""}draw()})},
+ savepw(){S.pw=true;draw()},fixread(){S.broken=false;draw()},
+ signout(i){ask("Sign out on your computer?",`${S.sites[i][1].split(",")[0]} on ${S.sites[i][0]}`,"Sign out",()=>{S.said["s"+i]="busy";draw();later(()=>{S.said["s"+i]=i==1?"rev":"out";draw()},1100)})},
+ savelogin(){const v=$("#nsite").value.trim(),a=$("#nacct").value.trim(),p=$("#npass").value,h=v.replace(/^https:\/\//,"").split("/")[0].toLowerCase();let e="";if(!v||/^http:/.test(v)||!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(h))e="Type the address of an https website.";else if(!a||!p)e="Type the username and the password.";else if(S.logins.some(x=>x.site==h&&x.acct==a))e="Life already has this login. Delete it first if the password changed.";$("#npass").value=e?p:"";if(e)return $("#addstat").textContent=e;S.logins.push({site:h,acct:a});S.logins.sort((x,y)=>x.site.localeCompare(y.site));S.sheet=null;S.pre="";draw()},
+ auto(){S.auto=!S.auto;draw()},opset(o){S.op=o;dx="24px";draw()},opconnect(){S.op="check";draw();later(()=>{S.op="on";draw()},1400)},
+ opoff(){ask("Disconnect 1Password?","The token is deleted from your computer, and any 1Password sign-in in progress stops.","Disconnect",()=>{S.op="off";S.auto=false;draw()})},
+ compare(){const y=S.sync;y.done={};if(y.step=="start")y.step="busy";else{step("start");y.step="busy"}y.stat="";draw();later(()=>{const e=S.sync.next||"open";if(e=="away"){Object.assign(y,{step:"start",flag:true,stat:"Can't read your computer's Vault. Check the connection and try again."});draw()}else{if(e=="review")count();step(e);if(e=="openkey"&&y.gone){y.stat=`${isA()?"Your biometrics":CHK()} changed, so the remembered key was removed. Type your recovery key.`;y.flag=true;draw()}}},1000)},
+ sy(s,b){if(s=="change"||s=="save")S.sync.copied=null;step(s,b=="b")},
+ typed(){S.sync.next="review";step("review");count()},opened(){const y=S.sync;if(y.wrong){y.wrong=false;y.stat="That key doesn't match. Check every character and try again. If it came from Codes and passwords, it opens those, not these.";y.flag=true;y.typed=false;return draw()}y.next="review";step("review");count()},
+ rem(){S.sync.rem=!S.sync.rem;draw()},cloud(){S.sync.cl=!S.sync.cl;draw()},fold(){S.sync.fold=!S.sync.fold;draw()},
+ copy(k){S.sync.copied=k;draw();later(()=>{S.sync.copied=null;draw()},2000)},
+ copyall(){const y=S.sync;y.copying=true;draw();later(()=>{y.copying=false;ITEMS().filter(x=>/here|there/.test(x[3])).forEach(x=>y.done[x[0]]??="Copied");count();draw()},1000)},
+ copyone(i){S.sync.done[i]="Copied";count();draw()},menu(i){S.sync.menu=S.sync.menu==i?null:i;draw()},
+ delcopy(i){const x=ITEMS().find(x=>x[0]==i);S.sync.menu=null;ask("Delete the copy on your computer?",`${x[1]}. What's saved on your devices stays.`,"Delete",()=>{S.sync.done[i]="Deleted from your computer";count();draw()})},
+ keep(i,w){const x=ITEMS().find(x=>x[0]==i);ask(w=="here"?"Replace the copy on your computer?":`Replace the copy on this ${D()}?`,x[1],"Replace",()=>{S.sync.done[i]="Replaced";count();draw()})},
+ combine(){ask("Combine your saved items?","Your check is asked once now, then once per sync.","Combine",()=>{S.sync.combined=true;S.sync.stat="Combined.";draw()},1)},
+ erase(){ask("Erase the copies on your computer?",`They can't be brought back. Logins${isMac()?"":" and cards"} on this ${D()} stay. 3 items are only on your computer and will be lost.`,"Continue",()=>step("erase"))},
+ changedo(){const y=S.sync;y.wait=true;draw();later(()=>{if(y.pend){y.pend=false;y.res=null;return step("pending")}step("review");y.older=false;y.stat="Your key was changed. Use the new one on your other devices.";draw()},1100)},
+ erasedo(){const y=S.sync;y.wait=true;draw();later(()=>{step("review");y.stat="Erased. Your new key is ready.";draw()},1100)},
+ check(){const y=S.sync;y.wait=true;draw();later(()=>{y.wait=false;y.res="retry";draw()},900)}};
+document.addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(!b||b.disabled||!b.closest("#dev"))return;const[a,...r]=b.dataset.a.split(":");A[a]?.(r[0],r[1],b)});
+document.addEventListener("keydown",e=>{if(e.key=="Escape"){if(S.confirm)A.no();else if(S.sheet)A.close()}});
+
+/* ---------- the screens to look at ---------- */
+const at=(p,f)=>()=>{S.stack=p=="home"?["home"]:p=="security"?["home","security"]:p=="hub"?["home","hub"]:["home","hub",p];f?.()};
+const sy=(step,o)=>at("sync",()=>{Object.assign(S.sync,{step,...o});if(step=="review")count()});
+const SCENES=[
+["Ways in",[
+ ["home","Settings, first screen",at("home"),"A new tile, Your Vault. Its line never changes, so nothing loads or flashes here. The devices above the tiles are left out of this drawing. <b>On the Mac</b> it is a row in the column."],
+ ["security","Security",at("security"),"The row stays. Its count leaves out the computer password, which is not a login."]]],
+["Your Vault",[
+ ["hub-full","Everything saved",at("hub"),"Rows are grouped by <b>where things are</b>. Tap any row. The line between the two devices stays grey: this page can't know whether copies match, so it doesn't say."],
+ ["hub-unread","First instant",at("hub",()=>S.unread=true),"Before anything is read, every row already has its place. Values fade in; nothing moves. Never a zero, never a spinner."],
+ ["hub-empty","Nothing yet",at("hub",()=>{S.logins=[];S.cards=[];S.pw=false;S.sites=[];S.op="off"}),"The same rows, in the same places."],
+ ["hub-away","Computer isn't answering",at("hub",()=>S.away=true),"What this device holds keeps working. The computer's rows keep what was last read, and say when."],
+ ["hub-trouble","Something needs you",at("hub",()=>{S.op="bad";S.sync.last="2 need your decision"}),"Red only where there is something to do."]]],
+["Logins",[
+ ["logins-locked","Locked",at("logins"),"Tap <b>Show</b>. The words appear in the plates, where the bars were. No row, button or icon moves."],
+ ["logins-open","Open",at("logins",()=>S.open=true),"Passwords are never shown. Delete one: its row keeps its room. Leaving this page locks it."],
+ ["logins-many","300 logins",at("logins",()=>{S.logins=many();S.open=true}),"Type in the search. It looks at sites and accounts only."],
+ ["logins-empty","None yet",at("logins",()=>S.logins=[]),"Bringing them becomes the main button."],
+ ["logins-broken","Couldn't read them",at("logins",()=>S.broken=true),"Not the same as none."],
+ ["logins-nopass","No passcode",at("logins",()=>S.noPass=true),"Nothing can be saved until the device has one."],
+ ["add","Add a login",at("logins",()=>S.sheet="add"),"New. It uses the same save as Bring logins. Try <b>http://shop.example</b>."],
+ ["add-there","Already there",at("logins",()=>{S.sheet="add";S.pre="shop.example";S.addErr="Life already has this login. Delete it first if the password changed."}),"Life can't tell which password is newer, so it changes nothing and says so."]]],
+["Cards and computer password",[
+ ["cards","Payment cards",at("cards"),"Two alike are numbered everywhere. An expired one says what to do. On the Mac, the link explains where they are."],
+ ["cards-empty","No card yet",at("cards",()=>S.cards=[]),"One main button."],
+ ["password","Computer password",at("password"),"Its own page at last, with the two things that use it."],
+ ["password-none","Not saved",at("password",()=>S.pw=false),"Unlock is where it is typed."],
+ ["password-fail","Couldn't delete it",at("password",()=>{S.pwErr="Couldn't delete the computer password. Try again."}),"The page keeps saying it is saved, because it is."]]],
+["On your computer",[
+ ["sites","Signed-in sites",at("sites"),"What staying signed in allows, then each site. Sign out of both: the second waits for its browser."],
+ ["sites-none","None",at("sites",()=>S.sites=[]),"Says how one gets here."],
+ ["sites-away","Computer isn't answering",at("sites",()=>S.away=true),"The last list stays. Sign out is off."],
+ ["op-start","1Password, connect",at("hub",()=>{S.op="off";S.opOpen=1}),"Three real steps. One pushed page across iPhone, Mac and Android."],
+ ["op-tool","Tool missing",at("hub",()=>{S.op="tool";S.opOpen=1}),"Asked before the token, so nobody makes one for nothing."],
+ ["op-on","Connected",at("hub",()=>{S.op="on";S.opOpen=1}),"The warning stands beside the switch before it is turned on. Disconnect asks first on all three apps."],
+ ["op-bad","Needs attention",at("hub",()=>{S.op="bad";S.opOpen=1}),"Connected, yet it can't work. It says both."]]],
+["Sync",[
+ ["sync-start","Start",sy("start"),"Nothing runs until he taps Compare. Opening this page by a link does nothing either."],
+ ["sync-save","First time, save the key",sy("save",{next:"save"}),"The key alone on its step. The next step asks for it back."],
+ ["sync-type","Type it back",sy("type",{}),"Type anything to go on."],
+ ["sync-stopped","Left during setup",sy("stopped",{}),"Today a key copied before leaving is silently dead. This says so."],
+ ["sync-open","Remembered key",sy("open",{}),"One tap."],
+ ["sync-openkey","Type the key",sy("openkey",{wrong:true}),"Type anything and press Open for the error, then again to go in."],
+ ["sync-gone","Face ID changed",sy("openkey",{stat:"Face ID changed, so the remembered key was removed. Type your recovery key.",flag:true}),"Says what was removed and why."],
+ ["sync-review","Review",sy("review",{}),"Decisions first, then one button for all that is new. Every row keeps its place after an action."],
+ ["sync-same","All the same",sy("review",{allsame:true}),"The only time the line turns green."],
+ ["sync-away","Can't read the computer",sy("start",{flag:true,next:"away",stat:"Can't read your computer's Vault. Check the connection and try again."}),"The button didn't move."],
+ ["sync-key","Recovery key",sy("key",{older:true}),"Here because the key is open only during this visit. Room is kept under the switch for iCloud Keychain."],
+ ["sync-cloud","With iCloud Keychain",sy("key",{ic:"both",cl:true}),"Only if #7207 lands. Its switch takes the place kept under Remember, off by default, on iPhone and Mac. Android has none."],
+ ["sync-cloud-open","New iPhone, key in iCloud",sy("open",{ic:"only"}),"Only if #7207 lands. The check is still asked. With a remembered key too, that one stays the main button."],
+ ["sync-change","Change the key",sy("change",{pend:true}),"Both keys stay until the computer confirms. Type anything, then Change key."],
+ ["sync-erase","Erase, warned first",sy("key",{}),"Tap Erase computer copies."],
+ ["sync-pending","Not confirmed yet",sy("pending",{}),"Press Check. Back asks before it lets both keys go."],
+ ["sync-reload","Something else there",sy("pending",{res:"reload"}),"Both keys stay here too, on all three apps."]]],
+["Kept apart",[["codes","Codes and passwords",at("codes"),"From messages. Its key has its own name now: the <b>Codes recovery key</b>."]]]];
+const flat=SCENES.flatMap(s=>s[1]);
+function show(id){cur=id;const s=flat.find(x=>x[0]==id)||flat[2];tick++;S=fresh();s[2]();if(S.opOpen)S.stack=["home","hub","op"];
+ $("#note").innerHTML=s[3];dx="24px";draw();fit();mark()}
+function mark(){document.querySelectorAll("#index .s").forEach(b=>b.setAttribute("aria-current",b.dataset.s==cur));$("#pick").value=cur;
+ const seg=(id,a,v,f)=>{$(id).innerHTML=a.map(x=>`<button aria-pressed="${x[0]===v}" data-v="${x[0]}">${x[1]}</button>`).join("");$(id).onclick=e=>{const b=e.target.closest("button");if(b)f(b.dataset.v)}};
+ seg("#devs",[["iphone","iPhone"],["duo","Duo, open"],["side","Duo, on its side"],["mac","Mac"],["android","Android"]],dev,v=>{dev=v;show(cur)});
+ seg("#modes",[["dark","Dark"],["light","Light"]],theme,v=>{theme=v;document.documentElement.dataset.theme=v;mark()});
+ seg("#text",[["n","Normal text"],["b","Large text"]],big?"b":"n",v=>{big=v=="b";draw();fit();mark()});
+ history.replaceState(null,"",`#${cur},${dev},${theme}${big?",big":""}`)}
+function fit(){const h=$("#hold").getBoundingClientRect(),d=$("#dev");const s=Math.min(1,(h.width-36)/d.offsetWidth,(h.height-40)/d.offsetHeight);d.style.transform=`scale(${s})`;d.style.margin=`${-d.offsetHeight*(1-s)/2}px ${-d.offsetWidth*(1-s)/2}px`}
+$("#index").innerHTML=`<h1>Your Vault in Settings</h1><p>Every name, site and key is made up. Tap inside the device.</p>`+SCENES.map(s=>`<h2>${s[0]}</h2>${s[1].map(x=>`<button class="s" data-s="${x[0]}">${x[1]}</button>`).join("")}`).join("");
+$("#pick").innerHTML=SCENES.map(s=>`<optgroup label="${s[0]}">${s[1].map(x=>`<option value="${x[0]}">${x[1]}</option>`).join("")}</optgroup>`).join("");
+$("#pick").onchange=e=>show(e.target.value);$("#index").onclick=e=>{const b=e.target.closest(".s");if(b)show(b.dataset.s)};
+addEventListener("resize",fit);
+{const[h,d,t,b]=location.hash.slice(1).split(",");if(d)dev=d;theme=t||(matchMedia("(prefers-color-scheme:light)").matches?"light":"dark");big=b=="big";document.documentElement.dataset.theme=theme;show(h||"hub-full")}
+</script>
+</body>
+</html>

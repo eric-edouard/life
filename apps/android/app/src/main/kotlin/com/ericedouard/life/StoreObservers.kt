@@ -103,9 +103,15 @@ internal fun Store.startPairingAndOutboxObservers() {
     syncVoicePairingId()
     if (Half.Life !in pairing.status.value.unread) unlockStore.paired(pairedMacLink())
     scope.launch {
+        var lastPairingId = pairing.load()?.pairingId
         pairing.status.collect { status ->
             syncVoicePairingId()
-            liveNotifications.onPairingChanged(pairing.load()?.pairingId)
+            val currentId = pairing.load()?.pairingId
+            liveNotifications.onPairingChanged(currentId)
+            if (currentId != lastPairingId) {
+                lastPairingId = currentId
+                vaultSummary.clearForPairingChange()
+            }
             if (Half.Life !in status.unread) unlockStore.paired(pairedMacLink())
             settlePushToken()
         }

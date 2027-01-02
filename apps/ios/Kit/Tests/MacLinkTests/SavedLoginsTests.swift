@@ -190,3 +190,17 @@ private func typed(account: String? = "someone@example.test", ref: String = "ask
     #expect(!(await logins.savePending(ref: "ask_1", reason: "", now: late)))
     #expect(items.added.isEmpty)
 }
+
+@MainActor @Test func vaultMetadataDistinguishesEmptyFromIncompleteWithoutReadingSecrets() async {
+    let items = FakeItems()
+    let logins = SavedLogins(items: items, hasPasscode: { true })
+    let cards = SavedCards(items: items, hasPasscode: { true })
+    #expect(await logins.readAvailableMetadata(requireComplete: true) == [])
+    #expect(await cards.readAvailableMetadata(requireComplete: true) == [])
+    items.rows = [[:]]
+    #expect(await logins.readAvailableMetadata(requireComplete: true) == nil)
+    #expect(await cards.readAvailableMetadata(requireComplete: true) == nil)
+    items.rows = [FakeItems.row("shop.example", account: "demo", ref: "one"), [:]]
+    #expect(await logins.readAvailableMetadata(requireComplete: true) == nil)
+    #expect(items.reads.isEmpty)
+}

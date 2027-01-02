@@ -87,7 +87,7 @@ enum OutsideThread {
 extension OutsideThread {
     var isFieldPage: Bool {
         switch self {
-        case .file, .artifact, .pendant, .settings, .computer, .plugin, .matterHistory,
+        case .file, .artifact, .pendant, .settings, .computer, .vault, .plugin, .matterHistory,
             .messaging(.chatPage), .messaging(.chatInfo):
             false
         default: true

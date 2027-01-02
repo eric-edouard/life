@@ -186,9 +186,33 @@ class SettingsMapTest {
         assertEquals(SettingsPage, pages.top.page)
 
         val none = com.ericedouard.life.connector.PendantPlace.None
-        for (words in listOf("backup key", "recovery key", "phone backup")) {
+        for (words in listOf("backup key", "phone backup")) {
             val found = SettingsFind.matching(words, null, none).single()
             assertEquals(words, BackupPage, settingsPageOf(found.openingIn(null)!!.path.single()) { "" })
+        }
+        val recoveryMatches = SettingsFind.matching("recovery key", null, none).map { it.title }
+        assertTrue("Backup key" in recoveryMatches)
+        assertTrue("Sync" in recoveryMatches)
+    }
+
+    @Test fun vaultLinksOpenEachVaultPartWithVaultAndSecurityBackStack() {
+        val security = Area(SettingsArea.Security)
+        assertEquals(listOf(security, SettingsPath.Vault), SettingsMap.openingOfLink("security/vault", null)?.path)
+        assertEquals(listOf(security, SettingsPath.Vault), SettingsMap.openingOfLink("privacy/saved-logins", null)?.path)
+        val expected = mapOf(
+            "security/vault/logins" to VaultSection.Logins,
+            "security/vault/cards" to VaultSection.Cards,
+            "security/vault/computer-password" to VaultSection.ComputerPassword,
+            "security/vault/signed-in-sites" to VaultSection.Sites,
+            "security/vault/1password" to VaultSection.OnePassword,
+            "security/vault/sync" to VaultSection.Sync,
+        )
+        for ((link, part) in expected) {
+            assertEquals(
+                link,
+                SettingsOpening(listOf(security, SettingsPath.Vault, SettingsPath.VaultPart(part))),
+                SettingsMap.openingOfLink(link, null),
+            )
         }
     }
 
@@ -384,7 +408,7 @@ class SettingsMapTest {
         val none = com.ericedouard.life.connector.PendantPlace.None
         fun titles(words: String) = SettingsFind.matching(words, view, none).map { it.title }
         assertTrue("New to-dos" in titles("to-dos i mention"))
-        assertTrue("Your Vault" in titles("1password"))
+        assertTrue("1Password" in titles("1password"))
         assertTrue("found, and its page is there", SettingsFind.matching("1password", view, none).single().isBuilt)
         assertTrue("Developer settings are found hidden or not", "Hey Life sensitivity" in titles("sensitivity"))
         val all = SettingsFind.all(view, withDeveloper = false, place = none)

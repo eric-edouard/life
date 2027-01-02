@@ -461,6 +461,13 @@ object SettingsMap {
         // Android lists these two under Security.
         put("privacy/connected-apps", listOf(Area(SettingsArea.Security), Privacy(PrivacyPage.ConnectedApps)))
         put("privacy/saved-logins", listOf(Area(SettingsArea.Security), SettingsPath.Vault))
+        under(SettingsArea.Security, "vault", SettingsPath.Vault)
+        under(SettingsArea.Security, "vault/logins", SettingsPath.Vault, SettingsPath.VaultPart(VaultSection.Logins))
+        under(SettingsArea.Security, "vault/cards", SettingsPath.Vault, SettingsPath.VaultPart(VaultSection.Cards))
+        under(SettingsArea.Security, "vault/computer-password", SettingsPath.Vault, SettingsPath.VaultPart(VaultSection.ComputerPassword))
+        under(SettingsArea.Security, "vault/signed-in-sites", SettingsPath.Vault, SettingsPath.VaultPart(VaultSection.Sites))
+        under(SettingsArea.Security, "vault/1password", SettingsPath.Vault, SettingsPath.VaultPart(VaultSection.OnePassword))
+        under(SettingsArea.Security, "vault/sync", SettingsPath.Vault, SettingsPath.VaultPart(VaultSection.Sync))
     }
 
     /** The pages that show one thing of many, by the name before its id (the iPhone's `SettingsLinks.listed`). */

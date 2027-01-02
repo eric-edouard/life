@@ -33,6 +33,7 @@ extension LifeStore {
         tokens.clear()
         unlock.paired(nil)
         VaultSyncKeyStore().clearAll()
+        vaultSummary.clearForPairingChange()
         messaging.codes.pair(nil, messaging: messaging, api: api, forget: true)
         guard pairedOrigin != nil else { return }
         reachability.setPairing(origin: nil, clientID: nil)
@@ -129,6 +130,7 @@ extension LifeStore {
         agentsStore.startOver()
         agentWorkStore.startOver()
         reachability.resetConnection()
+        vaultSummary.clearForPairingChange()
         parties.startOver()
         messaging.startOver(cache: Self.chatListCache(tokens))
         messaging.codes.pair(pairedLife, messaging: messaging, api: api)

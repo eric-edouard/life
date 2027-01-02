@@ -78,6 +78,7 @@ fun PageFrame(
     actionsLeading: (@Composable RowScope.() -> Unit)? = null,
     actions: (@Composable RowScope.() -> Unit)? = null,
     field: (@Composable () -> Unit)? = null,
+    onBack: (() -> Unit)? = null,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val brand = Brand.current
@@ -99,7 +100,7 @@ fun PageFrame(
                 },
                 navigationIcon = {
                     if (!isRoot) {
-                        IconButton(app.pages::back) { Icon(painterResource(R.drawable.ic_back), contentDescription = "Back") }
+                        IconButton(onBack ?: app.pages::back) { Icon(painterResource(R.drawable.ic_back), contentDescription = "Back") }
                     }
                 },
                 actions = {

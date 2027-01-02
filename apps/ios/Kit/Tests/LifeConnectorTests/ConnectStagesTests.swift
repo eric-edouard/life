@@ -78,24 +78,31 @@ private func state(_ view: SettingsView, after seconds: TimeInterval = 60) -> Co
     ) -> OnePasswordStage {
         OnePasswordStage(facts: facts, isReading: isReading, hasToken: hasToken, isChecking: isChecking)
     }
-    func facts(_ isConnected: Bool, _ hasTool: Bool, _ isSupported: Bool, vault: String? = nil)
-        -> OnePasswordStage.Facts
-    {
-        .init(isConnected: isConnected, hasTool: hasTool, isToolSupported: isSupported, vault: vault)
+    func facts(
+        _ isConnected: Bool, _ hasTool: Bool, _ isSupported: Bool, vault: String? = nil, opVersion: String? = nil,
+        isMac: Bool = false
+    ) -> OnePasswordStage.Facts {
+        .init(
+            isConnected: isConnected, hasTool: hasTool, isToolSupported: isSupported, vault: vault,
+            opVersion: opVersion, isMac: isMac)
     }
     #expect(stage(nil, isReading: true).state == .reading)
     #expect(stage(nil).state == .unknown)
     #expect(stage(facts(false, false, false), hasToken: true).state == .noTool)
-    #expect(stage(facts(false, true, false)).state == .toolTooOld)
-    #expect(stage(facts(true, false, false)).lead.hasPrefix("Install"))
-    #expect(stage(facts(true, true, false)).lead.hasPrefix("Update"))
+    #expect(stage(facts(false, true, false, opVersion: "2.16")).state == .toolTooOld)
+    #expect(stage(facts(false, true, false, opVersion: "2.16")).lead.contains("op 2.16"))
+    #expect(stage(facts(true, false, false)).needsAttention)
+    #expect(stage(facts(true, true, false)).needsAttention)
+    #expect(stage(facts(true, false, false)).button == "Check again")
     #expect(stage(facts(false, true, true)).state == .start)
     #expect(stage(facts(false, true, true), hasToken: true).state == .paste)
+    #expect(
+        stage(facts(false, true, true, isMac: true), hasToken: true).lead == "It is kept with Life on your computer.")
     #expect(stage(facts(false, true, true), hasToken: true, isChecking: true).state == .checking)
-    #expect(stage(facts(true, true, true, vault: "Shared")).lead.contains("“Shared”"))
-    #expect(stage(facts(true, true, true)).lead.contains("the vault you gave it"))
+    #expect(stage(facts(true, true, true, vault: "Household")).lead == "Life sees only the vault Household.")
+    #expect(stage(facts(true, true, true)).lead == "Life sees only the vault you gave it.")
     let unasked = OnePasswordStage.Facts(
-        isConnected: true, hasTool: true, isToolSupported: true, vault: nil, isAutoSignIn: true)
+        isConnected: true, hasTool: true, isToolSupported: true, vault: "Household", isAutoSignIn: true)
     #expect(!stage(unasked).lead.contains("asks before"))
 }
 

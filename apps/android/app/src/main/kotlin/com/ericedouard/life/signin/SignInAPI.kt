@@ -1,7 +1,9 @@
 package com.ericedouard.life.signin
 
+import com.ericedouard.life.answers.wireInstant
 import com.ericedouard.life.browserturn.ApprovalKind
 
+import java.time.Instant
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
@@ -132,10 +134,18 @@ data class RetainedSession(
     val origin: String,
     val account: String,
     val state: String,
+    val lastUsedAt: String? = null,
 ) {
     val siteLabel: String
         get() = siteOf(origin) ?: origin
+
+    val lastUsedInstant: Instant?
+        get() = lastUsedAt?.let(::wireInstant)
 }
+
+/** Sorts retained sessions last-used-first; sessions without a readable `lastUsedAt` follow sorted by site. */
+fun List<RetainedSession>.sortedLastUsedFirst(): List<RetainedSession> =
+    sortedWith(compareByDescending<RetainedSession> { it.lastUsedInstant ?: Instant.MIN }.thenBy { it.siteLabel })
 
 @Serializable
 data class RetainedSessionsAnswer(val sessions: List<RetainedSession> = emptyList())

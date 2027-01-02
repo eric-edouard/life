@@ -162,7 +162,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   without requesting a separate Touch ID or password check. Access depends on macOS and the signed app’s permissions.
   The owner can enter the recovery key manually.
 - To his iCloud Keychain, end-to-end encrypted by Apple, from his iPhone or Mac app (`VaultCloudKeyStore`,
-  `VaultSyncSection`), only if he turns on **Sync key in iCloud Keychain** in **Your Vault** (off by default): the
+  `VaultSyncPage`), only if he turns on **Keep the key in iCloud Keychain** in **Your Vault** (off by default): the
   Vault sync recovery key alone, indexed by its vault ID, never saved logins, payment cards, computer passwords or
   connection keys. Reading the key on any Apple device requires device authentication (Face ID, Touch ID or passcode)
   and happens only when he chooses to unlock from iCloud Keychain. Rotating or resetting his Vault updates or removes

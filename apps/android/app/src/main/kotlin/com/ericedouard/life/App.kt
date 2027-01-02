@@ -777,6 +777,6 @@ class App(application: Application) : AndroidViewModel(application) {
  * computer's password, Vault sync, and Updates where one side is too old. */
 internal fun opensOverSetup(page: Page?): Boolean = when (page) {
     is RecordVoicePage, is PairPage, is UnlockPage -> true
-    is SettingsPathPage -> page.path is SettingsPath.ReconnectNetwork || page.path == SettingsPath.Updates || page.path == SettingsPath.VaultSync
+    is SettingsPathPage -> page.path is SettingsPath.ReconnectNetwork || page.path == SettingsPath.Updates || page.path == SettingsPath.VaultPart(com.ericedouard.life.settings.VaultSection.Sync)
     else -> false
 }

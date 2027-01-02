@@ -1,347 +1,270 @@
-import LifeThreadState
+import LifeActions
+import LifeNavigation
 import LifeTransport
 import LifeUI
 import LifeWire
-import MacLink
 import SwiftUI
 
-/// What Life may use for him, on his yes each time: the payment cards kept on this phone (brand, last four digits and
-/// expiry), its logins, listed after Face ID and never with a password, and the one 1Password vault he granted.
+/// Your Vault: a calm index grouped by where things are. Every row is always present in a fixed order and fed from
+/// `VaultSummary` so frame 0 never reads the Keychain or shifts as values land.
 struct VaultPage: View {
-    @Environment(LifeStore.self) private var life
-    @Environment(VaultStore.self) private var vault
+    @Environment(VaultSummary.self) private var summary
+    @Environment(LifeSettingsActions.self) private var settingsActions
+    @Environment(LifeReachability.self) private var reachability
     @Environment(OutsideThreadDoor.self) private var door
-    /// Nil until Face ID let him see them.
-    @Environment(\.scenePhase) private var phase
-    @State private var storeError: String?
-    @State private var shown: [SavedLogin]?
-    @State private var cards: [SavedCard] = []
-    @State private var method = InlineFaceID.Method.passcode
-    @State private var status: VaultOnePassword.Status?
-    @State private var isReading = true
-    /// The paired computer's password is kept here: its one row, to delete it.
-    @State private var passwordLink: String?
-    @State private var passwordDeleteFailed = false
-    private var isPasswordKept: Bool { passwordLink != nil }
-    @State private var retainedSessions: [SiteSignIn.RetainedSession] = []
-    @State private var sessionsReadError: String?
-    @State private var revokeStatusLine: String?
+    @Environment(\.scenePhase) private var scenePhase
+
+    private var isMac: Bool { !PhoneServices.keepsPaymentCards }
 
     var body: some View {
-        let total = shown?.count ?? vault.status?.logins
-        let count = total ?? 0
         SettingsPageScaffold(
-            title: "Your Vault", question: "On this \(DestinationCopy.device), behind \(behind). You approve each use.",
-            ask: .security
+            title: "Your Vault",
+            question: isMac ? "What Life can use to sign in." : "What Life can use to sign in and pay.",
+            ask: .security,
+            isWide: isMac
         ) {
-            if let storeError { SettingsNoteLine(text: storeError) }
-            VaultSyncSection { vault.revision += 1 }
-            if PhoneServices.keepsPaymentCards {
-                SettingsGroupTitle(title: "Cards")
-                ForEach(cards, content: cardRow)
-                SettingsRowButton(
-                    title: "Add a card", detail: "From your password app, or type it",
-                    mark: .plus, id: "vault.addCard",
-                    zooming: { door.open(.vault(.addCard), zoom: .from($0)) }
+            if isMac {
+                settingsColumns(firstGap: Metrics.Spacing.xl) {
+                    deviceGroup(isFirst: true)
+                    messagesGroup
+                } second: {
+                    computerGroup(isFirst: true)
+                    copiesGroup
+                }
+            } else {
+                VaultDevicePicture(mode: .hub)
+                deviceGroup(isFirst: true)
+                computerGroup(isFirst: false)
+                copiesGroup
+                messagesGroup
+            }
+        }
+        .task(id: scenePhase == .active && door.isSettingsUncovered ? settingsActions.vaultAdditions : nil) {
+            guard scenePhase == .active, door.isSettingsUncovered else { return }
+            await summary.refreshAll()
+        }
+    }
+
+    // MARK: Groups
+
+    @ViewBuilder private func deviceGroup(isFirst: Bool) -> some View {
+        SettingsGroupTitle(title: DestinationCopy.vaultDeviceGroup, isFirst: isFirst)
+        let logins = loginsRowState
+        VaultRowButton(
+            title: "Logins",
+            detail: logins.detail,
+            isFlagged: logins.isFlagged,
+            id: AID.vaultPart("logins"),
+            standMark: "vault.hub.logins",
+            leading: { VaultIconTile(mark: .key) },
+            zooming: { door.openSettings(.vaultPart(.logins), zoom: .from($0)) }
+        )
+        if isMac {
+            HStack(spacing: Metrics.Spacing.m) {
+                VaultIconTile(mark: .card)
+                SettingsRowWords(
+                    title: "Payment cards",
+                    detail: DestinationCopy.vaultCardsAbsenceNote,
+                    isFlagged: false
                 )
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            SettingsGroupTitle(title: "Logins")
-            if isPasswordKept { passwordRow }
-            if passwordDeleteFailed { SettingsNoteLine(text: "Couldn’t delete the computer password. Try again.") }
-            // "None yet" would deny the password shown right above it.
-            if total == nil, vault.status == nil {
-                SettingsNoteLine(text: "Checking…")
-            } else if total == nil {
-                SettingsNoteLine(text: "Couldn’t read saved logins.")
-            } else if count == 0, !isPasswordKept {
-                Text("None yet. When Life asks you to sign in somewhere, tap Save login there.")
-                    .font(.line).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
-            } else if count == 0 {
-                EmptyView()
-            } else if let shown {
-                ForEach(shown, content: row)
-            } else {
-                VStack(spacing: Metrics.Spacing.l) {
-                    LockedLogins(count: count)
-                    SettingsNoteLine(
-                        text: count == 1
-                            ? "1 login on this \(DestinationCopy.device)"
-                            : "\(count) logins on this \(DestinationCopy.device)")
-                    Button(showWords, action: show).buttonStyle(.pill(.filled))
-                }
-            }
-            SettingsRowButton(
-                title: "Bring logins", detail: "Apple Passwords, 1Password, Chrome",
-                mark: .plus, id: "vault.bringLogins",
-                zooming: { door.open(.vault(.loginSources), zoom: .from($0)) }
+            .padding(.vertical, Metrics.Spacing.s)
+            .frame(minHeight: Metrics.Settings.row)
+            .accessibilityElement(children: .combine)
+            .stands(as: "vault.hub.cards")
+        } else {
+            let cards = cardsRowState
+            VaultRowButton(
+                title: "Payment cards",
+                detail: cards.detail,
+                isFlagged: cards.isFlagged,
+                id: AID.vaultPart("cards"),
+                standMark: "vault.hub.cards",
+                leading: { VaultIconTile(mark: .card) },
+                zooming: { door.openSettings(.vaultPart(.cards), zoom: .from($0)) }
             )
-            if !retainedSessions.isEmpty || sessionsReadError != nil || revokeStatusLine != nil {
-                VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-                    Text("Signed in on your computer")
-                        .font(.bodyStrong).foregroundStyle(Palette.fg)
-                        .padding(.top, Metrics.Spacing.l)
-                    ForEach(retainedSessions, content: retainedSessionRow)
-                    if let sessionsReadError {
-                        SettingsNoteLine(text: sessionsReadError)
-                    }
-                    if let revokeStatusLine {
-                        SettingsNoteLine(text: revokeStatusLine)
-                    }
-                }
-            }
-            SettingsRowButton(
-                title: "1Password", detail: onePassword,
-                tile: ProductTile(product: .onePassword, name: "1Password", isOn: status?.connected != false),
-                id: AID.onePassword,
-                zooming: {
-                    door.open(.settings(.privacySheet(.onePassword)), zoom: .from($0))
-                }
+        }
+        if PhoneServices.canUnlockComputer {
+            let password = computerPasswordRowState
+            VaultRowButton(
+                title: "Computer password",
+                detail: password.detail,
+                isFlagged: password.isFlagged,
+                id: AID.vaultPart("computerPassword"),
+                standMark: "vault.hub.computerPassword",
+                leading: { VaultIconTile(mark: .computer) },
+                zooming: { door.openSettings(.vaultPart(.computerPassword), zoom: .from($0)) }
             )
-            .padding(.top, Metrics.Spacing.l)
         }
-        .task { method = await LifeStore.ownerCheckMethod() }
-        // Read again once its sheet is gone: he may have connected it there.
-        .task(id: door.isSettingsUncovered) { if door.isSettingsUncovered { await read() } }
-        .onAppear {
-            if passwordLink != life.pairedComputer {
-                passwordLink = nil
-                passwordDeleteFailed = false
+    }
+
+    @ViewBuilder private func computerGroup(isFirst: Bool) -> some View {
+        SettingsGroupTitle(title: DestinationCopy.vaultComputerGroup, isFirst: isFirst)
+        let isComputerAway =
+            reachability.isOutOfReach || summary.retainedSessions.isFailed || summary.onePassword.isFailed
+        let sites = sitesRowState
+        VaultRowButton(
+            title: "Signed-in sites",
+            detail: sites.detail,
+            isFlagged: sites.isFlagged,
+            isMuted: isComputerAway && summary.retainedSessions.value != nil,
+            id: AID.vaultPart("sites"),
+            standMark: "vault.hub.sites",
+            leading: { VaultIconTile(mark: .globe) },
+            zooming: { door.openSettings(.vaultPart(.sites), zoom: .from($0)) }
+        )
+        let op = onePasswordRowState
+        VaultRowButton(
+            title: "1Password",
+            detail: op.detail,
+            isFlagged: op.isFlagged,
+            isMuted: isComputerAway && summary.onePassword.value != nil && !op.isFlagged,
+            id: AID.onePassword,
+            standMark: "vault.hub.onePassword",
+            leading: {
+                ProductTile(
+                    product: .onePassword, name: "1Password", isOn: summary.onePassword.value?.connected != false)
+            },
+            zooming: { door.openSettings(.vaultPart(.onePassword), zoom: .from($0)) }
+        )
+        if let lastKnown = computerLastKnownDate, isComputerAway {
+            VaultLastKnownLine(date: lastKnown)
+        }
+    }
+
+    @ViewBuilder private var copiesGroup: some View {
+        SettingsGroupTitle(title: "Copies")
+        let sync = syncRowState
+        VaultRowButton(
+            title: "Sync",
+            detail: sync.detail,
+            isFlagged: sync.isFlagged,
+            id: AID.vaultPart("sync"),
+            standMark: "vault.hub.sync",
+            leading: { VaultIconTile(mark: .switchModel) },
+            zooming: { door.openSettings(.vaultPart(.sync), zoom: .from($0)) }
+        )
+    }
+
+    @ViewBuilder private var messagesGroup: some View {
+        SettingsGroupTitle(title: "From your messages")
+        VaultRowButton(
+            title: "Codes and passwords",
+            detail: "Kept apart, with its own key",
+            id: AID.vaultPart("codes"),
+            standMark: "vault.hub.codes",
+            leading: { VaultIconTile(mark: .chat) },
+            zooming: { door.openSettings(.codes, zoom: .from($0)) }
+        )
+    }
+
+    // MARK: Row states
+
+    private var loginsRowState: (detail: String?, isFlagged: Bool) {
+        if !summary.hasPasscode {
+            return ("Needs a passcode on this \(DestinationCopy.device)", true)
+        }
+        switch summary.logins {
+        case .unread:
+            return (nil, false)
+        case .known(let count, _):
+            return (count == 0 ? "None yet. Bring or add them" : "\(count) saved", false)
+        case .failed:
+            return ("Couldn’t read them. Tap to try again", true)
+        }
+    }
+
+    private var cardsRowState: (detail: String?, isFlagged: Bool) {
+        if !summary.hasPasscode {
+            return ("Needs a passcode on this \(DestinationCopy.device)", true)
+        }
+        switch summary.cards {
+        case .unread:
+            return (nil, false)
+        case .known(let cards, _):
+            if cards.count == 0 { return ("None yet", false) }
+            if cards.expired > 0 { return ("\(cards.count) saved, \(cards.expired) expired", false) }
+            return ("\(cards.count) saved", false)
+        case .failed:
+            return ("Couldn’t read them. Tap to try again", true)
+        }
+    }
+
+    private var computerPasswordRowState: (detail: String?, isFlagged: Bool) {
+        switch summary.isComputerPasswordSaved {
+        case .unread:
+            return (nil, false)
+        case .known(let isSaved, _):
+            return (isSaved ? "Saved, for Unlock and Run once" : "Not saved", false)
+        case .failed:
+            return ("Couldn’t check. Tap to try again", true)
+        }
+    }
+
+    private var sitesRowState: (detail: String?, isFlagged: Bool) {
+        switch summary.retainedSessions {
+        case .unread:
+            return (nil, false)
+        case .known(let sessions, _):
+            return (sessions.isEmpty ? "None" : VaultCopy.plural(sessions.count, "site"), false)
+        case .failed(let last, _):
+            if let last {
+                return (last.isEmpty ? "None" : VaultCopy.plural(last.count, "site"), false)
             }
-            if let link = life.pairedComputer, let kept = vault.macPassword.presence(for: link) {
-                passwordLink = kept ? link : nil
-                if !kept { passwordDeleteFailed = false }
+            if reachability.isOutOfReach {
+                return ("Your computer isn’t answering", false)
             }
-            refreshVault()
+            return ("Couldn’t check. Tap to try again", true)
         }
-        .onChange(of: vault.revision) {
-            refreshVault()
-        }
-        .onChange(of: phase) { if phase == .background { shown = nil } }
-        .onDisappear { shown = nil }
     }
 
-    private func refreshVault(reveal: Bool = false) {
-        storeError = nil
-        if PhoneServices.keepsPaymentCards {
-            if let next = vault.savedCards.available() {
-                cards = next
-            } else {
-                storeError = "Couldn’t refresh saved cards."
+    private var onePasswordRowState: (detail: String?, isFlagged: Bool) {
+        switch summary.onePassword {
+        case .unread:
+            return (nil, false)
+        case .known(let status, _):
+            return onePasswordSummary(status)
+        case .failed(let last, _):
+            if let last { return onePasswordSummary(last) }
+            if reachability.isOutOfReach {
+                return ("Your computer isn’t answering", false)
             }
-        }
-        if reveal || shown != nil {
-            if let next = vault.savedLogins.available() {
-                shown = next
-            } else {
-                storeError = "Couldn’t refresh saved logins."
-            }
+            return ("Couldn’t check. Tap to try again", true)
         }
     }
 
-    private var behind: String {
-        switch method {
-        case .faceID: "Face ID"
-        case .touchID: "Touch ID"
-        case .opticID: "Optic ID"
-        case .passcode: "your passcode"
+    private func onePasswordSummary(_ status: VaultOnePassword.Status) -> (detail: String, isFlagged: Bool) {
+        guard status.connected else { return ("Not connected", false) }
+        if !status.opFound || !status.opSupported {
+            return ("Connected, but needs attention", true)
         }
-    }
-
-    private var showWords: String {
-        "Show with \(behind)"
-    }
-
-    private var onePassword: String {
-        guard let status else { return isReading ? "Asking your computer" : "Unknown" }
-        if status.connected && (!status.opFound || !status.opSupported) { return "Needs attention" }
-        guard status.connected else { return "Not connected" }
-        return status.autoSignIn ? "Connected. Signs in without asking" : "Connected. Life asks before it uses a login"
-    }
-
-    private func read() async {
-        isReading = true
-        async let onePasswordRead: VaultOnePassword.Status? = {
-            do { return try await life.readOnePasswordStatus() } catch { return nil }
-        }()
-        async let sessionsRefresh: Void = readSessions()
-        status = await onePasswordRead
-        await sessionsRefresh
-        isReading = false
-    }
-
-    private func readSessions() async {
-        do {
-            retainedSessions = try await life.readRetainedSessions()
-            sessionsReadError = nil
-        } catch is CancellationError {
-            return
-        } catch {
-            if MCPError.of(error) == .cancelled { return }
-            sessionsReadError = "Life couldn’t check which sites are signed in."
+        if let vault = status.vaultName, !vault.isEmpty {
+            return ("Connected to \(vault)", false)
         }
+        return ("Connected", false)
     }
 
-    private func retainedSessionRow(_ session: SiteSignIn.RetainedSession) -> some View {
-        let detail = session.state == "revoking" ? "\(session.account) · Signing out…" : session.account
-        return HStack(spacing: Metrics.Spacing.m) {
-            ProductTile(product: KnownProduct(host: session.host), name: session.siteLabel)
-            SettingsRowWords(title: session.siteLabel, detail: detail, isFlagged: false)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            Button("Sign out") { confirmRevoke(session) }
-                .buttonStyle(.pill(.quiet, size: .compact))
-                .accessibilityLabel("Sign out of \(session.siteLabel)")
+    private var computerLastKnownDate: Date? {
+        [summary.retainedSessions.at, summary.onePassword.at].compactMap(\.self).max()
+    }
+
+    private var syncRowState: (detail: String, isFlagged: Bool) {
+        guard let compared = summary.compared else {
+            return ("Copy to your other devices", false)
         }
-        .frame(minHeight: Metrics.Settings.row)
-    }
-
-    private func confirmRevoke(_ session: SiteSignIn.RetainedSession) {
-        door.open(
-            .confirm(
-                .init(
-                    title: "Sign out on your computer?",
-                    message: "\(session.account) on \(session.siteLabel)",
-                    action: "Sign out", isDestructive: true
-                ) {
-                    Task {
-                        let outcome: SiteSignIn.RevokeSessionOutcome
-                        do {
-                            outcome = try await life.revokeRetainedSession(id: session.id)
-                        } catch {
-                            revokeStatusLine = "Life couldn’t sign out of \(session.siteLabel). Try again."
-                            return
-                        }
-                        revokeStatusLine =
-                            outcome == .pending
-                            ? "Signing out of \(session.siteLabel) will finish once the browser closes."
-                            : nil
-                        await readSessions()
-                    }
-                }), zoom: .system)
-    }
-
-    private var passwordRow: some View {
-        HStack(spacing: Metrics.Spacing.m) {
-            Glyph(.lock, size: 20).foregroundStyle(Palette.fg).frame(width: Metrics.Settings.rowTile)
-                .accessibilityHidden(true)
-            SettingsRowWords(title: "Computer password", detail: "Kept on this phone for Run once", isFlagged: false)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            deleteKey("Delete the computer password", action: confirmDeletePassword)
+        if compared.toDecide > 0 {
+            let verb = compared.toDecide == 1 ? "needs" : "need"
+            return ("\(compared.toDecide) \(verb) your decision", true)
         }
-        .frame(minHeight: Metrics.Settings.row)
-    }
-
-    private func deleteKey(_ label: String, action: @escaping () -> Void) -> some View {
-        Button("Delete", action: action)
-            .buttonStyle(.pill(.quiet, size: .compact))
-            .accessibilityLabel(label)
-    }
-
-    private func confirmDeletePassword() {
-        guard let link = passwordLink else { return }
-        door.open(
-            .confirm(
-                .init(
-                    title: "Delete the computer password?",
-                    message: "You type it again the next time you run something.",
-                    action: "Delete", isDestructive: true
-                ) {
-                    passwordDeleteFailed = life.pairedComputer != link || !life.unlock.forget(for: link)
-                    if !passwordDeleteFailed { passwordLink = nil; vault.revision += 1 }
-                }), zoom: .system)
-    }
-
-    private func cardRow(_ card: SavedCard) -> some View {
-        HStack(spacing: Metrics.Spacing.m) {
-            Glyph(.card, size: 22).foregroundStyle(Palette.fg).frame(width: Metrics.Settings.rowTile)
-                .accessibilityHidden(true)
-            SettingsRowWords(title: card.displayName, detail: card.face.expires, isFlagged: false)
-                .privacySensitive()
-                .frame(maxWidth: .infinity, alignment: .leading)
-            deleteKey("Delete \(card.displayName)") { confirmDelete(card) }
+        let time = VaultCopy.shortTime(compared.at)
+        if compared.toCopy > 0 {
+            return ("\(compared.toCopy) to copy, checked at \(time)", false)
         }
-        .frame(minHeight: Metrics.Settings.row)
-    }
-
-    private func confirmDelete(_ card: SavedCard) {
-        door.open(
-            .confirm(
-                .init(
-                    title: "Delete this card?",
-                    message: "\(card.displayName). Life can’t pay with it until you add it again.",
-                    action: "Delete", isDestructive: true
-                ) {
-                    guard vault.savedCards.delete(card) else { storeError = "Couldn’t delete this card."; return }
-                    vault.revision += 1
-                }), zoom: .system)
-    }
-
-    private func row(_ login: SavedLogin) -> some View {
-        HStack(spacing: Metrics.Spacing.m) {
-            ProductTile(product: KnownProduct(host: login.origin.host), name: login.origin.text)
-                .privacySensitive()
-            SettingsRowWords(title: login.origin.text, detail: login.account, isFlagged: false)
-                .privacySensitive()
-                .frame(maxWidth: .infinity, alignment: .leading)
-            deleteKey("Delete the login for \(login.origin.text)") { confirmDelete(login) }
-        }
-        .frame(minHeight: Metrics.Settings.row)
-    }
-
-    private func show() {
-        Task {
-            guard await LifeStore.authenticateDeviceOwner(reason: "See your saved logins") else { return }
-            refreshVault(reveal: true)
-        }
-    }
-
-    private func confirmDelete(_ login: SavedLogin) {
-        door.open(
-            .confirm(
-                .init(
-                    title: "Delete this login?", message: "\(login.account) on \(login.origin.text)", action: "Delete",
-                    isDestructive: true
-                ) {
-                    guard vault.savedLogins.delete(login) else { storeError = "Couldn’t delete this login."; return }
-                    vault.revision += 1
-                }), zoom: .system)
-    }
-}
-
-/// One plate for each login, four at most, saying nothing of whose it is.
-private struct LockedLogins: View {
-    let count: Int
-
-    var body: some View {
-        VStack(spacing: Metrics.Spacing.s) {
-            ForEach(0..<min(4, count), id: \.self) { index in
-                HStack(spacing: Metrics.Spacing.m) {
-                    Glyph(.key, size: Metrics.Settings.nameMark).foregroundStyle(Palette.fg)
-                    Capsule().fill(Palette.frame)
-                        .frame(
-                            width: Metrics.Settings.loginPlates * (index == 1 ? 0.37 : 0.53),
-                            height: Metrics.Settings.loginPlateLine)
-                    Spacer(minLength: Metrics.Spacing.zero)
-                }
-                .padding(.horizontal, Metrics.Spacing.content)
-                .frame(height: Metrics.tapTarget)
-                .background(Palette.tint, in: .rect(cornerRadius: Metrics.Spacing.content, style: .continuous))
-            }
-        }
-        .frame(maxWidth: Metrics.Settings.loginPlates)
-        .frame(maxWidth: .infinity)
-        .accessibilityHidden(true)
+        return ("All the same, checked at \(time)", false)
     }
 }
 
 #if DEBUG
-    // This phone's own saved logins never show in a preview: the simulator has none.
-    #Preview("Your Vault, empty, unknown 1Password") { PrivacyPreview { VaultPage() } }
-    #Preview("Saved logins, locked") {
-        VStack(spacing: Metrics.Spacing.xl) {
-            LockedLogins(count: 1)
-            LockedLogins(count: 2)
-            LockedLogins(count: 9)
-        }
-        .padding(Metrics.gutter).background(Palette.bg)
-    }
+    #Preview("Your Vault") { PrivacyPreview { VaultPage() } }
 #endif

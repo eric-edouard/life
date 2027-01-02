@@ -39,7 +39,7 @@ The files are in `~/Library/Application Support/Life` on a Mac, and `%LOCALAPPDA
 | Words on screen, if you turn that on | When folder encryption is on |
 | Imported ChatGPT and Claude conversations | When folder encryption is on |
 | Keys, sign-ins and passwords for services | When folder encryption is on. Otherwise no (on a Mac, readable only by your user) |
-| Saved copies in **Codes and passwords** | Yes, with your separate Vault recovery key; the computer holds only ciphertext, record IDs, sizes and deleted IDs |
+| Saved copies in **Codes and passwords** | Yes, with your separate Codes recovery key; the computer holds only ciphertext, record IDs, sizes and deleted IDs |
 | Backups | Yes |
 
 ### A new install on a Mac

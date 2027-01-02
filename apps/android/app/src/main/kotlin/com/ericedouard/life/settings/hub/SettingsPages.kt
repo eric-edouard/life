@@ -232,7 +232,13 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
         app.OwnerCodesContent(padding)
     }
     SettingsPath.Vault -> VaultPage(app)
-    SettingsPath.VaultSync -> com.ericedouard.life.signin.VaultSyncPage(app)
+    is SettingsPath.VaultPart -> com.ericedouard.life.signin.VaultPartContent(
+        app = app,
+        part = path.part,
+        isAtComputerOnly = app.store.unlockStore.state(app.store.settingsModel.view) == com.ericedouard.life.unlock.UnlockState.AtComputerOnly,
+        openUnlock = { app.pages.open(com.ericedouard.life.unlock.UnlockPage) },
+        forgetComputerPassword = { expected -> app.store.pairedMacLink() == expected && app.store.unlockStore.forget(expected) },
+    )
     SettingsPath.Phone(PhonePage.Connection) -> ConnectionContent(app)
     SettingsPath.Phone(PhonePage.Diagnostics) -> DiagnosticsContent(app)
     SettingsPath.Phone(PhonePage.Permissions) -> PermissionsContent(app)

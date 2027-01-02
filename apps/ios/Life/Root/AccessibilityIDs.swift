@@ -75,6 +75,14 @@ enum AID {
     static let lifeNext = "settings.connectedLife.next"
     static let lifeInstructionsSave = "settings.connectedLife.instructions.save"
     static let vault = "settings.vault"
+    static func vaultPart(_ name: String) -> String { "vault.part.\(name)" }
+    static let vaultLoginsShow = "vault.logins.show"
+    static let vaultLoginsLock = "vault.logins.lock"
+    static let vaultLoginsSearch = "vault.logins.search"
+    static let vaultAddLogin = "vault.addLogin"
+    static let vaultLoginSave = "vault.login.save"
+    static let vaultLoginProblem = "vault.login.problem"
+    static let vaultBringCards = "vault.bringCards"
     // What needs him on Settings' first screen: its card, its fix and its way out
     static let settingsAlert = "settings.alert"
     static let settingsAlertFix = "settings.alert.fix"

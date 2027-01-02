@@ -36,6 +36,14 @@ extension SettingsPageView {
             case .more(.pendant), .ownerVoice, .ownerVoiceRecording, .ownerVoicePractice,
                 .recordingPrivacy, .newVoices:
                 PhoneOnlyPage(title: "Pendant", message: "Open Life on your phone to change pendant settings.")
+            case .vaultPart(.cards):
+                PhoneOnlyPage(
+                    title: "Payment cards",
+                    message: "Payment cards are kept on your phone. This Mac keeps logins only.")
+            case .vaultPart(.computerPassword):
+                PhoneOnlyPage(
+                    title: "Computer password",
+                    message: "The computer password is kept on your phone.")
             default:
                 PhoneOnlyPage()
             }

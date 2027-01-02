@@ -66,6 +66,14 @@ class MacPassword(
     /** Whether this phone keeps a password for `link`: metadata only, never prompts biometrics. */
     fun isKept(link: String?): Boolean = !link.isNullOrBlank() && stored().any { it.link == link }
 
+    /** Fallible metadata check for [VaultSummary]: returns null on read or JSON failure instead of collapsing to false. */
+    fun readPresence(link: String?): Boolean? = synchronized(this) {
+        if (link.isNullOrBlank()) return false
+        val raw = runCatching { prefs.getString(PREF_KEY, null) }.getOrElse { return null } ?: return false
+        val list = runCatching { Json.decodeFromString<List<Stored>>(raw) }.getOrElse { return null }
+        list.any { it.link == link }
+    }
+
     /**
      * One explicit tap on "Run once".
      * - `typed != null`: confirms owner first (behind `BIOMETRIC_STRONG` encrypt cipher when `canKeep`, else device

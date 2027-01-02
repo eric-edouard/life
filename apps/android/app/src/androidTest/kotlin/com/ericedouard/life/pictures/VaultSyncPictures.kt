@@ -20,14 +20,13 @@ class VaultSyncPictures : Pictures() {
             withScreenLock {
                 scrollTo("Your Vault")
                 tap("Your Vault")
-                tap("Sync with your computer")
-                tap("Unlock Vault")
-                enterPin()
-                see("Enter your Vault recovery key")
-                write(text)
-                scrollTo("Compare")
+                tap("Sync")
                 tap("Compare")
-                see("Sync new items")
+                see("Open your copies")
+                write(text)
+                scrollTo("Open")
+                tap("Open")
+                see("Copy 2 new items")
             }
         }
     }

@@ -9,6 +9,40 @@ public struct SavedCard: Identifiable, Hashable, Sendable {
     public let ref: Data
     public var id: Data { ref }
     public let position: Int
+
+    public init(face: PaymentCard.Face, ref: Data, position: Int) {
+        (self.face, self.ref, self.position) = (face, ref, position)
+    }
+
+    /// Active cards first (in saved order), then expired cards.
+    public static func ordered(_ cards: [SavedCard], now: Date) -> [SavedCard] {
+        let active = cards.filter { !$0.face.expiry.isPast(now) }
+        let expired = cards.filter { $0.face.expiry.isPast(now) }
+        return active + expired
+    }
+
+    /// Presentation-time labels: "Visa ending 4242", adding ", card 1" / ", card 2" whenever two or more cards share
+    /// `(brand, lastFour)` regardless of expiry.
+    public static func displayNames(for cards: [SavedCard]) -> [Data: String] {
+        var counts: [String: Int] = [:]
+        for card in cards {
+            counts["\(card.face.brand)|\(card.face.lastFour)", default: 0] += 1
+        }
+        var seen: [String: Int] = [:]
+        var names: [Data: String] = [:]
+        for card in cards {
+            let key = "\(card.face.brand)|\(card.face.lastFour)"
+            let base = "\(card.face.brand) ending \(card.face.lastFour)"
+            if (counts[key] ?? 0) > 1 {
+                let ordinal = (seen[key] ?? 0) + 1
+                seen[key] = ordinal
+                names[card.ref] = "\(base), card \(ordinal)"
+            } else {
+                names[card.ref] = base
+            }
+        }
+        return names
+    }
 }
 
 /// Payment cards in his phone's Keychain (his "cards in the vault too" of 31 Dec 2026), kept as `SavedLogins` keeps
@@ -34,6 +68,11 @@ public struct SavedCard: Identifiable, Hashable, Sendable {
 
     /// Every saved card, from attributes alone: no Face ID.
     public func list() -> [SavedCard] { available() ?? [] }
+
+    /// Off-main metadata query for `VaultSummary` and pages: attributes alone, never prompts Face ID.
+    @concurrent nonisolated public func readAvailableMetadata(requireComplete: Bool = false) async -> [SavedCard]? {
+        available(requireComplete: requireComplete)
+    }
 
     nonisolated public func available(requireComplete: Bool = false) -> [SavedCard]? {
         let (status, result) = items.copyMatching(Self.listQuery)
@@ -136,11 +175,12 @@ public struct SavedCard: Identifiable, Hashable, Sendable {
 
     /// A matching face alone never identifies a card. Check the protected number and the reviewed details too.
     public func saveFromSync(
-        _ card: PaymentCard, replacing old: (ref: Data, card: PaymentCard)?, context: LAContext
-    ) -> Bool {
-        guard hasPasscode(), !card.expiry.isPast(Date()), let held = available(requireComplete: true) else {
-            return false
-        }
+        _ card: PaymentCard, replacing old: (ref: Data, card: PaymentCard)?, context: LAContext,
+        check: () throws -> Void
+    ) async rethrows -> Bool {
+        let metadata = await readAvailableMetadata(requireComplete: true)
+        try check()
+        guard let held = metadata, hasPasscode(), !card.expiry.isPast(Date()) else { return false }
         var position = 1
         var replacement: [String: Any]?
         for saved in held where saved.face == card.face {

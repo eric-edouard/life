@@ -129,6 +129,11 @@ public struct SavedLogin: Identifiable, Hashable, Sendable {
         return (error as? LAError)?.code != .passcodeNotSet
     }
 
+    /// Off-main passcode check for summary/page state so `LAContext` never blocks the main thread.
+    @concurrent nonisolated public static func readDeviceHasPasscode() async -> Bool {
+        deviceHasPasscode()
+    }
+
     // MARK: Pending save
 
     /// Every sign-in call, whatever its source, starts here: any pending save goes. A login he typed is then kept, and
@@ -212,6 +217,11 @@ public struct SavedLogin: Identifiable, Hashable, Sendable {
     /// Every saved login, from attributes alone: no Face ID.
     public func list() -> [SavedLogin] { available() ?? [] }
 
+    /// Off-main metadata query for `VaultSummary` and pages: attributes alone, never prompts Face ID.
+    @concurrent nonisolated public func readAvailableMetadata(requireComplete: Bool = false) async -> [SavedLogin]? {
+        available(requireComplete: requireComplete)
+    }
+
     nonisolated public func available(requireComplete: Bool = false) -> [SavedLogin]? {
         let (status, result) = items.copyMatching(Self.listQuery)
         if status == errSecItemNotFound { return [] }
@@ -264,9 +274,12 @@ public struct SavedLogin: Identifiable, Hashable, Sendable {
 
     /// Recheck the reviewed value immediately before replacing it. An insert can never update a duplicate.
     public func saveFromSync(
-        _ login: ImportCandidate, replacing old: (ref: Data, password: String)?, context: LAContext
-    ) -> Bool {
-        guard hasPasscode(), let held = available(requireComplete: true) else { return false }
+        _ login: ImportCandidate, replacing old: (ref: Data, password: String)?, context: LAContext,
+        check: () throws -> Void
+    ) async rethrows -> Bool {
+        let metadata = await readAvailableMetadata(requireComplete: true)
+        try check()
+        guard let held = metadata, hasPasscode() else { return false }
         let matches = held.filter { $0.origin == login.origin && $0.account == login.account }
         if let old {
             guard matches.map(\.ref) == [old.ref] else { return false }

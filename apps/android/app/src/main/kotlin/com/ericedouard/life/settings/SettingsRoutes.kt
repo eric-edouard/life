@@ -27,6 +27,9 @@ import kotlinx.serialization.Serializable
 
 @Serializable enum class PrivacyPage { Sources, AboutYou, Hidden, ConnectedLives, ConnectedApps, Receipts, Diagnostics }
 
+/** One subpage under Your Vault (`VaultPart` on Apple). */
+@Serializable enum class VaultSection { Logins, Cards, ComputerPassword, Sites, OnePassword, Sync }
+
 /** A page keyed by a [SettingsPath], so subpackages can check the top page without depending on `settings.hub`. */
 interface SettingsPathOwner {
     val path: SettingsPath
@@ -109,7 +112,7 @@ val SettingsPath.isBuilt: Boolean get() = true
     @Serializable data object Updates : SettingsPath
     @Serializable data object Codes : SettingsPath
     @Serializable data object Vault : SettingsPath
-    @Serializable data object VaultSync : SettingsPath
+    @Serializable data class VaultPart(val part: VaultSection) : SettingsPath
     @Serializable data object VoiceRecognition : SettingsPath
     @Serializable data object Plugins : SettingsPath
     @Serializable data class Plugin(val id: String) : SettingsPath

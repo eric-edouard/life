@@ -15,6 +15,11 @@ nonisolated enum DestinationCopy {
     static let systemDidNotAsk = "macOS didn’t ask. Try again, or allow it in System Settings."
     static let updateInstruction: String? =
         "Choose Check for Updates… or Update available… from Life’s menu bar icon."
+    static let vaultDeviceGroup = "In this Mac’s Keychain"
+    static let vaultComputerGroup = "Kept by Life on your computer"
+    static let vaultCardsAbsenceNote = "Kept on your phone. This Mac keeps logins only."
+    static let vaultSyncDeviceNote = " This Mac syncs logins only. Sync cards on your phone."
+    static let vaultComputerPasswordAlso = ["Mac password", "Unlock", "Run once", "Administrator"]
 }
 
 extension View {
