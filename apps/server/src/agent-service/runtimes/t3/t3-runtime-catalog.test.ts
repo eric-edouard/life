@@ -391,7 +391,13 @@ test("instructionsOf exposes independent web routes and Vault distinctions on fu
   expect(guide).toContain("genuine refusal");
   expect(guide).toContain("don't ask the owner to install or connect");
   expect(guide).toMatch(/password manager is separate from .*1Password/iu);
-  expect(guide).toContain("Only the owner can pick");
+  expect(guide).toContain("When the owner turns on **Sign in without asking**");
+  expect(guide).toContain(
+    "a new read-only `signin` card during an owner-started full-power turn"
+  );
+  expect(guide).toContain(
+    "Otherwise, the owner picks a 1Password match or saved login on the card"
+  );
   expect(guide).toMatch(/Your Vault.*bring logins from a password app/iu);
   expect(guide).toContain("Agents cannot inspect");
   expect(guide).toContain("Never ask for a password");
