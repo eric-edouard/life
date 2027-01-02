@@ -127,10 +127,13 @@ export const PROVIDER_FAILURE = {
   transport_error:
     "The connection to the AI provider was interrupted. Check your computer’s internet connection, then continue.",
   permission_error:
-    "The AI provider denied access. Check your sign-in and permissions under AI accounts on your computer.",
+    "The AI provider denied access. Check this account under AI accounts on your computer.",
   validation_error:
     "The AI provider rejected this request. Check the model in Settings › AI usage or rephrase the request.",
 };
+/** What entries stored before 2 Jan 2027 say for `permission_error`: still that failure, still offering Continue. */
+const STORED_PERMISSION_ERROR =
+  "The AI provider denied access. Check your sign-in and permissions under AI accounts on your computer.";
 export const RUN_FAILURE = {
   ...PROVIDER_FAILURE,
   stream:
@@ -490,7 +493,14 @@ export function presentThreadFailure(
   }
   const stored = parseStoredFailure(raw);
   if (!stored) {
-    return { canContinue: isInterrupted(raw), isBlocked: false, text: raw };
+    return {
+      canContinue: isInterrupted(raw),
+      isBlocked: false,
+      text:
+        raw === STORED_PERMISSION_ERROR
+          ? PROVIDER_FAILURE.permission_error
+          : raw,
+    };
   }
   if (stored.failure === "pre_prompt_refusal") {
     return presentPrePromptRefusal(stored);
@@ -617,7 +627,8 @@ export const isProviderFailure = (error: string | null | undefined): boolean =>
   error !== null &&
   error !== undefined &&
   error !== "" &&
-  (Object.values(PROVIDER_FAILURE).includes(error) ||
+  (error === STORED_PERMISSION_ERROR ||
+    Object.values(PROVIDER_FAILURE).includes(error) ||
     parseStoredFailure(error) !== undefined);
 
 /** Whether an ask that ended with `error` was interrupted while it worked: his phone offers Continue (`MainSessionAsk.continues`), never the same words again. */
@@ -638,6 +649,7 @@ export const isInterrupted = (error: string | null | undefined): boolean => {
     error === COULD_NOT_FINISH ||
     error === CUT_BY_RESTART ||
     error === NO_ANSWER ||
+    error === STORED_PERMISSION_ERROR ||
     Object.values(RUN_FAILURE).includes(error)
   );
 };
