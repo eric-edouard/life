@@ -3,6 +3,7 @@ import Foundation
 import LifeWire
 import Synchronization
 import Testing
+import Wire
 
 /// His computer in tests: each view it was asked for, and every batch it took.
 final class FakeComputer: Sendable {
