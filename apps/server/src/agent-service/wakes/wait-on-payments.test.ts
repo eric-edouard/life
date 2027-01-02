@@ -1,5 +1,7 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test";
 
+import { z } from "zod";
+
 import { queuedEvents } from "../../agent-service-reads/agent-service-read";
 import { clock, HOUR, MIN } from "../../core/clock";
 import { paymentsChannelOf } from "../../events/event-channels";
@@ -157,7 +159,9 @@ test("a wake hands a payment's facts, never its merchant or note, with its local
   advance(15 * HOUR);
   await poll();
   const [row] = queued();
-  const facts = JSON.parse(row?.payload ?? "{}");
+  const facts = z
+    .looseObject({ day: z.string(), eur_out: z.number() })
+    .parse(JSON.parse(row?.payload ?? "{}"));
   expect(Object.keys(facts).sort()).toEqual([
     "amount",
     "at",
@@ -206,37 +210,37 @@ test("a wait refuses payments off, an unknown or off channel, and keys its chann
     (await Promise.all(filters.map((f) => rewait(f)))).map((r) =>
       "error" in r ? r.error : null
     );
-  expect(
-    await refusals(
-      { channels: ["phone"] },
-      { channels: ["whatsap"] },
-      { channels: ["whatsapp"] },
-      { channels: ["github"] },
-      { quantity: "eur_out" },
-      { above: 5, channels: ["payments"] },
-      { channels: ["payments"], quantity: "kcal" },
-      { channels: ["payments"], person: "Test Ana" },
-      { account: "me@example.com", channels: ["payments"] },
-      { channels: ["payments"], from_me: true },
-      { account: "nobody@example.com" }
-    )
-  ).toEqual([
-    null,
-    expect.stringContaining("whatsap is not a channel; channels:"),
-    "whatsapp is off",
-    expect.stringContaining("github is not a channel; channels:"),
-    "`quantity` needs `channels`",
-    "`above` and `below` need a `quantity`",
-    "no channel named holds kcal",
-    expect.stringContaining("`person` needs a channel that says who"),
-    expect.stringContaining(
-      "`chat`, `from_me`, `account` and `is_group` are a message's"
-    ),
-    expect.stringContaining(
-      "`chat`, `from_me`, `account` and `is_group` are a message's"
-    ),
-    "nobody@example.com is no account of his; his accounts: none",
-  ]);
+  const gotRefusals = await refusals(
+    { channels: ["phone"] },
+    { channels: ["whatsap"] },
+    { channels: ["whatsapp"] },
+    { channels: ["github"] },
+    { quantity: "eur_out" },
+    { above: 5, channels: ["payments"] },
+    { channels: ["payments"], quantity: "kcal" },
+    { channels: ["payments"], person: "Test Ana" },
+    { account: "me@example.com", channels: ["payments"] },
+    { channels: ["payments"], from_me: true },
+    { account: "nobody@example.com" }
+  );
+  expect(gotRefusals).toHaveLength(11);
+  expect(gotRefusals[0]).toBeNull();
+  expect(gotRefusals[1]).toContain("whatsap is not a channel; channels:");
+  expect(gotRefusals[2]).toBe("whatsapp is off");
+  expect(gotRefusals[3]).toContain("github is not a channel; channels:");
+  expect(gotRefusals[4]).toBe("`quantity` needs `channels`");
+  expect(gotRefusals[5]).toBe("`above` and `below` need a `quantity`");
+  expect(gotRefusals[6]).toBe("no channel named holds kcal");
+  expect(gotRefusals[7]).toContain("`person` needs a channel that says who");
+  expect(gotRefusals[8]).toContain(
+    "`chat`, `from_me`, `account` and `is_group` are a message's"
+  );
+  expect(gotRefusals[9]).toContain(
+    "`chat`, `from_me`, `account` and `is_group` are a message's"
+  );
+  expect(gotRefusals[10]).toBe(
+    "nobody@example.com is no account of his; his accounts: none"
+  );
   money.isOn = false;
   expect(await refusals({ channels: ["payments"] })).toEqual([
     "payments are off in his settings",

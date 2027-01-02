@@ -3,6 +3,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
+import { z } from "zod";
+
 import {
   openAssignmentOfMatter,
   openTurn,
@@ -22,7 +24,7 @@ import { register } from "../assignments/assignment-writes";
 import type { AgentService } from "../store/agent-service-writes";
 import { openAgentServiceStore } from "../store/agent-service-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
-import { seeding } from "../test-support/test-agent-service";
+import { matterView, seeding } from "../test-support/test-agent-service";
 import { ticking } from "../test-support/test-ticker";
 import { receiveSpokenAndForwardedOwnerAsks } from "./spoken-and-told-ask-intake";
 
@@ -33,25 +35,15 @@ const folder = mkdtempSync(join(tmpdir(), "life-start-"));
 const fake = fakeRuntime();
 let agentService: AgentService;
 let worker = "";
-const NO_ONE = {
-  areas: [],
-  lifecycle: "open",
-  lone: false,
-  openSteps: [],
-  owedTo: [],
-  projects: [],
-  waitingOn: [],
-  with: [],
-};
 const matter = (n: number) => ({
-  ...NO_ONE,
-  id: `matter_00000000c00${n}`,
+  ...matterView(`matter_00000000c00${n}`, []),
   name: `Test matter ${n}`,
-  status: "moving",
   steps: [
     {
       at: "2026-11-17T01:00:00Z",
-      kind: "observation",
+      day: "2026-11-17",
+      kind: "to_do" as const,
+      quote: "",
       ref: `obs_00000000c10${n}`,
       text: `Test step ${n}`,
     },
@@ -61,7 +53,7 @@ const matter = (n: number) => ({
 /** Matter 5's goal is Life's. */
 const lifeGoal = {
   at: "2026-11-17T02:00:00Z",
-  by: "life",
+  by: "life" as const,
   text: "Test: Life's goal",
 };
 
@@ -99,7 +91,7 @@ beforeAll(async () => {
   ).mockResolvedValue([
     ...[1, 2, 3, 4].map(matter),
     { ...matter(5), goal: lifeGoal },
-  ] as never);
+  ]);
 });
 
 afterAll(() => {
@@ -183,8 +175,15 @@ test("start-words-brief-not-goal: a start on a matter reports its stages, passes
     nothingRunning: false,
     state: "started",
   });
-  const r = result as { agent: string; stages: { session?: string }[] };
-  expect(r.stages.map((s) => (s as { stage: string }).stage)).toEqual([
+  const r = z
+    .object({
+      agent: z.string(),
+      stages: z.array(
+        z.object({ session: z.string().optional(), stage: z.string() })
+      ),
+    })
+    .parse(result);
+  expect(r.stages.map((s) => s.stage)).toEqual([
     "agent_service_accepted",
     "session_open",
     "turn_begun",
@@ -201,8 +200,8 @@ test("a repeat of the same start answers with the same agent's stages and starts
   expect(first.result).toMatchObject({ state: "started" });
   expect(fake.sessions.size).toBe(before);
   const again = await start(1, "Test: watch matter 1", undefined, false);
-  expect((again.result as { agent: string }).agent).toBe(
-    (first.result as { agent: string }).agent
+  expect(z.object({ agent: z.string() }).parse(again.result).agent).toBe(
+    z.object({ agent: z.string() }).parse(first.result).agent
   );
 });
 
@@ -270,7 +269,9 @@ test("a first turn that never begins is not_started at turn_begun: its assignmen
     nothingRunning: true,
     state: "not_started",
   });
-  expect((result as { stages: unknown[] }).stages).toHaveLength(2);
+  expect(
+    z.object({ stages: z.array(z.unknown()) }).parse(result).stages
+  ).toHaveLength(2);
   expect(
     agentService.db.query("select status from agent where id = ?").get(worker)
   ).toEqual({
@@ -314,17 +315,20 @@ test("a start on a matter already held answers with the agent that holds it and 
     )
     .get(ASK_TOLD, open?.id ?? "");
   expect(row?.event_id).toBeTruthy();
+  if (!open) {
+    throw new Error("expected open assignment");
+  }
   expect(
-    readForwardedOwnerAsk(agentService, open as never, row?.event_id ?? "")
+    readForwardedOwnerAsk(agentService, open, row?.event_id ?? "")
   ).toMatchObject({
     words: "Test: other words on matter 1",
   });
 });
 
 test("stop answers done, with no stages", async () => {
-  const id = (await start(1, "Test: watch matter 1")).result as {
-    agent: string;
-  };
+  const id = z
+    .object({ agent: z.string() })
+    .parse((await start(1, "Test: watch matter 1")).result);
   using poll = spyOn(Bun, "sleep");
   poll.mockImplementation(() => tick(agentService, false));
   const stopped = await changeRegisteredAgent({

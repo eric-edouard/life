@@ -1,6 +1,8 @@
 import { describe, expect, it, spyOn } from "bun:test";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import { LIFE_CODE_DIR } from "../../core/paths";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 import { insertAgent } from "../store/agent-session-writes";
@@ -25,13 +27,14 @@ describe("retired tool dispatch", (): void => {
     const bearer: string = await token();
     await Promise.all(
       retired.map(async (name: string): Promise<void> => {
-        const { json } = await rpc(bearer, "tools/call", {
+        const res = await rpc(bearer, "tools/call", {
           arguments: {},
           name,
         });
-        expect(json.error).toMatchObject({
+        const parsed = z.object({ error: z.unknown() }).parse(res.json);
+        expect(parsed.error).toMatchObject({
           code: invalidParams,
-          message: expect.stringContaining(`Tool ${name} not found`),
+          message: expect.stringContaining(`Tool ${name} not found`) as unknown,
         });
       })
     );

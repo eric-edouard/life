@@ -86,15 +86,13 @@ test("an agent's card is refused without `ask`, `push` or `recommended`, or with
       agent,
     }),
   ]);
-  expect(
-    refusals.map((r) => r.status === "rejected" && String(r.reason))
-  ).toEqual([
-    expect.stringContaining("a card writes `ask`:"),
-    expect.stringContaining("a card writes `recommended`:"),
-    expect.stringContaining("a card writes `push`:"),
-    expect.stringContaining("`recommended` is one of the options' ids"),
-    expect.stringContaining("`edits` go only with a `draft`"),
-  ]);
+  const got = refusals.map((r) => r.status === "rejected" && String(r.reason));
+  expect(got).toHaveLength(5);
+  expect(got[0]).toContain("a card writes `ask`:");
+  expect(got[1]).toContain("a card writes `recommended`:");
+  expect(got[2]).toContain("a card writes `push`:");
+  expect(got[3]).toContain("`recommended` is one of the options' ids");
+  expect(got[4]).toContain("`edits` go only with a `draft`");
   const { id } = await submitAgentRequest(
     agentService,
     on(agentService, agent),
@@ -347,7 +345,24 @@ async function depositMatter() {
   const found = spyOn(
     await import("../../memory/matters/matter-index-reads"),
     "readMatterById"
-  ).mockImplementation(() => ({ primary: sources[0], sources }) as never);
+  ).mockImplementation(() => ({
+    control: "life",
+    goal: "",
+    id: "mat_test_deposit",
+    lastEventAt: "2026-11-18T08:00:00.000Z",
+    lifecycle: "open",
+    origin: "ask",
+    people: [],
+    primary: sources[0] ?? {
+      at: "2026-11-18T08:00:00.000Z",
+      ref: "msg:whatsapp|m1",
+    },
+    projects: [],
+    revision: 1,
+    sources,
+    splitInto: [],
+    steps: [],
+  }));
   const card = (over: Record<string, unknown> = {}) => ({
     ...FIELDS,
     context: "Kit asked for the deposit.",
@@ -515,7 +530,9 @@ test("a matter whose card he dropped is asked again, by another agent, only once
     );
   }
   newSource();
-  await expect(ask(second)).resolves.toMatchObject({ id: expect.any(String) });
+  await expect(ask(second)).resolves.toMatchObject({
+    id: expect.any(String) as unknown,
+  });
   setSystemTime();
 });
 
@@ -531,9 +548,7 @@ test("an assignment woken on an arrival that needs nothing finishes with no card
   }
   const before = agentQuestionsNow().length;
   for (const rules of [ENDS_WORK, PARKS_TURN]) {
-    expect(
-      refusalOf(agentService, rules, {}, { cause: "event" } as never, null, s)
-    ).toBeNull();
+    expect(refusalOf(agentService, rules, {}, null, null, s)).toBeNull();
   }
   await endAssignment(agentService, s, "a thanks: nothing to do");
   expect(assignmentOf(agentService.db, id)?.closed_at).not.toBeNull();
@@ -565,20 +580,20 @@ test("a plan written as a numbered list in `context` is refused on any card; quo
     }),
     submitOwnerRequest(AGENT_SERVICE_ID, { ...card(asText), agent }),
   ]);
-  expect(
-    refused.map((r) => r.status === "rejected" && String(r.reason))
-  ).toEqual(
-    refused.map(() =>
-      expect.stringContaining(
-        "a numbered list in `context` is a plan as text: give its steps as `plan`"
-      )
-    )
+  const gotRefused = refused.map(
+    (r) => r.status === "rejected" && String(r.reason)
   );
+  expect(gotRefused).toHaveLength(2);
+  for (const reason of gotRefused) {
+    expect(reason).toContain(
+      "a numbered list in `context` is a plan as text: give its steps as `plan`"
+    );
+  }
   const quoted =
     "> 1. Bring the watch\n> 2. Pay at pickup\n*Kit*\n\n```\n1. a\n2. b\n```";
   await expect(
     submitOwnerRequest(AGENT_SERVICE_ID, { ...card(quoted), agent })
-  ).resolves.toMatchObject({ id: expect.any(String) });
+  ).resolves.toMatchObject({ id: expect.any(String) as unknown });
   setSystemTime();
 });
 
@@ -603,13 +618,13 @@ test("a card that says it did not check, shows Life's inside or runs long is ref
       ...card("Not verified: whether Kit was paid."),
       agent,
     })
-  ).resolves.toMatchObject({ id: expect.any(String) });
+  ).resolves.toMatchObject({ id: expect.any(String) as unknown });
   await expect(
     submitOwnerRequest(AGENT_SERVICE_ID, {
       ...card("I didn't open the mail thread past 18 Nov."),
       agent,
     })
-  ).resolves.toMatchObject({ id: expect.any(String) });
+  ).resolves.toMatchObject({ id: expect.any(String) as unknown });
   const refusals = await Promise.allSettled([
     submitOwnerRequest(AGENT_SERVICE_ID, {
       ...card("Kit fixed it.", "Personal agent: close the watch"),
@@ -624,17 +639,17 @@ test("a card that says it did not check, shows Life's inside or runs long is ref
       agent,
     }),
   ]);
-  expect(
-    refusals.map((r) => r.status === "rejected" && String(r.reason))
-  ).toEqual([
-    expect.stringContaining('"Personal agent" is Life\'s inside'),
-    expect.stringContaining('"obs_5bdeee7a8a60" is Life\'s inside'),
-    expect.stringContaining("`context` holds 1400 characters"),
-  ]);
+  const gotRefusals = refusals.map(
+    (r) => r.status === "rejected" && String(r.reason)
+  );
+  expect(gotRefusals).toHaveLength(3);
+  expect(gotRefusals[0]).toContain('"Personal agent" is Life\'s inside');
+  expect(gotRefusals[1]).toContain('"obs_5bdeee7a8a60" is Life\'s inside');
+  expect(gotRefusals[2]).toContain("`context` holds 1400 characters");
   const quoted =
     "Kit fixed it ([his message](https://example.com/obs_5bdeee7a8a60)) and Anna didn't read it yet; the bank couldn't verify the first transfer.\n> Not verified yet, said the shop\n*Kit*";
   await expect(
     submitOwnerRequest(AGENT_SERVICE_ID, { ...card(quoted), agent })
-  ).resolves.toMatchObject({ id: expect.any(String) });
+  ).resolves.toMatchObject({ id: expect.any(String) as unknown });
   setSystemTime();
 });

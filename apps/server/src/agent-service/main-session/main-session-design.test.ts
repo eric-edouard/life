@@ -3,6 +3,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import { agentInRole } from "../../agent-service-reads/agent-service-read";
 import {
   LIFE_CODE_DIR,
@@ -18,6 +20,12 @@ import {
   setup,
 } from "../test-support/test-agent-service";
 
+const CommandSpec = z.object({
+  argv: z.array(z.string()),
+  env: z.record(z.string(), z.string()),
+});
+const CatalogValues = z.record(z.string(), z.object({ value: z.string() }));
+
 const COMMAND = /\(not shell syntax\): (.+?); on Test's words/;
 
 test("Ask Life reads the catalog with the helper and changes it only on his words", async () => {
@@ -32,7 +40,9 @@ test("Ask Life reads the catalog with the helper and changes it only on his word
   try {
     await askedOf(t, words, async (ref) => {
       const rules = t.fake.said[0]?.rules ?? "";
-      const command = JSON.parse(COMMAND.exec(rules)?.[1] ?? "");
+      const command = CommandSpec.parse(
+        JSON.parse(COMMAND.exec(rules)?.[1] ?? "")
+      );
       expect(command.env.BUN_BE_BUN).toBe("");
       const result = Bun.spawnSync(command.argv, {
         env: {
@@ -45,7 +55,9 @@ test("Ask Life reads the catalog with the helper and changes it only on his word
       });
       expect(result.exitCode, result.stderr.toString()).toBe(0);
       expect(
-        JSON.parse(result.stdout.toString())["answer.body.size"].value
+        CatalogValues.parse(JSON.parse(result.stdout.toString()))[
+          "answer.body.size"
+        ]?.value
       ).toBe(before.basics["answer.body.size"]);
       const id = agentInRole(t.agentService.db, "main")?.id ?? "";
       const set = { kind: "set", name: "answer.body.size", value: "25" };
@@ -84,7 +96,9 @@ test("the installed helper reads the catalog under BUN_BE_BUN", () => {
       { env: { ...process.env, NODE_ENV: "development" } }
     );
     expect(built.exitCode, built.stderr.toString()).toBe(0);
-    const command = JSON.parse(COMMAND.exec(readMainBrief())?.[1] ?? "");
+    const command = CommandSpec.parse(
+      JSON.parse(COMMAND.exec(readMainBrief())?.[1] ?? "")
+    );
     const result = Bun.spawnSync([helper, ...command.argv.slice(-2)], {
       env: {
         ...process.env,
@@ -95,9 +109,11 @@ test("the installed helper reads the catalog under BUN_BE_BUN", () => {
       },
     });
     expect(result.exitCode, result.stderr.toString()).toBe(0);
-    expect(JSON.parse(result.stdout.toString())["answer.body.size"].value).toBe(
-      "17"
-    );
+    expect(
+      CatalogValues.parse(JSON.parse(result.stdout.toString()))[
+        "answer.body.size"
+      ]?.value
+    ).toBe("17");
   } finally {
     rmSync(dir, { force: true, recursive: true });
   }

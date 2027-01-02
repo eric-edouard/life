@@ -1,5 +1,7 @@
 import { existsSync } from "node:fs";
 
+import { z } from "zod";
+
 import { askFilesLineOf } from "../../agent-service-reads/ask-files";
 import {
   questionsAskedBy,
@@ -15,6 +17,7 @@ import {
 } from "../../agent-service-reads/thread-reads";
 import { clock, MIN, realTime } from "../../core/clock";
 import { asDataOf } from "../../core/data-tag";
+import { parseJsonWith } from "../../core/json";
 import { wakePartsOf } from "../../core/wake-words";
 import { isGoneOf, spokenAsksOf } from "../../host/life-thread/life-thread";
 import { deletionsNow } from "../../memory/corrections/corrections";
@@ -161,7 +164,9 @@ const postedSinceOf = (
         "select told from thread_entry where id >= ? and id < ?"
       )
       .all(before?.id ?? 0, entry)
-      .flatMap((e) => JSON.parse(e.told) as string[])
+      .flatMap((e) =>
+        parseJsonWith(e.told, z.array(z.string()), "thread_entry told")
+      )
   );
   const gone = deletionsNow().refs;
   // Raw rows, no fold: when a card reached him reads only its asker, ask, stamp and delivery (`deliveredAtOf`),
@@ -343,7 +348,11 @@ const reactionsSinceOf = (db: AgentService["db"], entry: number) => {
   return reactedThreadEntriesSince(db, since)
     .filter((e) => !isGoneOf(gone, e))
     .flatMap((e) =>
-      (JSON.parse(e.reactions) as { at: string; by: string; with: string }[])
+      parseJsonWith(
+        e.reactions,
+        z.array(z.object({ at: z.string(), by: z.string(), with: z.string() })),
+        "thread_entry reactions"
+      )
         .filter((r) => r.by === "owner" && Date.parse(r.at) > since)
         .map((r) => ({
           at: r.at,

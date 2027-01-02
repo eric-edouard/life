@@ -324,7 +324,7 @@ export function selectionChoicesOf(choices: AgentChoices | undefined): {
             }
           : {}),
       };
-      return reasoning?.values?.length
+      return reasoning?.values !== undefined && reasoning.values.length > 0
         ? reasoning.values.map((v) => ({
             agent: { ...agent, effort: v.label },
             label: `${label} · ${v.label}`,
@@ -350,11 +350,11 @@ export function withReasoningOf<
     choices?.instances.find((i) => i.instanceId === s.instanceId)?.models ?? [];
   const model =
     s.model === null
-      ? (models.find((m) => m.isDefault) ?? models[0])
+      ? (models.find((m) => m.isDefault === true) ?? models[0])
       : models.find((m) => m.id === s.model);
   const reasoning = model?.options.find((o) => o.role === "reasoning");
-  return reasoning?.values?.some((v) => v.id === value) &&
-    !s.options?.some((o) => o.id === reasoning.id)
+  return reasoning?.values?.some((v) => v.id === value) === true &&
+    s.options?.some((o) => o.id === reasoning.id) !== true
     ? { ...s, options: [...(s.options ?? []), { id: reasoning.id, value }] }
     : s;
 }

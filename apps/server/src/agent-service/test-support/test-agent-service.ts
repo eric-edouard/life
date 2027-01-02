@@ -6,6 +6,8 @@ import { appendFile, mkdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import {
   agentInRole,
   agentOf,
@@ -23,6 +25,7 @@ import {
 import type { TurnRules } from "../../host/http/tools/shared-write";
 import * as heyLifeRequestEndModule from "../../host/status/hey-life-request-end";
 import { OWNER } from "../../memory/identity/read-truth";
+import type { MatterView } from "../../memory/matters/matters";
 import { answerSubmittedRequest } from "../../memory/needs-owner/answer-submitted-request";
 import {
   CORRECTIONS,
@@ -170,21 +173,20 @@ export const ownerRequestFields = (recommended: string) => ({
 });
 
 /** A chat store whose messages are `list`, row by row, as `incoming` and `read` see it. */
-export const chatSource = (list: SourceEvent[]) =>
-  ({
-    incoming: (from: number) => ({
-      end: list.length + 1,
-      rows: list
-        .map((e, i) => ({ at: e.at, id: e.id, row: i + 1 }))
-        .filter((r) => r.row >= from),
-    }),
-    kind: "chat",
-    label: "WhatsApp",
-    name: "whatsapp",
-    read: (since: Date) => list.filter((e) => e.at >= since.toISOString()),
-    onMap: false,
-    silentAfter: 0,
-  }) as ListenedSource;
+export const chatSource = (list: SourceEvent[]): ListenedSource => ({
+  incoming: (from = 0) => ({
+    end: list.length + 1,
+    rows: list
+      .map((e, i) => ({ at: e.at, id: e.id, row: i + 1 }))
+      .filter((r) => r.row >= from),
+  }),
+  kind: "chat",
+  label: "WhatsApp",
+  name: "whatsapp",
+  read: (since: Date) => list.filter((e) => e.at >= since.toISOString()),
+  onMap: false,
+  silentAfter: 0,
+});
 
 /** A test's agent service, its clock faked from `T0` until the test ends (call it in a test or `beforeEach`, never a file's top). */
 export function setup() {
@@ -414,14 +416,13 @@ export const matterView = (
   id: string,
   steps: string[],
   at = "2026-11-18T08:00:00.000Z"
-) => ({
+): MatterView => ({
   areas: [],
   goal: { at, by: "life", text: `Goal of ${id}` },
   hasOwnOpenStep: true,
   id,
   important: false,
   lifecycle: "open",
-  lone: false,
   name: `Matter ${id}`,
   nextStep: { at, by: "life", kind: "do", text: `Next step of ${id}` },
   openSteps: [],
@@ -441,11 +442,9 @@ export const matterView = (
 });
 
 /** Runs `f` while the matter book holds `views` (`readMatterBook`). */
-export async function withMatters<T>(views: unknown[], f: () => Promise<T>) {
+export async function withMatters<T>(views: MatterView[], f: () => Promise<T>) {
   const matters = await import("../../memory/matters/matters");
-  const book = spyOn(matters, "readMatterBook").mockResolvedValue(
-    views as never
-  );
+  const book = spyOn(matters, "readMatterBook").mockResolvedValue(views);
   try {
     return await f();
   } finally {
@@ -685,13 +684,34 @@ export async function handWords(
   return { ask, entry };
 }
 
+const McpSseResult = z.object({ result: z.unknown() });
+const McpTextContent = z.object({
+  content: z.array(z.object({ text: z.string() })).min(1),
+});
+const McpListedToolShape = z.object({
+  annotations: z.object({ readOnlyHint: z.boolean() }),
+  description: z.string(),
+  inputSchema: z
+    .object({ properties: z.record(z.string(), z.unknown()).optional() })
+    .optional(),
+  name: z.string(),
+});
+type McpListedTool = z.infer<typeof McpListedToolShape>;
+const McpToolList = z.object({
+  tools: z.array(
+    z.custom<McpListedTool>((v) => McpListedToolShape.safeParse(v).success)
+  ),
+});
+
 /** The result of an MCP response's `data:` line. */
-export const resultOf = (text: string) =>
-  JSON.parse(
-    text
-      .split("\n")
-      .find((l) => l.startsWith("data:"))
-      ?.slice(5) ?? "{}"
+export const resultOf = (text: string): unknown =>
+  McpSseResult.parse(
+    JSON.parse(
+      text
+        .split("\n")
+        .find((l) => l.startsWith("data:"))
+        ?.slice(5) ?? "{}"
+    )
   ).result;
 
 /** On agent service `t`, agent `id` calls registered agent tool `name` with `args`; the call's response text. */
@@ -712,19 +732,21 @@ export const fetchAtReadsOf = async (
   id: string,
   ref: string,
   power: AgentPower = "full"
-) =>
-  resultOf(
-    await agentToolRpcOf(
-      agentService,
-      "reads",
-      id,
-      {
-        method: "tools/call",
-        params: { arguments: { id: ref }, name: "fetch" },
-      },
-      power
+): Promise<string> =>
+  McpTextContent.parse(
+    resultOf(
+      await agentToolRpcOf(
+        agentService,
+        "reads",
+        id,
+        {
+          method: "tools/call",
+          params: { arguments: { id: ref }, name: "fetch" },
+        },
+        power
+      )
     )
-  ).content[0].text as string;
+  ).content[0]?.text ?? "";
 
 /** What agent `id`'s agent tool server lists (`tools/list`): the tools of its role, each as a client reads it. */
 export const listAgentTools = async (
@@ -732,24 +754,22 @@ export const listAgentTools = async (
   id: string,
   power: AgentPower = "full"
 ) =>
-  resultOf(
-    await agentToolRpcOf(
-      agentService,
-      "mcp",
-      id,
-      { method: "tools/list" },
-      power
+  McpToolList.parse(
+    resultOf(
+      await agentToolRpcOf(
+        agentService,
+        "mcp",
+        id,
+        { method: "tools/list" },
+        power
+      )
     )
-  ).tools as {
-    annotations: { readOnlyHint: boolean };
-    description: string;
-    name: string;
-  }[];
+  ).tools;
 
 /** A reply as the phone gets it: its Markdown, no acts or refs unless given. */
 export const reply = (text: string, more: Record<string, unknown> = {}) => ({
   acts: [],
-  entry: expect.any(Number),
+  entry: expect.any(Number) as unknown,
   kind: "reply" as const,
   refs: [],
   text,

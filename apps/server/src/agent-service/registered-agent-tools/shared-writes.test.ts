@@ -4,6 +4,9 @@ import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { z } from "zod";
+
+import { agentOf } from "../../agent-service-reads/agent-service-read";
 import { digest } from "../../core/hash";
 import { rowsOf } from "../../core/jsonl";
 import * as platform from "../../core/platform";
@@ -21,7 +24,7 @@ import { CHANGE_LOCAL_CHAT_STATE } from "../../host/http/tools/messaging-tools";
 import { SUBMIT_REQUEST_FOR_OWNER } from "../../host/http/tools/owner-request-tools";
 import { CHANGE_SETTING } from "../../host/http/tools/setting-tools";
 import type { WriteCaller } from "../../host/http/tools/shared-write";
-import { inputAt } from "../../host/http/tools/shared-write";
+import { connectorCallerOf, inputAt } from "../../host/http/tools/shared-write";
 import { SHARED_WRITES as SHARED } from "../../host/http/tools/shared-writes";
 import {
   CHAT_MARKS,
@@ -86,9 +89,43 @@ const digestsOf = (tools: Listed) =>
       .map((t) => [t.name, digest("sha256", JSON.stringify(t), 16)])
   );
 
+const ListedToolShape = z.object({
+  annotations: z.object({ readOnlyHint: z.boolean() }),
+  description: z.string(),
+  name: z.string(),
+});
+const RpcToolsListSchema = z.object({
+  result: z.object({
+    tools: z.array(
+      z.custom<Listed[number]>((v) => ListedToolShape.safeParse(v).success)
+    ),
+  }),
+});
+
+const stubMainCaller = (): Caller => ({
+  can: {
+    actsOnHisTurnOnly: true,
+    isHisRead: false,
+    requiresSaid: true,
+    word: "his",
+    writesQuietLine: false,
+  },
+  reader: { clientId: "test", kind: "app" },
+  report: () => undefined,
+  server: { mode: "registered-agent-tools" },
+});
+
+const mainAgentRow = () => {
+  const row = agentOf(agentService.db, main);
+  if (!row) {
+    throw new Error("missing main agent");
+  }
+  return row;
+};
+
 test("each shared write lists exactly as before on the connector and through the agent tool server", async () => {
-  const { json } = await rpc(await token(), "tools/list");
-  const connector = digestsOf(json.result.tools);
+  const res = await rpc(await token(), "tools/list");
+  const connector = digestsOf(RpcToolsListSchema.parse(res.json).result.tools);
   // His own Life's main session and a worker: the reads beside their agent tool server (`isReadingThisLife`).
   const own = spyOn(platform, "isOwnLife").mockReturnValue(true);
   const agentTool = digestsOf(await mainSessionTools());
@@ -118,8 +155,8 @@ test("each shared write lists exactly as before on the connector and through the
 });
 
 test("each shared write has one text: the connector shows its line, the agent tool server its role line then the same, or its whole text with no reads beside it", async () => {
-  const { json } = await rpc(await token(), "tools/list");
-  const connector: Listed = json.result.tools;
+  const res = await rpc(await token(), "tools/list");
+  const connector: Listed = RpcToolsListSchema.parse(res.json).result.tools;
   const own = spyOn(platform, "isOwnLife").mockReturnValue(true);
   const agentTool: Listed = await mainSessionTools();
   own.mockReturnValue(false);
@@ -183,14 +220,14 @@ test("a worker is told to quote the owner's words on change_setting, not on subm
 test("the agent tool server's submit_request_for_owner shows no `typed`, and its caller refuses one forced in", async () => {
   const listed = (await mainSessionTools()).find(
     (t) => t.name === "submit_request_for_owner"
-  ) as unknown as { inputSchema: { properties: object } };
-  expect(listed.inputSchema.properties).not.toHaveProperty("typed");
+  );
+  expect(listed?.inputSchema?.properties).not.toHaveProperty("typed");
   const caller = agentToolCallerOf(
     agentService,
-    { role: "main" } as never,
-    {} as never,
+    mainAgentRow(),
+    on(agentService, main),
     undefined,
-    {} as Caller
+    stubMainCaller()
   );
   await expect(
     caller.submitRequestForOwner({
@@ -311,15 +348,28 @@ test("send-on-his-ask: `sendNow` is the main session's alone, on his words of th
 });
 
 /** A caller of `change_setting` as each surface builds it: a plain app on his token, his phone, or an agent. */
-const settingCaller = (isHisPhone: boolean, word: "his" | "agent" = "his") =>
-  ({
-    acted: () => undefined,
-    askedVia: { via: "connector", why: "test" },
-    can: { word },
-    hisWords: (said?: string) => said ?? "",
+const settingCaller = (
+  isHisPhone: boolean,
+  word: "his" | "agent" = "his"
+): WriteCaller => ({
+  ...connectorCallerOf({
+    can: {
+      actsOnHisTurnOnly: false,
+      isHisRead: word === "his",
+      requiresSaid: false,
+      word,
+      writesQuietLine: false,
+    },
     isHisPhone,
-    isSpoken: () => false,
-  }) as never;
+    reader: { clientId: "test", kind: "app" },
+    report: () => undefined,
+    server: { mode: "connector" },
+  }),
+  acted: () => undefined,
+  askedVia: { via: "connector", why: "test" },
+  hisWords: (said?: string) => said ?? "",
+  isSpoken: () => false,
+});
 
 const BEFORE_SETTINGS = readSettings();
 const REMINDER_TEST_MINUTES = 5;
@@ -334,10 +384,10 @@ async function callerForRole(
   if (role === "main") {
     return agentToolCallerOf(
       agentService,
-      { role: "main" } as never,
-      {} as never,
+      mainAgentRow(),
+      on(agentService, main),
       undefined,
-      {} as Caller
+      stubMainCaller()
     );
   }
   const worker = register(agentService, {
@@ -628,20 +678,23 @@ test("chat-marks-his-words: the agent tool server's change_local_chat_state writ
   const quiet = { notify: "quiet" as const, person: "person:mai" };
   const agentTool = agentToolCallerOf(
     agentService,
-    { role: "main" } as never,
-    {} as never,
+    mainAgentRow(),
+    on(agentService, main),
     undefined,
-    {} as Caller
+    stubMainCaller()
   );
   await expect(
     CHANGE_LOCAL_CHAT_STATE.run({ ...quiet, said: "Make Mai quiet" }, agentTool)
   ).rejects.toThrow("Not done");
   const acted: unknown[] = [];
-  const askLife = {
-    acted: (a: unknown) => acted.push(a),
+  const baseAskLife = await callerForRole("main");
+  const askLife: WriteCaller = {
+    ...baseAskLife,
+    acted: (a) => {
+      acted.push(a);
+    },
     byOf: (said?: string) => ({ from: "spoken", said: said ?? "" }),
-    can: (await callerForRole("main")).can,
-  } as never;
+  };
   try {
     await CHANGE_LOCAL_CHAT_STATE.run(
       { ...quiet, said: "Make Mai quiet" },

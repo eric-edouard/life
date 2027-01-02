@@ -74,7 +74,7 @@ export function recordSpendingStopRequest(
   if (turn?.id !== expectedTurn) {
     throw notDone("the spending stop changed while asking.");
   }
-  if (!(turn && Array.isArray(ask.options))) {
+  if (turn === undefined || ask.options === undefined) {
     return;
   }
   if (!ask.options.some((o) => o.id === KEEP_GOING)) {

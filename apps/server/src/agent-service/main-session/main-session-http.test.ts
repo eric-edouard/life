@@ -1,5 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
+import { z } from "zod";
+
 import {
   agentInRole,
   openTurn,
@@ -12,6 +14,8 @@ import { agentToolPortHandler } from "../agent-tool-port";
 import { activeTurnCredentialOf } from "../runtimes/session-tool-credentials";
 import { flush, reply, setup } from "../test-support/test-agent-service";
 import { STOPPED } from "./main-turn-end";
+
+const parseJsonLine = (l: string): unknown => z.unknown().parse(JSON.parse(l));
 
 const UNAUTHORIZED = 401;
 const INVALID_REQUEST = 400;
@@ -85,10 +89,7 @@ describe("main session HTTP", (): void => {
       await workerToolResponse(fetchAgentTool, id, turnKey ?? "")
     ).toContain("Tool finish_assignment not found");
     t.fake.exit(ref);
-    const lines = (await res.text())
-      .trim()
-      .split("\n")
-      .map((l) => JSON.parse(l));
+    const lines = (await res.text()).trim().split("\n").map(parseJsonLine);
     expect(lines).toEqual([
       { kind: "status", state: "received" },
       { entry: 1, kind: "thinking" },
@@ -137,7 +138,7 @@ describe("main session HTTP", (): void => {
       )
         .trim()
         .split("\n")
-        .map((l) => JSON.parse(l));
+        .map(parseJsonLine);
       expect(refused).toEqual([
         {
           answer: { kind: "error", what: "Siri is off in Life's settings." },
@@ -171,11 +172,7 @@ describe("main session HTTP", (): void => {
     t.fake.hear(ref, { kind: "words", text: "Added." });
     t.fake.exit(ref);
     expect(
-      (await res.text())
-        .trim()
-        .split("\n")
-        .map((l) => JSON.parse(l))
-        .at(-1)
+      (await res.text()).trim().split("\n").map(parseJsonLine).at(-1)
     ).toEqual({
       answer: reply("Added."),
       kind: "answer",

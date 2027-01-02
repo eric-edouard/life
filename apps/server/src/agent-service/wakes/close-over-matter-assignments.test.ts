@@ -9,6 +9,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import {
   agentOf,
   assignmentOf,
@@ -19,7 +21,6 @@ import { activeAssignmentOfMatter } from "../../agent-service-reads/matter-wake-
 import { matterWorkOf } from "../../agent-service-reads/move-read";
 import { clock, DAY, MIN } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
-import type { ListenedSource } from "../../events/events";
 import { asksFor } from "../../host/acts/asks";
 import { MATTER_OVER_OUTCOME } from "../../memory/matters/held-matters";
 import {
@@ -86,7 +87,7 @@ function setup(matterId = MATTER_A) {
     runtimes: { fake: fakeRuntime().runtime },
     sources: [
       {
-        incoming: (from: number) => ({
+        incoming: (from = 0) => ({
           end: messages.length + 1,
           rows: messages
             .map((e, i) => ({ at: e.at, id: e.id, row: i + 1 }))
@@ -98,7 +99,7 @@ function setup(matterId = MATTER_A) {
         read: () => messages,
         onMap: false,
         silentAfter: 0,
-      } as ListenedSource,
+      },
     ],
   };
   let page = asksFor(AGENT_SERVICE_ID);
@@ -144,14 +145,14 @@ async function mockPeople() {
     spyOn(who, "readPeople").mockResolvedValue({
       ...basePeople,
       refOf: (s: string) =>
-        s.startsWith("person:") ? s.replace("-voice", "") : null,
+        s.startsWith("person:") ? s.replace("-voice", "") : s,
       resolve: (s: string) => (s === "Test Ana" ? "person:ana" : null),
       truth: {
         ...basePeople.truth,
         people: [],
         projects: [],
       },
-    } as never)
+    })
   );
 }
 
@@ -188,7 +189,10 @@ it("set_assignment_wake_conditions on a matter assignment writes the matter's wa
     .query<ReturnType<typeof on>, [string]>(
       "select * from assignment where id = ?"
     )
-    .get(asgId) as ReturnType<typeof on>;
+    .get(asgId);
+  if (!asg) {
+    throw new Error("missing assignment");
+  }
   const until = new Date(T0 + DAY).toISOString();
   const set = await setAssignmentWakeConditions(agentService, asg, {
     events: [{ chat: "chat-shop", from_me: false }],
@@ -509,11 +513,15 @@ for (const target of ["closed", "missing"] as const) {
     } else {
       // A readable log with aliases pointing to a target absent from it.
       const events = readFileSync(MATTER_LOG, "utf8").trim().split("\n");
+      const MatterLogLine = z.object({
+        kind: z.string(),
+        matterId: z.string().optional(),
+      });
       writeFileSync(
         MATTER_LOG,
         `${events
           .filter((line) => {
-            const e = JSON.parse(line);
+            const e = MatterLogLine.parse(JSON.parse(line));
             return !(e.kind === "opened" && e.matterId === MERGE_TARGET);
           })
           .join("\n")}\n`
@@ -677,7 +685,7 @@ it("merged-aliases-keep-one-assignment: null after a proposed duplicate discards
 it("matterEndOutcomeOf: closed ends any, closing only assignments opened by the agent service, open neither, missing closes with explicit outcome", () => {
   const of = (m: Pick<MatterNow, "lifecycle" | "mergedInto"> | undefined) =>
     (["owner", "agent_service"] as const).map((openedBy) =>
-      matterEndOutcomeOf(openedBy, m as MatterNow | undefined)
+      matterEndOutcomeOf(openedBy, m)
     );
   expect(of({ lifecycle: "closed" })).toEqual([
     MATTER_DONE_OUTCOME,

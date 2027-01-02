@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
+import { readsOnce } from "../../memory/lookups/find-refs";
 import type { MainSessionLine } from "../../wire/main-session-wire";
+import { openAgentServiceStore } from "../store/agent-service-writes";
 import type { AgentService } from "../store/agent-service-writes";
 import {
   checkedBlockOf,
@@ -20,7 +22,10 @@ test("a search step never shows its query (it may hold an address or a number)",
   });
 });
 
-const service = {} as AgentService;
+const service: AgentService = {
+  db: openAgentServiceStore(":memory:"),
+  runtimes: {},
+};
 
 test("a step he already sees is said once, until words come between", async () => {
   const said: MainSessionLine[] = [];
@@ -72,7 +77,7 @@ test("main-block-check-throws: a block whose check throws is dropped with its re
   );
   // A block check that throws on a bad reads dependency returns `check: ...` without losing words.
   const c = await checkedBlockOf(
-    {} as AgentService["db"],
+    service.db,
     {
       json: '["life:matter_000000000001"]',
       kind: "items",
@@ -80,10 +85,11 @@ test("main-block-check-throws: a block whose check throws is dropped with its re
     false,
     undefined,
     {
+      ...readsOnce(),
       book: () => {
         throw new Error("boom");
       },
-    } as never
+    }
   );
   expect("why" in c && c.why.startsWith("check: ")).toBe(true);
 });

@@ -226,7 +226,7 @@ export function liveAskFileOf(
   const found = held ?? shownMadeFileOf(db, id, isGone);
   const path = askFilePathOf(id);
   if (!(found && existsSync(path))) {
-    return;
+    return undefined;
   }
   return { ...found, path, size: statSync(path).size };
 }

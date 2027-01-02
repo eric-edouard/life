@@ -1,5 +1,5 @@
 import { McpServer } from "@modelcontextprotocol/server";
-import type { z } from "zod";
+import { z } from "zod";
 
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
 import {
@@ -259,7 +259,11 @@ export function registeredAgentToolServer(
           }
         : w.agentTool;
     const input = inputAt(w.input, surface);
-    const roleLine = roleLineOf(w.allowedAgentRoles, role, input.shape.said);
+    const rawSaid = new Map<string, unknown>(Object.entries(input.shape)).get(
+      "said"
+    );
+    const saidSchema = rawSaid instanceof z.ZodType ? rawSaid : undefined;
+    const roleLine = roleLineOf(w.allowedAgentRoles, role, saidSchema);
     const [line, page] = saysOf(w.says);
     return agentTool({
       access: "write",

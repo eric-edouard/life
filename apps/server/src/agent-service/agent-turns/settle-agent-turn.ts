@@ -687,18 +687,20 @@ export async function settleAgentTurn(
       lookingAt(r, clock()) === undefined ||
       // One look a ring, however it ends: it rings all the same.
       isLookedBefore(r.schedule));
-  if (
-    isReminderOver ||
-    (end.ok &&
-      (endsAs !== undefined ||
-        t.outcome === "waited" ||
+  const settledOutcome: TurnOutcome | undefined = isReminderOver
+    ? t.outcome === "waited"
+      ? "waited"
+      : "finished"
+    : end.ok
+      ? (endsAs ??
+        (t.outcome === "waited" ||
         t.outcome === "finished" ||
-        t.outcome === "replied"))
-  ) {
-    let outcome: TurnOutcome = endsAs ?? (t.outcome as TurnOutcome);
-    if (isReminderOver) {
-      outcome = t.outcome === "waited" ? "waited" : "finished";
-    }
+        t.outcome === "replied"
+          ? t.outcome
+          : undefined))
+      : undefined;
+  if (settledOutcome !== undefined) {
+    const outcome = settledOutcome;
     ended = [outcome, usage];
     closed = db.transaction(() => {
       // Only a look before a ring has anything to end.

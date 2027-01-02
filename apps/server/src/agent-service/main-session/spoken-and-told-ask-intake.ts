@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 import {
   assignmentOf,
   currentAssignmentOf,
@@ -277,7 +279,11 @@ const sentByTapOf = (db: AgentService["db"], a: LedgerEntry) =>
 /** When and where spoken ask `a` was said, when the hearing recorded it: its local time, conversation, turn and trigger, and whether someone else spoke in between. */
 const spokenOf = (a: LedgerEntry) => {
   const { conversation, trigger, turns } = a.after;
-  const turn = Array.isArray(turns) ? turns[0] : undefined;
+  const parsedTurns = z.array(z.unknown()).safeParse(turns);
+  const turn =
+    parsedTurns.success && typeof parsedTurns.data[0] === "number"
+      ? parsedTurns.data[0]
+      : undefined;
   const how =
     trigger === "press"
       ? ("press" as const)

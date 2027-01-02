@@ -42,7 +42,7 @@ const main = () => agentInRole(t.agentService.db, "main");
 /** A reply as the phone gets it: its Markdown, no acts or refs. */
 const reply = (text: string, more: Record<string, unknown> = {}) => ({
   acts: [],
-  entry: expect.any(Number),
+  entry: expect.any(Number) as unknown,
   kind: "reply" as const,
   refs: [],
   text,
@@ -217,7 +217,7 @@ test("phone changes and a late send are written into the prompt as data; the `sa
   );
   t.fake.hear(first.ref, { kind: "words", text: "Yes." });
   t.fake.exit(first.ref);
-  expect(await next).toEqual(reply("Yes."));
+  expect((await next) as unknown).toEqual(reply("Yes."));
   // Sent at once (written under a minute ago): no times, and no changes, no line.
   const now = askLife(
     t.agentService,
@@ -231,7 +231,7 @@ test("phone changes and a late send are written into the prompt as data; the `sa
   expect(t.fake.said[2]?.message).not.toContain("changedOnPhone");
   t.fake.hear(first.ref, { kind: "words", text: "Sure." });
   t.fake.exit(first.ref);
-  expect(await now).toEqual(reply("Sure."));
+  expect((await now) as unknown).toEqual(reply("Sure."));
 });
 
 test("his words set one of his phone's own settings: a `phone.*` change, carried by the answer as a `setting` act his phone re-reads on; never on words not his", async () => {
@@ -257,7 +257,7 @@ test("his words set one of his phone's own settings: a `phone.*` change, carried
     });
     expect(results[0]).toContain("Not done");
     expect(results[1]).not.toContain("Not done");
-    expect(switched.answer).toEqual(
+    expect(switched.answer as unknown).toEqual(
       reply("Switched to dark.", {
         acts: [{ kind: "done", what: "Changed Theme" }, { kind: "setting" }],
       })
@@ -296,7 +296,7 @@ test("one `change_setting` reports each change as `done`, and one of his phone's
       });
       t.fake.hear(r, { kind: "words", text: "Done." });
     });
-    expect(both.answer).toEqual(
+    expect(both.answer as unknown).toEqual(
       reply("Done.", {
         acts: [
           { kind: "done", what: "Changed Pay with" },

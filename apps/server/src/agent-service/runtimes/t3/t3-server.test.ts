@@ -12,6 +12,8 @@ import {
 import { tmpdir } from "node:os";
 import { join, win32 } from "node:path";
 
+import { z } from "zod";
+
 import { memoryCodexHome } from "../../../core/codex-login";
 import { held, takeOwned } from "../../../core/lock";
 import { agentEnvOf } from "../send-guard-env";
@@ -102,7 +104,9 @@ function fakeDeps(o: {
       if (o.spawnThrows === true) {
         throw new Error("no node");
       }
-      readiness = JSON.parse(launch.bootstrap).desktopReadinessSecret;
+      readiness = z
+        .object({ desktopReadinessSecret: z.string() })
+        .parse(JSON.parse(launch.bootstrap)).desktopReadinessSecret;
       launches.push({ bootstrap: launch.bootstrap, launch });
       if (o.exitsBeforeReady === true) {
         exit(1);
@@ -182,7 +186,9 @@ describe("the launch", () => {
     // A kept Claude process holds no scheduled job of its own.
     expect(launch.env.CLAUDE_CODE_DISABLE_CRON).toBe("1");
     expect(JSON.stringify(launch.env)).not.toContain(secrets.readinessSecret);
-    const bootstrap = JSON.parse(launch.bootstrap);
+    const bootstrap = z
+      .record(z.string(), z.unknown())
+      .parse(JSON.parse(launch.bootstrap));
     expect(bootstrap).toMatchObject({
       desktopAppUpdate: false,
       host: "127.0.0.1",

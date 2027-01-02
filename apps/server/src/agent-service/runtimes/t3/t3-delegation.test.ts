@@ -338,6 +338,12 @@ interface Heard {
   turnId: number | undefined;
 }
 
+const FakeLifeRpc = z.object({
+  id: z.union([z.number(), z.string()]).optional(),
+  method: z.string(),
+  params: z.object({ protocolVersion: z.string().optional() }).optional(),
+});
+
 /** Life's side, made up: an agent tool server with one tool, `life_probe`, checking each call's turn key. */
 function fakeLife(db: Database) {
   const heard: Heard[] = [];
@@ -347,7 +353,7 @@ function fakeLife(db: Database) {
       if (req.method !== "POST") {
         return new Response(null, { status: 405 });
       }
-      const m = await req.json();
+      const m = FakeLifeRpc.parse(await req.json());
       const key = (req.headers.get("authorization") ?? "").replace(
         /^Bearer /,
         ""
@@ -556,12 +562,10 @@ test.skipIf(
       expect(models.toolResults.join("\n")).not.toContain("T3's own tools");
       const child = await childOf(run.ref);
       expect(child).not.toBe("");
-      expect((await client?.projection(child))?.thread?.lineage).toEqual(
-        expect.objectContaining({
-          parentThreadId: run.ref,
-          relationshipToParent: "subagent",
-        })
-      );
+      expect((await client?.projection(child))?.thread?.lineage).toMatchObject({
+        parentThreadId: run.ref,
+        relationshipToParent: "subagent",
+      });
       // (b) The child's Life tool call reaches Life's server, under the key of the root's turn.
       const calls = life.heard.filter((h) => h.method === "tools/call");
       expect(calls.length).toBe(1);

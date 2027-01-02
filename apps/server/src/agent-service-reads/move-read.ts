@@ -91,7 +91,9 @@ export const moveOn = (
   s: Pick<AssignmentRow, "agent_id" | "id">
 ) =>
   unfinishedMoves(db).find((m) =>
-    m.assignment_id ? m.assignment_id === s.id : m.agent_id === s.agent_id
+    m.assignment_id !== null && m.assignment_id.length > 0
+      ? m.assignment_id === s.id
+      : m.agent_id === s.agent_id
   );
 
 /** A move's newest turn after its commit (its holder's, on the matter or, for a switch, on any assignment), if written: a switch whose reopened session failed has a fresh one after it. */
@@ -134,6 +136,8 @@ export function failureWordsOf(db: Database, m: MoveRow) {
       return MOVE_REASONS.agentEnded(to ? shortNameOf(to) : "other");
     case "target_blocked":
       return MOVE_REASONS.blocked(m.to_runtime ?? "");
+    case "agent_service_full":
+    case null:
     default:
       return MOVE_REASONS.full;
   }
@@ -146,14 +150,18 @@ export function failureWordsOf(db: Database, m: MoveRow) {
  */
 export function movePhaseOf(db: Database, m: MoveRow) {
   const refused = agentChangeOf(db, m.ask);
-  if (refused?.error) {
+  if (
+    refused?.error !== undefined &&
+    refused.error !== null &&
+    refused.error.length > 0
+  ) {
     return {
       at: refused.applied_at,
       phase: "failed" as const,
       reason: refused.error,
     };
   }
-  if (m.failed) {
+  if (m.failed !== null) {
     return {
       at: m.failed_at,
       phase: "failed" as const,
@@ -161,7 +169,11 @@ export function movePhaseOf(db: Database, m: MoveRow) {
     };
   }
   const latest = moveLatestTurnOf(db, m);
-  if (latest?.begun_at) {
+  if (
+    latest?.begun_at !== undefined &&
+    latest.begun_at !== null &&
+    latest.begun_at.length > 0
+  ) {
     return { at: latest.begun_at, phase: "done" as const };
   }
   // Before its commit too: what it moves goes once a turn running on it ends (`agent-moves.ts`).

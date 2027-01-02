@@ -1,5 +1,7 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test";
 
+import { z } from "zod";
+
 import { queuedEvents } from "../../agent-service-reads/agent-service-read";
 import { clock, HOUR, iso, MIN } from "../../core/clock";
 import {
@@ -125,7 +127,9 @@ test("a wake hands an arrival's time and coordinates, never the place's name", a
   list.push(stay(0));
   await poll();
   const [row] = queued();
-  const facts = JSON.parse(row?.payload ?? "{}");
+  const facts = z
+    .record(z.string(), z.unknown())
+    .parse(JSON.parse(row?.payload ?? "{}"));
   expect(Object.keys(facts).sort()).toEqual([
     "arrivedAt",
     "at",

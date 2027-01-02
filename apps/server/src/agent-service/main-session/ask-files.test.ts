@@ -19,6 +19,8 @@ import * as fsPromises from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
+import { z } from "zod";
+
 import {
   ASK_FILES_DIR,
   askFilePathOf,
@@ -95,10 +97,13 @@ const photo = (id: string) => ({
   type: "image/jpeg",
 });
 
+const KeptFile = z.object({ id: z.string(), size: z.number() });
+const FileId = z.object({ id: z.string() });
+
 test("his app uploads a file once by its bytes; an agent's token or none is refused", async () => {
   const first = await upload("made-up photo bytes", await his());
   expect(first.status).toBe(200);
-  const kept = (await first.json()) as { id: string; size: number };
+  const kept = KeptFile.parse(await first.json());
   expectWire("files", kept);
   expect(kept.id).toMatch(FILE_ID);
   expect(kept.size).toBe(19);
@@ -199,9 +204,9 @@ test("the sweep skips a part that goes while it looks, and takes a torn one a da
 });
 
 test("a file is downloaded only while an entry of his thread shows it; a deletion naming the entry hides it at once, and the sweep then removes it", async () => {
-  const { id } = (await (await upload("made-up pdf", await his())).json()) as {
-    id: string;
-  };
+  const { id } = FileId.parse(
+    await (await upload("made-up pdf", await his())).json()
+  );
   // Uploaded, asked with no ask yet: nothing serves it.
   expect((await download(id)).status).toBe(404);
   const entry = openEntry(db, {
@@ -408,7 +413,7 @@ test("two uploads of the same bytes at once both keep the file", async () => {
     upload("same made-up photo", bearer),
   ]);
   expect(both.map((r) => r.status)).toEqual([200, 200]);
-  const kept = (await both[0].json()) as { id: string };
+  const kept = FileId.parse(await both[0].json());
   expect(existsSync(askFilePathOf(kept.id))).toBe(true);
 });
 
@@ -426,12 +431,8 @@ test("a fresh session carries his last exchanges, one of files alone with its fi
 });
 
 test("bytes no ask holds go a day after their upload; a held file stays", async () => {
-  const held = (await (await upload("held", await his())).json()) as {
-    id: string;
-  };
-  const loose = (await (await upload("loose", await his())).json()) as {
-    id: string;
-  };
+  const held = FileId.parse(await (await upload("held", await his())).json());
+  const loose = FileId.parse(await (await upload("loose", await his())).json());
   openEntry(db, { files: [photo(held.id)], words: "Look" });
   expect(sweepAskFiles(db)).toBe(0);
   setSystemTime(new Date(clock().getTime() + 2 * DAY));
@@ -483,9 +484,7 @@ test("the answering agent gets each file's path, in his order, and his words alo
 });
 
 test("a sweep with nothing deleted, uploaded or due since its last reads no file; an entry blanked since still frees its bytes (#2307)", async () => {
-  const { id } = (await (await upload("held", await his())).json()) as {
-    id: string;
-  };
+  const { id } = FileId.parse(await (await upload("held", await his())).json());
   const entry = openEntry(db, { files: [photo(id)], words: "Look" });
   expect(sweepAskFiles(db)).toBe(0);
   const stat = spyOn(fs, "statSync");

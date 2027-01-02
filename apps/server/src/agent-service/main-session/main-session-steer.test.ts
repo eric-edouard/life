@@ -70,8 +70,8 @@ test("an ask while one runs goes into its turn (steered, his words of it now the
     { kind: "status", state: "received" },
     { entry: 2, kind: "thinking" },
   ]);
-  expect(t.fake.steered).toEqual([
-    { ref, text: expect.stringMatching(STEERED) },
+  expect(t.fake.steered as unknown).toEqual([
+    { ref, text: expect.stringMatching(STEERED) as unknown },
   ]);
   t.fake.hear(ref, { kind: "words", text: "Booked for Tuesday." });
   t.fake.exit(ref);
@@ -156,11 +156,10 @@ test("every ask while a turn opens or runs steers it: one sent while it opens, a
   );
   await flush();
   expect(t.fake.said).toHaveLength(1);
-  expect(t.fake.steered.map((s) => s.text)).toEqual([
-    expect.stringContaining("Tuesday, not Monday"),
-    expect.stringContaining("Make it the morning"),
-    expect.stringContaining("And ask for a quote"),
-  ]);
+  expect(t.fake.steered.map((s) => s.text)).toHaveLength(3);
+  expect(t.fake.steered[0]?.text).toContain("Tuesday, not Monday");
+  expect(t.fake.steered[1]?.text).toContain("Make it the morning");
+  expect(t.fake.steered[2]?.text).toContain("And ask for a quote");
   const turn = openTurn(
     t.agentService.db,
     agentInRole(t.agentService.db, "main")?.id ?? ""
@@ -252,8 +251,8 @@ test("an ask while one runs on a runtime that can't steer waits its turn with no
   });
   t.fake.hear(ref, { kind: "words", text: " Done." });
   t.fake.exit(ref);
-  expect(await first).toEqual(reply("Yes. Done."));
-  expect(await retry).toEqual(reply("Yes. Done."));
+  expect((await first) as unknown).toEqual(reply("Yes. Done."));
+  expect((await retry) as unknown).toEqual(reply("Yes. Done."));
   expect(replayed).toEqual(lines);
   // After a restart (a new handle on the store: nothing kept in memory), the key gets its stored answer, never asked
   // again; other words under it are refused.
@@ -262,7 +261,11 @@ test("an ask while one runs on a runtime that can't steer waits its turn with no
     db: openAgentServiceStore(t.agentService.db.filename),
   };
   expect(
-    await askLife(restarted, { key: "k1", words: "One" }, () => undefined)
+    (await askLife(
+      restarted,
+      { key: "k1", words: "One" },
+      () => undefined
+    )) as unknown
   ).toEqual(reply("Yes. Done."));
   expect(
     await askLife(restarted, { key: "k1", words: "Uno" }, () => undefined)
@@ -274,7 +277,7 @@ test("an ask while one runs on a runtime that can't steer waits its turn with no
   expect(t.fake.said[1]?.message).toContain('"Two"');
   t.fake.hear(ref, { kind: "words", text: "Two it is." });
   t.fake.exit(ref);
-  expect(await second).toEqual(reply("Two it is."));
+  expect((await second) as unknown).toEqual(reply("Two it is."));
   expect(
     threadEntriesAskedIn(t.agentService.db, "", "9999")[1]?.replyEntry
   ).toBeNull();
@@ -286,9 +289,10 @@ test("an ask while one runs on a runtime that can't steer waits its turn with no
       .all()
       .map((e) => ({
         ...e,
-        reactions: (
-          JSON.parse(e.reactions) as { by: string; with: string }[]
-        ).map((r) => `${r.by} ${r.with}`),
+        reactions: z
+          .array(z.object({ by: z.string(), with: z.string() }))
+          .parse(JSON.parse(e.reactions))
+          .map((r) => `${r.by} ${r.with}`),
       }))
   ).toEqual([
     { answer: "Yes. Done.", reactions: [], words: "One" },

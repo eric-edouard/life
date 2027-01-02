@@ -429,7 +429,11 @@ function applyAsk(
       ),
     };
   } catch (e) {
-    return { agent: parsed.data.agent, error: (e as Error).message, failed: e };
+    return {
+      agent: parsed.data.agent,
+      error: e instanceof Error ? e.message : String(e),
+      failed: e,
+    };
   }
 }
 
@@ -457,7 +461,10 @@ const finishAppliedAsk = async (
   if (
     !(
       typeof r.id === "string" &&
-      (ask.agentChange as AgentChange).action === "stop"
+      typeof ask.agentChange === "object" &&
+      ask.agentChange !== null &&
+      "action" in ask.agentChange &&
+      ask.agentChange.action === "stop"
     )
   ) {
     return;

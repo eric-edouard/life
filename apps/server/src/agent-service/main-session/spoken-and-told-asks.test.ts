@@ -733,7 +733,7 @@ test("his words told to one agent go there; its agent ended, to a worker the age
       .map((e): [string, string, unknown] => [
         e.assignment_id,
         e.event_id,
-        JSON.parse(e.payload).by,
+        z.object({ by: z.unknown() }).parse(JSON.parse(e.payload)).by,
       ]);
   const to = asgOf(d.s.agentService, await d.s.waiting());
   const told = (quote: string) =>
