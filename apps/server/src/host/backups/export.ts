@@ -58,7 +58,7 @@ import { isEmpty } from "../setup/init";
 
 // A whole copy of what Life holds, as a folder (`stage`): `bun life export <dir>`, the app's Export…, and the folder
 // the nightly backup snapshots. `data/` his data repo, `state/` Life's state, `archive/` the archive's stores and
-// media, `notes/` each agent service assignment's notes file kept outside Life's state (`<asg>.md`), and `manifest.json`: every file's size and sha256, and what each part holds (`inventory`). Secrets are never
+// media and `manifest.json`: every file's size and sha256, and what each part holds (`inventory`). Secrets are never
 // in it, only named (`leftOut`): what to give a new install by hand.
 
 export const FORMAT = 1;

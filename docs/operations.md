@@ -458,10 +458,17 @@ Each snapshot holds one export (`stage`, `apps/server/src/host/backups/export.ts
 everything…):
 
 - `data/`: the owner's data, cloned under the lock (the one reader that takes it);
-- `state/`: Life's state without secrets, links (never followed), the embedded T3 server's base folder (`state/agent-service/t3`: its settings, sign-ins, provider homes and journals; named in `leftOut`, never restored even from an older export that holds it) or the rebuildable index, passages and vectors, with the watcher's store, its cursor, its records of what was already read (`WATCH_READ_RECORDS`) and the one-off projects' work folders (`projects/<id>/`) without files starting `.env`, `node_modules`, build caches or git history (life#1607; an agent working there reinstalls packages on its next wake, Life runs no install at import);
+- `state/`: Life's state without secrets, links (never followed), the embedded T3 server's base folder (`state/agent-service/t3`: its settings, sign-ins, provider homes and journals; named in `leftOut`, never restored even from an older export that holds it) or the rebuildable index, passages and vectors, with the watcher's store, its cursor, its records of what was already read (`WATCH_READ_RECORDS`) and the one-off projects' work folders (`projects/<id>/`) without files starting `.env`, `node_modules`, build caches or git history (life#1607);
 - `archive/`: the databases of [registered archive sources](../apps/server/src/host/backups/export.ts) and the archive media folder. Other databases in that directory and files referenced only by an external cache path need separate recovery copies.
-- `notes/`: each agent service assignment's notes file kept outside Life's state (in `agentService.agentsRepo`), as `<asg>.md`; an import puts each back at the path its store names, never over a file there;
 - `manifest.json`: every file's sha256, what each part holds, what a new install is given by hand (`leftOut`: the secrets, by name), and a project's files that could not be copied (`projectFilesLeftOut`: a socket, an unreadable file, a store that won't open or count), so one never stops the backup; `bun life export` names those files.
+
+Back up the external agent notes folder (`agentService.agentsRepo`) separately. At the first installed start after
+upgrade or an older restore, Life checks it under the agent service lock. For a local repository with commits,
+Life verifies and unpacks a bundle, writes dated entries to each folder’s `log/history-before-YYYY-MM.md` and
+checks the pages before moving `.git`. Changes spanning folders go in the root log once. Automatic turns count
+toward the total. The original index and history (`notes.git`) and `notes.bundle` stay in
+`state/migrations-backup/agent-notes-*/`, outside exports. Clone the bundle into a separate folder to read past drafts.
+Repositories with remotes stay in place. Life moves empty local project metadata into the same backup area.
 
 Passages (`memory/passages.sqlite`) are derived source text, rebuilt with `bun life memory passages`; vectors are
 re-embedded. Neither is an archive store or a secret. Excluding these caches also excludes their WAL/SHM sidecars;

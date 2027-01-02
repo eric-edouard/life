@@ -805,6 +805,11 @@ point at units that no longer exist (the agreement figure counts them as "not in
 how stored unit ids are made ships an old→new id map applied to `labels.jsonl` in the same commit**; a new recipe for
 new units only, every stored id kept (conversation-days beside the stored chapters), is not one.
 
+## Agent notes folder
+
+`agentService.agentsRepo` is the optional absolute path to the agent notes folder. Matter work notes live in `matter-log.jsonl`.
+A successful startup check writes `state/agent-notes-migrated.json` with the conversion time (`at`). See [backups](operations.md) for recovery.
+
 ## migrations.jsonl
 
 The renames of stored names Life has written into this data, one line each, append-only: `{schemaVersion: 1, name,
@@ -1048,7 +1053,7 @@ brief, runtime, folder (named at its start, else its own `agent-service/agents/<
 runtime), current session and link, `status` `active`, `stopped`, `handed_over` (a stopped agent whose project or matter an agent was started on after: `ended_at` set, `outcome` "replaced by <id>"), or `ended`; `stopped_at` (when he stopped it; null unless stopped), `name` (his name for it; null until set), `role` (`main`, or the reserved `reminders`: code's list, `AgentRole`, the store checks none; one active or stopped at most; null for every other agent, a worker), its end (`ended_at`, `outcome`: its last assignment's)), `assignment` (one subject given to an agent, `asg_…`:
 `agent_id`, `opened_at`, `opened_by` (`owner` or `agent_service`, the hand-out), `said` (his words, when he gave it), its agent
 wait (`wait_events`, `wait_until`, `wait_reason`, `wait_is_default`; the store refuses an open assignment with no
-`wait_until`), `notes_path` (its notes file, in `agentService.agentsRepo`, else under the agent service's folders), `closed_at`, `outcome`, `why_not_started`,
+`wait_until`), `closed_at`, `outcome`, `why_not_started`,
 `matter_id` (its matter, by Start or the hand-out: its whole subject; null for an intention's and an agent's own), `reminder_id` (store step `assignment-reminder`: the judged reminder it waits for, one assignment over its life, closed and opened again, of the `reminders` agent; null for every other);
 its requests are `request_owner`'s), `session` (every session it had, with its link, `context_at_first_call`, the context its first turn's usage reported, and `rules_digest`, the SHA-256 of the brief the main session opened on, a record no decision reads; append-only, with `ended_at` / `why_ended` updated when a session ends or a parked session (`why_ended = 'runtime'` from his move's switch, `'fallback'` from the trip home) is reopened on a runtime switch within a day of its end or a rollback; `'resume failed'` when a reopened one never began a turn; `'reads'` from its start on a read-only turn's session, which nothing resumes; `'shared instructions'` on every session open or parked when store step 15 ran, begun when agents' instructions sat in a shared home, which nothing resumes), `event` (an assignment's
 queued events, one row per assignment and event id, an event id queued once per agent (`queue`), `name` `message.received`, `requestForOwner.answered`, `requestForOwner.lapsed`, `requestForOwner.withdrawn`, `draft.contested` (`{id, asker, channel, chat, held, until}`, event id `<card>.draft.contested`) and `draft.kept` (`{id, held}`), `ask.told` (his words through Ask Life the main session told one agent, its ask's id as `event_id`, `{ask, at, by}` as payload (`by`: `{to, why: "told"}`), facts only: the ask's receipt) `work.reported` (a worker's result for the assignment it reports to, event id `result:<entry>:<from>`, `{at, entry, from}`, facts only) or `matter.related` (the wide net: a message's id, or a recording's `<unit id>@<its last line's instant>`), its facts as `payload`, `consumed_at`, `dropped_at`; how many turns it was handed, while queued, is its rows in `turn_input`), `turn` (each agent turn, on one assignment; and each spend-only turn (cause `compaction`, no `begun_at`, no outcome: Life's compactions of the main session recorded until 17 Dec 2026): its

@@ -216,7 +216,7 @@ export const SERVICES = LIFE_PROCESSES.filter((p) => p.isService).map(
 );
 /** A service's lock: one per Mac, so two installs never run the same service at once (two archivers, two gateways, two
  * watchers, two agent services). */
-const serviceLock = (name: Service) => join(MACHINE_DIR, `${name}.lock`);
+export const serviceLock = (name: Service) => join(MACHINE_DIR, `${name}.lock`);
 const serviceOwners = new Map<Service, string>();
 
 /** Who runs a service now: its pid, since when, and the state dir it runs on as its note; null when none does. */
