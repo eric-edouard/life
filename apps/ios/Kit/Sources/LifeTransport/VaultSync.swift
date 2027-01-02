@@ -16,6 +16,12 @@ import Observation
 
     public enum Action { case newItems, upload(UUID), download(UUID), delete(UUID) }
 
+    public enum KeySource: Equatable, Sendable {
+        case manual(String)
+        case remembered
+        case cloud
+    }
+
     public enum PendingResolution: Equatable {
         case checking
         case retryable
@@ -95,6 +101,8 @@ import Observation
     public private(set) var needsKey = false
     public private(set) var hasRememberedKey = false
     public private(set) var rememberKey = false
+    public private(set) var hasCloudKey = false
+    public private(set) var syncKeyInCloud = false
     public private(set) var isRotating = false
     public private(set) var isResetting = false
     public private(set) var pendingResolution: PendingResolution?
@@ -117,9 +125,14 @@ import Observation
     @ObservationIgnored private var active: LAContext?
     @ObservationIgnored private let authenticate: @MainActor (LAContext) async throws -> Bool
     @ObservationIgnored private let keyStore: VaultSyncKeyStore
+    @ObservationIgnored private let cloudKeyStore: VaultCloudKeyStore
 
-    public init(keyStore: VaultSyncKeyStore = VaultSyncKeyStore()) {
+    public init(
+        keyStore: VaultSyncKeyStore = VaultSyncKeyStore(),
+        cloudKeyStore: VaultCloudKeyStore = VaultCloudKeyStore()
+    ) {
         self.keyStore = keyStore
+        self.cloudKeyStore = cloudKeyStore
         authenticate = { context in
             try await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: context.localizedReason)
         }
@@ -127,9 +140,11 @@ import Observation
 
     init(
         keyStore: VaultSyncKeyStore = VaultSyncKeyStore(),
+        cloudKeyStore: VaultCloudKeyStore = VaultCloudKeyStore(),
         authenticate: @escaping @MainActor (LAContext) async throws -> Bool
     ) {
         self.keyStore = keyStore
+        self.cloudKeyStore = cloudKeyStore
         self.authenticate = authenticate
     }
 
@@ -149,6 +164,8 @@ import Observation
         needsKey = false
         hasRememberedKey = false
         rememberKey = false
+        hasCloudKey = false
+        syncKeyInCloud = false
         recovery = nil
         previousRecoveryKey = nil
         nextRecovery = nil
@@ -171,6 +188,21 @@ import Observation
         } else {
             keyStore.forget(for: paired.target, vault: key.vault)
             hasRememberedKey = false
+        }
+    }
+
+    public func setSyncKeyInCloud(_ enabled: Bool) {
+        syncKeyInCloud = enabled
+        guard let key else { return }
+        if enabled {
+            if cloudKeyStore.save(key) {
+                hasCloudKey = true
+            } else {
+                syncKeyInCloud = false
+            }
+        } else {
+            cloudKeyStore.forget(vault: key.vault)
+            hasCloudKey = false
         }
     }
 
@@ -208,7 +240,7 @@ import Observation
 
     public func run(
         api: any LifeAPI, logins: SavedLogins, cards: SavedCards?, current: () -> PairedLife?,
-        entry: String? = nil, action: Action? = nil, useRemembered: Bool = false
+        keySource: KeySource? = nil, action: Action? = nil
     ) async {
         guard !busy, pendingWrite == nil else { return }
         guard let paired = current(), pairing == nil || paired == pairing else {
@@ -225,43 +257,79 @@ import Observation
         do {
             try await authenticateSession(context, paired: paired, current: current)
             let host = try await readHost(session, check: check)
-            if useRemembered, let host {
-                switch await keyStore.read(for: paired.target, vault: host.vault, reason: "Open your Vault sync key") {
-                case .read(let loaded):
-                    try check()
-                    key = loaded
-                    hasRememberedKey = true
-                    rememberKey = true
-                case .gone:
-                    try check()
-                    hasRememberedKey = false
-                    rememberKey = false
-                    needsKey = true
-                    failure = "Your remembered key was removed because biometrics changed. Enter your recovery key."
-                    return
-                case .cancelled: throw VaultSyncError.authentication
+            switch keySource {
+            case .remembered:
+                if let host {
+                    switch await keyStore.read(
+                        for: paired.target, vault: host.vault, reason: "Open your Vault sync key")
+                    {
+                    case .read(let loaded):
+                        try check()
+                        key = loaded
+                        hasRememberedKey = true
+                        rememberKey = true
+                    case .gone:
+                        try check()
+                        hasRememberedKey = false
+                        rememberKey = false
+                        needsKey = true
+                        failure = "Your remembered key was removed because biometrics changed. Enter your recovery key."
+                        return
+                    case .cancelled: throw VaultSyncError.authentication
+                    }
                 }
-            } else if let entry {
+            case .cloud:
+                if let host {
+                    switch cloudKeyStore.read(for: host.vault) {
+                    case .read(let loaded):
+                        try check()
+                        key = loaded
+                        hasCloudKey = true
+                        syncKeyInCloud = true
+                    case .gone:
+                        try check()
+                        hasCloudKey = false
+                        syncKeyInCloud = false
+                        needsKey = true
+                        failure = "Your recovery key isn’t available in iCloud Keychain. Enter your recovery key."
+                        return
+                    }
+                }
+            case .manual(let entry):
                 let parsed = try VaultItemsKey(entry)
                 guard recovery == nil || recovery == entry, host != nil || recovery != nil else {
                     throw VaultSyncError.key
                 }
                 key = parsed
+            case nil: break
             }
             guard let key else {
                 reviewedSnapshot = host
                 needsKey = true
                 hasRememberedKey = host.flatMap { keyStore.presence(for: paired.target, vault: $0.vault) } == true
+                hasCloudKey = host.flatMap { cloudKeyStore.presence(for: $0.vault) } == true
                 recovery = host == nil ? VaultItemsKey(version: .v2).recovery : nil
                 return
             }
             // Authenticate and validate every remote record (including deletion markers) before filtering for display.
             let allLive = try key.open(host)
             keyVersion = key.version == .v2 ? "v2" : "v1"
-            if entry != nil && rememberKey && keyStore.canRemember {
+            if case .manual = keySource, rememberKey && keyStore.canRemember {
                 hasRememberedKey = keyStore.save(key, for: paired.target)
             } else if let host {
                 hasRememberedKey = keyStore.presence(for: paired.target, vault: host.vault) == true
+            }
+            if case .manual = keySource, syncKeyInCloud {
+                if cloudKeyStore.save(key) {
+                    hasCloudKey = true
+                } else {
+                    hasCloudKey = false
+                    syncKeyInCloud = false
+                }
+            } else {
+                let cloudPresent = cloudKeyStore.presence(for: key.vault) == true
+                hasCloudKey = cloudPresent
+                syncKeyInCloud = cloudPresent
             }
             needsKey = false
             recovery = nil
@@ -336,7 +404,7 @@ import Observation
             case VaultSyncError.key:
                 key = nil
                 keyVersion = nil
-                if let recovery, entry == recovery { self.recovery = nil }
+                if let recovery, case .manual(let entry) = keySource, entry == recovery { self.recovery = nil }
                 needsKey = true
                 failure = "That key doesn’t match. Check every character and try again."
             case VaultSyncError.authentication: failure = "Unlock your device to sync. Try again."
@@ -587,6 +655,20 @@ import Observation
             hasRememberedKey = keyStore.save(winningKey, for: paired.target)
         } else {
             hasRememberedKey = keyStore.presence(for: paired.target, vault: winningKey.vault) == true
+        }
+        // Save the new cloud key before deleting the replaced vault's key so an interruption never orphans the new vault.
+        if syncKeyInCloud {
+            if cloudKeyStore.save(winningKey) {
+                hasCloudKey = true
+            } else {
+                hasCloudKey = false
+                syncKeyInCloud = false
+            }
+        } else {
+            hasCloudKey = cloudKeyStore.presence(for: winningKey.vault) == true
+        }
+        if write.forgetsReplacedKey, let replacedVault = write.expected?.vault, replacedVault != winningKey.vault {
+            cloudKeyStore.forget(vault: replacedVault)
         }
     }
 

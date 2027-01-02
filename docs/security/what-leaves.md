@@ -161,6 +161,15 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   Preparing a Mac to move does not copy a key to iCloud. On arrival, Life can ask macOS for existing synced keys
   without requesting a separate Touch ID or password check. Access depends on macOS and the signed app’s permissions.
   The owner can enter the recovery key manually.
+- To his iCloud Keychain, end-to-end encrypted by Apple, from his iPhone or Mac app (`VaultCloudKeyStore`,
+  `VaultSyncSection`), only if he turns on **Sync key in iCloud Keychain** in **Your Vault** (off by default): the
+  Vault sync recovery key alone, indexed by its vault ID, never saved logins, payment cards, computer passwords or
+  connection keys. Reading the key on any Apple device requires device authentication (Face ID, Touch ID or passcode)
+  and happens only when he chooses to unlock from iCloud Keychain. Rotating or resetting his Vault updates or removes
+  the replaced vault's key once confirmed; unpairing a device leaves it in iCloud Keychain so another Apple device can
+  still restore. Off: turning the switch off in Life deletes the key from iCloud Keychain across his Apple devices;
+  turning iCloud Keychain off in Apple Settings keeps it local on that device. Android has no iCloud Keychain and keeps
+  local device-authenticated retention and manual key entry.
 - To the sign-in page of his AI account's provider or of Google, from his phone, when he taps Sign in there (his "Yes, to
   all" of 23 Dec 2026): his computer starts the sign-in and hands the phone app alone, over the Mac link alone, the
   page's URL (`host/http/computer-sign-in-routes.ts`); the page opens in iOS's sign-in sheet

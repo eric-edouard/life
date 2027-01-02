@@ -57,7 +57,7 @@ Manage logins and payment cards in **Settings**, **Security**, **Your Vault**:
 
 ## Sync through your computer
 
-Open **Your Vault** on a paired device. Start sync. Write down the recovery key or save it on another device before leaving the screen. Enter it on each new device. Where available, you can have the device remember it and unlock it with device authentication. This key is separate from the one for **Codes and passwords**.
+Open **Your Vault** on a paired device. Start sync. Write down the recovery key or save it on another device before leaving the screen. Enter it on each new device. Where available, you can have the device remember it and unlock it with device authentication. On iPhone and Mac, you can also turn on **Sync key in iCloud Keychain** (off by default) so another Apple device can unlock your Vault recovery key with Face ID, Touch ID or your passcode without retyping it. This key is separate from the one for **Codes and passwords**.
 
 On a new phone, if your computer already keeps copies, the logins step of setup offers **Sync from your computer**.
 
