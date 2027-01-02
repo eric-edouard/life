@@ -48,23 +48,22 @@ const NOWHERE = "/var/empty";
 type Source = keyof typeof PICTURE_PDF_SOURCES;
 
 /** A static library each, without its tools and tests. */
-const LIBRARIES: Partial<Record<Source, readonly string[]>> = {
-  freetype: [
-    ...["HARFBUZZ", "BROTLI", "BZIP2", "PNG", "HVF"].map(
+const LIBRARIES: [Source, string[]][] = [
+  ["jpeg", ["-DENABLE_SHARED=OFF", "-DWITH_TURBOJPEG=OFF"]],
+  ["openjpeg", ["-DBUILD_CODEC=OFF"]],
+  ["png", ["-DPNG_SHARED=OFF", "-DPNG_TESTS=OFF", "-DPNG_FRAMEWORK=OFF"]],
+  [
+    "freetype",
+    ["HARFBUZZ", "BROTLI", "BZIP2", "PNG", "HVF"].map(
       (part) => `-DFT_DISABLE_${part}=ON`
     ),
   ],
-  jpeg: ["-DENABLE_SHARED=OFF", "-DWITH_TURBOJPEG=OFF"],
-  openjpeg: ["-DBUILD_CODEC=OFF"],
-  png: ["-DPNG_SHARED=OFF", "-DPNG_TESTS=OFF", "-DPNG_FRAMEWORK=OFF"],
-  // The Mac's `magick` alone.
-  ...(!WINDOWS && {
-    webp: [
-      ...["ANIM_UTILS", "CWEBP", "DWEBP", "GIF2WEBP", "IMG2WEBP"],
-      ...["VWEBP", "WEBPINFO", "WEBPMUX", "EXTRAS"],
-    ].map((part) => `-DWEBP_BUILD_${part}=OFF`),
-  }),
-};
+];
+/** The Mac's `magick` alone uses it. */
+const WEBP_OPTIONS = [
+  ...["ANIM_UTILS", "CWEBP", "DWEBP", "GIF2WEBP", "IMG2WEBP"],
+  ...["VWEBP", "WEBPINFO", "WEBPMUX", "EXTRAS"],
+].map((part) => `-DWEBP_BUILD_${part}=OFF`);
 const ZLIB_OPTIONS = ["-DZLIB_BUILD_SHARED=OFF", "-DZLIB_BUILD_TESTING=OFF"];
 
 const CMAKE_OPTIONS = [
@@ -121,12 +120,13 @@ const IMAGEMAGICK_OPTIONS = [
   `--prefix=${NOWHERE}`,
 ].map((option) => (option.startsWith("--") ? option : `--without-${option}`));
 
-/** The sources this system's programs are made of, `magick`'s own included. */
-const SOURCES = (Object.keys(PICTURE_PDF_SOURCES) as Source[]).filter((name) =>
-  WINDOWS
-    ? !["fontconfig", "imagemagick", "webp"].includes(name)
-    : name !== "zlib"
-);
+/** The sources this system's programs are made of. Windows' `magick` comes built. */
+const SOURCES: Source[] = [
+  ...["poppler", "popplerData", "freetype", "jpeg", "openjpeg", "png"] as const,
+  ...(WINDOWS
+    ? (["zlib"] as const)
+    : (["fontconfig", "imagemagick", "webp"] as const)),
+];
 
 const LICENSE_FILE = /^(?:copying|licen[cs]e|notice|readme\.ijg|ftl)/iu;
 
@@ -173,8 +173,6 @@ const buildEnv = (bin: string, work: string) =>
           ...["PROCESSOR_ARCHITECTURE", "NUMBER_OF_PROCESSORS"],
         ],
         {
-          // The compiler's own variable: files of one library at once, where CMake alone builds them in turn.
-          CL: "/MP",
           LOCALAPPDATA: work,
           PATH: [
             bin,
@@ -271,7 +269,7 @@ async function builtPicturePdfTools(
     "sha256",
     JSON.stringify([
       SOURCES.map((name) => PICTURE_PDF_SOURCES[name]),
-      [LIBRARIES, ZLIB_OPTIONS, CMAKE_OPTIONS, POPPLER_OPTIONS],
+      [LIBRARIES, WEBP_OPTIONS, ZLIB_OPTIONS, CMAKE_OPTIONS, POPPLER_OPTIONS],
       [FONTCONFIG_OPTIONS, IMAGEMAGICK_OPTIONS],
       await Promise.all(
         [POPPLER_PATCH, POLICY, BUILD_TOOLS].map((f) => readFile(f, "utf8"))
@@ -368,11 +366,12 @@ async function builtPicturePdfTools(
       cwd: join(src, "poppler"),
       env: { ...process.env, GIT_CEILING_DIRECTORIES: src },
     });
-    for (const [name, options] of Object.entries(LIBRARIES)) {
-      await cmake(name as Source, options, ["install"]);
+    for (const [name, options] of LIBRARIES) {
+      await cmake(name, options, ["install"]);
     }
     const programs: string[] = [];
     if (!WINDOWS) {
+      await cmake("webp", WEBP_OPTIONS, ["install"]);
       programs.push(await buildMacPictures(src, installed, run));
     }
     const poppler = await cmake("poppler", POPPLER_OPTIONS, PDF_PROGRAMS);

@@ -38,25 +38,13 @@ for (const { ref, repo } of pins.values()) {
   );
 }
 
-/** Each part's number on release-monitoring.org. */
-const MONITORED: Record<keyof typeof PICTURE_PDF_SOURCES, number> = {
-  fontconfig: 827,
-  freetype: 854,
-  imagemagick: 328_484,
-  jpeg: 1648,
-  openjpeg: 2550,
-  png: 1705,
-  poppler: 3686,
-  popplerData: 3687,
-  webp: 1761,
-  zlib: 5303,
-};
 const Versions = z.object({ stable_versions: z.array(z.string()) });
 
-for (const [name, { version }] of Object.entries(PICTURE_PDF_SOURCES)) {
-  const id = MONITORED[name as keyof typeof PICTURE_PDF_SOURCES];
+for (const [name, { monitored, version }] of Object.entries(
+  PICTURE_PDF_SOURCES
+)) {
   const response = await fetch(
-    `https://release-monitoring.org/api/v2/versions/?project_id=${id}`,
+    `https://release-monitoring.org/api/v2/versions/?project_id=${monitored}`,
     { signal: AbortSignal.timeout(30_000) }
   );
   const { stable_versions: newestFirst } = Versions.parse(
