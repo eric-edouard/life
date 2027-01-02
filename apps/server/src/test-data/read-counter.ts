@@ -13,7 +13,9 @@ export interface ReadCount {
 }
 
 const db = Database.prototype;
-const original = { parse: JSON.parse, prepare: db.prepare, query: db.query };
+const originalParse = JSON.parse;
+const originalPrepare: unknown = Reflect.get(db, "prepare");
+const originalQuery: unknown = Reflect.get(db, "query");
 const STEPS = ["all", "values", "get"] as const;
 
 /** Rows stepped from statements whose SQL reads `table` (a whole word). */
@@ -25,14 +27,15 @@ export const rowsFrom = (count: ReadCount, table: string) =>
 export async function countReads(run: () => unknown): Promise<ReadCount> {
   const count: ReadCount = { decoded: 0, statements: [] };
   const restore = () => {
-    JSON.parse = original.parse;
-    Object.assign(db, { prepare: original.prepare, query: original.query });
+    JSON.parse = originalParse;
+    Reflect.set(db, "prepare", originalPrepare);
+    Reflect.set(db, "query", originalQuery);
   };
-  JSON.parse = ((...a: Parameters<typeof JSON.parse>): unknown => {
+  JSON.parse = (...a: Parameters<typeof JSON.parse>): unknown => {
     count.decoded += 1;
-    const out: unknown = original.parse(...a);
+    const out: unknown = originalParse(...a);
     return out;
-  }) as typeof JSON.parse;
+  };
   const counted = new WeakSet<object>();
   const wrap = <S extends object>(s: S, sql: string): S => {
     if (!counted.has(s)) {
@@ -52,12 +55,36 @@ export async function countReads(run: () => unknown): Promise<ReadCount> {
     }
     return s;
   };
-  db.prepare = function countedPrepare(this: Database, sql, ...rest) {
-    return wrap(original.prepare.call(this, sql, ...rest), sql);
-  } as typeof db.prepare;
-  db.query = function countedQuery(this: Database, sql, ...rest) {
-    return wrap(original.query.call(this, sql, ...rest), sql);
-  } as typeof db.query;
+  Reflect.set(
+    db,
+    "prepare",
+    function countedPrepare(
+      this: Database,
+      sql: string,
+      ...rest: unknown[]
+    ): unknown {
+      const stmt: unknown =
+        typeof originalPrepare === "function"
+          ? Reflect.apply(originalPrepare, this, [sql, ...rest])
+          : undefined;
+      return typeof stmt === "object" && stmt !== null ? wrap(stmt, sql) : stmt;
+    }
+  );
+  Reflect.set(
+    db,
+    "query",
+    function countedQuery(
+      this: Database,
+      sql: string,
+      ...rest: unknown[]
+    ): unknown {
+      const stmt: unknown =
+        typeof originalQuery === "function"
+          ? Reflect.apply(originalQuery, this, [sql, ...rest])
+          : undefined;
+      return typeof stmt === "object" && stmt !== null ? wrap(stmt, sql) : stmt;
+    }
+  );
   try {
     await run();
   } finally {

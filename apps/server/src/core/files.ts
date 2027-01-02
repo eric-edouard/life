@@ -14,6 +14,8 @@ import {
 import { mkdir, mkdtempDisposable, readdir, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
+import { z } from "zod";
+
 /** Each import owns its staging directory on the destination filesystem, including on failure. */
 export async function stageBeside(path: string) {
   const parent = dirname(path);
@@ -111,7 +113,11 @@ export function readJson<T>(path: string): T | undefined {
 }
 /** The same where "never written" and "can't be read" must differ: undefined only when it is missing, else it throws. */
 export function readJsonIfThere<T>(path: string): T | undefined {
-  return isThere(path) ? JSON.parse(readFileSync(path, "utf-8")) : undefined;
+  if (!isThere(path)) {
+    return undefined;
+  }
+  const parsed: unknown = JSON.parse(readFileSync(path, "utf-8"));
+  return z.custom<T>().parse(parsed);
 }
 /** When a file under `dir` last changed, entries named in `skip` aside (ms; 0: no file). */
 export const newestIn = (dir: string, skip: string[] = []): number =>

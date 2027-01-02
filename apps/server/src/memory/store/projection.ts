@@ -2,7 +2,7 @@ import type { Database, SQLQueryBindings } from "bun:sqlite";
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
 import { dirname, join, sep } from "node:path";
 
-import type { z } from "zod";
+import { z } from "zod";
 
 import type { FileCursor } from "../../core/jsonl";
 import { readFolderSince, readLogSince } from "../../core/jsonl";
@@ -424,16 +424,27 @@ export const idsOf = (db: Database, sql: string, ...args: SQLQueryBindings[]) =>
     .all(...args)
     .map((r) => r.id);
 
-/** Parse a single stored `raw_json` column on the hot-path SQLite index read. */
-export const rawRowOf = <T>(raw: string): T => JSON.parse(raw) as T;
+/** Build a hoisted decoder for stored `raw_json` columns on hot-path SQLite index reads. */
+export const rawRowDecoderOf = <T>(): ((raw: string) => T) => {
+  const schema = z.custom<T>();
+  return (raw: string): T => {
+    const parsed: unknown = JSON.parse(raw);
+    return schema.parse(parsed);
+  };
+};
 
 /** The `raw_json` column of `sql`'s rows, each line as it was mirrored. */
 export const rawRowsOf = <T>(
   db: Database,
   sql: string,
   ...args: SQLQueryBindings[]
-) =>
-  db
+): T[] => {
+  const schema = z.custom<T>();
+  return db
     .query<{ raw_json: string }, SQLQueryBindings[]>(sql)
     .all(...args)
-    .map((r) => rawRowOf<T>(r.raw_json));
+    .map((r) => {
+      const parsed: unknown = JSON.parse(r.raw_json);
+      return schema.parse(parsed);
+    });
+};
