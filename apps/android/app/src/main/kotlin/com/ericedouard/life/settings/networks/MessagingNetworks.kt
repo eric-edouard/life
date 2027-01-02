@@ -87,6 +87,17 @@ data class MessagingNetwork(val source: String, val label: String, val reach: Ne
         get() = integration != null && !integration.needsFullDiskAccess &&
             (integration.canReconnectFromPhone == true || integration.canAddFromPhone == true)
 
+    /** Connecting it has his computer install what it needs first. Never said of a reconnect. */
+    val installsFirst: Boolean
+        get() = canSignInHere && integration?.hasStopped == false &&
+            (integration.canAddFromPhone == true || integration.isHomeserverMissing == true)
+
+    /** What Connect does, said before his tap starts it (the iPhone's `NetworkSignInStage`). Null for a reconnect. */
+    val beforeConnect: String?
+        get() = if (!canSignInHere || integration?.hasStopped != false) null else listOfNotNull(
+            "Life can then read your $label chats, and send what you approve.", INSTALLS_FIRST.takeIf { installsFirst },
+        ).joinToString(" ")
+
     /** Why it stopped or what it waits for, else what Life holds of it. */
     val note: String?
         get() {
@@ -110,6 +121,8 @@ data class MessagingNetwork(val source: String, val label: String, val reach: Ne
     }
 
     companion object {
+        const val INSTALLS_FIRST = "Your computer installs what messaging needs first. It can take a few minutes."
+
         /** The networks he has, then those he could sign in to. */
         fun all(reaches: List<NetworkReach>, integrations: List<Integration>?): List<MessagingNetwork> {
             val byNetwork = integrations.orEmpty().filter { it.group == "messaging" && it.network != null }.associateBy { it.network!! }

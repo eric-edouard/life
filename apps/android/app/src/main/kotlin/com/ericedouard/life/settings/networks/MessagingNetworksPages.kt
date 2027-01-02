@@ -36,7 +36,7 @@ import com.ericedouard.life.settings.openSettings
 import com.ericedouard.life.settings.parts
 import com.ericedouard.life.settings.with
 
-private val App.messagingNetworks get() = MessagingNetwork.all(store.networks.reaches.orEmpty(), store.settingsModel.integrations)
+internal val App.messagingNetworks get() = MessagingNetwork.all(store.networks.reaches.orEmpty(), store.settingsModel.integrations)
 
 @Composable
 private fun ReadNetworks(app: App) {
@@ -122,6 +122,7 @@ data class MessagingNetworkPage(val source: String, val label: String) : Setting
             if (pin != null) {
                 Pill("Show sign-in PIN", primary = true, Modifier.inset.padding(vertical = 4.dp)) { app.openRef(pin) }
             } else if (network.canSignInHere) {
+                network.beforeConnect?.let { Said(it, isLarge = true) }
                 Pill(if (network.integration?.hasStopped == true) "Reconnect" else "Connect", primary = true, Modifier.inset.padding(vertical = 4.dp)) {
                     app.openSettings(SettingsOpening(listOf(SettingsPath.ReconnectNetwork(source, label))))
                 }

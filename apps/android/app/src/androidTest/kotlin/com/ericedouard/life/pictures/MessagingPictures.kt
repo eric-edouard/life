@@ -81,13 +81,31 @@ class MessagingPictures : Pictures() {
     }
 
     @Test fun connectFirst() = picture(
-        "chats-connect-first", "Messaging, connecting the first app", "From the empty list to the app's own page, its sign-in one tap away.",
+        "chats-connect-first", "Messaging, connecting the first app", "From the empty list to the app's own page: what Connect does and how long it takes, said above it.", Light, Dark, LargeText,
         life = { life(MadeUpLife.fixture("read_chat_list_no_source")!!, "read_integrations" to OFFERED) },
     ) {
         tap("Messaging")
         tap("Choose an app")
         tap("LINE")
+        see("Life can then read your LINE chats, and send what you approve. Your computer installs what messaging needs first.")
         see("Connect")
+    }
+
+    @Test fun connectStarting() = picture(
+        "chats-connect-starting", "Messaging, the first app starting", "The install line stays while the computer gets ready.", Light, LargeText,
+        life = {
+            MadeUpLife(
+                mapOf("read_life_conversation" to MadeUpDay.thread, "read_chat_list" to MadeUpLife.fixture("read_chat_list_no_source")!!, "read_integrations" to OFFERED),
+                onTool = { tool, _ -> if (tool == "reconnect_messaging_network") SystemClock.sleep(MadeUpLife.OLDER_MILLIS); null },
+            )
+        },
+    ) {
+        tap("Messaging")
+        tap("Choose an app")
+        tap("LINE")
+        tap("Connect")
+        see("Starting LINE sign-in")
+        see("Your computer installs what messaging needs first.")
     }
 
     @Test fun outOfReach() = picture("chats-out-of-reach", "Messaging", "The computer went out of reach: the chats read last stay.", life = ::withChats) {
