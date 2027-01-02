@@ -98,6 +98,7 @@ beforeEach(() => {
   zoned = spyOn(zones, "zoneNow").mockImplementation(() => zone);
 });
 afterEach(() => {
+  setSystemTime();
   pushes.mockRestore();
   zoned.mockRestore();
 });

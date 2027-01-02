@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { expect, test } from "bun:test";
+import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -67,10 +67,19 @@ async function expectReread(
   }
 }
 
+const dbs: Database[] = [];
+
+afterEach(() => {
+  while (dbs.length > 0) {
+    dbs.pop()?.close();
+  }
+});
+
 // Compound: a gather's day window and a unit's narrow stored bounds must preserve the same reaction evidence.
 test("reaction-unit-reread-imessage: an older target is present under both read windows", async () => {
   const path = imessageFixture("The workshop opens tomorrow");
   const db = new Database(path);
+  dbs.push(db);
   db.run("alter table message add column associated_message_guid text");
   db.run("update message set date = ? where guid = 'g1'", [
     toAppleNs(new Date(clock().getTime() - 2 * DAY)),
@@ -90,6 +99,7 @@ test("reaction-unit-reread-imessage: an older target is present under both read 
 
 test("reaction-unit-reread-whatsapp: a reaction today on a two-day-old target survives the unit's narrow bounds", async () => {
   const f = whatsappFixture();
+  dbs.push(f.wa);
   const now = clock().getTime();
   f.add(1, "PARENT", 0, "The workshop opens tomorrow", (2 * DAY) / 1000);
   f.wa.run("create table ZWAMESSAGEINFO (ZMESSAGE integer, ZRECEIPTINFO blob)");

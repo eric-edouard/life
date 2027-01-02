@@ -1,4 +1,4 @@
-import { expect, spyOn, test } from "bun:test";
+import { afterEach, expect, setSystemTime, spyOn, test } from "bun:test";
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
@@ -317,9 +317,14 @@ test("Events: `events/poll` and `read_events_since_cursor` are one poll; an unkn
   });
 });
 
+afterEach(() => {
+  setSystemTime();
+});
+
 // 21 Nov 2026: the log promised metadata only, yet kept a call's arguments (his words in `save_owner_words_to_memory`, a card's draft)
 // and a refusal's text (which can quote them).
 test("a call logs who asked, its arguments' names, and what surfaced without its text", async () => {
+  setSystemTime(new Date("2026-12-16T12:00:00Z"));
   const loggedCall = async (name: string, args: object) => {
     await rpc(await token(), "tools/call", { arguments: args, name });
     return linesOf(
@@ -388,6 +393,7 @@ const logged = () =>
     .filter((l) => l.kind === "mcp.call");
 
 test("a refused token, invalid arguments and the SDK's own rejections are logged; a request with no token is not", async () => {
+  setSystemTime(new Date("2026-12-16T12:00:00Z"));
   const last = async (auth: string | null, method: string, params = {}) => {
     await rpc(auth, method, params);
     return logged().at(-1);

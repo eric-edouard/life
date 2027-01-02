@@ -368,6 +368,7 @@ try {
   assert.equal(leftProfiles(), 0);
   process.stdout.write("Isolated browser sessions: passed.\n");
 } finally {
+  await closeBrowserSessions();
   await server.stop(true);
 }
 process.exit(0);

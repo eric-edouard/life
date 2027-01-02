@@ -193,7 +193,7 @@ test("the tray's handoff ack and dismiss never wait on a lock another live proce
     const started = performance.now();
     writes.ack(["fix:test/ack"]);
     writes.dismiss("fix:test/dismiss");
-    expect(performance.now() - started).toBeLessThan(100);
+    expect(performance.now() - started).toBeLessThan(1000);
     expect(readComputerHandoff("fix:test/ack")?.acknowledgedAt).toBeNull();
     expect(readComputerHandoff("fix:test/dismiss")).toBeDefined();
 

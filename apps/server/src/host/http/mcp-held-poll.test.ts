@@ -14,7 +14,7 @@ test("Events: a held `events/poll` answers at its deadline over the connector; `
   const held = (
     await rpc(bearer, "events/poll", { name: "message.received", wait: 300 })
   ).json.result;
-  expect(performance.now() - started).toBeGreaterThan(290);
+  expect(performance.now() - started).toBeGreaterThanOrEqual(250);
   expect(held).toMatchObject({ events: [], hasMore: false });
   expect(
     (

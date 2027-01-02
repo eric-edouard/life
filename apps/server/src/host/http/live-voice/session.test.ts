@@ -39,11 +39,18 @@ function opened(
   const asks: unknown[] = [];
   const sent: string[] = [];
   const sockets: Bun.ServerWebSocket[] = [];
+  const drains: (() => void)[] = [];
+  const flushDrains = () => {
+    for (const done of drains.splice(0)) done();
+  };
   const server = Bun.serve({
     fetch: (req, srv) =>
       srv.upgrade(req) ? undefined : new Response("not ws", { status: 400 }),
     port: 0,
     websocket: {
+      close() {
+        flushDrains();
+      },
       message(ws, raw) {
         const text = String(raw);
         sent.push(text);
@@ -57,6 +64,9 @@ function opened(
         if (provider === "openai") {
           ws.send(JSON.stringify({ type: "session.created" }));
         }
+      },
+      pong() {
+        flushDrains();
       },
     },
   });
@@ -94,13 +104,30 @@ function opened(
     provider === "gemini"
       ? new GeminiLiveSession(params)
       : new OpenAILiveSession(params);
+  const ping = (ws: Bun.ServerWebSocket) =>
+    new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, 250);
+      drains.push(() => {
+        clearTimeout(timer);
+        resolve();
+      });
+      ws.ping();
+    });
+  const isOpen = (ws: Bun.ServerWebSocket | undefined) => ws?.readyState === 1;
   const says = async (...messages: unknown[]): Promise<void> => {
+    const ws = sockets.at(-1);
     for (const message of messages) {
-      sockets
-        .at(-1)
-        ?.send(typeof message === "string" ? message : JSON.stringify(message));
+      ws?.send(typeof message === "string" ? message : JSON.stringify(message));
     }
-    await Bun.sleep(20);
+    if (ws !== undefined && isOpen(ws)) {
+      await ping(ws);
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, 0);
+      });
+      if (isOpen(ws)) await ping(ws);
+    } else {
+      await Bun.sleep(20);
+    }
   };
   return {
     asks,
@@ -267,7 +294,7 @@ describe.each(PROVIDERS)("a %s conversation", (provider) => {
   });
 
   test("closing or cancelling an unconfirmed tool call never dispatches it", async () => {
-    const live = opened(provider, { timings: { askLifeHeardWaitMs: 40 } });
+    const live = opened(provider, { timings: { askLifeHeardWaitMs: 120 } });
     await live.session.start();
     if (provider === "gemini") {
       await live.says(...SAYS_WAIT[provider], ...ask("old"), {
@@ -280,7 +307,7 @@ describe.each(PROVIDERS)("a %s conversation", (provider) => {
       );
       live.session.end();
     }
-    await Bun.sleep(60);
+    await Bun.sleep(160);
     expect(live.asks).toEqual([]);
     live.session.end();
   });
