@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.ericedouard.life.connector.LifeError
+import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -23,6 +24,24 @@ import kotlinx.serialization.json.putJsonArray
     /** `number`: its place, 1 first. It is no name: another goal has it once they move. */
     @Serializable data class Goal(val number: Int, val text: String, val projects: List<String> = emptyList())
 }
+
+/** One part of his profile, on a page of its own. */
+enum class ProfilePart(val title: String) {
+    Called("What Life calls you"), About("Who you are"), Goals("Goals"), MayKeep("What Life may keep"), Languages("Languages");
+
+    /** Its value on About you's row. */
+    fun summary(profile: Profile): String = when (this) {
+        Called -> profile.called
+        About -> profile.about
+        MayKeep -> profile.mayKeep
+        Goals -> profile.goals.size.takeIf { it > 0 }?.let { if (it == 1) "1 goal" else "$it goals" }
+        Languages -> profile.languages.joinToString(transform = ::languageName).ifEmpty { null }
+    } ?: Setting.NOT_SET
+}
+
+/** "French" for `fr`; the code itself when this phone has no name for it. */
+internal fun languageName(code: String): String =
+    Locale.forLanguageTag(code).getDisplayName(Locale.ENGLISH).ifEmpty { code }
 
 /** One change of his profile, by his tap or his typed words (`said`): the arguments of `change_directory_entry`, the one
  * writer of his directory. */

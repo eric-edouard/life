@@ -1,6 +1,5 @@
 package com.ericedouard.life.settings
 
-import com.ericedouard.life.settings.privacy.ProfilePart
 import kotlinx.serialization.Serializable
 
 /** One of Settings' eight areas, each with its page (`#5504`). */
