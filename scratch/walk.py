@@ -27,6 +27,10 @@ def see(name,full=False):
             d=tree(a)
             if "not running" not in d and d.strip(): print("== "+a); print(brief(d))
     sys.stdout.flush(); return t
+MODE=open("scratch/mode").read().strip(); LATER=0
+def disk_key():
+    try: return open(os.path.expanduser("~/Library/Application Support/Life/state/backup.key")).read().strip()
+    except OSError: return ""
 def link_of(out): return next((l.strip() for l in out.splitlines() if l.startswith('life://pair?')),'')
 def has(w,app=L): return ax("has",app,w)[0]==0
 def wait(w,secs=30,app=L):
@@ -119,7 +123,7 @@ for turn in range(9):
     else: break
 see("permissions-end",True)
 sh("killall","System Settings")
-last=""; same=0; reopenedScreen=False; seen=[]
+last=""; same=0;  reopenedScreen=False; seen=[]
 RULES=[("Is this you?",["That’s me"]),("Which AI should Life use?",["Set up later"]),("How do you want to start?",["Set up later"]),
  ("Find anything you saw",["Turn it on","Continue","Not now"]),("Use this computer from your phone",["Turn it on","Continue","Not now"]),
  ("What should Life read?",["Continue","Skip for now"]),("How far back should Life read?",["Skip for now","Continue"]),
@@ -144,15 +148,20 @@ for i in range(60):
     if "Keep this key somewhere safe" in t and not SHOWN:
         m=KEY.search(t); say("PAGE recovery key; a key is shown:",bool(m))
         if m:
-            SHOWN=m.group(0); press("Copy"); time.sleep(1); say("Copy gives the same key",sh("pbpaste")[1].strip()==SHOWN); see("key-copied")
+            SHOWN=m.group(0); say("it is the key on this Mac",SHOWN==disk_key()); press("Copy"); time.sleep(1); say("Copy gives the same key",sh("pbpaste")[1].strip()==SHOWN); see("key-copied")
             old=pid(); say("quit on the key page and open again"); sh("osascript","-e",'tell application id "app.life.mac" to quit'); time.sleep(5); say("quit took",pid()!=old,pid())
             sh("killall","Life"); time.sleep(1); sh("open","/Applications/Life.app"); wait("Keep this key somewhere safe",40); t2=see("key-after-reopen"); m2=KEY.search(t2); say("the same key after reopening",bool(m2) and m2.group(0)==SHOWN); continue
     if "Now your phone" in t:
-        say("PAGE pair"); dialogs(); sh("killall","System Settings"); sh("open","-b",L); time.sleep(6); p=OUT+"/qr.png"
+        say("PAGE pair; recovery key page seen before it:",bool(SHOWN),"| a key is on this Mac:",bool(disk_key()))
+        if MODE=="later":
+            LATER+=1; dialogs(); time.sleep(2); press("Pair later"); time.sleep(5); see("after-pair-later",True)
+            if LATER>3: break
+            continue
+        dialogs(); sh("killall","System Settings"); sh("open","-b",L); time.sleep(6); p=OUT+"/qr.png"
         for n in range(6):
             dialogs(); time.sleep(3); sh("screencapture","-x",p); link=link_of(sp.run([AX,"qr",p],capture_output=True,text=True).stdout); say("QR readable on screen",bool(link),"try",n+1)
             if not link: continue
-            r=sp.run(["bun","scratch/pair.ts",link,hashlib.sha256(SHOWN.encode()).hexdigest() if SHOWN else ""],capture_output=True,text=True,timeout=120); say("phone pairs",r.returncode); print(KEY.sub("<a key>",r.stdout[-2500:]+r.stderr[-1500:]),flush=True)
+            r=sp.run(["bun","scratch/pair.ts",link,hashlib.sha256(disk_key().encode()).hexdigest()],capture_output=True,text=True,timeout=120); say("phone pairs",r.returncode); print(KEY.sub("<a key>",r.stdout[-2500:]+r.stderr[-1500:]),flush=True)
             if "paired over" in r.stdout: break
         time.sleep(5); see("after-pair",True)
         if "Unlock this Mac from your phone?" in tree(): continue
@@ -169,6 +178,6 @@ for i in range(60):
         if "[Open Login Items" in t: press("Open Login Items"); time.sleep(6); background(); sh("open","-b",L); time.sleep(4); see("back-from-login-items",True); continue
     if not any(press(b) for b in (rule[1] if rule else ["Continue","Not now","Skip for now","Done"]) if f"off [{b}" not in t and (f"[{b}]" in t or f"[{b} |" in t)): time.sleep(5)
     time.sleep(3)
-see("end",True); say("pages:",seen); say("backup on disk",sh("find",drive,"-maxdepth","3")[1][:600]); say("version",sh("defaults","read","/Applications/Life.app/Contents/Info.plist","CFBundleShortVersionString")[1])
+see("end",True); say("pages:",seen); say("mode",MODE,"| recovery key page seen:",bool(SHOWN)); say("backup on disk",sh("find",drive,"-maxdepth","3")[1][:600]); say("version",sh("defaults","read","/Applications/Life.app/Contents/Info.plist","CFBundleShortVersionString")[1])
 say("helper at the end",sh("sh","-c","launchctl print system/com.ericedouard.life.unlock; pgrep -fl -- --unlock-daemon; grep -o '\"unlockFromPhone\":[a-z ]*' \"$HOME/Library/Application Support/Life/state/settings.json\"")[1][:2500])
 print(sh("sh","-c",'tail -n 25 "$HOME/Library/Application Support/Life/"*/logs/*.log "$HOME/Library/Logs/Life/"*.log 2>/dev/null | tail -120')[1])
