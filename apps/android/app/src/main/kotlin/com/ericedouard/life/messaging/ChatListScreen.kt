@@ -287,13 +287,16 @@ internal fun Notice(title: String, detail: String) = Panel {
 
 /**
  * Done at the computer, seen by the step's sheet or on coming back: what it stopped is read again, once. A step no longer
- * offered stays awaited until its own status says done, and a refresh cut short stays due (the iPhone's `ComputerStepReturn`).
+ * offered stays awaited until his settings say it is done, as its sheet reads it (`ComputerStepStage`: a messaging app's step
+ * is gone once the computer did its part). A refresh cut short stays due (the iPhone's `ComputerStepReturn`).
  */
 @Composable
 internal fun RefreshOnceStepIsDone(source: String, step: MacStep?, view: SettingsView?, isReachable: Boolean, refresh: suspend () -> Unit) {
     var offered by remember(source) { mutableStateOf<String?>(null) }
     LaunchedEffect(source, step?.id) { step?.let { offered = it.id } }
-    val isDone = isReachable && offered?.let { view?.macStep(it)?.status } == MacStep.Status.Done
+    val isDone = isReachable && view != null && offered?.let { id ->
+        view.macStep(id)?.let { it.status == MacStep.Status.Done } ?: id.startsWith("network:")
+    } == true
     LaunchedEffect(source, isDone) {
         if (isDone) {
             refresh()

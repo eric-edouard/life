@@ -9,14 +9,16 @@ public final class ComputerStepReturn {
 
     public init() {}
 
-    /// A step that is no longer offered stays awaited: only its own status says it is done.
+    /// A step that is no longer offered stays awaited: only his settings say it is done.
     public func offer(_ step: String?) {
         if let step { offered = step }
     }
 
+    /// As its own page reads it (`ComputerStepStage`): a messaging app's step is gone once the computer did its part.
     public func isDone(in settings: SettingsView?) -> Bool {
-        guard let offered else { return false }
-        return settings?.macStep(offered)?.status == .done
+        guard let offered, let settings else { return false }
+        guard let step = settings.macStep(offered) else { return offered.hasPrefix("network:") }
+        return step.status == .done
     }
 
     /// Cut short (he left, or Life went out of reach), it stays due for when he is back.
