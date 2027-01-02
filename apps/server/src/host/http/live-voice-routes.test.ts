@@ -166,7 +166,7 @@ async function answered(io: LiveVoiceIO, text: string): Promise<void> {
     }
     case "TIMED_ASK": {
       io.report({ kind: "timing", phase: "speech-stopped" });
-      const result = await ask("Which desk?", "Find the desk.");
+      const result = await ask("Which floor?", "Find the floor.");
       io.report({ kind: "timing", phase: "audio-started" });
       said(String(result));
       return;
