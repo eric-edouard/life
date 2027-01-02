@@ -240,7 +240,9 @@ if (
 ) {
   const app = appMachineDir(PLATFORM, process.env, homedir());
   if (isStorageConverting(app)) {
-    console.error("Life is encrypting its files. Try again in a few minutes.");
+    process.stderr.write(
+      "Life is encrypting its files. Try again in a few minutes.\n"
+    );
     process.exit(1);
   }
   // As `Helper.swift` sets them; the path may be a link the owner made to the helper.
