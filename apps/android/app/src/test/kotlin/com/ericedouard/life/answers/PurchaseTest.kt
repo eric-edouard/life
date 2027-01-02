@@ -11,7 +11,7 @@ import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.home.HomeGlance
 import com.ericedouard.life.signin.PaymentCard
 import com.ericedouard.life.thread.parseThread
-import com.ericedouard.life.watch.WatchSnapshotBuilder
+import com.ericedouard.life.watchrelay.WatchSnapshotBuilder
 import java.net.SocketTimeoutException
 import java.time.Instant
 import kotlinx.coroutines.CompletableDeferred
