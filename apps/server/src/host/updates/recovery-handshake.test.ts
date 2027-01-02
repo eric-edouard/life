@@ -529,10 +529,11 @@ describe("host-update-status failure ledger monotonicity and check gating", () =
     const write = (payload: Record<string, unknown>) =>
       writeFileSync(join(dir, "status.json"), JSON.stringify(payload));
 
-    expect(requestHostUpdate(dir, now, false)).toEqual({
-      error: "Update checks are turned off on this computer.",
+    expect(requestHostUpdate(dir, now, "disabled")).toEqual({
+      error:
+        "Checks for updates are off on this computer. In Life's Settings, open Updates and turn update checks on, then ask again.",
     });
-    expect(requestHostUpdate(dir, now, true)).toEqual({
+    expect(requestHostUpdate(dir, now, "enabled")).toEqual({
       error: "The installed updater is not responding.",
     });
 
@@ -544,13 +545,13 @@ describe("host-update-status failure ledger monotonicity and check gating", () =
       phase: "updated",
       platform: "mac",
     });
-    expect(requestHostUpdate(dir, now, true)).toEqual({
+    expect(requestHostUpdate(dir, now, "enabled")).toEqual({
       error: "Life is finishing the last update. Ask again in a minute.",
     });
 
     // `manual` and active phases refuse.
     write({ at: now, current: "0.14.0", phase: "manual", platform: "mac" });
-    expect(requestHostUpdate(dir, now, true)).toEqual({
+    expect(requestHostUpdate(dir, now, "enabled")).toEqual({
       error: "Recovery needs attention on this computer.",
     });
     write({
@@ -559,7 +560,7 @@ describe("host-update-status failure ledger monotonicity and check gating", () =
       phase: "downloading",
       platform: "mac",
     });
-    expect(requestHostUpdate(dir, now, true)).toEqual({
+    expect(requestHostUpdate(dir, now, "enabled")).toEqual({
       error: "An update is already in progress.",
     });
 
@@ -571,7 +572,7 @@ describe("host-update-status failure ledger monotonicity and check gating", () =
       platform: "mac",
       target: "0.15.0",
     });
-    expect(requestHostUpdate(dir, now, true)).toEqual({
+    expect(requestHostUpdate(dir, now, "enabled")).toEqual({
       confirmOn: "computer",
       state: "check_queued",
     });
@@ -586,7 +587,7 @@ describe("host-update-status failure ledger monotonicity and check gating", () =
       platform: "windows",
       target: "0.15.0",
     });
-    expect(requestHostUpdate(dir, now, true)).toEqual({
+    expect(requestHostUpdate(dir, now, "enabled")).toEqual({
       confirmOn: "phone or computer",
       state: "check_queued",
     });
