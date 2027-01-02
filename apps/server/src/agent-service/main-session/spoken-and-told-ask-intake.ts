@@ -526,20 +526,21 @@ export async function receiveSpokenAndForwardedOwnerAsks(
     ...cursor.waiting.flatMap((id) => readLedgerAskById(id) ?? []),
     ...rows.flatMap((a) => (a && isSpokenOrForwardedOwnerAsk(a) ? [a] : [])),
   ];
+  const pending = (a: LedgerEntry) => {
+    const dropped =
+      toldToOf(a) === undefined && askEntryOf(db, a.id) === null
+        ? droppedOf(db, a)
+        : undefined;
+    if (dropped) {
+      // Told once, as the tick drops it: spoken health owes it no entry.
+      log("spoken.dropped", { askId: a.id, ...dropped });
+      return false;
+    }
+    return !isSettled(db, a);
+  };
   // A paused service may see both the initial low-confidence wake and its confirmation together.
   const all = [...new Map(candidates.map((a) => [a.id, a])).values()].filter(
-    (a) => {
-      const dropped =
-        toldToOf(a) === undefined && askEntryOf(db, a.id) === null
-          ? droppedOf(db, a)
-          : undefined;
-      if (dropped) {
-        // Told once, as the tick drops it: spoken health owes it no entry. Dropped is settled.
-        log("spoken.dropped", { askId: a.id, ...dropped });
-        return false;
-      }
-      return !isSettled(db, a);
-    }
+    pending
   );
   // Keep the order of the wakes. Only a voice refusal needs the check, at most once per batch.
   let checked: Awaited<ReturnType<typeof readOwnerVoiceState>> | undefined;
@@ -551,7 +552,7 @@ export async function receiveSpokenAndForwardedOwnerAsks(
       why = spokenRejectionOf(a);
     }
     // A cancellation or a newer tap during the read owns that wake.
-    if (checked && isSettled(db, a)) continue;
+    if (checked && !pending(a)) continue;
     if (why !== CHECK_VOICE) {
       askSpoken(agentService, a, why);
       continue;

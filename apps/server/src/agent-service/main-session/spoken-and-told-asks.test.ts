@@ -488,8 +488,18 @@ test("cancelling while a voice profile check is pending suppresses the refusal",
     );
     return { state: "needed" };
   });
-  await d.receive();
-  await d.receive();
+  const logged = spyOn(lifeLog, "log");
+  try {
+    await d.receive();
+    await d.receive();
+    expect(
+      logged.mock.calls.filter(
+        ([name, data]) => name === "spoken.dropped" && data?.askId === id
+      )
+    ).toHaveLength(1);
+  } finally {
+    logged.mockRestore();
+  }
   expect(check.spy).toHaveBeenCalledTimes(1);
   expect(d.entryOf(id)).toBeNull();
   expect(d.s.fake.said).toEqual([]);
