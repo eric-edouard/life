@@ -725,9 +725,10 @@ class Chats(
     }
 }
 
-/** It surely went, or surely did not: nothing was asked, or Life ended it so. In part, or with no word of its end, it is neither. */
+/** It surely went, or surely did not: nothing was asked, no try left this phone, or Life ended it so. In part, or with no
+ * word of its end, it is neither. Each forward asks a card of its own, so no earlier tap of it can be lost. */
 internal val ChatAnswerEnd.isForwardSettled: Boolean
-    get() = this !is ChatAnswerEnd.Answered || when (DraftDelivery.of(state, isTapMayBeLost = true)) {
+    get() = this !is ChatAnswerEnd.Answered || when (DraftDelivery.of(state)) {
         DraftDelivery.Sent -> true
         DraftDelivery.NotSent -> state is ActionState.Failed
         else -> false

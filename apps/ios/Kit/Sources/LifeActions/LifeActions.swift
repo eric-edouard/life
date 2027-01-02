@@ -71,7 +71,12 @@ public struct LifeActions: Sendable {
     /// How `error` ends a tap: after an earlier try of it was cut off, a refusal never says that one did not run.
     private static func ended(_ error: MCPError, after dropped: MCPError) -> ActionFailure {
         var failure = ActionFailure(error)
-        if dropped == .streamDropped, !failure.isSameTap { failure.mayHaveHappened = true }
+        guard dropped == .streamDropped else { return failure }
+        if !failure.isSameTap {
+            failure.mayHaveHappened = true
+        } else if !failure.mayHaveHappened {
+            failure.kind = dropped.kind
+        }
         return failure
     }
 
