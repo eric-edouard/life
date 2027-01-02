@@ -17,7 +17,11 @@ The owner, 2 Jan 2027: "We need to RELAX the redactor rules it's not the first t
 3. **What he sees:** his phone and Mac app get a card's chat lines as his chat has them, read again by id (`withOwnChatWords`, the paired phone or Mac app alone). Deletions and cuts apply. Never an agent, a ChatGPT or Claude connector, the live voice provider, or a payment card, whose details need evidence. Nothing stored changes, and cards already sent show right.
 4. No setting, no migration, no reprocessing. Recent units are rebuilt by the normal nightly.
 
-5. **What a label assigns is the value**, however ordinary it looks ("Password is spring", "Password: My-Blue-House!"). One word after a colon is always it. A sentence passes only when it reads on as one. Codes of letters and digits go whole, and a recovery phrase goes under a bare heading too.
+5. **What a label assigns is the value**, however ordinary it looks. The shapes, each a matrix in `redact.test.ts` (`redact-shapes`) with the sentences that must stay beside it:
+   - After a colon: always the value, unless two words or more point elsewhere ("see the mail") or five open with a determiner. After a verb: the value, unless a plain word in small letters says something of it ("is expired", "is case sensitive"), or it points elsewhere or opens with a determiner. An adverb before it is skipped.
+   - A code: letters and digits whole, right before its label or after it, in text and speech.
+   - A recovery phrase: every line of 3 to 8 letter words under its heading, whatever the line breaks, numbers and capitals, and any run of twelve in a text that names one.
+   - A card: its check digit at 14, 15 or 16 digits, whatever its spacing and what stands beside it.
 
 Accepted loss: a password that is a plain word with no assignment ("use tulip as the password") passes. Whole-line removal was the only thing that caught it, and is what he asked to end.
 

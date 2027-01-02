@@ -20,30 +20,31 @@ export const REMOVED_MARK =
   /\[(?:(?:secret|key block|IBAN|number) removed|line removed: looked like a secret)\]/;
 
 const PASSWORD =
-  /(?<![\p{L}\p{N}])(?:password|passwd|passcode|passphrase|mot de passe|mdp|(?:seed|recovery|mnemonic)[ _-]phrase|phrase (?:de (?:récupération|secours)|secrète)|private[ _-]?key|recovery[ _-]?key|api[ _-]?key|(?:(?:access|auth|refresh)[ _-]?)?token|client[ _-]?secret|secret[ _-]?key|wi-?fi key|clé wi-?fi)(?![\p{L}\p{N}])/iu;
+  /(?<![\p{L}\p{N}])(?:passwords?|passwd|pwd|passcode|passphrase|mots? de passe|mdp|(?:seed|recovery|mnemonic)[ _-]phrase|phrase (?:de (?:récupération|secours)|secrète)|private[ _-]?key|recovery[ _-]?key|api[ _-]?key|(?:(?:access|auth|refresh)[ _-]?)?token|client[ _-]?secret|secret[ _-]?key|wi-?fi key|clé wi-?fi)(?![\p{L}\p{N}])/iu;
 const CODE =
-  /(?<![\p{L}\p{N}])(?:pin|otp|passcode|cvv|cvc|digicode|code secret|safe combination|(?:2fa|door|gate|entry|access|building|wi-?fi|verification|confirmation|security|login|sign[ -]in|one[ -]time|authentication) code|code (?:d['’]accès|de la porte|du coffre|wi-?fi|de vérification|de confirmation|de sécurité))(?![\p{L}\p{N}])/iu;
+  /(?<![\p{L}\p{N}])(?:pin(?: code)?|otp|passcode|cvv|cvc|digicode|code secret|safe combination|(?:2fa|door|gate|entry|access|building|wi-?fi|verification|confirmation|security|login|sign[ -]in|one[ -]time|authentication) code|code (?:d['’]accès|de la porte|du coffre|wi-?fi|de vérification|de confirmation|de sécurité))(?![\p{L}\p{N}])/iu;
 const VERIFICATION =
   /\b(?:(?:verification|confirmation|security|login|sign[ -]in|one[ -]time|authentication) code|code de (?:vérification|confirmation|sécurité)|otp|2fa code)\b/i;
 const PHRASE =
   /(?:\b|_)(?:seed|recovery|mnemonic)[ _-]phrase\b|\bphrase (?:de (?:récupération|secours)|secrète)(?!\p{L})/iu;
 /** A line that is a recovery phrase's heading and nothing else, its words on the lines after it. */
 const PHRASE_HEADING = new RegExp(
-  `^[^\\p{L}]*(?:(?:my|your|the|our|wallet|backup|ma|votre|la)[ \\t]+){0,2}(?:${PHRASE.source})[^\\p{L}]*$`,
+  `^[^\\p{L}]*(?:(?:my|your|the|our|wallet|backup|ma|votre|la)[ \\t]+){0,2}(?:${PHRASE.source})(?:[ \\t]*\\([^()]{0,40}\\)|[ \\t]+(?:for|of|du|de|pour)[ \\t][^.!?,]{0,40})?[^\\p{L}]*$`,
   "iu"
 );
-/** Words of a recovery phrase on a line: three or more, or one, numbered or not. */
-const WORD_LIST =
-  /^(?:\p{Ll}+(?:[ \t]+\p{Ll}+){2,}|(?:\d{1,2}[.):]?[ \t]*)?\p{Ll}{3,8})$/u;
+/** A line of a recovery phrase: nothing but its words, each 3 to 8 letters, numbered or not. */
+const PHRASE_LINE =
+  /^(?:\d{1,2}[.):]?[ \t]*)?\p{L}{3,8}(?:[ \t,]+(?:\d{1,2}[.):]?[ \t]*)?\p{L}{3,8})*$/u;
+const WORD_LIST = /^[a-z]+(?:[ \t]+[a-z]+){2,}$/;
 /** Twelve words or more with none of a sentence's short words or punctuation, in a text that names a recovery phrase. */
 const PHRASE_WORDS =
-  /(?<![\p{L}\p{N}])(?:\p{Ll}{3,8}[ \t,]+){11,}\p{Ll}{3,8}(?![\p{L}\p{N}])/gu;
+  /(?<![\p{L}\p{N}])(?:\p{L}{3,8}[ \t,]+){11,}\p{L}{3,8}(?![\p{L}\p{N}])/gu;
 const CODE_LINE = /^[\t\p{Zs}]*(?:\d[\t\p{Zs}-]?){4,8}[\t\p{Zs}]*\r?$/u;
 const BARE_ASSIGNMENT = /[:=：][\t\p{Zs}]*\r?$/u;
 
 /** What a label is of, before its value: "password for the Wi-Fi", "mot de passe du site", "password (guests)". */
 const LABEL_OF =
-  /(?:[\t\p{Zs}]*\([^()\r\n]{0,30}\)|[\t\p{Zs}]+(?:for|of|to|on|here|below|du|de|des|d['’]|pour|sur|wi-?fi|code|value)(?![\p{L}\p{N}])[^:=：.,!?\r\n]{0,40}?)?/u;
+  /(?:[\t\p{Zs}]*\([^()\r\n]{0,30}\)|[\t\p{Zs}]+(?:for|of|to|on|here|below|du|de|des|d['’]|pour|sur|provisoire|temporaire|actuel|wi-?fi|code|value)(?![\p{L}\p{N}])[^:=：.,!?\r\n]{0,40}?)?/u;
 const ASSIGNED =
   /["']?[\t\p{Zs}]*(?:[:=：]|(?:is|was|est|était|c['’]est)(?![\p{L}\p{N}])(?:[\t\p{Zs}]*[:=：])?)[\t\p{Zs}]*/u;
 /** A label with its assignment, then the value up to the end of its sentence. */
@@ -57,26 +58,48 @@ const CODE_WORD = new RegExp(
   "giu"
 );
 
-// What an ordinary sentence says where a label's value would stand: "your password is expired", "mot de passe : cliquez
-// ici". Each word stands alone (never "My-Blue-House"), and any other is taken for the value, so one no list knows
-// stays hidden. shortcut: a passphrase that opens with one of these words shows.
-const SAYS_NO_VALUE =
-  /^(?:(?:the|a|an|le|la|un|une)\s+)?(?:not|no|never|always|about|going|too|very|now|still|only|also|in|on|at|under|for|from|with|to|what|sent|by|being|required|needed|wrong|incorrect|correct|invalid|valid|expired|expiring|due|reset|changed|updated|saved|stored|safe|secure|weak|strong|different|same|missing|empty|working|available|optional|revoked|encrypted|locked|blocked|disabled|enabled|shared|protected|hidden|lost|forgotten|broken|click|tap|use|see|open|enter|choose|create|please|ask|pas|ne|trop|toujours|encore|dans|sur|pour|avec|bien|requis|obligatoire|nécessaire|erroné|faux|bon|même|expiré|changé|modifié|réinitialisé|enregistré|bloqué|révoqué|désactivé|faible|fort|différent|oublié|invalide|valide|cliquez|clique|utilisez|utilise|voir|saisissez|entrez|demande|demandez)(?=[,;:.!?)…]*(?:\s|$))/iu;
-const LINK_START = /^https?:\/\//i;
-/** A determiner opens a value as often as a sentence ("my blue house"): it takes a sentence's length to tell. */
-const DETERMINED =
-  /^(?:a|an|the|your|my|le|la|les|un|une|ton|ta|votre|mon|ma)(?:\s+\S+){4,}/iu;
+// What an ordinary sentence says where a label's value would stand. Any other word is taken for the value, so one no list
+// knows stays hidden. shortcut: a passphrase that opens with one of these words and reads on like a sentence shows.
+/** A plain word, with one mark after it at most: never "My-Blue-House" nor "Hidden!!". */
+const PLAIN_END = String.raw`(?=[,;:.!?)…]?(?:\s|$))`;
+/** After a verb: what is said of a password or a code. In small letters, as a value may not be ("is Hidden"). */
+const SAID_OF_IT = new RegExp(
+  `^(?:there|here|so|easy|hard|simple|fine|ok|okay|good|ready|done|somewhere|attached|written|below|above|là|ici|facile|not|no|never|always|about|going|too|very|now|still|only|also|being|required|needed|wrong|incorrect|correct|invalid|valid|expired|expiring|due|reset|changed|updated|saved|stored|safe|secure|weak|strong|long|short|different|same|case|missing|empty|working|available|optional|revoked|encrypted|locked|blocked|disabled|enabled|shared|protected|hidden|lost|forgotten|broken|pas|ne|trop|toujours|encore|bien|requis|obligatoire|nécessaire|erroné|faux|bon|même|sensible|expiré|changé|modifié|réinitialisé|enregistré|bloqué|révoqué|désactivé|faible|fort|long|court|différent|oublié|invalide|valide)${PLAIN_END}`,
+  "u"
+);
+/** After a verb or a colon: where it is, or what to do about it. */
+const POINTS_ELSEWHERE = new RegExp(
+  `^(?:in|on|at|under|for|from|with|to|what|sent|by|click|tap|use|see|open|enter|choose|create|please|ask|same|not|dans|sur|pour|avec|même|cliquez|clique|utilisez|utilise|voir|envoyé|saisissez|entrez|demande|demandez)${PLAIN_END}`,
+  "iu"
+);
+const DETERMINER = new RegExp(
+  `^(?:a|an|the|your|my|our|his|her|their|le|la|les|un|une|ton|ta|votre|notre|son|sa|mon|ma)${PLAIN_END}`,
+  "iu"
+);
 /** A state no list names, with the sentence going on after it: "is trying to sign in", "was rotated this morning". */
 const STATE =
-  /^(?:\p{L}{2,}(?:ed|ing)|\p{L}{2,}ée?)\s+(?:to|in|on|at|by|for|from|with|and|or|but|so|the|this|that|again|since|until|par|depuis|dans|sur|pour|avec|et|ou|mais|car|ce|cette|hier|jusqu)(?![\p{L}\p{N}])/iu;
+  /^(?:\p{Ll}{2,}(?:ed|ing)|\p{Ll}{2,}ée?)\s+(?:to|in|on|at|by|for|from|with|and|or|but|so|the|this|that|again|since|until|par|depuis|dans|sur|pour|avec|et|ou|mais|car|ce|cette|hier|jusqu)(?![\p{L}\p{N}])/u;
+const ADVERB =
+  /^(?:now|still|always|also|only|just|probably|actually|maintenant|toujours|encore|aussi|sûrement)\s+/iu;
+const LINK_START = /^https?:\/\//i;
 
 /** Whether what follows a label and its assignment is the rest of a sentence, not the label's value. */
 function saysNoValue(label: string, value: string) {
   if (LINK_START.test(value)) return true;
-  // One word after a colon is the value, whatever word it is.
-  if (/[:=：][\t\p{Zs}]*$/u.test(label) && !/\S\s+\S/.test(value)) return false;
+  // "is now tulip" gives a value, "is now working" none.
+  const said = value.replace(ADVERB, "");
+  if (said !== value && said.trim()) return saysNoValue(label, said);
+  const words = value.trim().split(/\s+/).length;
+  // After a colon stands the value: one word always, and a few that only open like a sentence ("my blue house").
+  if (/[:=：][\t\p{Zs}]*$/u.test(label))
+    return (
+      (words > 1 && POINTS_ELSEWHERE.test(value)) ||
+      (words > 4 && DETERMINER.test(value))
+    );
   return (
-    SAYS_NO_VALUE.test(value) || DETERMINED.test(value) || STATE.test(value)
+    SAID_OF_IT.test(value) ||
+    STATE.test(value) ||
+    (words > 1 && (POINTS_ELSEWHERE.test(value) || DETERMINER.test(value)))
   );
 }
 
@@ -88,7 +111,12 @@ const MIXED_CODE =
   /(?=[a-z-]*\d)(?=[\d-]*[a-z])[a-z\d][a-z\d-]{3,}(?![\p{L}\p{N}])/iu;
 /** A code right after its label. */
 const INLINE_CODE = new RegExp(
-  `(${CODE.source}[\\t\\p{Zs}]*(?:(?:is|was|est|était|c['’]est)(?![\\p{L}\\p{N}])[\\t\\p{Zs}]*)?(?:[:=：][\\t\\p{Zs}]*)?)(?:${MIXED_CODE.source}|${CODE_VALUE.source}|${SPOKEN_DIGITS.source})`,
+  `(${CODE.source}[\\t\\p{Zs}]*(?:(?:is|was|est|était|c['’]est)(?![\\p{L}\\p{N}])[\\t\\p{Zs}]*)?(?:[:=：—–-][\\t\\p{Zs}]*)?)(?:${MIXED_CODE.source}|${CODE_VALUE.source}|${SPOKEN_DIGITS.source})`,
+  "giu"
+);
+/** A code right before the label that says what it is: "ABcd42 is your login code", "4821, c'est le digicode". */
+const CODE_BEFORE = new RegExp(
+  `(?<![\\p{L}\\p{N}.,:/-])(${MIXED_CODE.source}|\\d(?:[- ]?\\d){2,7}|[a-z]{5,8})(?=[\\t\\p{Zs},]*(?:is|was|as|est|était|c['’]est|comme|[:=–-])[\\t\\p{Zs}]+(?:\\p{L}+[\\t\\p{Zs}]+){0,2}?${CODE.source})`,
   "giu"
 );
 /** Digits right after a password's label, no assignment: "mdp 48213". */
@@ -113,6 +141,9 @@ const CAPITALS_CODE =
 /** Letters and digits that change places twice, as in no word, size or hour: "12ab34", "aB7k92". */
 const SWITCHING_CODE =
   /(?<![\p{L}\p{N}-])(?!\d{1,2}h\d{2}(?!\p{N}))(?=[a-z\d]{5,10}(?![\p{L}\p{N}-]))(?:\d+[a-z]+\d|[a-z]+\d+[a-z])[a-z\d]*/giu;
+/** Digits with a capital after a letter: "ABcd42", never "Sam42" or "1Password". */
+const INNER_CAPITAL_CODE =
+  /(?<![\p{L}\p{N}-])(?=[A-Za-z]*\d)(?=[A-Za-z\d]*[a-z])(?=[A-Za-z\d]*[A-Za-z][A-Z])[A-Za-z\d]{5,10}(?![\p{L}\p{N}-])/gu;
 /** A link whole, else a word between spaces, quotes, markup and assignments. */
 const LINK_OR_WORD = /https?:\/\/[^\s"'<>]+|[^\s"'“”«»<>()[\],;:=&/|%?]+/gi;
 
@@ -124,6 +155,7 @@ const codesHiddenOf = (line: string) =>
   line
     .replace(CAPITALS_CODE, HIDDEN)
     .replace(SWITCHING_CODE, HIDDEN)
+    .replace(INNER_CAPITAL_CODE, HIDDEN)
     .replace(WRITTEN_NUMBER, (n) => {
       const digits = digitsOf(n).length;
       return digits < 3 || digits > 8 || NOT_A_CODE.test(n) ? n : HIDDEN;
@@ -185,10 +217,6 @@ export function parseIban(text: string) {
 const CARD_LABEL =
   /\b(?:card|carte|iban)(?: number)?[\t\p{Zs}]*(?:is|est|[:=])?[\t\p{Zs}]*$/iu;
 
-/** An American Express (4-6-5) or Diners (4-6-4) number, spaced as on the card or not at all, whatever stands beside it. */
-const SHORT_CARD =
-  /(?<!\d)(?:3[47]\d{2}([ -]?)\d{6}\1\d{5}|3[0689]\d{2}([ -]?)\d{6}\2\d{4})(?!\d)/g;
-
 const isLuhn = (digits: string) => {
   let sum = 0;
   for (const [i, digit] of digits.split("").toReversed().entries()) {
@@ -198,6 +226,18 @@ const isLuhn = (digits: string) => {
   return sum % 10 === 0;
 };
 
+/** Whether some of a run's groups, however it is spaced, make an American Express (15 digits) or Diners (14) number. */
+function hasShortCard(value: string) {
+  const groups = value.split(/[ -]/);
+  return groups.some((_, from) => {
+    let digits = "";
+    return groups.slice(from).some((group) => {
+      digits += group;
+      return /^(?:3[47]\d{13}|3[0689]\d{12})$/.test(digits) && isLuhn(digits);
+    });
+  });
+}
+
 /** Whether a run of digits holds a card number: written as one, or its check digit and first digit tell it from an id, a ticket or a time. */
 function isCard(value: string) {
   if (/\d{4}([ -])\d{4}\1\d{4}\1\d{4}/.test(value)) return true;
@@ -206,7 +246,7 @@ function isCard(value: string) {
   return (
     [digits, digits.slice(0, 16), digits.slice(-16)].some(
       (d) => /^[2-68]/.test(d) && isLuhn(d)
-    ) || (value.match(SHORT_CARD) ?? []).some((d) => isLuhn(digitsOf(d)))
+    ) || hasShortCard(value)
   );
 }
 
@@ -225,6 +265,8 @@ const accountsHiddenOf = (text: string, card: string, iban: string) =>
         : match;
     });
 
+const startsWithCapital = (words: string) => /^[^\p{L}]*\p{Lu}/u.test(words);
+
 const END_KEY = /-----END [A-Z0-9 ]+-----/;
 
 /**
@@ -235,6 +277,8 @@ function hideSecrets(texts: readonly string[], isSpeech: boolean): string[] {
   let inKey = false;
   let pending: "code" | "heading" | "maybe" | "password" | "phrase" | undefined;
   let inPhrase = false;
+  // A phrase's lines open alike: after one in small letters, a capital starts the next sentence.
+  let isPhraseCapital = false;
   const hasCode = !isSpeech && texts.some((t) => VERIFICATION.test(t));
   const hasPhrase = texts.some((t) => PHRASE.test(t));
 
@@ -266,8 +310,14 @@ function hideSecrets(texts: readonly string[], isSpeech: boolean): string[] {
       ((before === "maybe" || (before === "code" && !isSpeech)) &&
         !isLink &&
         !/\s/.test(words)) ||
-      ((inPhrase || before === "heading") && WORD_LIST.test(words)) ||
+      (before === "heading" && PHRASE_LINE.test(words)) ||
+      (inPhrase &&
+        (WORD_LIST.test(words) ||
+          (PHRASE_LINE.test(words) &&
+            (isPhraseCapital || !startsWithCapital(words))))) ||
       (hasCode && CODE_LINE.test(line));
+    if (before === "phrase" || before === "heading")
+      isPhraseCapital = startsWithCapital(words);
     inPhrase =
       before === "phrase" || ((inPhrase || before === "heading") && isValue);
     if (isValue) return HIDDEN;
@@ -280,6 +330,9 @@ function hideSecrets(texts: readonly string[], isSpeech: boolean): string[] {
     line = line
       .replace(WIFI_QR, HIDDEN)
       .replace(PREFIXED_SECRET, HIDDEN)
+      .replace(CODE_BEFORE, (code) =>
+        /\d/.test(code) || code === code.toUpperCase() ? HIDDEN : code
+      )
       .replace(INLINE_CODE, `$1${HIDDEN}`)
       .replace(INLINE_DIGITS, `$1${HIDDEN}`)
       .replace(PASSWORD_VALUE, (all, label: string, value: string) => {
@@ -290,18 +343,23 @@ function hideSecrets(texts: readonly string[], isSpeech: boolean): string[] {
         }
         if (
           value.startsWith(HIDDEN) ||
-          (!isPhrase && saysNoValue(label, value))
+          (saysNoValue(label, value) &&
+            // No word of a recovery phrase is as short as "in" or "of".
+            (!isPhrase || /(?:^|\s)\p{L}{1,2}\s/u.test(value)))
         )
           return all;
         inPhrase ||= isPhrase;
         return label + HIDDEN;
       });
-    if (!isSpeech)
-      line = line.replace(CODE_WORD, (all, label: string, value: string) =>
-        !value.trim() || value.startsWith(HIDDEN) || saysNoValue(label, value)
-          ? all
-          : label + HIDDEN
-      );
+    line = line.replace(CODE_WORD, (all, label: string, value: string) =>
+      // In speech only a code in capitals: a turn goes on after "the door code is".
+      (isSpeech && !/^[A-Z]{4,8}(?![\p{L}\p{N}])/u.test(value)) ||
+      !value.trim() ||
+      value.startsWith(HIDDEN) ||
+      saysNoValue(label, value)
+        ? all
+        : label + HIDDEN
+    );
     if (PHRASE_HEADING.test(line.trim())) pending ??= "heading";
     const isNamed = PASSWORD.test(line);
     if (isNamed || before === "password" || before === "maybe")

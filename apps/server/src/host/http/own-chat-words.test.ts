@@ -17,6 +17,7 @@ import { recordDelivered } from "../../memory/owner-requests/record-delivered";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import * as identity from "../../memory/people/network-identity";
+import { shownCardOf } from "../../memory/refs/refs";
 import { LOCK } from "../../memory/store/memory-lock";
 import { hasReader, sourceOf } from "../../memory/units/sources";
 import type { SourceEvent } from "../../records/source";
@@ -155,7 +156,13 @@ test("own-chat-words: every read that shows a card gives his phone and Mac app t
         key: "one card",
         requestsForOwner: ownerRequestModel
           .openRequestsForOwnerOf(
-            [agentQuestionCheckOf(asked, { statuses: {} })],
+            [
+              {
+                ...shownCardOf(agentQuestionCheckOf(asked, { statuses: {} })),
+                confirm: [],
+                matter: null,
+              },
+            ],
             "0".repeat(64)
           )
           .map((c) => ({
@@ -230,7 +237,7 @@ test("own-chat-words: every read that shows a card gives his phone and Mac app t
         redact(OTHER),
       ]);
       expect(others.join(" ")).not.toMatch(/4821|tulip42/);
-      expect(await read({ agent: "Orbit" }, ...one)).not.toMatch(
+      expect(await read({ agent: "Orbit" }, one[0], one[1])).not.toMatch(
         /4821|tulip42/
       );
     }

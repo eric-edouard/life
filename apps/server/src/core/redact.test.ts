@@ -527,3 +527,161 @@ test("a sentence that goes on after the label stays whole", () => {
   ])
     expect(redact(text)).toBe(text);
 });
+
+/** What each reader still shows of `secret` in `text`. */
+const leaksOf = (text: string, secret: RegExp) =>
+  [redact(text), redactSpokenSecrets(text)].filter((safe) => secret.test(safe));
+
+test("redact-shapes: each label, assignment and shape of password hides in text and speech", () => {
+  for (const label of ["Password", "The Wi-Fi password", "Mot de passe", "mdp"])
+    for (const assigned of [": ", " : ", " is ", " est ", "="])
+      for (const value of [
+        "Hidden!!",
+        "Hidden",
+        "My-Blue-House!",
+        "Mon@Chat42!",
+        "Spring",
+        "tulip",
+        "correct-horse",
+        "Changed2027",
+        "the.cat.sat",
+      ])
+        for (const after of ["", " (temporary)", ", see you at 8", "\nThanks"])
+          expect(
+            leaksOf(
+              `${label}${assigned}${value}${after}`,
+              new RegExp(value.slice(0, 5).replaceAll(".", "\\."), "u")
+            )
+          ).toEqual([]);
+});
+
+test("redact-shapes: a recovery phrase hides however its lines are cut, numbered or capitalized", () => {
+  const words =
+    "alpha beta gamma delta epsilon zeta north east south west day night".split(
+      " "
+    );
+  const capital = (w: string) => w.charAt(0).toUpperCase() + w.slice(1);
+  for (const heading of [
+    "Seed phrase",
+    "Seed phrase (12 words)",
+    "My recovery phrase:",
+    "Phrase secrète",
+  ])
+    for (const perLine of [1, 2, 3, 4, 6, 12])
+      for (const isNumbered of [false, true])
+        for (const caseOf of [
+          (w: string) => w,
+          (w: string, i: number) => (i % perLine === 0 ? capital(w) : w),
+          capital,
+        ]) {
+          const lines = Array.from({ length: words.length / perLine }, (_, l) =>
+            words
+              .slice(l * perLine, (l + 1) * perLine)
+              .map(
+                (w, i) =>
+                  `${isNumbered ? `${l * perLine + i + 1}. ` : ""}${caseOf(w, i)}`
+              )
+              .join(" ")
+          );
+          expect(
+            leaksOf(
+              `${heading}\n${lines.join("\n")}`,
+              /alpha|beta|gamma|epsilon|south|night/i
+            )
+          ).toEqual([]);
+        }
+});
+
+test("redact-shapes: a code hides whole before and after its label, in text and speech", () => {
+  for (const code of [
+    "ABcd42",
+    "aB7k92",
+    "12ab34",
+    "abcd42",
+    "AB12CD",
+    "ABCDEF",
+    "482913",
+    "482-913",
+  ])
+    for (const text of [
+      `${code} is your verification code`,
+      `${code} est votre code de vérification`,
+      `${code}, c'est le code de la porte`,
+      `Use ${code} as your login code`,
+      `Your verification code is ${code}`,
+      `Votre code de vérification est ${code}`,
+      `OTP: ${code}`,
+      `Your door code: ${code}. See you`,
+    ])
+      expect(
+        leaksOf(text, new RegExp(`${code.slice(0, 3)}|${code.slice(-3)}`))
+      ).toEqual([]);
+});
+
+test("redact-shapes: a valid card hides however it is spaced and whatever stands beside it", () => {
+  for (const digits of [
+    "378282246310005",
+    "30569309025904",
+    "4111111111111111",
+  ])
+    for (const sizes of [
+      [19],
+      [4, 6, 5],
+      [4, 4, 4, 4],
+      [5, 5, 5, 5],
+      [3, 3, 3, 3, 3, 3],
+    ])
+      for (const gap of [" ", "-"]) {
+        let at = 0;
+        const number = [...sizes, 19]
+          .map((n) => digits.slice(at, (at += n)))
+          .filter(Boolean)
+          .join(gap);
+        for (const text of [
+          number,
+          `${number} 12/28`,
+          `${number} 12/28 123`,
+          `12/28 ${number}`,
+          `Carte ${number} exp 12/28`,
+        ])
+          expect(leaksOf(text, new RegExp(number.slice(0, 11)))).toEqual([]);
+      }
+});
+
+test("redact-shapes: what a sentence says of a password or a code stays, in text and speech", () => {
+  for (const text of [
+    "The password is case sensitive",
+    "The password is the usual one",
+    "The password is your birthday",
+    "The password is hidden under the router",
+    "The password is wrong!",
+    "Le mot de passe est le tien",
+    "Le mot de passe est le même que d'habitude",
+    "Le mot de passe est trop court",
+    "Le mot de passe est sur le frigo",
+    "The door code is not working",
+    "The login code is for Sam",
+    "Le code de la porte est toujours le même",
+    "Mot de passe : voir le mail de Sam",
+    "Sam42 is asking for the door code",
+    "The seed phrase is in the safe\nThanks",
+    "I lost my recovery phrase\nWhat now",
+    "The password is somewhere in my notes",
+    "The password is now working",
+    "The door code is easy to remember",
+    "The door code is in 1Password",
+  ])
+    for (const safe of [redact(text), redactSpokenSecrets(text)])
+      expect(safe).toBe(text);
+});
+
+test("redact-shapes: a value after an adverb, a plural or a short label hides", () => {
+  for (const text of [
+    "The password is now tulip",
+    "Le mot de passe est maintenant tulipe",
+    "pwd: tulip",
+    "Passwords: tulip and rose",
+    "Mot de passe provisoire : tulipe",
+  ])
+    expect(leaksOf(text, /tulip/)).toEqual([]);
+});
