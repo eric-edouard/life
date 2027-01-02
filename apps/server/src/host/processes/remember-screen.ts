@@ -17,7 +17,8 @@ import {
   keepScreenWords,
 } from "../../sources/screen/screen-words";
 import { isScreenStreamActive } from "../connector/computer-screen";
-import { supervisedJob } from "../health/job-status";
+import type { MissingSetup } from "../health/job-status";
+import { MissingSetupError, supervisedJob } from "../health/job-status";
 import { hostPlatform } from "../platform/host-platform";
 
 // The words of the owner's screen (docs/glossary.md, "screen words"), kept so he can find them again. Off until he turns
@@ -50,6 +51,14 @@ const STATE_TROUBLE: Partial<Record<(typeof HELPER_STATES)[number], string>> = {
     "Life can't remember what is on the screen: Screen Recording is off for Life in System Settings",
   stuck:
     "Life can't remember what is on the screen: reading the window in front took too long. Life tries again every half minute",
+};
+
+/** The states only he can end, each by its step of setup. `stuck` is none: Life tries again by itself. */
+const STATE_MISSES: Partial<
+  Record<(typeof HELPER_STATES)[number], MissingSetup>
+> = {
+  "no-language": "text_reading",
+  "not-allowed": "screen_recording",
 };
 
 const HelperLine = z.union([
@@ -153,7 +162,7 @@ export function screenWords({
 } = {}) {
   let helper: Helper | undefined;
   let endedAt = Number.NEGATIVE_INFINITY;
-  let trouble: string | undefined;
+  let trouble: Error | undefined;
   const pendingIndex: ScreenWordRow[] = [];
   let indexTimer: ReturnType<typeof setTimeout> | undefined;
   let indexing: Promise<void> | undefined;
@@ -211,7 +220,7 @@ export function screenWords({
       }));
 
   const failed = (error: unknown) => {
-    trouble = errorOf(error).error;
+    trouble = new Error(errorOf(error).error);
   };
 
   const hear = async (heard: Helper) => {
@@ -219,7 +228,14 @@ export function screenWords({
       for await (const line of linesFrom(heard.proc.stdout, { tail: false })) {
         const said = HelperLine.parse(JSON.parse(line));
         if ("state" in said) {
-          trouble = STATE_TROUBLE[said.state];
+          const why = STATE_TROUBLE[said.state];
+          const missing = STATE_MISSES[said.state];
+          trouble =
+            why === undefined
+              ? undefined
+              : missing === undefined
+                ? new Error(why)
+                : new MissingSetupError(why, missing);
         } else if (!heard.isOff && isOn() && !isPaused()) {
           keepLook(said, appsLeftOut(excluded()));
         }
@@ -230,7 +246,7 @@ export function screenWords({
     }
     const code = await heard.proc.exited;
     if (code !== 0 && !heard.isOff) {
-      trouble ??= `the screen helper ended (${code})`;
+      trouble ??= new Error(`the screen helper ended (${code})`);
     }
     helper = undefined;
     // Told to leave, not failed: the next one starts at once.
@@ -308,7 +324,7 @@ export function screenWords({
         name: "screen-words",
         run: () => {
           if (trouble !== undefined) {
-            throw new Error(trouble);
+            throw trouble;
           }
         },
       })

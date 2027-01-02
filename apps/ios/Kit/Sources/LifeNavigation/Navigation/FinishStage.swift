@@ -128,7 +128,9 @@ public struct FinishStage: Hashable, Sendable {
             switch step {
             case .neverSleep: "Computer sleep"
             case .backup: isRepair ? "Fix backup" : "Set up backup"
-            case .screen: use == .phone ? "See your computer here" : "Allow Screen Recording"
+            case .screen:
+                use == .phone
+                    ? "See your computer here" : system == .windows ? "Add text reading" : "Allow Screen Recording"
             }
         }
     }
@@ -169,7 +171,9 @@ public struct FinishStage: Hashable, Sendable {
         case .screen:
             use == .phone
                 ? "Its screen on this page, to look at and to use."
-                : "Life sees nothing of its screen until you allow it there."
+                : system == .windows
+                    ? "Windows can’t read text in your language yet."
+                    : "Life sees nothing of its screen until you allow it there."
         }
     }
 
@@ -216,7 +220,9 @@ public struct FinishStage: Hashable, Sendable {
         switch step {
         case .neverSleep: "Approve on your computer if asked"
         case .backup: "Save the recovery key it shows"
-        case .screen: "Allow Life when your computer asks"
+        case .screen:
+            system == .windows && use == .find
+                ? "Windows adds it, which can take a minute" : "Allow Life when your computer asks"
         }
     }
 }

@@ -30,6 +30,7 @@ import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.answers.NetworkName
 import com.ericedouard.life.cards.CardPage
+import com.ericedouard.life.thread.openFix
 import com.ericedouard.life.cards.CardRow
 import com.ericedouard.life.onboarding.SetupRow
 import com.ericedouard.life.pairing.Half
@@ -163,7 +164,9 @@ private fun Home(app: App) {
             }
             // The rest of what is broken, each opening its fix, and setup left to finish: the thread's one line leads here.
             Column(Modifier.inset, Arrangement.spacedBy(8.dp)) {
-                broken.forEach { CardRow(it, app.store.answers) { app.pages.open(CardPage(it.ref)) } }
+                broken.forEach { item ->
+                    CardRow(item, app.store.answers) { item.card?.let(app::openFix) ?: app.pages.open(CardPage(item.ref)) }
+                }
                 SetupRow(app.setup)
             }
             val marked = needs.alerts.firstOrNull()?.thing

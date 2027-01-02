@@ -68,6 +68,11 @@ class FinishStageTest {
             FinishStage.of(FinishStep.Screen, view("computer_screen", MacStep.Status.Needed, key, true), isOutOfReach = false).window?.title
         assertEquals("Find anything you saw", title("screen.remembersWords"))
         assertEquals("Use this computer from your phone", title("host.screenOnPhone"))
+        fun ask(system: ComputerSystem) = FinishStage.of(
+            FinishStep.Screen, view("computer_screen", MacStep.Status.Needed, "screen.remembersWords", true), isOutOfReach = false, system = system,
+        ).title
+        assertEquals("Add text reading", ask(ComputerSystem.Windows))
+        assertEquals("Allow Screen Recording", ask(ComputerSystem.Mac))
     }
 
     @Test fun statesFollowStepSettingLockAndReach() {

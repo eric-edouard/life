@@ -54,7 +54,7 @@ const started = () => {
   }
 };
 const statusOf = () =>
-  readJson<{ isOff?: boolean; lastError?: string }>(
+  readJson<{ isOff?: boolean; lastError?: string; missingSetup?: string }>(
     join(LIFE_STATE_DIR, "jobs", "screen-words.json")
   );
 const LEAVES = `process.stdin.on("end", () => process.exit(0)).resume();`;
@@ -150,12 +150,20 @@ test("screen-words-left-out-changed: a new app left out starts the helper again 
 }, 15_000);
 
 test.each([
-  ["not-allowed", "Screen Recording is off for Life in System Settings"],
-  ["no-language", "this PC has no text recognition for its language"],
-  ["stuck", "reading the window in front took too long"],
+  [
+    "not-allowed",
+    "Screen Recording is off for Life in System Settings",
+    "screen_recording",
+  ],
+  [
+    "no-language",
+    "this PC has no text recognition for its language",
+    "text_reading",
+  ],
+  ["stuck", "reading the window in front took too long", undefined],
 ])(
   "screen-words-trouble: %s is said in the status in plain words, and it is not asked again at once",
-  async (state, why) => {
+  async (state, why, missing) => {
     await running(
       {
         command: helper(`say({ state: ${JSON.stringify(state)} });`),
@@ -166,6 +174,7 @@ test.each([
         expect(statusOf()?.lastError).toStartWith(
           "Life can't remember what is on the screen: "
         );
+        expect(statusOf()?.missingSetup).toBe(missing);
         await Bun.sleep(1500);
         expect(started()).toHaveLength(1);
       }
@@ -173,6 +182,22 @@ test.each([
   },
   15_000
 );
+
+test("screen-words-missing-setup: once the helper can watch, its status names nothing missing", async () => {
+  await running(
+    {
+      command: helper(
+        `say({ state: "not-allowed" }); setTimeout(() => say({ state: "watching" }), 1500); ${LEAVES}`
+      ),
+      isOn: () => true,
+    },
+    async () => {
+      await until(() => statusOf()?.missingSetup === "screen_recording");
+      await until(() => statusOf()?.missingSetup === undefined);
+      expect(statusOf()?.isOff).toBe(false);
+    }
+  );
+}, 15_000);
 
 test("screen-words-upgrade: an install from before it is left as it was while off; turned on, it is copied, then gets the table", async () => {
   const store = archiveDb("screen");

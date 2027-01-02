@@ -113,7 +113,11 @@ data class FinishStage(
             State.Unknown, State.Ask -> when (step) {
                 FinishStep.NeverSleep -> "Computer sleep"
                 FinishStep.Backup -> if (isRepair) "Fix backup" else "Set up backup"
-                FinishStep.Screen -> if (use == ScreenUse.Phone) "See your computer here" else "Allow Screen Recording"
+                FinishStep.Screen -> when {
+                    use == ScreenUse.Phone -> "See your computer here"
+                    system == ComputerSystem.Windows -> "Add text reading"
+                    else -> "Allow Screen Recording"
+                }
             }
         }
 
@@ -147,6 +151,7 @@ data class FinishStage(
                 else "If your computer breaks, your memory is still safe."
             FinishStep.Screen ->
                 if (use == ScreenUse.Phone) "Its screen on this page, to look at and to use."
+                else if (system == ComputerSystem.Windows) "Windows can’t read text in your language yet."
                 else "Life sees nothing of its screen until you allow it there."
         }
 
@@ -200,7 +205,9 @@ data class FinishStage(
         get() = when (step) {
             FinishStep.NeverSleep -> "Approve on your computer if asked"
             FinishStep.Backup -> "Save the recovery key it shows"
-            FinishStep.Screen -> "Allow Life when your computer asks"
+            FinishStep.Screen ->
+                if (system == ComputerSystem.Windows && use == ScreenUse.Find) "Windows adds it, which can take a minute"
+                else "Allow Life when your computer asks"
         }
 
     companion object {

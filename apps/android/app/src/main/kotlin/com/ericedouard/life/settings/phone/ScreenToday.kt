@@ -123,26 +123,29 @@ suspend fun LifeAPI.forgetScreen(from: Instant, to: Instant, said: String) {
 /** Remember the screen as one line: what it read today, or the one thing it needs (the iPhone's `RememberedScreen`). */
 data class RememberedScreen(
     val isOn: Boolean,
-    /** On, and shown nothing until macOS allows the screen. */
+    /** On, and reading nothing until macOS allows the screen, or Windows can read its text. */
     val needsHim: Boolean,
     /** That is open at the computer now. */
     val isWaiting: Boolean,
     /** Windows read today; null before any read. */
     private val windows: Int?,
+    private val system: ComputerSystem = ComputerSystem.Unknown,
 ) {
     val line: String?
         get() = when {
             !isOn -> "Find anything you saw on it"
             isWaiting -> "Waiting for your computer"
-            needsHim -> "Needs Screen Recording"
+            needsHim -> if (system == ComputerSystem.Windows) "Needs text reading" else "Needs Screen Recording"
             else -> windows?.let { if (it == 0) "Nothing yet today" else "${ScreenToday.windows(it)} today" }
         }
 
     companion object {
-        fun of(view: SettingsView, windows: Int?, shown: (Setting) -> JsonElement?): RememberedScreen {
+        fun of(
+            view: SettingsView, windows: Int?, system: ComputerSystem = ComputerSystem.Unknown, shown: (Setting) -> JsonElement?,
+        ): RememberedScreen {
             val isOn = view.setting(SettingsMap.REMEMBERS_SCREEN)?.let(shown)?.isOn == true
             val step = view.macStep("computer_screen")
-            return RememberedScreen(isOn, isOn && step?.needsHim == true, isOn && step?.status == MacStep.Status.Waiting, windows)
+            return RememberedScreen(isOn, isOn && step?.needsHim == true, isOn && step?.status == MacStep.Status.Waiting, windows, system)
         }
     }
 }

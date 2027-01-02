@@ -23,6 +23,7 @@ import com.ericedouard.life.answers.MatterHoldLease
 import com.ericedouard.life.answers.PushLevel
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.RequestThreadItem
+import com.ericedouard.life.answers.isBrokenSetup
 import com.ericedouard.life.answers.isDiscarded
 import com.ericedouard.life.blocks.AnswerPart
 import com.ericedouard.life.blocks.LifeBlock
@@ -144,6 +145,7 @@ import com.ericedouard.life.thread.THREAD_TAB
 import com.ericedouard.life.thread.ThreadEntry
 import com.ericedouard.life.thread.ThreadModel
 import com.ericedouard.life.thread.add
+import com.ericedouard.life.thread.openFix
 import com.ericedouard.life.toasts.Toast
 import com.ericedouard.life.toasts.Toasts
 import com.ericedouard.life.ui.Design
@@ -1393,6 +1395,8 @@ class App(application: Application) : AndroidViewModel(application) {
 
     /** A `life:` ref tapped in Life's words, or linked. */
     fun openRef(ref: String) {
+        // A broken setup's notification opens its fix, as its line in the thread does.
+        thread.knownPage?.card(ref)?.card?.takeIf { it.isBrokenSetup }?.let { return openFix(it) }
         val page = pageOf(ref)
         pages.open(if (page is CardPage) cardPage(page.ref) else page)
     }

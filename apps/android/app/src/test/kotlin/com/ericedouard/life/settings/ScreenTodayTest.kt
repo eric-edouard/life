@@ -1,5 +1,6 @@
 package com.ericedouard.life.settings
 
+import com.ericedouard.life.settings.phone.ComputerSystem
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.LifeAPI
@@ -116,18 +117,19 @@ class ScreenTodayTest {
     }
 
     @Test fun itsLineSaysWhatItReadOrTheOneThingItNeeds() {
-        fun line(isOn: Boolean, status: MacStep.Status, windows: Int?): String? {
+        fun line(isOn: Boolean, status: MacStep.Status, windows: Int?, system: ComputerSystem = ComputerSystem.Unknown): String? {
             val view = SettingsView(
                 sections = emptyList(),
                 settings = listOf(Setting("screen.remembersWords", "A", section = "host", value = JsonPrimitive(isOn), isChanged = true)),
                 macSteps = listOf(MacStep("computer_screen", "A", section = "host", status = status, canOpen = true)),
             )
-            return RememberedScreen.of(view, windows) { it.value }.line
+            return RememberedScreen.of(view, windows, system) { it.value }.line
         }
         assertEquals("1,240 windows today", line(true, MacStep.Status.Done, 1240))
         assertEquals("Nothing yet today", line(true, MacStep.Status.Done, 0))
         assertNull(line(true, MacStep.Status.Done, null))
         assertEquals("Needs Screen Recording", line(true, MacStep.Status.Needed, 3))
+        assertEquals("Needs text reading", line(true, MacStep.Status.Needed, 3, ComputerSystem.Windows))
         assertEquals("Waiting for your computer", line(true, MacStep.Status.Waiting, 3))
         assertEquals("Find anything you saw on it", line(false, MacStep.Status.Needed, 3))
     }

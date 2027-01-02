@@ -77,7 +77,8 @@ struct RememberedScreenPage: View {
 
     var body: some View {
         let view = settings.value
-        let screen = RememberedScreen(view, windows: store?.today?.count)
+        let screen = RememberedScreen(
+            view, windows: store?.today?.count, system: ComputerSystem(hostUpdates.platform))
         SettingsPageScaffold(
             title: "Remember the screen", question: "Find anything you saw on your computer.", ask: .computer
         ) {
