@@ -267,6 +267,8 @@ public protocol LifeAPI: Sendable {
     func proposePluginAction(
         pluginId: String, action: String, params: [String: PluginAnnotation.Action.ParamValue]?
     ) async throws -> PluginActionProposalResponse
+    /// Resumes work after an expired or restart-cut runtime approval card (`POST /requests/:id/continue`).
+    func continueRuntimeApproval(id: String) async throws
     /// One onboarding or pendant pairing step for Life's developer (`POST /reporting/phone`).
     func reportToDeveloper(_ report: PhoneReport.Submission) async throws
     func readActivityOffer() async throws -> ActivityOffer?
@@ -331,6 +333,10 @@ extension LifeAPI {
         pluginId: String, action: String, params: [String: PluginAnnotation.Action.ParamValue]?
     ) async throws -> PluginActionProposalResponse {
         throw MCPError.refused("Plugin actions are unavailable")
+    }
+
+    public func continueRuntimeApproval(id: String) async throws {
+        throw MCPError.refused("Continue task is unavailable")
     }
 
     public func readChatList(
@@ -961,6 +967,10 @@ public struct MCPLifeAPI: LifeAPI {
         pluginId: String, action: String, params: [String: PluginAnnotation.Action.ParamValue]?
     ) async throws -> PluginActionProposalResponse {
         try await client.proposePluginAction(pluginId: pluginId, action: action, params: params)
+    }
+
+    public func continueRuntimeApproval(id: String) async throws {
+        try await client.continueRuntimeApproval(id: id)
     }
 
     public func reportToDeveloper(_ report: PhoneReport.Submission) async throws {

@@ -276,18 +276,25 @@ class SettingsMapTest {
         assertNull(SettingsMap.openingOfLink("unknown", null))
     }
 
-    @Test fun agentAccessOpensTheSamePickerInBothModes() {
+    @Test fun agentAccessOpensTheSamePickerInAllModes() {
         val access = wireSettings().setting(SettingsMap.AGENT_ACCESS)!!
-        val modes = listOf(JsonPrimitive("full") to "Full Access", JsonPrimitive("isolated") to "Isolated")
-        assertEquals(modes, access.choices?.map { it.value to it.label })
+        val modes = listOf(
+            JsonPrimitive("full") to "Full Access",
+            JsonPrimitive("ask") to "Ask me first",
+            JsonPrimitive("isolated") to "Isolated",
+        )
         for ((value, label) in modes) {
             val current = access.copy(value = value)
-            assertEquals(label, current.now(current.value))
+            assertEquals(label, com.ericedouard.life.settings.ai.AgentAccessMode.rowDetail(current, current.value))
             assertEquals(
-                SettingsOpening(sheet = SettingsSheet.Detail("Access for new agent work", listOf(SettingsMap.AGENT_ACCESS))),
+                SettingsOpening(sheet = SettingsSheet.Own(SettingsMap.AGENT_ACCESS)),
                 SettingsMap.openingOf(current),
             )
         }
+        assertEquals(
+            "Full Access",
+            com.ericedouard.life.settings.ai.AgentAccessMode.rowDetail(access, kotlinx.serialization.json.JsonNull),
+        )
     }
 
     @Test fun aTapOpensASheetForOneTapAndAPageForTheRest() {

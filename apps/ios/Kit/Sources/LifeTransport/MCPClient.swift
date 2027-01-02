@@ -593,6 +593,13 @@ public struct MCPClient: Sendable {
         return try JSONDecoder.json().decode(PluginActionProposalResponse.self, from: data)
     }
 
+    func continueRuntimeApproval(id: String) async throws {
+        let encoded = id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? id
+        _ = try await files(
+            method: "POST", path: "requests/\(encoded)/continue",
+            body: Data("{}".utf8), type: "application/json", timeout: 25)
+    }
+
     private func post<Answer: Decodable>(
         _ path: String, _ body: [String: String], as _: Answer.Type, timeout: TimeInterval = 30
     ) async throws -> Answer {

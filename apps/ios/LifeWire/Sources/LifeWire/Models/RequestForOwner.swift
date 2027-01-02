@@ -711,6 +711,34 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
     @LifeBlock.LossyVisual public var visual: LifeBlock.Visual?
     /// Stamped by Life on a plugin approval card (`wire/plugin-card.ts`); nil on every other card.
     public let plugin: PluginCard?
+    /// Stamped by Life on T3 runtime approval cards (`agentAccess: "ask"`), never by an agent tool.
+    public let runtimeApproval: RuntimeApproval?
+    /// Set once the owner taps Continue task on a lapsed or withdrawn runtime approval card.
+    public let continuedAt: String?
+
+    /// Metadata stamped by Life on T3 runtime approval cards (`agentAccess: "ask"`).
+    public struct RuntimeApproval: Decodable, Sendable, Equatable {
+        public let threadId: String
+        public let requestId: String
+        public let turnId: Int?
+        public let requestKind: String?
+        public let source: String
+        public let assignmentId: String?
+        public let matterId: String?
+
+        public init(
+            threadId: String, requestId: String, turnId: Int? = nil, requestKind: String? = nil,
+            source: String, assignmentId: String? = nil, matterId: String? = nil
+        ) {
+            self.threadId = threadId
+            self.requestId = requestId
+            self.turnId = turnId
+            self.requestKind = requestKind
+            self.source = source
+            self.assignmentId = assignmentId
+            self.matterId = matterId
+        }
+    }
 
     /// Plain facts and appearance stamped by Life for a plugin approval card (`wire/plugin-card.ts`).
     public struct PluginCard: Decodable, Sendable, Equatable {

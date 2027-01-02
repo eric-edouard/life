@@ -55,6 +55,8 @@ data class RequestThreadItem(
         val matter: RequestForOwner.MatterRef? = null,
         val onMatters: List<RequestForOwner.MatterRef> = emptyList(),
         val plugin: RequestForOwner.PluginCard? = null,
+        val runtimeApproval: RequestForOwner.RuntimeApproval? = null,
+        val continuedAt: String? = null,
     ) {
         @Serializable data class Answer(val at: WireInstant? = null, val note: String? = null, val options: List<String> = emptyList())
         @Serializable data class Rate(val mark: RatingMark? = null)
@@ -115,6 +117,12 @@ data class RequestThreadItem(
             ?: card?.onMatters?.firstOrNull() ?: asked?.onMatters?.firstOrNull() ?: closed?.onMatters?.firstOrNull()
 
     val isAnswerable: Boolean get() = state == State.NEEDS_YOU && card != null
+
+    /** True when this closed card is a lapsed or withdrawn runtime approval that has not been continued yet. */
+    val canContinueRuntimeApproval: Boolean
+        get() = !isAnswerable && state == State.OUTDATED && closed?.answer == null &&
+            (asked?.runtimeApproval ?: closed?.runtimeApproval ?: card?.runtimeApproval) != null &&
+            (asked?.continuedAt ?: closed?.continuedAt ?: card?.continuedAt) == null
 
     /** Its words are his to change: open, or approved and still waiting for its time. */
     val takesHandEdit: Boolean get() = isAnswerable || (state == State.SCHEDULED && card != null)
