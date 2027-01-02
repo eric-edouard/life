@@ -1362,6 +1362,7 @@
       "isChanged": true,
       "key": "todoList",
       "label": "To-do list",
+      "reminderZone": "UTC",
       "rules": ["leaves", "disable"],
       "section": "todosAndCalendar",
       "value": {
@@ -1610,9 +1611,9 @@
       "control": {
         "kind": "switch"
       },
-      "default": true,
+      "default": false,
       "info": {
-        "default": "On. Turned off, Siri gets nothing from Life.",
+        "default": "Off. Until you turn it on, Siri gets nothing from Life.",
         "effect": "Siri hears what you ask and speaks Life's answer, so both pass through Apple's software and may reach its private cloud. It works only on your unlocked iPhone, and Life acts on it as if you asked in the app; if you explicitly ask to send a message to someone Life knows for sure, Life can send it right away unless you set Always ask before sending. To find a person, Siri gets the names of up to 100 people you're close to. For the one you ask to see, it also gets how close you are, your last exchange and their picture. Anything you tell Life is shown to you first and needs your yes.",
         "title": "Siri",
         "what": "Ask Life something, have it do something, tell it something or see a person by talking to Siri."
@@ -1622,7 +1623,7 @@
       "label": "Siri",
       "rules": ["leaves"],
       "section": "general",
-      "value": true
+      "value": false
     },
     {
       "control": {

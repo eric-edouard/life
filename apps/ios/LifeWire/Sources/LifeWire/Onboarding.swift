@@ -18,6 +18,9 @@ public enum PendantState: String, Codable, Equatable, Sendable {
             self = .undecided
         }
     }
+
+    /// Where a widget's tap goes to pair one: only while undecided, never after "No pendant".
+    public var pairingLink: URL? { self == .undecided ? URL(string: "life://open?screen=pendant/pair") : nil }
 }
 
 /// What the first pairing asks after the phone's setup list (`PhoneAccess`): the setup interview that ends it.

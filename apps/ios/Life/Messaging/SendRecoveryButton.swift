@@ -1,4 +1,5 @@
 import LifeMessaging
+import LifeNavigation
 import LifeThreadState
 import LifeUI
 import SwiftUI
@@ -25,17 +26,26 @@ struct SendRecoveryButton: View {
             case .signInToGoogle(let address):
                 door.open(
                     .setupStep(.init(id: "google", googleAddress: address, isForDraft: true)), zoom: .from(source))
+            case .allowAutomation(let target):
+                door.open(
+                    .setupStep(.init(id: ComputerStepStage.automation, automationTarget: target, isForDraft: true)),
+                    zoom: .from(source))
             }
         }
-        .buttonStyle(.pill(asksGoogle ? .quiet : .filled, size: .compact))
+        .buttonStyle(.pill(isBesideTryAgain ? .quiet : .filled, size: .compact))
         .fixedSize()
-        .disabled(asksGoogle && reachability.isOutOfReach)
+        .disabled(isBesideTryAgain && reachability.isOutOfReach)
         .pageZoomSource(source)
         .accessibilityIdentifier(AID.sendRecovery)
     }
 
-    /// Quiet beside Try again, which stays the one primary, and off while no computer can take the sign-in.
-    private var asksGoogle: Bool { if case .signInToGoogle = recovery { true } else { false } }
+    /// Quiet beside Try again, which stays the one primary, and off while no computer can take it.
+    private var isBesideTryAgain: Bool {
+        switch recovery {
+        case .signInToGoogle, .allowAutomation: true
+        case .pair, .reconnect, .showPIN: false
+        }
+    }
 
     private var title: String {
         switch recovery {
@@ -43,6 +53,7 @@ struct SendRecoveryButton: View {
         case .reconnect: PhoneCopy.reconnect
         case .showPIN: PhoneCopy.showSignInPIN
         case .signInToGoogle: "Sign in"
+        case .allowAutomation: "Allow"
         }
     }
 }
@@ -61,7 +72,7 @@ struct SendRecoverySheet: View {
         switch recovery {
         case .pair: SettingsPageView(page: .phone(.pair))
         case .showPIN(let ref): PINCard(ref: ref)
-        case .reconnect, .signInToGoogle: EmptyView()  // Each opens in a sheet of its own already.
+        case .reconnect, .signInToGoogle, .allowAutomation: EmptyView()  // Each opens in a sheet of its own already.
         }
     }
 

@@ -21,6 +21,29 @@ public struct CodeSaves: Codable, Sendable, Equatable {
         }
     }
 
+    public struct Replace: Codable, Equatable, Sendable {
+        public let expected: CodeSaves?
+        public let replacement: CodeSaves
+        public init(expected: CodeSaves?, replacement: CodeSaves) {
+            (self.expected, self.replacement) = (expected, replacement)
+        }
+
+        private enum CodingKeys: String, CodingKey { case expected, replacement }
+
+        public func encode(to encoder: any Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            // Encode nil explicitly as JSON null rather than omitting the key.
+            try container.encode(expected, forKey: .expected)
+            try container.encode(replacement, forKey: .replacement)
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            expected = try container.decode(CodeSaves?.self, forKey: .expected)
+            replacement = try container.decode(CodeSaves.self, forKey: .replacement)
+        }
+    }
+
     public let vault: String
     public var records: [Record]
     public var deleted: [String]

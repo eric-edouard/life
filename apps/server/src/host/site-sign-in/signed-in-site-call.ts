@@ -47,6 +47,7 @@ const givenOf = (...parts: unknown[]): number =>
  * interactive card: one at most), or a kept sign-in's, with no card, for the worker's `assignment` (`open` or `save`).
  */
 const SiteUse = z.union([
+  z.strictObject({ assignment: z.string().min(1), checkKept: z.url() }),
   z
     .object({
       act: SiteActSchema.optional(),

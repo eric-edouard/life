@@ -26,10 +26,10 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.ericedouard.life.App
 import com.ericedouard.life.settings.Said
 import com.ericedouard.life.settings.SettingSave
 import com.ericedouard.life.settings.SettingsColumn
-import com.ericedouard.life.settings.SettingsModel
 import com.ericedouard.life.settings.SettingsRow
 import com.ericedouard.life.settings.SettingsView
 import com.ericedouard.life.settings.inset
@@ -67,7 +67,7 @@ internal fun SpeechModelsRow(
             }
         }
         "downloading" -> SettingsRow("Speech", state.line ?: "Downloading speech models…") { onOpen() }
-        "failed" -> SettingsRow("Speech", state.reason ?: "Download failed", isFlagged = true) { onOpen() }
+        "failed" -> SettingsRow("Speech", state.reason ?: "Not ready", isFlagged = true) { onOpen() }
         "ready" -> SettingsRow("Speech", "On") { onOpen() }
     }
 }
@@ -76,17 +76,19 @@ internal fun SpeechModelsRow(
 @Composable
 internal fun SpeechModelsContent(
     padding: PaddingValues,
-    model: SettingsModel,
-    isReached: Boolean,
+    app: App,
     onClose: () -> Unit,
-) = SettingsColumn(padding) { SpeechModelsBody(model, isReached, onClose) }
+) = SettingsColumn(padding) { SpeechModelsBody(app, onClose) }
 
 /** The same content without a page around it, for a sheet. */
 @Composable
-internal fun SpeechModelsBody(model: SettingsModel, isReached: Boolean, onClose: () -> Unit) {
+internal fun SpeechModelsBody(app: App, onClose: () -> Unit) {
+    val model = app.store.settingsModel
+    val isReached = app.isLifeReached != false
     val scope = rememberCoroutineScope()
     var isStarting by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf<String?>(null) }
+    var setUp by remember { mutableStateOf<SpeechFailureStep.SetUp?>(null) }
     val state = model.view?.speechModels
 
     LaunchedEffect(state?.state, isStarting) {
@@ -95,6 +97,32 @@ internal fun SpeechModelsBody(model: SettingsModel, isReached: Boolean, onClose:
             val now = model.view?.speechModels?.state
             if (now != "downloading" && !isStarting) break
             delay(2000)
+        }
+    }
+
+    fun startDownload() {
+        if (isStarting) return
+        isStarting = true
+        failure = null
+        scope.launch {
+            val saved = model.save("voice.speechModelsConsent", JsonPrimitive(true), confirmed = true)
+            when (saved) {
+                is SettingSave.Refused -> failure = saved.why
+                is SettingSave.Unknown -> failure = saved.why
+                SettingSave.Passed -> failure = "Try again."
+                SettingSave.Saved -> model.refresh()
+            }
+            isStarting = false
+        }
+    }
+
+    fun checkAgain() {
+        if (isStarting) return
+        isStarting = true
+        failure = null
+        scope.launch {
+            model.refresh()
+            isStarting = false
         }
     }
 
@@ -121,18 +149,7 @@ internal fun SpeechModelsBody(model: SettingsModel, isReached: Boolean, onClose:
                     Modifier.weight(1f).alpha(if (canDownload) 1f else 0.45f),
                 ) {
                     if (!canDownload) return@Pill
-                    scope.launch {
-                        isStarting = true
-                        failure = null
-                        val saved = model.save("voice.speechModelsConsent", JsonPrimitive(true), confirmed = true)
-                        when (saved) {
-                            is SettingSave.Refused -> failure = saved.why
-                            is SettingSave.Unknown -> failure = saved.why
-                            SettingSave.Passed -> failure = "Try again."
-                            SettingSave.Saved -> model.refresh()
-                        }
-                        isStarting = false
-                    }
+                    startDownload()
                 }
             }
         }
@@ -164,23 +181,57 @@ internal fun SpeechModelsBody(model: SettingsModel, isReached: Boolean, onClose:
             Pill("Close", primary = false, Modifier.fillMaxWidth().inset.padding(top = 12.dp), onClick = onClose)
         }
         "failed" -> {
-            val reason = state.reason ?: "The speech download didn’t finish."
-            val isSpace = reason.contains("Free ", ignoreCase = true) || reason.contains("GB")
-            SpeechHeader(
-                title = if (isSpace) "Not enough space" else "Download failed",
-                subtitle = reason,
-            )
-            Pill("Close", primary = false, Modifier.fillMaxWidth().inset.padding(top = 12.dp), onClick = onClose)
+            val step = SpeechFailureStep.of(model.view)
+            SpeechHeader(title = "Speech isn’t ready", subtitle = state.reason ?: "Your computer didn’t say why.")
+            CloseOr(
+                when (step) {
+                    SpeechFailureStep.TryAgain -> if (isStarting) "Starting…" else "Try again"
+                    SpeechFailureStep.CheckAgain -> if (isStarting) "Checking…" else "Check again"
+                    is SpeechFailureStep.SetUp -> "Set up"
+                },
+                isEnabled = !isStarting && isReached, onClose = onClose,
+            ) {
+                when (step) {
+                    SpeechFailureStep.TryAgain -> startDownload()
+                    SpeechFailureStep.CheckAgain -> checkAgain()
+                    is SpeechFailureStep.SetUp -> setUp = step
+                }
+            }
         }
-        else -> {
+        "ready" -> {
             SpeechHeader(
                 title = "Speech is ready",
                 subtitle = "New recordings are written out on your computer.",
             )
             Pill("Done", primary = true, Modifier.fillMaxWidth().inset.padding(top = 12.dp), onClick = onClose)
         }
+        "off" -> {
+            SpeechHeader(title = "Voice recognition is off", subtitle = "Life doesn’t tell who is speaking.")
+            Pill("Close", primary = false, Modifier.fillMaxWidth().inset.padding(top = 12.dp), onClick = onClose)
+        }
+        // Nothing was read of it: neither ready nor failed.
+        else -> if (model.view == null && model.problem == null) Said("One moment") else {
+            SpeechHeader(title = "Couldn’t check speech", subtitle = "Life doesn’t know how it stands on your computer.")
+            CloseOr(
+                if (isStarting) "Checking…" else "Check again",
+                isEnabled = !isStarting, onClose = onClose, onAct = ::checkAgain,
+            )
+        }
     }
-    failure?.let { Said(it, isProblem = true) }
+    // A read that fails says so itself: what shows above is the last one that came.
+    (failure ?: model.problem)?.let { Said(it, isProblem = true) }
+    setUp?.let { step -> ComputerStepSheet(app, "transcription", isRepair = step.isRepair) { setUp = null } }
+}
+
+@Composable
+private fun CloseOr(act: String, isEnabled: Boolean, onClose: () -> Unit, onAct: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().inset.padding(top = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Pill("Close", primary = false, Modifier.weight(1f), onClick = onClose)
+        Pill(act, primary = true, Modifier.weight(1f).alpha(if (isEnabled) 1f else 0.45f)) { if (isEnabled) onAct() }
+    }
 }
 
 @Composable

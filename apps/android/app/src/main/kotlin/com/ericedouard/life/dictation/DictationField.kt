@@ -57,6 +57,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.ericedouard.life.R
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
@@ -206,6 +207,10 @@ fun DictationStatusBar(
     val state by dictation.state.collectAsState()
     val brand = Brand.current
 
+    LifecycleResumeEffect(dictation) {
+        dictation.recheckPermission()
+        onPauseOrDispose { }
+    }
     LaunchedEffect(state.problem) {
         if (state.problem != null) haptics.performHapticFeedback(HapticFeedbackType.Reject)
     }

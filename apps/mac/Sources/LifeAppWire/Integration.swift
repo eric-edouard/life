@@ -17,7 +17,8 @@ extension Integration {
 
     /// Whether this integration declares a Full Disk Access requirement (regardless of whether granted yet).
     public var requiresFullDiskAccess: Bool { fullDiskAccessRequirement != nil }
-    public var isMissingFullDiskAccess: Bool { fullDiskAccessRequirement?.done == false }
+    /// Confirmed missing: a check that couldn't be read proves no refusal.
+    public var isMissingFullDiskAccess: Bool { needsFullDiskAccess }
 }
 
 extension Integration.HowFarBack {

@@ -31,6 +31,7 @@ private class FakeChatNotices : ChatNotices {
     val sending = mutableListOf<Pair<String, String>>()
     val appended = mutableListOf<Pair<String, String>>()
     val results = mutableMapOf<String, ResultPost>()
+    val refused = mutableListOf<Pair<String, String>>()
     val active = mutableSetOf<String>()
 
     override fun post(payload: ChatNotificationPayload, level: PushLevel, silent: Boolean) {
@@ -59,6 +60,10 @@ private class FakeChatNotices : ChatNotices {
         unmuteTap: ChatNoticeTap?,
     ) {
         results[pushId] = ResultPost(pushId, chatRef, title, body, isActive, unmuteTap)
+    }
+
+    override fun postRefused(pushId: String, title: String, body: String) {
+        refused += title to body
     }
 
     override fun remove(pushIds: Set<String>) {
@@ -297,6 +302,121 @@ class ChatNotificationTest {
         actions.handle(muteNotice!!.unmuteTap!!)
         assertEquals("chat:whatsapp|c1" to null, mutedCalls.last())
         assertNull(notices.results["0123456789abcdef"])
+    }
+
+    /** Regression case `android-chat-notification-old-pairing-silent`: a button whose pairing changed said nothing, and a typed reply was lost. */
+    private class Repaired(var pairing: String? = "p1", var isLocked: Boolean = false) {
+        val notices = FakeChatNotices()
+        var calls = 0
+        var whileLocked: () -> Unit = {}
+        var ending: () -> ChatAnswerEnd = { ChatAnswerEnd.OutOfReach }
+        var marks: () -> Boolean = { true }
+        private val actions = ChatNoticeActions(
+            pairing = { pairing },
+            isLocked = { isLocked },
+            notices = notices,
+            sendReply = { calls += 1; ending() },
+            markRead = { _, _ -> calls += 1; marks() },
+            setMutedUntil = { _, _ -> calls += 1; marks() },
+            clock = { HisClock(ZoneOffset.UTC, is24Hour = true) },
+            pause = { whileLocked() },
+        )
+
+        fun tap(kind: ChatNoticeTap.Kind, typed: String? = null) = runBlocking {
+            actions.handle(ChatNoticeTap("p1", kind, "0123456789abcdef", "chat:whatsapp|c1", "msg:whatsapp|9", "WhatsApp"), typed)
+        }
+    }
+
+    private val pairedAgain = "Life was paired again since this message came. Open its chat in Life to try again."
+
+    @Test fun `a reply whose pairing changed before the tap is not sent and gives his words back`() {
+        val phone = Repaired(pairing = "p2")
+        phone.tap(ChatNoticeTap.Kind.REPLY, " On my way ")
+        assertEquals(listOf("Not sent" to "$pairedAgain\nYou wrote: “On my way”"), phone.notices.refused)
+        phone.tap(ChatNoticeTap.Kind.REPLY, " ")
+        assertEquals(1, phone.notices.refused.size)
+        assertEquals(0, phone.calls)
+        assertTrue(phone.notices.results.isEmpty() && phone.notices.sending.isEmpty())
+    }
+
+    @Test fun `a reply whose pairing changes while the phone unlocks, or never unlocks, is not sent either`() {
+        for (staysLocked in listOf(false, true)) {
+            val phone = Repaired(isLocked = true)
+            phone.whileLocked = {
+                phone.pairing = "p2"
+                phone.isLocked = staysLocked
+            }
+            phone.tap(ChatNoticeTap.Kind.REPLY, "On my way")
+            assertEquals(listOf("Not sent" to "$pairedAgain\nYou wrote: “On my way”"), phone.notices.refused)
+            assertEquals(0, phone.calls)
+            assertTrue(phone.notices.results.isEmpty())
+        }
+    }
+
+    @Test fun `a locked phone with the same pairing still asks to be unlocked and sends nothing`() {
+        val phone = Repaired(isLocked = true)
+        phone.tap(ChatNoticeTap.Kind.REPLY, "On my way")
+        assertEquals("Unlock required", phone.notices.results["0123456789abcdef"]?.title)
+        assertEquals(0, phone.calls)
+        assertTrue(phone.notices.refused.isEmpty())
+    }
+
+    @Test fun `a missing pairing is not called a new one`() {
+        val phone = Repaired(pairing = null)
+        phone.tap(ChatNoticeTap.Kind.REPLY, "On my way")
+        val (title, body) = phone.notices.refused.single()
+        assertEquals("Not sent", title)
+        assertFalse(body.contains("paired again"))
+        assertTrue(body.endsWith("You wrote: “On my way”"))
+    }
+
+    @Test fun `a pairing that changes during the send says not sent only when that is proven`() {
+        fun failed(mayHaveHappened: Boolean) =
+            ChatAnswerEnd.Answered("r1", ActionState.Failed(ActionFailure("Made up", isRetryAllowed = false, mayHaveHappened = mayHaveHappened)))
+        val sent = AnswerResult(ref = "r1", kind = "answered", send = AnswerResult.Send(state = AnswerResult.SendState.SENT))
+        val cases = listOf(
+            ChatAnswerEnd.OutOfReach to "Not sent",
+            ChatAnswerEnd.NotAsked("Made up") to "Not sent",
+            failed(mayHaveHappened = false) to "Not sent",
+            failed(mayHaveHappened = true) to "May have gone",
+            // What `Answers` returns when another pairing begins under a running send.
+            ChatAnswerEnd.Answered("r1", ActionState.Idle) to "May have gone",
+            ChatAnswerEnd.Answered("r1", ActionState.Succeeded(ActionProof.Answered(sent))) to null,
+        )
+        for ((end, title) in cases) {
+            val phone = Repaired()
+            phone.ending = { phone.pairing = "p2"; end }
+            phone.tap(ChatNoticeTap.Kind.REPLY, "On my way")
+            assertEquals("$end", title, phone.notices.refused.singleOrNull()?.first)
+            phone.notices.refused.forEach { (_, body) ->
+                assertTrue(body.endsWith("You wrote: “On my way”"))
+                assertFalse(body.contains("WhatsApp"))
+            }
+            assertEquals(1, phone.calls)
+            assertTrue(phone.notices.results.isEmpty() && phone.notices.appended.isEmpty())
+        }
+    }
+
+    @Test fun `under the same pairing a send with no proof either way may have gone`() {
+        val phone = Repaired()
+        phone.ending = { ChatAnswerEnd.Answered("r1", ActionState.Idle) }
+        phone.tap(ChatNoticeTap.Kind.REPLY, "On my way")
+        assertEquals("May have gone", phone.notices.results["0123456789abcdef"]?.title)
+    }
+
+    @Test fun `mute and unmute say they changed nothing, and mark as read loses nothing`() {
+        val before = Repaired(pairing = "p2")
+        ChatNoticeTap.Kind.entries.forEach { before.tap(it) }
+        assertEquals(listOf("Couldn’t mute" to pairedAgain, "Couldn’t unmute" to pairedAgain), before.notices.refused)
+        assertEquals(0, before.calls)
+
+        for (kind in listOf(ChatNoticeTap.Kind.MUTE_1H, ChatNoticeTap.Kind.UNMUTE)) for (worked in listOf(true, false)) {
+            val during = Repaired()
+            during.marks = { during.pairing = "p2"; worked }
+            during.tap(kind)
+            assertEquals(if (worked) 0 else 1, during.notices.refused.size)
+            assertTrue(during.notices.results.isEmpty())
+        }
     }
 
     @Test fun `chat info notify detail matches section 1_4`() {

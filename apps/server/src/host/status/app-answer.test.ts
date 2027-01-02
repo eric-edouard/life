@@ -85,8 +85,15 @@ test("app-answer-full-disk-access-bootstrap: readFullDiskAccessBootstrap returns
   const { readFullDiskAccessBootstrap } =
     await import("../platform/mac-access");
   expect(readFullDiskAccessBootstrap(false, () => undefined)).toBe(true);
-  expect(readFullDiskAccessBootstrap(false, () => "no")).toBe(false);
-  expect(readFullDiskAccessBootstrap(false, () => "unreadable")).toBe(false);
+  const failure = (code: string) => () => {
+    throw Object.assign(new Error("private file path"), { code });
+  };
+  for (const code of ["EPERM", "EACCES"]) {
+    expect(readFullDiskAccessBootstrap(false, failure(code))).toBe(false);
+  }
+  for (const code of ["EIO", "EMFILE", "ENOENT"]) {
+    expect(readFullDiskAccessBootstrap(false, failure(code))).toBeNull();
+  }
   expect(
     readFullDiskAccessBootstrap(false, () => {
       throw new Error("permission probe unavailable");

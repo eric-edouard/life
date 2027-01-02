@@ -1,0 +1,12 @@
+# What builds Poppler and ImageMagick (picture-pdf-tools.ts), from PyPI by their own sha256: a Mac or PC needs only its C++ compiler.
+cmake==4.5.2 \
+  --hash=sha256:3babd61f17ad99759fc0f1a3a2ad44bf1afd710bee360874d5c9533ee2af22f8 \
+  --hash=sha256:e09c9d6a270c6c2dbf3cc281003c2e9b99d6675a17256b6ea8bbf27be88c88e4
+meson==1.13.1 --hash=sha256:a00d772ab99f1388b360f9641563927261b27856f61d0f34e3efee791967acf7
+ninja==1.13.2 \
+  --hash=sha256:fd82e26c0706ad4ab88e5fdd26f3fab0a987a90f810160f6c322e752c6af298b \
+  --hash=sha256:1293f4078278b70d0ee4b6cc8f3a9e030656c9b2f59909970343c4fe76070118
+pkgconf==3.0.7.post0 \
+  --hash=sha256:3a688f02e12602b4a2be79d9a54ed598d5c44fc2fe042a7501aae53054e4688d \
+  --hash=sha256:47cbf6889d84297b9a4e1741ae016daa4e198f3ec8bab7ce74554cc50b77cce4 \
+  --hash=sha256:e7906bb5ec1d0d074e397466075a8545f1c50cb11710768644f222ba8acebc7f

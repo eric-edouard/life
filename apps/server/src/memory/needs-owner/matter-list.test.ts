@@ -723,6 +723,8 @@ test("a project is found by its id or its name, accents and case aside", () => {
   const list = [{ id: "cafe-co", name: "Café Co" }];
   expect(namedIdOf(list, "Cafe co")).toBe("cafe-co");
   expect(namedIdOf(list, "cafe-co")).toBe("cafe-co");
+  expect(namedIdOf(list, "CAFE-CO")).toBe("cafe-co");
+  expect(namedIdOf(list, "Cafe-Co")).toBe("cafe-co");
   expect(namedIdOf(list, "nope")).toBeUndefined();
   // An exact id beats another project's name that reads alike.
   const two = [

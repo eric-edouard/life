@@ -39,6 +39,9 @@ internal object ReminderChannelPolicy {
         }
 }
 
+/** Whether an alarm may fill the locked screen: always before Android 14, then his own switch in Android's settings. */
+internal fun NotificationManager.mayFillScreen(): Boolean = Build.VERSION.SDK_INT < 34 || canUseFullScreenIntent()
+
 /** The thread's notifications in Android's shade. A tap opens the thread. Reply opens it with his words sent; a reminder
  * takes Done and Later where it stands; a running ask offers Stop. Real alarms use `ALARM_CHANNEL` (`USAGE_ALARM`) and
  * optional full-screen intent. All actions require the unlocked phone (3 buttons at most). */
@@ -55,8 +58,7 @@ class SystemThreadNotices(
         val credentials = pairing() ?: return
         val pairingId = credentials.pairingId
         val reminder = news.reminder
-        val canFullScreen = if (Build.VERSION.SDK_INT >= 34) manager.canUseFullScreenIntent() else true
-        val policy = reminder?.let { ReminderChannelPolicy.route(news.isAlarm, canFullScreen) }
+        val policy = reminder?.let { ReminderChannelPolicy.route(news.isAlarm, manager.mayFillScreen()) }
         val baseWords = if (reminder == null) AnswerPart.plainText(AnswerPart.of(news.text)).ifEmpty { "Life answered." } else news.text
         val template = if (reminder == null) {
             wording?.read(news.kind, credentials.endpoint.origin, credentials.endpoint.clientId)

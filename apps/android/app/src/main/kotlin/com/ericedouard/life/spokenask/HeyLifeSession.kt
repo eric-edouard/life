@@ -69,6 +69,22 @@ enum class HeyLifeEnd(val isFinal: Boolean) {
 
 enum class HeyLifeWait(val title: String, val compact: String) {
     Recording("Waiting for the recording…", "Waiting"),
+
+    /** Nothing is waited for any more: his words stay, ready for his tap on Send (`SpokenAskState.waitLine` says why). */
+    NeedsSend("Couldn’t confirm this automatically.", "Send it");
+
+    companion object {
+        /** Why words still wait for the recording, from the code the voice check gave (`recordingWaitLine` on iOS). */
+        fun recordingLine(why: String?): String = when {
+            why == "not_his" || why == "unsure_voice" -> "Couldn’t confirm your voice."
+            why == "short_greeting" -> "Request was too short to confirm."
+            why == "timeout" || why == "request_failed" -> "Your computer didn’t answer in time."
+            why == "language" -> "Waiting for full transcription took too long."
+            why == "no_speech" || why == "no_clean_sample" || why == "words_outside_turns" -> "Couldn’t hear that clearly enough."
+            why?.startsWith("packet_gap_") == true -> "Some audio was dropped."
+            else -> "Your recording hasn’t arrived yet."
+        }
+    }
 }
 
 /** Snapshot of one Hey Life ask across wake, listening, transcribing, answering, answered, ended, or stopped. */
@@ -87,6 +103,10 @@ data class SpokenAskState(
     val isPartlyUnconfirmed: Boolean = false,
     val isClosed: Boolean = false,
     val waitingOn: HeyLifeWait? = null,
+    /** Why his words wait for his tap, in his words, while `waitingOn` is `NeedsSend`. */
+    val waitLine: String? = null,
+    /** Life's entry that ended this wake without running it: what he then sends by his tap is never ended by it. */
+    val refusedEntry: Int? = null,
     val firstWakeEndMs: Long = wakeEndMs,
 ) {
     sealed interface Phase {
@@ -187,7 +207,7 @@ class HeyLifeSession(
         if (current != null && abs(current.wakeStartMs - wakeStartMs) <= SpokenAskState.SAME_WAKE_WITHIN_MS) {
             return current
         }
-        if (current != null && current.sent == null && current.isBeforeEntry && !current.isClosed && wakeStartMs <= current.joinsUntilMs) {
+        if (current != null && current.sent == null && current.isBeforeEntry && !current.isClosed && current.refusedEntry == null && wakeStartMs <= current.joinsUntilMs) {
             if (joinedWakeStartsMs.none { abs(it - wakeStartMs) <= SpokenAskState.SAME_WAKE_WITHIN_MS }) {
                 joinedWakeStartsMs += wakeStartMs
             }
@@ -197,6 +217,7 @@ class HeyLifeSession(
                 joinsUntilMs = maxOf(current.joinsUntilMs, (wakeEndMs + activeJoinGapMs).coerceAtMost(cap)),
                 phase = SpokenAskState.Phase.Listening,
                 waitingOn = null,
+                waitLine = null,
             )
             state = next
             return next
@@ -271,6 +292,7 @@ class HeyLifeSession(
         if (!matchesPairing(pairingId)) return false
         val current = activeAsk(askId) ?: return false
         if (current.phase != SpokenAskState.Phase.Transcribing || current.sent != null || current.isClosed) return false
+        if (current.waitingOn == HeyLifeWait.NeedsSend) return false
         val cap = current.wakeStartMs + SpokenAskState.LONGEST_LISTENING_MS
         if (nowMs >= cap) return false
         val frameEnd = nowMs + frameMs.coerceAtLeast(0L)
@@ -313,7 +335,7 @@ class HeyLifeSession(
         if (current.sent != null) return null
         val clean = verified.text?.trim()?.ifEmpty { null }
         if (clean == null) {
-            if (!current.isBeforeEntry) return null
+            if (!current.isBeforeEntry || current.waitingOn == HeyLifeWait.NeedsSend) return null
             state = current.copy(
                 phase = SpokenAskState.Phase.Transcribing,
                 waitingOn = HeyLifeWait.Recording,
@@ -324,10 +346,45 @@ class HeyLifeSession(
             sent = clean,
             sentAtMs = sentAtMs,
             waitingOn = null,
+            waitLine = null,
             sendHeld = null,
             isPartlyUnconfirmed = verified.isPartlyUnconfirmed == true,
         )
         return clean
+    }
+
+    /** The recording took too long: words he can send wait for his tap, `line` saying why. False when he has none. */
+    fun onRecordingTimedOut(askId: String, line: String, pairingId: String?): Boolean {
+        if (!matchesPairing(pairingId)) return false
+        val current = activeAsk(askId) ?: return false
+        if (current.phase != SpokenAskState.Phase.Transcribing || !current.canSend) return false
+        state = current.copy(waitingOn = HeyLifeWait.NeedsSend, waitLine = line)
+        return true
+    }
+
+    /** His tap sends the words he sees, heard up to `sentAtMs`. Returns them, or null when there is nothing to send. */
+    fun onPreviewSent(askId: String, pairingId: String?, sentAtMs: Long): String? {
+        if (!matchesPairing(pairingId)) return null
+        val current = activeAsk(askId)?.takeIf { it.canSend } ?: return null
+        val words = current.words ?: return null
+        state = current.copy(
+            phase = SpokenAskState.Phase.Transcribing,
+            sent = words,
+            sentAtMs = sentAtMs,
+            waitingOn = null,
+            waitLine = null,
+            sendHeld = null,
+        )
+        return words
+    }
+
+    /** What his tap sent did not go: his words are back, ready for another tap. */
+    fun onPreviewHeld(askId: String, line: String, pairingId: String?) {
+        if (!matchesPairing(pairingId)) return
+        val current = activeAsk(askId) ?: return
+        if (!current.isBeforeEntry || current.sent == null) return
+        stopping.remove(current.id)
+        state = current.copy(sent = null, sentAtMs = null, waitingOn = HeyLifeWait.NeedsSend, waitLine = line)
     }
 
     fun onSendHeld(askId: String, reason: String, pairingId: String?) {
@@ -339,14 +396,14 @@ class HeyLifeSession(
     fun onAnswering(askId: String, entry: Int, step: String? = null, pairingId: String?) {
         if (!matchesPairing(pairingId)) return
         val current = activeAsk(askId) ?: return
-        state = current.copy(phase = SpokenAskState.Phase.Answering(entry, step))
+        state = current.copy(phase = SpokenAskState.Phase.Answering(entry, step), waitingOn = null, waitLine = null)
     }
 
     fun onAnswered(askId: String, entry: Int, firstLine: String? = null, pairingId: String?) {
         if (!matchesPairing(pairingId)) return
         val current = activeAsk(askId) ?: return
         stopping.remove(current.id)
-        state = current.copy(phase = SpokenAskState.Phase.Answered(entry, firstLine))
+        state = current.copy(phase = SpokenAskState.Phase.Answered(entry, firstLine), waitingOn = null, waitLine = null)
     }
 
     fun onEntryEnded(askId: String, entry: Int, line: String, canContinue: Boolean = false, pairingId: String?) {
@@ -355,10 +412,23 @@ class HeyLifeSession(
             it.id == askId && (!it.isFinal || (it.phase as? SpokenAskState.Phase.Ended)?.reason == HeyLifeEnd.SpokenCancelled)
         } ?: return
         stopping.remove(current.id)
-        state = current.copy(
-            phase = SpokenAskState.Phase.EntryEnded(entry, line, canContinue),
-            acceptsContinuation = false,
-        )
+        // Life never ran it, and his words are on screen: they stay, ready for his tap. One it ran shows in its own row.
+        state = if (current.canSend && !canContinue) {
+            current.copy(
+                phase = SpokenAskState.Phase.Transcribing,
+                waitingOn = HeyLifeWait.NeedsSend,
+                waitLine = line,
+                refusedEntry = entry,
+                acceptsContinuation = false,
+            )
+        } else {
+            current.copy(
+                phase = SpokenAskState.Phase.EntryEnded(entry, line, canContinue),
+                waitingOn = null,
+                waitLine = null,
+                acceptsContinuation = false,
+            )
+        }
     }
 
     /** Ends an active unsent wake calmly as `SpokenCancelled` after two live readings agree. */

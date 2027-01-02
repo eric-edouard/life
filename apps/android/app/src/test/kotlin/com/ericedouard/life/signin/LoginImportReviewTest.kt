@@ -24,7 +24,8 @@ import org.robolectric.annotation.Config
 
 /** What he picked from an import, through a check that did not pass: kept, and saved by his next tap alone. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], qualifiers = "w412dp-h915dp-mdpi")
+// Wider than 320 dp, Robolectric lays out any dialog holding a text field without end (robolectric#8460).
+@Config(sdk = [34], qualifiers = "w320dp-h915dp-mdpi")
 class LoginImportReviewTest {
     @get:Rule val rule = createComposeRule()
     private var hasLock = true

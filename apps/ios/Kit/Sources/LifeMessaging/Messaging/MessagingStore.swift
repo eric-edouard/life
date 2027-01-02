@@ -47,6 +47,8 @@ public enum SendRecovery: Sendable, Equatable {
     case showPIN(String)
     /// The Google account a mail goes from.
     case signInToGoogle(String)
+    /// The Mac app a draft goes through, which Life may not use.
+    case allowAutomation(AnswerResult.AutomationTarget)
 }
 
 /// Shared chat reads and sends. A slow file download never marks the Mac unreachable.

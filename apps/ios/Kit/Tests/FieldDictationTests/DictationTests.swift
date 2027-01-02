@@ -272,6 +272,22 @@ func onlyARecordingThatNeverReachedTheMacGoesAgain(answer: Bool) async throws {
     #expect(rig.dictation.problem == .refused && rig.dictation.phase == .rest && rig.begins.isEmpty)
 }
 
+/// Back from the system's settings, the line goes only once the microphone is allowed, and nothing records by itself.
+@MainActor @Test func aRefusalLiftedInSettingsNoLongerShowsAndOpensNothing() async throws {
+    let rig = Rig()
+    rig.refused = true
+    rig.dictation.tap()
+    rig.dictation.recheckPermission()
+    #expect(rig.dictation.problem == .refused && rig.dictation.isRefused, "he came back without allowing it")
+    rig.refused = false
+    rig.dictation.recheckPermission()
+    #expect(rig.dictation.problem == nil && !rig.dictation.isRefused)
+    #expect(rig.dictation.phase == .rest && rig.begins.isEmpty)
+    rig.dictation.markUnsure()
+    rig.dictation.recheckPermission()
+    #expect(rig.dictation.problem == .unsure, "another line stays")
+}
+
 /// The stream follows his voice: a quiet room is flat, close speech fills the bar, a syllable rises at once and a pause
 /// falls away by halves.
 @Test func aBarFollowsTheLoudnessOfItsMoment() {

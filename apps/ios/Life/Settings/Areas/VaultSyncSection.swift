@@ -12,41 +12,21 @@ struct VaultSyncSection: View {
     let refresh: () -> Void
 
     var body: some View {
-        VStack(spacing: Metrics.Spacing.m) {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             SettingsGroupTitle(title: "Sync with your computer")
             if let failure = sync.failure { SettingsNoteLine(text: failure) }
             if sync.busy {
                 ProgressView("Checking your Vault")
+            } else if sync.pendingResolution != nil {
+                pendingView
+            } else if sync.isRotating {
+                rotationView
+            } else if sync.isResetting {
+                resetView
             } else if sync.needsKey {
-                if let recovery = sync.recovery {
-                    SettingsNoteLine(
-                        text:
-                            "Write down this key or save it on another device. Leaving this screen cancels setup. You’ll need the key each time you sync."
-                    )
-                    Text(verbatim: recovery).font(.body.monospaced()).textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true)
-                    SettingsNoteLine(text: "Enter it again to confirm you’ve saved it.")
-                } else {
-                    SettingsNoteLine(text: "Enter your Vault sync key to open the encrypted copies on your computer.")
-                }
-                SecureField("Recovery key", text: $entry).autocorrectionDisabled().textInputAutocapitalization(.never)
-                Button("Review items") { run(entry: entry) }.buttonStyle(.pill(.filled)).disabled(entry.isEmpty)
+                needsKeyView
             } else if let rows = sync.rows {
-                if rows.isEmpty { SettingsNoteLine(text: "No items to sync yet.") }
-                let newCount = rows.filter(\.isNew).count
-                if newCount > 0 {
-                    SettingsNoteLine(text: "Copy new items both ways. Items that differ stay as they are.")
-                    Button("Sync new items (\(newCount))") { run(.newItems) }.buttonStyle(.pill(.filled))
-                }
-                ForEach(rows) { row in
-                    VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-                        Text(verbatim: row.title).font(.bodyStrong)
-                        Text(detail(row.state)).font(.line).foregroundStyle(Palette.muted)
-                        controls(row)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                Button("Check again") { run() }
+                rowsView(rows)
             } else {
                 SettingsNoteLine(
                     text: PhoneServices.keepsPaymentCards
@@ -55,7 +35,9 @@ struct VaultSyncSection: View {
                 )
                 Button("Review sync") { run() }.buttonStyle(.pill(.filled)).accessibilityIdentifier("vault.sync")
             }
-            if sync.busy || sync.needsKey || sync.rows != nil || sync.failure != nil {
+            if sync.busy || sync.needsKey || sync.rows != nil || sync.failure != nil || sync.isRotating
+                || sync.isResetting || sync.pendingResolution != nil
+            {
                 Button("Close sync") { close() }
             }
         }
@@ -64,6 +46,172 @@ struct VaultSyncSection: View {
         .onChange(of: life.pairedLife) { close() }
         .onChange(of: phase) { if phase == .background { close() } }
         .onDisappear { close() }
+    }
+
+    @ViewBuilder private var needsKeyView: some View {
+        if let recovery = sync.recovery {
+            SettingsNoteLine(
+                text:
+                    "Write down this key or save it on another device. Leaving this screen cancels setup."
+            )
+            keyBlock(recovery, copyLabel: "Copy recovery key")
+            SettingsNoteLine(text: "Enter it again to confirm you’ve saved it.")
+        } else {
+            SettingsNoteLine(text: "Enter your Vault sync key to open the encrypted copies on your computer.")
+            if sync.hasRememberedKey {
+                Button("Unlock remembered key") { run(useRemembered: true) }
+                    .buttonStyle(.pill(.filled))
+                    .accessibilityIdentifier("vault.sync.unlockRemembered")
+            }
+        }
+        if sync.canRememberKey {
+            Toggle(
+                "Remember key on this \(DestinationCopy.device)",
+                isOn: Binding(
+                    get: { sync.rememberKey },
+                    set: { sync.setRememberKey($0, current: { life.pairedLife }) })
+            )
+            .font(.line)
+        }
+        SecureField("Recovery key", text: $entry).autocorrectionDisabled().textInputAutocapitalization(.never)
+        Button("Review items") { run(entry: entry) }.buttonStyle(.pill(.filled)).disabled(entry.isEmpty)
+        resetButton
+    }
+
+    @ViewBuilder private func rowsView(_ rows: [VaultSync.Row]) -> some View {
+        if let version = sync.keyVersion {
+            SettingsNoteLine(
+                text: version == "v1"
+                    ? "Key format: v1. Rotate to upgrade to a grouped checksummed v2 key."
+                    : "Key format: v2"
+            )
+        }
+        if rows.isEmpty { SettingsNoteLine(text: "No items to sync yet.") }
+        let newCount = rows.filter(\.isNew).count
+        if newCount > 0 {
+            SettingsNoteLine(text: "Copy new items both ways. Items that differ stay as they are.")
+            Button("Sync new items (\(newCount))") { run(.newItems) }.buttonStyle(.pill(.filled))
+        }
+        ForEach(rows) { row in
+            VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                Text(verbatim: row.title).font(.bodyStrong)
+                Text(detail(row.state)).font(.line).foregroundStyle(Palette.muted)
+                controls(row)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        if sync.canRememberKey {
+            Toggle(
+                "Remember key on this \(DestinationCopy.device)",
+                isOn: Binding(
+                    get: { sync.rememberKey },
+                    set: { sync.setRememberKey($0, current: { life.pairedLife }) })
+            )
+            .font(.line)
+        }
+        Button("Check again") { run() }
+        if sync.canRotate {
+            Button("Rotate key") {
+                entry = ""
+                confirming = nil
+                sync.beginRotation()
+            }
+            .accessibilityIdentifier("vault.sync.rotate")
+        }
+        resetButton
+    }
+
+    @ViewBuilder private var resetButton: some View {
+        if sync.canReset {
+            Button("Reset computer copies", role: .destructive) {
+                entry = ""
+                confirming = nil
+                sync.beginReset()
+            }
+            .accessibilityIdentifier("vault.sync.reset")
+        }
+    }
+
+    @ViewBuilder private var rotationView: some View {
+        SettingsNoteLine(
+            text:
+                "Save both keys until rotation finishes. All encrypted copies on your computer will be re-sealed with the new key."
+        )
+        if let old = sync.previousRecoveryKey {
+            Text("Current key").font(.bodyStrong)
+            keyBlock(old, copyLabel: "Copy current key")
+        }
+        if let next = sync.nextRecovery {
+            Text("New key").font(.bodyStrong)
+            keyBlock(next, copyLabel: "Copy new key")
+        }
+        SettingsNoteLine(text: "Enter the new key to confirm you saved it.")
+        SecureField("New recovery key", text: $entry).autocorrectionDisabled().textInputAutocapitalization(.never)
+        Button("Confirm rotation") { confirmRotation() }
+            .buttonStyle(.pill(.filled))
+            .disabled(entry.isEmpty)
+        Button("Cancel") {
+            entry = ""
+            sync.cancelRotationOrReset()
+        }
+    }
+
+    @ViewBuilder private var resetView: some View {
+        SettingsNoteLine(
+            text:
+                "This deletes all encrypted copies on your computer. Saved items on this \(DestinationCopy.device) stay."
+        )
+        if let old = sync.previousRecoveryKey {
+            Text("Previous key").font(.bodyStrong)
+            keyBlock(old, copyLabel: "Copy previous key")
+        }
+        if let next = sync.nextRecovery {
+            Text("New key").font(.bodyStrong)
+            keyBlock(next, copyLabel: "Copy new key")
+        }
+        SettingsNoteLine(text: "Enter the new key to confirm you saved it and reset your computer’s copies.")
+        SecureField("New recovery key", text: $entry).autocorrectionDisabled().textInputAutocapitalization(.never)
+        Button("Confirm reset", role: .destructive) { confirmReset() }
+            .buttonStyle(.pill(.filled))
+            .disabled(entry.isEmpty)
+        Button("Cancel") {
+            entry = ""
+            sync.cancelRotationOrReset()
+        }
+    }
+
+    @ViewBuilder private var pendingView: some View {
+        SettingsNoteLine(
+            text: "Keep this screen open and check status. Leaving locks your Vault and clears the keys shown here.")
+        if let old = sync.previousRecoveryKey {
+            Text("Previous key").font(.bodyStrong)
+            keyBlock(old, copyLabel: "Copy previous key")
+        }
+        if let next = sync.nextRecovery {
+            Text("New key").font(.bodyStrong)
+            keyBlock(next, copyLabel: "Copy new key")
+        }
+        Button("Check status") { resolvePending(retry: false) }.buttonStyle(.pill(.filled))
+        if sync.pendingResolution == .retryable {
+            Button("Retry") { resolvePending(retry: true) }
+        }
+        if sync.pendingResolution == .needsReload {
+            Button("Reload Vault") {
+                close()
+                run()
+            }
+        }
+    }
+
+    private func keyBlock(_ text: String, copyLabel: String) -> some View {
+        HStack(spacing: Metrics.Spacing.s) {
+            Text(verbatim: text)
+                .font(.body.monospaced())
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            CopyButton(text: text, label: copyLabel, expiresAt: Date().addingTimeInterval(120), localOnly: true)
+        }
     }
 
     private func detail(_ state: VaultSync.Row.State) -> String {
@@ -121,7 +269,7 @@ struct VaultSyncSection: View {
         sync.close()
     }
 
-    private func run(_ action: VaultSync.Action? = nil, entry: String? = nil) {
+    private func run(_ action: VaultSync.Action? = nil, entry: String? = nil, useRemembered: Bool = false) {
         self.entry = ""
         confirming = nil
         let paired = life.pairedLife
@@ -129,8 +277,45 @@ struct VaultSyncSection: View {
             guard phase == .active, paired == life.pairedLife else { return }
             await sync.run(
                 api: life.api, logins: life.savedLogins, cards: PhoneServices.keepsPaymentCards ? life.savedCards : nil,
-                current: { life.pairedLife }, entry: entry, action: action)
+                current: { life.pairedLife }, entry: entry, action: action, useRemembered: useRemembered)
             if action != nil { refresh() }
+        }
+    }
+
+    private func confirmRotation() {
+        let typed = entry
+        entry = ""
+        let paired = life.pairedLife
+        Task {
+            guard phase == .active, paired == life.pairedLife else { return }
+            await sync.confirmRotation(
+                api: life.api, logins: life.savedLogins, cards: PhoneServices.keepsPaymentCards ? life.savedCards : nil,
+                current: { life.pairedLife }, entry: typed)
+            refresh()
+        }
+    }
+
+    private func confirmReset() {
+        let typed = entry
+        entry = ""
+        let paired = life.pairedLife
+        Task {
+            guard phase == .active, paired == life.pairedLife else { return }
+            await sync.confirmReset(
+                api: life.api, logins: life.savedLogins, cards: PhoneServices.keepsPaymentCards ? life.savedCards : nil,
+                current: { life.pairedLife }, entry: typed)
+            refresh()
+        }
+    }
+
+    private func resolvePending(retry: Bool) {
+        let paired = life.pairedLife
+        Task {
+            guard phase == .active, paired == life.pairedLife else { return }
+            await sync.resolvePending(
+                api: life.api, logins: life.savedLogins, cards: PhoneServices.keepsPaymentCards ? life.savedCards : nil,
+                current: { life.pairedLife }, retryIfUnchanged: retry)
+            refresh()
         }
     }
 }

@@ -6,7 +6,7 @@ import { LIFE_STATE_DIR } from "../../core/paths";
 import { MACHINE_DIR } from "../../core/platform";
 import { writePrivate } from "../../core/secret";
 import { CodeSaves, MAX_VAULT_BYTES } from "./code-save-schema";
-import type { CodeChange } from "./code-save-schema";
+import type { CodeChange, VaultReplacement } from "./code-save-schema";
 import { checkHostTakeover, isMoveGateActive } from "./move-lease";
 
 type Collection = "saves" | "items";
@@ -41,31 +41,55 @@ export function drainCodeSaves(machine: string) {
   withSyncLock(lock(machine), () => undefined);
 }
 
+function publishWhileActive(
+  state: string,
+  machine: string,
+  saves: CodeSaves,
+  collection: Collection
+) {
+  if (
+    checkHostTakeover({ machineDir: machine }).stopped ||
+    isMoveGateActive("preparing", machine, { ignoreAge: true }) ||
+    isMoveGateActive("restoring", machine, { ignoreAge: true })
+  )
+    throw conflict();
+  publish(state, saves, collection);
+}
+
+export function replaceVaultItems(
+  { expected, replacement }: VaultReplacement,
+  state = LIFE_STATE_DIR,
+  machine = MACHINE_DIR
+) {
+  return withSyncLock(
+    lock(machine),
+    () => {
+      const current = readCodeSaves(state, "items");
+      if (JSON.stringify(current) !== JSON.stringify(expected))
+        throw conflict();
+      publishWhileActive(state, machine, replacement, "items");
+    },
+    10,
+    250
+  );
+}
+
 export function changeCodeSaves(
   change: CodeChange,
   state = LIFE_STATE_DIR,
-  machine = MACHINE_DIR,
-  collection: Collection = "saves"
+  machine = MACHINE_DIR
 ) {
   return withSyncLock(
     lock(machine),
     () => {
       const { save, remove, vault } = change;
-      const stored = readCodeSaves(state, collection);
-      if (
-        collection === "items"
-          ? (stored === null) !== Boolean(change.create)
-          : change.create === true
-      )
-        throw conflict();
+      const stored = readCodeSaves(state);
       const current: CodeSaves = stored ?? {
         vault,
         records: [],
         deleted: [],
       };
       if (vault !== current.vault) throw conflict();
-      if (collection === "items" && (!save || change.unlessCommitted))
-        throw conflict();
       if (
         change.unlessCommitted &&
         current.records.some((r) => r.id === remove)
@@ -93,13 +117,7 @@ export function changeCodeSaves(
         current.records = current.records.filter((r) => r.id !== remove);
         current.deleted.push(remove);
       }
-      if (
-        checkHostTakeover({ machineDir: machine }).stopped ||
-        isMoveGateActive("preparing", machine, { ignoreAge: true }) ||
-        isMoveGateActive("restoring", machine, { ignoreAge: true })
-      )
-        throw conflict();
-      publish(state, current, collection);
+      publishWhileActive(state, machine, current, "saves");
     },
     10,
     250
@@ -128,13 +146,13 @@ export function beforeCodeRestore(
     if (!existsSync(file)) continue;
     try {
       if (
-        !parked &&
+        (!parked || collection === "items") &&
         (!existsSync(snapshot) ||
           !readFileSync(file).equals(readFileSync(snapshot)))
       )
         throw conflict();
       const held = readCodeSaves(folder, collection);
-      if (held) local = combine(held, local);
+      if (held) local = collection === "items" ? held : combine(held, local);
     } catch {
       throw new Error(
         `Cannot combine encrypted saves in ${folder}. Keep this folder for recovery.`
@@ -169,6 +187,10 @@ export function mergeCodeSaves(
 ) {
   const incoming = readCodeSaves(state, collection);
   if (!local) return;
+  if (collection === "items") {
+    if (JSON.stringify(local) !== JSON.stringify(incoming)) throw conflict();
+    return;
+  }
   const combined = combine(local, incoming);
   publish(state, combined, collection);
   if (
