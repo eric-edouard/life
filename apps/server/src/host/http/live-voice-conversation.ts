@@ -523,6 +523,11 @@ export function createLiveVoiceManager(
         inFlightAsks += 1;
         lastActivityAt = clock().getTime();
         const asked = words.slice(0, MAX_WORDS_CHARS);
+        log("live-voice.timing", {
+          conversation: id,
+          ask,
+          phase: "dispatched",
+        });
         emit({ ask, kind: "asked", words: asked });
         try {
           const answer = await askLife(
@@ -557,6 +562,11 @@ export function createLiveVoiceManager(
         } finally {
           inFlightAsks = Math.max(0, inFlightAsks - 1);
           lastActivityAt = clock().getTime();
+          log("live-voice.timing", {
+            conversation: id,
+            ask,
+            phase: "returned",
+          });
           emit({ ask, kind: "answered" });
         }
       };
@@ -572,6 +582,10 @@ export function createLiveVoiceManager(
 
       const take = (report: LiveVoiceReport): void => {
         switch (report.kind) {
+          case "timing": {
+            log("live-voice.timing", { conversation: id, phase: report.phase });
+            return;
+          }
           case "sound":
           case "interrupted": {
             if (report.kind === "interrupted") {

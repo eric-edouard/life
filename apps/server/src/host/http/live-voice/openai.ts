@@ -411,7 +411,7 @@ export class OpenAILiveSession extends LiveVoiceSession {
       case "input_audio_buffer.speech_stopped": {
         this.isHearingSpeech = false;
         this.speechHold?.refresh();
-        this.goodbyeSpeechStopped();
+        this.speechStopped();
         return;
       }
       case "conversation.item.input_audio_transcription.delta": {
