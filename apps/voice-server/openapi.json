@@ -536,6 +536,21 @@
         },
         "required": ["configured", "lastError", "lastOkAt"]
       },
+      "MacLlm": {
+        "type": "object",
+        "properties": {
+          "able": {
+            "type": "boolean",
+            "description": "Summaries run on the Mac now; otherwise they wait for it"
+          },
+          "reason": {
+            "type": ["string", "null"],
+            "enum": ["auth", "limit", null],
+            "description": "Why the Mac can't, for 10 minutes after it said so. auth: the selected CLI is signed out on the Mac; limit: the selected subscription's usage limit. Null: away, asleep, or able"
+          }
+        },
+        "required": ["able", "reason"]
+      },
       "PendantStatus": {
         "type": ["object", "null"],
         "properties": {
@@ -725,6 +740,59 @@
         },
         "required": ["ai", "transcription"]
       },
+      "Switches": {
+        "type": "object",
+        "properties": {
+          "ai": {
+            "type": "boolean",
+            "description": "Summaries and titles on the Mac, off by default. Off: they wait"
+          },
+          "engine": {
+            "type": "string",
+            "enum": ["claude", "codex", "openrouter"],
+            "description": "Which subscription runs AI on the Mac: Claude Max or ChatGPT Codex"
+          },
+          "heyLife": {
+            "type": "boolean",
+            "description": "Hey Life on the phone, off by default. On, the phone may post a wake mark (`POST /sources/{sourceId}/wakes`) so a spoken ask is cut and heard sooner. Off, marks are refused"
+          },
+          "heyLifeCheck": {
+            "type": "string",
+            "enum": ["wake", "everything"],
+            "description": "Whose voice counts on a live Hey Life send: `wake` (the default; goes once the voice that said \"Hey Life\" is confirmed his, cutting anyone clearly not him and marking any unconfirmed words so messages wait for his Send) or `everything` (every word must be in a clean turn confirmed as his)"
+          },
+          "heyLifeTranscriber": {
+            "type": "string",
+            "enum": ["local", "mai"],
+            "description": "How a marked job's wake clip (the greeting's start to the block's end) is transcribed: `local` (the default; nothing leaves the computer) or `mai` (that clip alone to MAI through OpenRouter on Azure, only with the host's grant and API key; refused or failed, its local words stay)"
+          },
+          "openAppAfterMinutes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1440,
+            "description": "Minutes the Pendant's audio may wait on the phone, while it records, before a notification asks the owner to open the app. 0: never"
+          },
+          "transcriber": {
+            "type": "string",
+            "enum": ["local", "hybrid", "mai"],
+            "description": "The explicit language mode: `local` (speech service alone; nothing leaves the computer), `hybrid` (speech service for six local languages, MAI through OpenRouter on Azure for identified nonlocal turns of at least one second), or `mai` (whole recording to MAI on explicit cloud-only choice). A missing speech service or API key never upgrades to cloud"
+          },
+          "transcription": {
+            "type": "boolean",
+            "description": "Speech transcription (local and optional MAI cloud) and voices to speaker recognition. Off: uploads wait unsent"
+          }
+        },
+        "required": [
+          "ai",
+          "engine",
+          "heyLife",
+          "heyLifeCheck",
+          "heyLifeTranscriber",
+          "openAppAfterMinutes",
+          "transcriber",
+          "transcription"
+        ]
+      },
       "LiveStatus": {
         "type": "object",
         "properties": {
@@ -735,6 +803,13 @@
             "$ref": "#/components/schemas/IdentityStatus"
           },
           "mac": {
+            "type": "object",
+            "properties": {
+              "llm": {
+                "$ref": "#/components/schemas/MacLlm"
+              }
+            },
+            "required": ["llm"],
             "description": "Whether model calls run on this computer now, and why not"
           },
           "pendant": {
@@ -779,7 +854,7 @@
             "$ref": "#/components/schemas/Pipeline"
           },
           "switches": {
-            "description": "The owner's switches"
+            "$ref": "#/components/schemas/Switches"
           },
           "transcription": {
             "type": "object",
@@ -793,10 +868,12 @@
         "required": [
           "backup",
           "identity",
+          "mac",
           "pendant",
           "phoneHeartbeats",
           "phones",
           "pipeline",
+          "switches",
           "transcription"
         ]
       },
@@ -2782,21 +2859,6 @@
           "waiting"
         ]
       },
-      "MacLlm": {
-        "type": "object",
-        "properties": {
-          "able": {
-            "type": "boolean",
-            "description": "Summaries run on the Mac now; otherwise they wait for it"
-          },
-          "reason": {
-            "type": ["string", "null"],
-            "enum": ["auth", "limit", null],
-            "description": "Why the Mac can't, for 10 minutes after it said so. auth: the selected CLI is signed out on the Mac; limit: the selected subscription's usage limit. Null: away, asleep, or able"
-          }
-        },
-        "required": ["able", "reason"]
-      },
       "QuietRange": {
         "type": "object",
         "properties": {
@@ -2814,59 +2876,6 @@
           }
         },
         "required": ["endedAt", "id", "startedAt"]
-      },
-      "Switches": {
-        "type": "object",
-        "properties": {
-          "ai": {
-            "type": "boolean",
-            "description": "Summaries and titles on the Mac, off by default. Off: they wait"
-          },
-          "engine": {
-            "type": "string",
-            "enum": ["claude", "codex", "openrouter"],
-            "description": "Which subscription runs AI on the Mac: Claude Max or ChatGPT Codex"
-          },
-          "heyLife": {
-            "type": "boolean",
-            "description": "Hey Life on the phone, off by default. On, the phone may post a wake mark (`POST /sources/{sourceId}/wakes`) so a spoken ask is cut and heard sooner. Off, marks are refused"
-          },
-          "heyLifeCheck": {
-            "type": "string",
-            "enum": ["wake", "everything"],
-            "description": "Whose voice counts on a live Hey Life send: `wake` (the default; goes once the voice that said \"Hey Life\" is confirmed his, cutting anyone clearly not him and marking any unconfirmed words so messages wait for his Send) or `everything` (every word must be in a clean turn confirmed as his)"
-          },
-          "heyLifeTranscriber": {
-            "type": "string",
-            "enum": ["local", "mai"],
-            "description": "How a marked job's wake clip (the greeting's start to the block's end) is transcribed: `local` (the default; nothing leaves the computer) or `mai` (that clip alone to MAI through OpenRouter on Azure, only with the host's grant and API key; refused or failed, its local words stay)"
-          },
-          "openAppAfterMinutes": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 1440,
-            "description": "Minutes the Pendant's audio may wait on the phone, while it records, before a notification asks the owner to open the app. 0: never"
-          },
-          "transcriber": {
-            "type": "string",
-            "enum": ["local", "hybrid", "mai"],
-            "description": "The explicit language mode: `local` (speech service alone; nothing leaves the computer), `hybrid` (speech service for six local languages, MAI through OpenRouter on Azure for identified nonlocal turns of at least one second), or `mai` (whole recording to MAI on explicit cloud-only choice). A missing speech service or API key never upgrades to cloud"
-          },
-          "transcription": {
-            "type": "boolean",
-            "description": "Speech transcription (local and optional MAI cloud) and voices to speaker recognition. Off: uploads wait unsent"
-          }
-        },
-        "required": [
-          "ai",
-          "engine",
-          "heyLife",
-          "heyLifeCheck",
-          "heyLifeTranscriber",
-          "openAppAfterMinutes",
-          "transcriber",
-          "transcription"
-        ]
       },
       "FeedTurn": {
         "type": "object",

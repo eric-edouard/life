@@ -459,6 +459,12 @@ public struct MCPLifeAPI: LifeAPI {
         try await client.signIn(form, path: "sign-in", for: target)
     }
 
+    public func purchase(_ approval: PurchaseApproval, browser: String, for target: PairingTarget) async throws
+        -> PurchaseApproval.Outcome
+    {
+        try await client.purchase(approval, browser: browser, for: target)
+    }
+
     public func isHostWindow(for target: PairingTarget) async throws -> Bool {
         try await client.isHostWindow(for: target)
     }

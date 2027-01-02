@@ -1,11 +1,13 @@
-import { z } from "zod";
-
 import { off } from "../../core/outputs";
 import type { Settings } from "../../core/settings";
 import { settings } from "../../core/settings";
 import { readLedger } from "../../memory/ledger/read-ledger";
 import { readRecordingChoiceIfAnswered } from "../../voice-server/recording-choice";
 import { call } from "../../voice-server/voice-server-call";
+import {
+  VoiceSwitches,
+  VoiceVocabulary,
+} from "../../voice-server/voice-server-status";
 import type { AutomationParts } from "../../wire/settings/automation-level";
 import {
   AUTOMATION_LEVELS,
@@ -93,16 +95,14 @@ export const switchOf = (key: string) => {
 async function readVoiceSettings(): Promise<
   Record<string, unknown> | undefined
 > {
-  const switchesSchema = z.record(z.string(), z.unknown());
-  const vocabularySchema = z.object({ terms: z.array(z.string()) });
   try {
     const [switches, vocabulary] = await Promise.all([
       call("/switches", { timeoutS: 10 }),
       call("/vocabulary", { timeoutS: 10 }),
     ]);
     return {
-      ...switchesSchema.parse(switches),
-      vocabulary: vocabularySchema.parse(vocabulary).terms,
+      ...VoiceSwitches.partial().parse(switches),
+      vocabulary: VoiceVocabulary.parse(vocabulary).terms,
     };
   } catch {
     return undefined;

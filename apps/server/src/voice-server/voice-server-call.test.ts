@@ -1,21 +1,33 @@
 import { expect, spyOn, test } from "bun:test";
 import {
   chmodSync,
+  existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { z } from "zod";
 
+import * as platform from "../core/platform";
+import { SECRETS } from "../core/secret";
+import { setSettings, settings } from "../core/settings";
+import { thrownErrorOf } from "../core/thrown-error";
 import { voiceServer } from "../test-data/store-fixtures";
 import {
   call,
   readOwnerOnly,
+  readVoiceServerConfig,
+  readVoiceServerProblem,
+  VOICE_SERVER_NOT_READY,
+  VOICE_SERVER_SECRETS_UNREADABLE,
   VOICE_SERVER_WRITES,
+  VoiceServerConfigError,
+  voiceServerMissing,
   writeVoiceServer,
 } from "./voice-server-call";
 
@@ -84,5 +96,113 @@ test("voice reads bypass local proxies and reject redirects with their status", 
   } finally {
     sent.mockRestore();
     server.close();
+  }
+});
+
+function configFailure(): VoiceServerConfigError {
+  try {
+    readVoiceServerConfig();
+  } catch (error) {
+    if (error instanceof VoiceServerConfigError) return error;
+    throw error;
+  }
+  throw new Error("Expected a voice configuration error");
+}
+
+test("missing voice-server token gives plain recovery copy with operator cause, never misdiagnosing live HTTP failures", async () => {
+  const prevToken = process.env.VOICE_TOKEN;
+  delete process.env.VOICE_TOKEN;
+  try {
+    expect(voiceServerMissing()).toBe(VOICE_SERVER_NOT_READY);
+    expect(readVoiceServerProblem()?.retry).toBe("voice");
+    expect(voiceServerMissing()).not.toContain("lifeToken");
+    expect(voiceServerMissing()).not.toContain("VOICE_TOKEN");
+    const caught = configFailure();
+    expect(caught.missing).toBe("token");
+    expect(caught.message).toBe(VOICE_SERVER_NOT_READY);
+    expect(thrownErrorOf(caught.cause).message).toContain("lifeToken");
+  } finally {
+    if (prevToken !== undefined) {
+      process.env.VOICE_TOKEN = prevToken;
+    }
+  }
+  const server = voiceServer({});
+  const failed = spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(null, { status: 500 })
+  );
+  try {
+    const err = await call("/status/live").catch((error: unknown) => error);
+    expect(err).not.toBeInstanceOf(VoiceServerConfigError);
+    expect(thrownErrorOf(err).message).toBe(
+      "voice server GET /status/live: 500"
+    );
+  } finally {
+    failed.mockRestore();
+    server.close();
+  }
+});
+
+test("Settings rejects a blank voice address before it reaches the service", () => {
+  const voice = settings().voice;
+  expect(() => setSettings({ voice: { ...voice, url: "   " } })).toThrow(
+    "Invalid URL"
+  );
+  expect(settings().voice).toEqual(voice);
+});
+
+test("protected voice file errors keep the diagnostic private and never offer restart", () => {
+  const prevToken = process.env.VOICE_TOKEN;
+  const prevSecrets = existsSync(SECRETS.voiceSecrets)
+    ? readFileSync(SECRETS.voiceSecrets)
+    : undefined;
+  try {
+    delete process.env.VOICE_TOKEN;
+    mkdirSync(dirname(SECRETS.voiceSecrets), { recursive: true });
+    writeFileSync(SECRETS.voiceSecrets, "{invalid-json", { mode: 0o600 });
+    const own = spyOn(platform, "isOwnLife").mockReturnValue(true);
+    try {
+      const parseErr = configFailure();
+      expect(parseErr.cause).toBeInstanceOf(SyntaxError);
+      expect(parseErr.message).toBe(VOICE_SERVER_SECRETS_UNREADABLE);
+      expect(voiceServerMissing()).toBe(VOICE_SERVER_SECRETS_UNREADABLE);
+      expect(readVoiceServerProblem()?.retry).toBe("none");
+      expect(voiceServerMissing()).not.toContain(SECRETS.voiceSecrets);
+      expect(voiceServerMissing()).not.toContain("JSON");
+
+      if (platform.WINDOWS) {
+        return;
+      }
+      writeFileSync(
+        SECRETS.voiceSecrets,
+        JSON.stringify({ lifeToken: "life" }),
+        { mode: 0o600 }
+      );
+      chmodSync(SECRETS.voiceSecrets, 0o640);
+      const permsErr = configFailure();
+      expect(permsErr.message).not.toContain("chmod");
+      expect(thrownErrorOf(permsErr.cause).message).toContain(
+        "readable by others"
+      );
+      expect(voiceServerMissing()).toBe(VOICE_SERVER_SECRETS_UNREADABLE);
+      expect(readVoiceServerProblem()?.retry).toBe("none");
+      expect(voiceServerMissing()).not.toContain(SECRETS.voiceSecrets);
+      expect(voiceServerMissing()).not.toContain("chmod");
+    } finally {
+      own.mockRestore();
+    }
+  } finally {
+    if (prevToken === undefined) {
+      delete process.env.VOICE_TOKEN;
+    } else {
+      process.env.VOICE_TOKEN = prevToken;
+    }
+    if (prevSecrets === undefined) {
+      rmSync(SECRETS.voiceSecrets, { force: true });
+    } else {
+      writeFileSync(SECRETS.voiceSecrets, prevSecrets, { mode: 0o600 });
+      if (!platform.WINDOWS) {
+        chmodSync(SECRETS.voiceSecrets, 0o600);
+      }
+    }
   }
 });

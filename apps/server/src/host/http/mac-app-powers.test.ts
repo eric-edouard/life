@@ -105,6 +105,7 @@ const closed = [
   ["POST", "/unlock/start"],
   ["POST", "/unlock/finish"],
   ["POST", "/admin/run"],
+  ["POST", "/purchase"],
   ["GET", "/computer-screen"],
   ["GET", "/computer-screen/still"],
   ["POST", "/computer-screen/input"],
@@ -264,10 +265,30 @@ test("signed callers on the public port: both tool doors, device powers, revoke 
     expect((await fetch(new URL("/status/overview", server.url))).status).toBe(
       401
     );
+    expect(
+      (await fetch(new URL("/browser-turn/stream", server.url))).status
+    ).toBe(401);
     const conflict = await bearer("desktop", { macApp: true, phone: true });
     expect((await request(conflict, "GET", "/status/overview")).status).toBe(
       401
     );
+    expect(
+      (await request(conflict, "GET", "/browser-turn/stream")).status
+    ).toBe(401);
+    const nonOwner = await new SignJWT({
+      client_id: "ios",
+      phone: true,
+      scope: "life:read",
+    })
+      .setProtectedHeader({ alg: "EdDSA", kid: jwk.kid })
+      .setIssuer(ISSUER)
+      .setAudience(RESOURCE)
+      .setSubject("stranger")
+      .setExpirationTime("5m")
+      .sign(key);
+    expect(
+      (await request(nonOwner, "GET", "/browser-turn/stream")).status
+    ).toBe(403);
     for (const [client, claims, allowed, status] of cases) {
       const token = await bearer(client, claims);
       const isMacApp = "macApp" in claims && status === 200;
@@ -278,6 +299,10 @@ test("signed callers on the public port: both tool doors, device powers, revoke 
       expect((await request(token, "POST", "/sign-in")).status, client).toBe(
         allowed ? 400 : status === 401 ? 401 : 403
       );
+      expect(
+        (await request(token, "GET", "/browser-turn/stream")).status,
+        client
+      ).toBe(allowed ? 400 : status === 401 ? 401 : 403);
       expect(
         (await request(token, "POST", "/reporting/phone")).status,
         client
@@ -540,6 +565,9 @@ test("signed callers on the public port: both tool doors, device powers, revoke 
     expect(await reader.read()).toEqual({ done: true, value: undefined });
     expect((await request(mac, "GET", "/status/overview")).status).toBe(401);
     expect((await request(mac, "POST", "/sign-in")).status).toBe(401);
+    expect((await request(mac, "GET", "/browser-turn/stream")).status).toBe(
+      401
+    );
     expect(phoneState()).toEqual(before);
   } finally {
     register.mockRestore();

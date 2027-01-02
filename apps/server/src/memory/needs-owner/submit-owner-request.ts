@@ -41,6 +41,11 @@ import {
 } from "../owner-requests/owner-request-problems";
 import { draftVersionOf } from "../owner-requests/owner-request-version";
 import { inOwnerRequestsTurn } from "../owner-requests/owner-requests-lock";
+import {
+  flushPurchase,
+  refuseRepeatPurchase,
+  requireUnsettledPurchase,
+} from "../owner-requests/purchase-attempts";
 import { Keep, Withdrawal } from "../owner-requests/request-submission";
 import type {
   RuntimeApproval,
@@ -89,6 +94,7 @@ import {
   warnIfRecentOwnerMail,
   withAdminUses,
 } from "./submit-owner-request-parts";
+import { agentQuestionVersionOf } from "./submitted-request-summary";
 
 export {
   type AgentChecks,
@@ -125,6 +131,33 @@ export function withdrawRequestsByLife(
       .map((id) => withdrawnOf(id, now, why));
     appendWithdrawals(lines, "life");
     return lines.map((l) => l.id);
+  });
+}
+
+/** Close only the reviewed version. Its withdrawal wakes the owning worker without a payment attempt. */
+export function withdrawChangedCheckout(id: string, version: string) {
+  return inOwnerRequestsTurn(() => {
+    const now = clock();
+    const card = readOpenSubmittedRequest(id, now);
+    if (
+      card.needs?.some((n) => n.kind === "purchase") !== true ||
+      agentQuestionVersionOf(card) !== version
+    )
+      throw notDone("Open the current purchase on your phone.");
+    appendWithdrawals(
+      [
+        {
+          ...withdrawnOf(
+            id,
+            now,
+            "The checkout changed. Nothing was paid. Look again and ask a new purchase card or hand over the browser."
+          ),
+          checkoutChanged: true,
+        },
+      ],
+      "life"
+    );
+    flushPurchase();
   });
 }
 
@@ -258,6 +291,7 @@ async function submitRequestForOwner(
   now: Date,
   readChat: typeof resolveDraft,
   {
+    purchaseWorker,
     acknowledgeRecentMail,
     alsoRefuses,
     assignment,
@@ -283,6 +317,29 @@ async function submitRequestForOwner(
     typed,
     verifiesOwner,
   });
+  const purchase = ask.needs?.find((n) => n.kind === "purchase");
+  const report = ask.options.find((o) => o.purchaseReport)?.purchaseReport;
+  if (purchase || report) {
+    if (
+      !purchaseWorker ||
+      assignment === undefined ||
+      (purchase && !purchase.checkout)
+    )
+      throw notDone(
+        "Only a worker on its own full-power assignment can ask a purchase card."
+      );
+    if (purchase?.checkout)
+      refuseRepeatPurchase({
+        kind: "automatic",
+        assignment,
+        browser: purchase.browser,
+        seller: purchase.checkout.seller,
+        item: purchase.item,
+        amount: purchase.amount,
+        currency: purchase.currency,
+      });
+    if (report) requireUnsettledPurchase(report.attempt, assignment);
+  }
   if (
     asker !== LIFE_ASKER &&
     ask.options.some((o) => o.id === "open_encryption")

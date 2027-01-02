@@ -63,7 +63,13 @@ const requestOf = (
   notSent: null,
   onMatters: [],
   onSilence: null,
-  options: [],
+  options:
+    group === "agent question"
+      ? (readAll().get(ref)?.options ?? []).map((option) => ({
+          ...option,
+          takes: option.takes ?? null,
+        }))
+      : [],
   pushId: `push:${ref}`,
   question: ref,
   ref,

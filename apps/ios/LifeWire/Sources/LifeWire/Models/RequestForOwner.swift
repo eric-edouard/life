@@ -79,6 +79,13 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
         /// An admin command card's one option, "Run once": the card's own form approves it with his computer's password
         /// (`POST /admin/run`), never his tap alone.
         public let runsAdmin: Bool?
+        public let pays: Bool?
+        public let purchaseReport: PurchaseReport?
+
+        public struct PurchaseReport: Decodable, Equatable, Sendable {
+            public let attempt: String
+            public let outcome: String
+        }
         /// Internal to `request_owner_face_id`'s card: his iPhone app runs Face ID (passcode fallback) before
         /// answering with `ownerVerified: true`; never a notification one-tap.
         public let verifiesOwner: Bool?

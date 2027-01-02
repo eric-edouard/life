@@ -5,6 +5,9 @@ import type {
 
 export type PendantChoice = "held" | "none" | "undecided";
 
+/** What a broken source's "Try again" can actually repair: `"voice"` refreshes/starts the voice server, `"none"` means no automatic retry can fix it. */
+export type BrokenRetry = "none" | "voice";
+
 export type IntegrationStateWire =
   | "off"
   | "waiting_on_user"
@@ -74,6 +77,8 @@ export interface Integration {
   backfill?: string;
   /** On a messaging integration: whether its bridge or linked device holds an active session; none where this host can link neither. */
   bridgeLinked?: boolean;
+  /** When `state === "broken"`, overrides the default archive/bridge retry: `"voice"` retries the voice server, `"none"` shows `why` with no misleading retry. */
+  brokenRetry?: BrokenRetry;
   /** On a messaging integration: true when his phone can add it (`reconnect_messaging_network`), nothing being there yet. */
   canAddFromPhone?: true;
   /** On a messaging integration: true when its added bridge needs signing in and can reconnect from his phone (`reconnect_messaging_network`). */

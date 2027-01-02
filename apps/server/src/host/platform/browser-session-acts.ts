@@ -8,6 +8,9 @@ import { notDone } from "../../core/refused";
 import type { Send } from "./browser-pipe";
 import type { BrowserUse } from "./browser-use";
 import { isCaptchaFocused, isCaptchaUrl } from "./browser-view";
+import { hasCardField } from "./card-field";
+import { inShop } from "./checkout";
+import type { ShoppingPages } from "./shopping-pages";
 
 // Page tree reading and agent DOM actions (`look`, `click`, `type`, `select`, `press`, `goto`, `back`) for Life's
 // isolated headless browser sessions (`browser-sessions.ts`). Keeps CAPTCHA elements and frames strictly off-limits.
@@ -70,7 +73,7 @@ export const frontPageOf = async (
 
 const PageDoc = z.object({ document: z.number(), isLoaded: z.boolean() });
 
-const readTree = async (
+export const readTree = async (
   page: KeptPage
 ): Promise<
   PageTree & {
@@ -115,7 +118,7 @@ const settledTreeOf = async (
 };
 
 /** Element `ref`'s own line in `tree`. */
-const lineOf = (tree: string, ref: string): string | undefined =>
+export const lineOf = (tree: string, ref: string): string | undefined =>
   tree
     .split("\n")
     .map((line) => line.trim())
@@ -184,9 +187,19 @@ const isOnCaptcha = (
     );
   });
 
-/** Runs one agent DOM/navigation action on the front page, refusing anything that lands on a CAPTCHA. */
+/** Runs one agent DOM/navigation action on the front page, refusing anything that lands on a CAPTCHA or checkout payment. */
 export const actOnPage = async (
-  { browser, shown }: { browser: BrowserForActs; shown?: PageTree },
+  {
+    assignment,
+    browser,
+    shopping,
+    shown,
+  }: {
+    assignment?: string;
+    browser: BrowserForActs;
+    shopping?: ShoppingPages;
+    shown?: PageTree;
+  },
   use: Exclude<
     BrowserUse,
     { kind: "captcha" | "close" | "hand" | "look" | "screenshot" | "start" }
@@ -201,6 +214,57 @@ export const actOnPage = async (
     await page.goBack();
     return;
   }
+  let xpath: string | null = null;
+  if (use.kind !== "press") {
+    const now = await readTree(page);
+    xpath = now.xpathMap[use.ref] ?? null;
+    const seen = lineOf(shown?.tree ?? "", use.ref);
+    if (
+      xpath === null ||
+      seen === undefined ||
+      seen !== lineOf(now.tree, use.ref) ||
+      now.document !== shown?.document
+    ) {
+      throw notDone(`${use.ref} is no longer what you saw: look again.`);
+    }
+    if (isOnCaptcha(xpath, now)) {
+      throw notDone(CAPTCHA_IS_HIS);
+    }
+  }
+  if (
+    assignment !== undefined &&
+    (use.kind === "click" || use.kind === "press")
+  ) {
+    const path = xpath;
+    if (
+      (shopping !== undefined && page.pageId !== shopping.frameId) ||
+      (await hasCardField(browser.send, shopping?.sessions()))
+    ) {
+      throw notDone("Use a purchase card or hand this checkout to the owner.");
+    }
+    const expr = `(()=>{
+        const path=${JSON.stringify(path)};
+        const el=path===null?document.activeElement:document.evaluate(path,document,null,XPathResult.FIRST_ORDERED_NODE_TYPE,null).singleNodeValue;
+        if(!el||el instanceof HTMLIFrameElement)return false;
+        const link=el.closest("a[href]");
+        if(path && link instanceof HTMLAnchorElement && link.protocol===location.protocol && new URL(link.href).origin===location.origin)return link.href;
+        const control=el.closest("button,[role=button],a,input")??el;
+        const submit=${use.kind === "press" && use.key === "Enter"} && el.form && [...document.querySelectorAll("button,input")].find(b=>b.form===el.form && ["submit","image"].includes(b.type));
+        const words=[control,submit].filter(Boolean).flatMap(b=>[b.innerText,b.getAttribute("aria-label"),b.alt,b.type==="submit"?b.value:""]).join(" ");
+        return !/\\p{Sc}|\\b[A-Z]{3}\\s*\\d|\\d\\s*[A-Z]{3}\\b/u.test(words);
+      })()`;
+    const action =
+      shopping !== undefined
+        ? await inShop({ send: browser.send, shopping }, expr)
+        : await page.evaluate(expr);
+    if (typeof action === "string") {
+      await page.goto(action);
+      return;
+    }
+    if (action !== true) {
+      throw notDone("Use a purchase card or hand this checkout to the owner.");
+    }
+  }
   if (use.kind === "press") {
     if (
       !MOVES_ON.test(use.key) &&
@@ -210,20 +274,6 @@ export const actOnPage = async (
     }
     await page.keyPress(use.key);
     return;
-  }
-  const now = await readTree(page);
-  const xpath = now.xpathMap[use.ref];
-  const seen = lineOf(shown?.tree ?? "", use.ref);
-  if (
-    xpath === undefined ||
-    seen === undefined ||
-    seen !== lineOf(now.tree, use.ref) ||
-    now.document !== shown?.document
-  ) {
-    throw notDone(`${use.ref} is no longer what you saw: look again.`);
-  }
-  if (isOnCaptcha(xpath, now)) {
-    throw notDone(CAPTCHA_IS_HIS);
   }
   const element = page.locator(`xpath=${xpath}`);
   if (use.kind === "click") {

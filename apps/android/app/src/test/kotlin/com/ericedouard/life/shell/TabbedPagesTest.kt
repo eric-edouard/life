@@ -187,6 +187,14 @@ class TabbedPagesTest {
         assertEquals(listOf("chat"), open(Tab.Messaging))
     }
 
+    @Test fun aBankCheckSpeedsUpSuccessfulForegroundReadsUntilItSettles() {
+        assertEquals(5_000L, nextReadMillis(0, waitingForBank = true, following = true))
+        assertEquals(5_000L, nextReadMillis(0, waitingForBank = true))
+        assertEquals(1_000L, nextReadMillis(1, waitingForBank = true))
+        assertEquals(10_000L, nextReadMillis(0, following = true))
+        assertEquals(30_000L, nextReadMillis(0))
+    }
+
     @Test fun aReadThatFailsIsTriedSoonerThenEveryThirtySeconds() =
         assertEquals(listOf(30L, 1, 2, 4, 8, 16, 30, 30), (0..7).map { nextReadMillis(it) / 1_000 })
 

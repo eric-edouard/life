@@ -3,7 +3,10 @@ import { existsSync } from "node:fs";
 import { DAY, HOUR, iso, MIN, minutes } from "../../core/clock";
 import { openReadOnly } from "../../core/sqlite";
 import type { SourceEvent } from "../../records/source";
-import { voiceServerMissing } from "../../voice-server/voice-server-call";
+import {
+  readVoiceServerProblem,
+  voiceServerMissing,
+} from "../../voice-server/voice-server-call";
 import { WATCH } from "../../voice-server/voice-store";
 import type { Descriptor, Holding } from "../shared/contract";
 import { isWithin } from "../shared/normalize";
@@ -272,6 +275,7 @@ export const appleHealthSource: Descriptor = {
   name: "apple-health",
   newest: newestAppleHealth,
   read: readAppleHealth,
+  readProblem: readVoiceServerProblem,
   setupBy: "phone",
   silentAfter: 48 * HOUR,
 };

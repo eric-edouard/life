@@ -60,7 +60,10 @@ export async function answerFollowUp(
       `entry ${entry} is no follow-up of this turn. Your final reply answers the ask that opened it.`
     );
   }
-  const checked = await checkedTextOf(db, text, { isMainSession: true });
+  const checked = await checkedTextOf(db, text, {
+    catalog: followUp.catalog,
+    isMainSession: true,
+  });
   if (!checked.text) {
     throw notDone("nothing of that answer could be shown. Say it in words.");
   }
@@ -111,7 +114,10 @@ export async function deliverPart(
   if (turn === undefined || state === undefined) {
     throw notDone("no active ask to deliver a part of.");
   }
-  const checked = await checkedTextOf(db, text, { isMainSession: true });
+  const checked = await checkedTextOf(db, text, {
+    catalog: state.catalog,
+    isMainSession: true,
+  });
   if (!checked.text) {
     throw notDone("nothing of that part could be shown. Say it in words.");
   }

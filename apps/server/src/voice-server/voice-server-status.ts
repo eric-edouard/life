@@ -5,6 +5,23 @@ import { call, voiceServerMissing } from "./voice-server-call";
 
 const looseString = () => z.string().nullish();
 
+/** The owner's voice-server switches (`GET /switches`, `PUT /switches`, `LiveStatus.switches`). */
+export const VoiceSwitches = z.object({
+  ai: z.boolean(),
+  engine: z.enum(["claude", "codex", "openrouter"]),
+  heyLife: z.boolean(),
+  heyLifeCheck: z.enum(["wake", "everything"]),
+  heyLifeTranscriber: z.enum(["local", "mai"]),
+  openAppAfterMinutes: z.int().min(0).max(1440),
+  transcriber: z.enum(["local", "hybrid", "mai"]),
+  transcription: z.boolean(),
+});
+
+/** The owner's voice-server keyterms (`GET /vocabulary`, `PUT /vocabulary`). */
+export const VoiceVocabulary = z.object({
+  terms: z.array(z.string()),
+});
+
 /** What Life reads of the voice server's `GET /status/live`: the Pendant and the phones as last reported, every field may be absent or null. */
 export const VoiceServerStatus = z.object({
   pendant: z

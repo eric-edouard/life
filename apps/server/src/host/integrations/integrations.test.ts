@@ -29,6 +29,7 @@ import type {
 import { NETWORKS } from "../../sources/shared/networks";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { PAYMENTS_FIXTURE } from "../../test-data/payments-fixture";
+import { VOICE_SERVER_NOT_READY } from "../../voice-server/voice-server-call";
 import type { IntegrationTerms } from "../../wire/integration";
 import SETTINGS_LINKS from "../../wire/settings/settings-links.json" with { type: "json" };
 import type { BridgeCheck } from "../bridges/bridge-check";
@@ -55,6 +56,7 @@ import {
   pickedAloneOf,
   readAgentIntegrations,
   readEngineCheckFor,
+  readNetworkIntegrationReads,
   requirementsOf,
   sourceIntegrationsOf,
   uncopiedSourcesOf,
@@ -1660,5 +1662,31 @@ test("the agent rechecks the AI after sign-in even while setup holds the old res
       portraitEngine: before.portraitEngine ?? null,
       aiDeferred: before.aiDeferred ?? null,
     });
+  }
+});
+
+test("Health carries a missing token from the source read to the voice retry", async () => {
+  const token = process.env.VOICE_TOKEN;
+  delete process.env.VOICE_TOKEN;
+  forgetCached("integration mac");
+  try {
+    const { missing } = await readNetworkIntegrationReads(new Date(), () =>
+      Promise.resolve(new Map<string, BridgeCheck>())
+    );
+    const health = sourceIntegrationsOf(
+      reads({ missing, on: new Set(["apple-health"]) })
+    ).find((row) => row.id === "source:apple-health");
+    expect(health).toMatchObject({
+      brokenRetry: "voice",
+      state: "broken",
+      why: VOICE_SERVER_NOT_READY,
+    });
+    expect(health?.openStep).toBeUndefined();
+    expect(health?.fixAt).toBeUndefined();
+  } finally {
+    forgetCached("integration mac");
+    if (token !== undefined) {
+      process.env.VOICE_TOKEN = token;
+    }
   }
 });

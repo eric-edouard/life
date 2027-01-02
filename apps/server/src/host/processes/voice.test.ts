@@ -20,7 +20,14 @@ import { EMBEDDER_URL } from "../../core/embedder";
 import { recentEvents } from "../../core/log";
 import { SECRETS } from "../../core/secret";
 import { setSettings, settings } from "../../core/settings";
-import { call, readVoiceSecrets } from "../../voice-server/voice-server-call";
+import { thrownErrorOf } from "../../core/thrown-error";
+import {
+  call,
+  readVoiceSecrets,
+  VOICE_SERVER_NOT_READY,
+  VOICE_SERVER_SECRETS_UNREADABLE,
+  VoiceServerConfigError,
+} from "../../voice-server/voice-server-call";
 import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
 import { plistOf } from "../platform/launchd-mac";
 import { identityEnvOf } from "../platform/speech-install";
@@ -701,10 +708,30 @@ it("only his own Life's helper reads voice's secrets: a checkout or a second Lif
         }
       );
       delete process.env.VOICE_TOKEN;
-      await expect(call("/status/live")).rejects.toThrow("lifeToken");
+      const missingErr = await call("/status/live").catch(
+        (error: unknown) => error
+      );
+      expect(missingErr).toBeInstanceOf(VoiceServerConfigError);
+      expect(missingErr).toMatchObject({
+        message: VOICE_SERVER_NOT_READY,
+        missing: "token",
+      });
+      expect(thrownErrorOf(thrownErrorOf(missingErr).cause).message).toContain(
+        "lifeToken"
+      );
       process.env.VOICE_TOKEN = "env-token";
       chmodSync(VOICE_SECRETS, 0o640);
-      await expect(call("/status/live")).rejects.toThrow("readable by others");
+      const permsErr = await call("/status/live").catch(
+        (error: unknown) => error
+      );
+      expect(permsErr).toBeInstanceOf(VoiceServerConfigError);
+      expect(permsErr).toMatchObject({
+        message: VOICE_SERVER_SECRETS_UNREADABLE,
+        missing: "secrets",
+      });
+      expect(thrownErrorOf(thrownErrorOf(permsErr).cause).message).toContain(
+        "readable by others"
+      );
     } finally {
       own.mockRestore();
     }

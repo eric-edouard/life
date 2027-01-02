@@ -19,7 +19,10 @@ import { PROVIDERS } from "../../models/llm";
 import { preparePluginSettingChange } from "../../plugins/plugin-settings";
 import type { OwnerChangeFrom } from "../../records/owner-change";
 import { readRecordingChoice } from "../../voice-server/recording-choice";
-import { writeVoiceServer } from "../../voice-server/voice-server-call";
+import {
+  VoiceServerConfigError,
+  writeVoiceServer,
+} from "../../voice-server/voice-server-call";
 import type { AutomationUndo } from "../../wire/settings/automation-level";
 import {
   agentServiceRestoredOf,
@@ -193,6 +196,9 @@ async function writeVoice(
   } catch (error) {
     if (error instanceof Refused) {
       throw error;
+    }
+    if (error instanceof VoiceServerConfigError) {
+      throw notDone(error.message, { cause: error });
     }
     throw new Error(
       `Not done: the voice server didn't take it (${error instanceof Error ? error.message : String(error)}).`,

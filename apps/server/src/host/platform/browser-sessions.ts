@@ -7,12 +7,20 @@ import { clock, MIN, SECOND } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { notDone, Refused } from "../../core/refused";
+import type { Purchase } from "../../memory/asks/needs";
+import { recordHandOver } from "../../memory/owner-requests/owner-request-after-answer";
 import type { IsolatedBrowserSession } from "./browser-broker";
 import { launchIsolatedBrowser } from "./browser-broker";
 import type { PageTurnState } from "./browser-page-view";
 import { createPageTurnState, lookAtPageView } from "./browser-page-view";
 import type { KeptPage, PageTree } from "./browser-session-acts";
-import { actOnPage, frontPageOf, viewOfPage } from "./browser-session-acts";
+import {
+  actOnPage,
+  frontPageOf,
+  lineOf,
+  readTree,
+  viewOfPage,
+} from "./browser-session-acts";
 import type { BrowserTurnStream } from "./browser-turn-stream";
 import { startBrowserTurnStream } from "./browser-turn-stream";
 import type { BrowserUse, BrowserUseAnswer } from "./browser-use";
@@ -31,12 +39,16 @@ import {
 } from "./browser-view";
 import type { CardPart } from "./card-field";
 import { typeCard, typeTapped } from "./card-field";
+import { type CheckoutBrowser, readCheckout } from "./checkout";
 import { validateCheckoutUrl } from "./checkout-url";
+import { sellerOf, type ShoppingPages } from "./shopping-pages";
 
 // Life's isolated headless browser (`life browser`): throwaway profile, no sign-in, closed after `IDLE_MS`.
 // Owner holds: `captcha` (reversible CAPTCHA solve) and `page` (one-way checkout/3DS hand-over, works while locked).
 
 const IDLE_MS = 5 * MIN;
+/** How long a checkout waits for him to approve its card, and so that card's longest deadline. */
+const APPROVAL_MS = 10 * MIN;
 const MAX_OPEN_BROWSERS = 3;
 /** How long the owner has a browser handed to him (`mode: "page"`). */
 const HIS_MS = 30 * MIN;
@@ -55,14 +67,20 @@ export type KeptBrowser = Pick<
   | "send"
   | "takeDialogs"
   | "takeOverDialogs"
-> & {
-  browser: {
-    context: {
-      activePage: () => Promise<KeptPage | undefined>;
-      pages: () => Promise<KeptPage[]>;
+> &
+  Partial<
+    Pick<
+      IsolatedBrowserSession,
+      "guardCheckout" | "localShop" | "resumeDialogs"
+    >
+  > & {
+    browser: {
+      context: {
+        activePage: () => Promise<KeptPage | undefined>;
+        pages: () => Promise<KeptPage[]>;
+      };
     };
   };
-};
 
 type Launch = () => Promise<KeptBrowser>;
 
@@ -100,13 +118,17 @@ const withHoldCdpLock = <T>(
 };
 
 interface OpenBrowser {
+  assignment?: string;
   browser: KeptBrowser;
+  earlierTotal?: string;
   idle: ReturnType<typeof setTimeout>;
   isBusy: boolean;
   /** Handed to the owner one-way: never an agent's again. */
   isHis: boolean;
   lastUsedAt: number;
   ownerHold?: BrowserOwnerHold | undefined;
+  paying?: boolean;
+  shopping?: ShoppingPages;
   /** What the agent last saw. */
   shown?: PageTree;
 }
@@ -187,7 +209,8 @@ const idleTimerOf = (
 const handToOwner = async (
   id: string,
   session: OpenBrowser,
-  checkoutUrl?: string
+  checkoutUrl?: string,
+  attempted = false
 ): Promise<{ text: string }> => {
   const page = await frontPageOf(session.browser);
   const url = await page.url();
@@ -216,6 +239,18 @@ const handToOwner = async (
       );
     }
   }
+  if (!attempted && session.assignment !== undefined) {
+    await recordHandOver(
+      {
+        assignment: session.assignment,
+        browser: id,
+        kind: "hand",
+        seller: sellerOf(url, session.browser.localShop === true),
+      },
+      () => open.get(id) === session
+    );
+  }
+  session.shopping?.hand();
   // One-way hand-over: no agent ever reads or acts in this browser again, and JS dialogs wait on the owner.
   session.isHis = true;
   session.browser.takeOverDialogs();
@@ -542,7 +577,8 @@ const runUse = async (
 const startSession = async (
   { url }: Extract<BrowserUse, { kind: "start" }>,
   launch: Launch,
-  limitMs?: number
+  limitMs?: number,
+  assignment?: string
 ): Promise<Exclude<BrowserUseAnswer, { error: string }>> => {
   while (open.size + starting >= MAX_OPEN_BROWSERS) {
     const evictId = oldestIdleSessionId();
@@ -568,6 +604,7 @@ const startSession = async (
       throw notDone("the browser came too late.");
     }
     open.set(id, {
+      ...(assignment === undefined ? {} : { assignment }),
       browser,
       idle: idleTimerOf(id),
       isBusy: false,
@@ -576,7 +613,12 @@ const startSession = async (
     });
     unreserve();
     try {
-      return await runBrowserUse({ id, kind: "goto", url });
+      return await runBrowserUse(
+        { id, kind: "goto", url },
+        undefined,
+        undefined,
+        assignment
+      );
     } catch (error) {
       await closeSession(id);
       throw error;
@@ -600,12 +642,19 @@ const startSession = async (
 export const runBrowserUse = async (
   use: BrowserUse,
   launch: Launch = launchIsolatedBrowser,
-  startLimitMs?: number
+  startLimitMs?: number,
+  assignment?: string
 ): Promise<Exclude<BrowserUseAnswer, { error: string }>> => {
   if (use.kind === "start") {
-    return await startSession(use, launch, startLimitMs);
+    return await startSession(use, launch, startLimitMs, assignment);
   }
   const session = open.get(use.id);
+  if (
+    session?.paying === true ||
+    (session?.assignment !== undefined && session.assignment !== assignment)
+  ) {
+    throw notDone("This browser is unavailable.");
+  }
   if (use.kind === "close") {
     await closeSession(use.id, "closed");
     return { text: session === undefined ? "Already closed." : "Closed." };
@@ -657,3 +706,152 @@ export const runBrowserUse = async (
     }
   }
 };
+
+function checkoutSession(id: string, assignment: string) {
+  const session = open.get(id);
+  if (
+    session?.assignment !== assignment ||
+    session.isHis ||
+    session.isBusy ||
+    session.ownerHold !== undefined ||
+    session.paying === true ||
+    !session.browser.guardCheckout
+  ) {
+    throw notDone(
+      "This checkout is closed, busy or belongs to another assignment."
+    );
+  }
+  return session;
+}
+
+/** Freeze the exact button the worker saw, in the gateway process that holds the live page. */
+export async function inspectPurchase(
+  need: Purchase,
+  assignment: string,
+  deadline: string
+) {
+  const id = need.browser;
+  const session = checkoutSession(id, assignment);
+  if (
+    !(
+      Date.parse(deadline) > clock().getTime() &&
+      Date.parse(deadline) <= clock().getTime() + APPROVAL_MS
+    )
+  ) {
+    throw notDone("Set the deadline within ten minutes.");
+  }
+  session.isBusy = true;
+  clearTimeout(session.idle);
+  let wait = IDLE_MS;
+  try {
+    return await withinLimit(
+      (async () => {
+        const guardCheckout = session.browser.guardCheckout;
+        if (!guardCheckout) {
+          throw notDone("This checkout browser is unavailable.");
+        }
+        const page = await frontPageOf(session.browser);
+        const url = await page.url();
+        sellerOf(url, session.browser.localShop === true);
+        session.shopping ??= await guardCheckout(new URL(url).origin);
+        const b = { send: session.browser.send, shopping: session.shopping };
+        const now = await readTree(page);
+        const pathOf = (ref: string) => {
+          const path = now.xpathMap[ref];
+          if (
+            path === undefined ||
+            page.pageId !== b.shopping.frameId ||
+            session.shown === undefined ||
+            now.document !== session.shown.document ||
+            lineOf(now.tree, ref) === undefined ||
+            lineOf(now.tree, ref) !== lineOf(session.shown.tree, ref)
+          ) {
+            throw notDone("Look at this checkout again.");
+          }
+          return path;
+        };
+        const checked = await readCheckout(
+          b,
+          need,
+          pathOf(need.button),
+          pathOf(need.row)
+        );
+        if (checked.checkout && session.earlierTotal !== undefined) {
+          checked.checkout.earlierTotal = session.earlierTotal;
+        }
+        wait = APPROVAL_MS;
+        return checked;
+      })(),
+      () => closeSession(id),
+      15_000
+    );
+  } finally {
+    session.isBusy = false;
+    if (open.has(id)) {
+      session.idle = idleTimerOf(id, wait);
+    }
+  }
+}
+
+/** Raised only after the unchanged card version was withdrawn, before any attempt. */
+export class CheckoutChanged extends Error {
+  readonly earlierTotal: string;
+  constructor(earlierTotal: string) {
+    super("Checkout changed");
+    this.earlierTotal = earlierTotal;
+  }
+}
+
+/** Exclusive transfer. Only an untouched form may pass to the owner's hands. */
+export async function withPaymentBrowser<T>(
+  id: string,
+  assignment: string,
+  run: (
+    browser: CheckoutBrowser,
+    hand: () => Promise<string>,
+    alive: () => boolean
+  ) => Promise<T>
+) {
+  const session = checkoutSession(id, assignment);
+  if (!session.shopping) {
+    throw notDone("Inspect this checkout before paying.");
+  }
+  const b = { send: session.browser.send, shopping: session.shopping };
+  session.paying = true;
+  clearTimeout(session.idle);
+  session.browser.takeOverDialogs();
+  const alive = () => open.get(id) === session && session.paying === true;
+  try {
+    return await withinLimit(
+      run(
+        b,
+        async () => {
+          const { text } = await withinLimit(
+            handToOwner(id, session, undefined, true),
+            () => closeSession(id),
+            15_000
+          );
+          session.paying = false;
+          session.idle = idleTimerOf(id, HIS_MS, "timedOut");
+          return text;
+        },
+        alive
+      ),
+      () => closeSession(id),
+      11 * MIN
+    );
+  } catch (error) {
+    if (error instanceof CheckoutChanged && alive()) {
+      session.browser.resumeDialogs?.();
+      session.earlierTotal = error.earlierTotal;
+      session.shown = undefined;
+      session.paying = false;
+      session.idle = idleTimerOf(id);
+    }
+    throw error;
+  } finally {
+    if (!session.isHis && session.paying) {
+      await closeSession(id);
+    }
+  }
+}

@@ -141,6 +141,7 @@ const READ_PATHS: Record<
   readConversation: "no: an import's export files",
   readEnded: "plan",
   readFileBytes: "no: a message's file bytes",
+  readProblem: "no: the local voice configuration and file permissions",
   readSentTo: "plan",
   send: "no: a card's send, never a read",
   shownNameOf: "plan",

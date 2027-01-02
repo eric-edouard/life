@@ -107,6 +107,7 @@ const callBrowser = async (
   const request = new Request(`http://127.0.0.1:${LOCAL_PORT}/browser/use`, {
     body: JSON.stringify(use),
     headers: new Headers([
+      ["x-life-thread", process.env.T3CODE_THREAD_ID ?? ""],
       ["authorization", `Bearer ${localKey()}`],
       ["content-type", "application/json"],
     ]),

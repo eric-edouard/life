@@ -288,6 +288,10 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
     "in-flight forward claim IDs kept across relaunch so the screen can follow them, not a preference",
   "unlock.memory":
     "what this iPhone remembers of its Unlock key per computer (UnlockMemory), never the password",
+  e2ePurchasePictures:
+    "test-only flag: a UI test asks for the purchase pictures",
+  "purchase.attempts":
+    "how each approved purchase ended on this iPhone, so a restart never pays it again (PurchaseAttempts)",
   "unlock.pendingPasswordCleanup":
     "local flag tracking an unfinished Unlock password removal after rotation or unpair, not a preference",
   alertSettings:

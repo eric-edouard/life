@@ -80,6 +80,7 @@ public struct RequestThreadItem: Decodable, Sendable, Equatable, Identifiable {
         /// What his answer's `adds` option made, kept on the closed card so a reopened page still says it.
         public let added: AnswerResult.Outcome?
         public let ran: Ran?
+        public let purchaseResult: Purchase.Result?
     }
 
     public let ref: String
@@ -197,7 +198,8 @@ public struct RequestThreadItem: Decodable, Sendable, Equatable, Identifiable {
                 title: title, ask: nil, question: question, context: requestForOwner?.context,
                 options: requestForOwner?.options,
                 answer: .init(at: at, note: request.note, options: request.options),
-                rate: nil, sent: sent, stopped: nil, undo: nil, withdrawn: nil, added: nil, ran: nil)
+                rate: nil, sent: sent, stopped: nil, undo: nil, withdrawn: nil, added: nil, ran: nil,
+                purchaseResult: nil)
         return ask
     }
 
@@ -215,7 +217,8 @@ public struct RequestThreadItem: Decodable, Sendable, Equatable, Identifiable {
             closed: Closed(
                 title: title, ask: nil, question: question, context: card.context, options: card.options,
                 answer: .init(at: at, note: request.note, options: request.options),
-                rate: nil, sent: nil, stopped: stopped, undo: nil, withdrawn: nil, added: nil, ran: nil),
+                rate: nil, sent: nil, stopped: stopped, undo: nil, withdrawn: nil, added: nil, ran: nil,
+                purchaseResult: nil),
             asked: askedWithEdits)
         let remCard = askedWithEdits.asRemainder(
             ref: remRef, cardVersion: stopped.remainderCardVersion ?? card.cardVersion, unsent: unsent)
@@ -278,7 +281,9 @@ public struct RequestThreadItem: Decodable, Sendable, Equatable, Identifiable {
     /// Subtitle under "Later" in a thread row's long-press menu: non-nil only when the card is answerable, not queued,
     /// not an identity check, and carries a server-chosen `askAgainAt` (SHARED-RULES §11, Group 1 Home).
     public func rowLongPressLaterEffect(isQueued: Bool, now: Date) -> String? {
-        guard isAnswerable, !isQueued, let ownerRequest = requestForOwner, !ownerRequest.isAboutWho else { return nil }
+        guard isAnswerable, !isQueued, let ownerRequest = requestForOwner, !ownerRequest.isAboutWho,
+            !ownerRequest.isPurchase
+        else { return nil }
         return ownerRequest.laterEffect(now: now)
     }
 }
