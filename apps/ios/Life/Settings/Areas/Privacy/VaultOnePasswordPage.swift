@@ -50,7 +50,7 @@ struct VaultOnePasswordPage: View {
         ) {
             if stage.state == .reading {
                 PageLoading(since: readBegan)
-                    .frame(maxWidth: .infinity, minHeight: 220)
+                    .frame(maxWidth: .infinity, minHeight: Metrics.tapTarget * 5)
             } else {
                 OnePasswordLook(
                     stage: stage,

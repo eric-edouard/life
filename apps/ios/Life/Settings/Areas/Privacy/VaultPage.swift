@@ -39,15 +39,9 @@ struct VaultPage: View {
                 messagesGroup
             }
         }
-        .task { await summary.refreshAll() }
-        .onChange(of: scenePhase) { _, next in
-            if next == .active { Task { await summary.refreshAll() } }
-        }
-        .onChange(of: settingsActions.vaultAdditions) {
-            Task { await summary.refreshLocal() }
-        }
-        .task(id: door.isSettingsUncovered) {
-            if door.isSettingsUncovered { await summary.refreshAll() }
+        .task(id: scenePhase == .active && door.isSettingsUncovered ? settingsActions.vaultAdditions : nil) {
+            guard scenePhase == .active, door.isSettingsUncovered else { return }
+            await summary.refreshAll()
         }
     }
 

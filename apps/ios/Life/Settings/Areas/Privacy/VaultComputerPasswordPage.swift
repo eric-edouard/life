@@ -30,6 +30,8 @@ struct VaultComputerPasswordPage: View {
         !deleteFailed && summary.isComputerPasswordSaved == .failed(last: nil, at: nil)
     }
 
+    @State private var retry = 0
+
     var body: some View {
         let unlockState = settingsActions.unlockState(for: settingsRead.value)
         SettingsPageScaffold(
@@ -38,11 +40,13 @@ struct VaultComputerPasswordPage: View {
             ask: .security
         ) {
             if !dynamicTypeSize.isAccessibilitySize {
-                UnlockKeyPicture(teeth: isSaved ? UnlockKeyPicture.longest : 0, isKept: isSaved)
-                    .frame(height: 120)
-                    .frame(maxWidth: .infinity)
-                    .padding(.bottom, Metrics.Spacing.m)
-                    .accessibilityHidden(true)
+                UnlockKeyPicture(
+                    usesTouchID: method == .touchID, teeth: isSaved ? UnlockKeyPicture.longest : 0, isKept: isSaved
+                )
+                .aspectRatio(2.5, contentMode: .fit)
+                .frame(maxWidth: .infinity)
+                .padding(.bottom, Metrics.Spacing.m)
+                .accessibilityHidden(true)
             }
 
             if !reachability.isPaired {
@@ -62,7 +66,7 @@ struct VaultComputerPasswordPage: View {
                     .font(.body15)
                     .foregroundStyle(Palette.flag)
                     .fixedSize(horizontal: false, vertical: true)
-                Button("Try again") { Task { await refresh() } }
+                Button("Try again") { retry += 1 }
                     .buttonStyle(.pill(.quiet, size: .row))
                     .padding(.top, Metrics.Spacing.m)
             } else if isSaved {
@@ -71,15 +75,10 @@ struct VaultComputerPasswordPage: View {
                 notSavedBody(unlockState)
             }
         }
-        .task {
+        .task(id: scenePhase == .active && door.isSettingsUncovered ? retry : nil) {
+            guard scenePhase == .active, door.isSettingsUncovered else { return }
             method = await LifeStore.ownerCheckMethod()
             await refresh()
-        }
-        .onChange(of: scenePhase) { _, next in
-            if next == .active { Task { await refresh() } }
-        }
-        .task(id: door.isSettingsUncovered) {
-            if door.isSettingsUncovered { await refresh() }
         }
     }
 

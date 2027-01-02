@@ -139,7 +139,7 @@ struct VaultDevicePicture: View {
                     }
                 }
             }
-            .frame(height: 120)
+            .aspectRatio(2.5, contentMode: .fit)
             .frame(maxWidth: .infinity)
             .padding(.bottom, Metrics.Spacing.m)
             .animation(reduceMotion ? nil : Motion.morph, value: lineProgress)

@@ -17,7 +17,7 @@ struct VaultStatusRefresh: ViewModifier {
     @Environment(\.scenePhase) private var phase
 
     private struct Input: Equatable {
-        let computer: String?
+        let pairing: PairedLife?
         let revision: Int
         let hasPassword: Bool
     }
@@ -26,7 +26,7 @@ struct VaultStatusRefresh: ViewModifier {
         let input =
             phase == .active
             ? Input(
-                computer: life.pairedComputer, revision: vault.revision, hasPassword: life.unlock.memory.hasPassword)
+                pairing: life.pairedLife, revision: vault.revision, hasPassword: life.unlock.memory.hasPassword)
             : nil
         content.task(id: input) {
             if input != nil { await vault.refreshStatus() }
@@ -526,6 +526,7 @@ private struct SecurityPicture: View {
 
 /// Your Vault's tile picture: three locked plates (key, key, card) centred in the tile box.
 private struct VaultTilePicture: View {
+    private static let plateHeight: CGFloat = 22
     private static let plates: [(Glyph.Mark, CGFloat)] = [
         (.key, 52),
         (.key, 36),
@@ -537,11 +538,11 @@ private struct VaultTilePicture: View {
             ForEach(Array(Self.plates.enumerated()), id: \.offset) { _, plate in
                 HStack(spacing: 7) {
                     Glyph(plate.0, size: 13).foregroundStyle(Palette.fg)
-                    Capsule().fill(Palette.frame).frame(width: plate.1, height: 5)
+                    Capsule().fill(Palette.frame).frame(width: plate.1, height: Metrics.Spacing.xs)
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, 7)
-                .frame(width: 112, height: 22)
+                .frame(width: 112, height: Self.plateHeight)
                 .background(Palette.tint, in: .rect(cornerRadius: 7, style: .continuous))
             }
         }

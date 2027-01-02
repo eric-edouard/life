@@ -79,7 +79,7 @@ public final class VaultSummary {
     @ObservationIgnored private var computerEpoch: UInt64 = 0
     @ObservationIgnored private var pairingEpoch: UInt64 = 0
 
-    public init(
+    @preconcurrency public init(
         readLogins: @escaping @MainActor @Sendable () async -> [SavedLogin]?,
         readCards: (@MainActor @Sendable () async -> [SavedCard]?)?,
         readPassword: (@MainActor @Sendable () async -> Bool?)?,

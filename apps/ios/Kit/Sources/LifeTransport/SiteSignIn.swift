@@ -214,10 +214,12 @@ public enum SiteSignIn {
         /// Parsed date of `lastUsedAt` (supports ISO-8601 with and without fractional seconds).
         public var lastUsedDate: Date? {
             guard let lastUsedAt, !lastUsedAt.isEmpty else { return nil }
-            if let date = try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(lastUsedAt) {
-                return date
+            for fractional in [true, false] {
+                do {
+                    return try Date.ISO8601FormatStyle(includingFractionalSeconds: fractional).parse(lastUsedAt)
+                } catch { continue }
             }
-            return try? Date.ISO8601FormatStyle(includingFractionalSeconds: false).parse(lastUsedAt)
+            return nil
         }
 
         public init(id: String, origin: String, account: String, state: String, lastUsedAt: String? = nil) {

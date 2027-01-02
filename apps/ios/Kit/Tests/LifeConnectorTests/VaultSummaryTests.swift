@@ -7,8 +7,8 @@ import Testing
 
 @MainActor
 struct VaultSummaryTests {
-    private nonisolated static let t1 = Date(timeIntervalSince1970: 1_800_000_000)
-    private nonisolated static let t2 = Date(timeIntervalSince1970: 1_800_000_600)
+    nonisolated private static let t1 = Date(timeIntervalSince1970: 1_800_000_000)
+    nonisolated private static let t2 = Date(timeIntervalSince1970: 1_800_000_600)
 
     private static func makeLogin(_ host: String, _ account: String) -> SavedLogin {
         SavedLogin(

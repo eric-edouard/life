@@ -43,16 +43,9 @@ struct SecurityPage: View {
                 ReadWait(state: settingsRead[""])
             }
         }
-        .task {
-            async let settings: Void = life.refreshSettings()
-            async let vault: Void = vaultSummary.refreshLocal()
-            _ = await (settings, vault)
-        }
-        .onChange(of: scenePhase) { _, next in
-            if next == .active { Task { await vaultSummary.refreshLocal() } }
-        }
-        .onChange(of: settingsActions.vaultAdditions) {
-            Task { await vaultSummary.refreshLocal() }
+        .task { await life.refreshSettings() }
+        .task(id: scenePhase == .active ? settingsActions.vaultAdditions : nil) {
+            if scenePhase == .active { await vaultSummary.refreshLocal() }
         }
     }
 

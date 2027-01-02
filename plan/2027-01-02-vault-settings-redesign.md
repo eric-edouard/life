@@ -488,9 +488,9 @@ After an action each row stays where it is and its line changes: "Copied", "Repl
 - Both keys stay on screen in all three. Android must stop clearing them when the computer's state differs (`VaultSync.kt`, `resolvePending` and `retryPending` both set `pending = null` first).
 - Pressing Back or Close here opens a confirm: "Leave without checking?" / "Both keys disappear from this screen. Keep the two you saved." / **Leave**. A swipe back cannot be stopped without breaking the system's gesture, and both keys were typed or saved before anything was sent, so it stays allowed.
 
-**j. iCloud Keychain, only if #7207 lands**
+**j. iCloud Keychain on Apple devices**
 
-[#7207](https://github.com/eric-edouard/life/pull/7207) builds the choice the owner was asked about on card `dec_c6f0f11777c1`. This file does not decide it. If it merges, its two controls go here and nowhere else. iPhone and Mac only; Android shows nothing.
+Keep the opt-in behavior from [#7207](https://github.com/eric-edouard/life/pull/7207). These controls apply to iPhone and Mac only.
 
 - **Switch**, off by default, right under Remember, in c (first setup) and f (Recovery key). Never in d, where the key is not open yet. Same id `vault.sync.cloudKey`.
   - Label: **Keep the key in iCloud Keychain**. Not "Sync key in iCloud Keychain": on a page called Sync that reads as a "sync key". Change `what-leaves.md` and the public page with it, so there is one name.
@@ -731,7 +731,5 @@ Made-up data, kept local, never committed. Look at each once, on the device wher
 Search every picture for an em dash, a cut word, a border and a full card number.
 
 ## 13. For the owner
-
-Nothing blocks the build. iCloud Keychain (`dec_c6f0f11777c1`, #7207) is its own decision and has its place ready in section 5.7 j.
 
 **One thing worth a card after it ships:** on iPhone, copying a new recovery key and switching to a password app ends setup, because Sync closes whenever Life leaves the screen. This design keeps that rule and says so clearly. Loosening it (hold an unused new key in memory for two minutes, blank screen, {check} on return) is easier to live with, and is his call because it relaxes a protection. Recommended default: **keep it strict.**
