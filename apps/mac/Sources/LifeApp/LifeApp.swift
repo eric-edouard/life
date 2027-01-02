@@ -450,27 +450,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let isStopped =
                 on && service.status == .enabled
                 && !FileManager.default.fileExists(atPath: UnlockDaemonConstants.socketPath)
-            if unlockDaemonRepair.isDue(isStopped: isStopped) {
-                Logger(subsystem: "app.life.mac", category: "login")
-                    .notice("Registering the stopped unlock daemon again")
-                do {
-                    try await service.unregister()
-                } catch {
-                    Logger(subsystem: "app.life.mac", category: "login")
-                        .error("Could not unregister the stopped unlock daemon")
-                }
-                // Unlock may have been turned off meanwhile.
-                guard Self.shouldApplyHostSetting(on, role: role, desired: supervisor.info?.unlockFromPhone) else {
-                    return
-                }
-            }
-            let needsApproval = await Self.syncLoginItem(
+            let needsApproval = await Self.syncUnlockDaemon(
                 enabled: on,
+                isRepairDue: unlockDaemonRepair.isDue(isStopped: isStopped),
+                isStillWanted: {
+                    Self.shouldApplyHostSetting(on, role: self.role, desired: self.supervisor.info?.unlockFromPhone)
+                },
                 status: { service.status },
                 register: { try service.register() },
                 unregister: { try await service.unregister() })
+            guard let needsApproval else { return }
             supervisor.unlockDaemonNeedsApproval = needsApproval
         }
+    }
+
+    /// `syncLoginItem`, after unregistering a daemon whose repair is due. Nil when Unlock was turned off or the Mac parked
+    /// during that wait: it stays unregistered.
+    internal static func syncUnlockDaemon(
+        enabled: Bool,
+        isRepairDue: Bool,
+        isStillWanted: () -> Bool,
+        status: () -> SMAppService.Status,
+        register: () throws -> Void,
+        unregister: () async throws -> Void
+    ) async -> Bool? {
+        if isRepairDue {
+            Logger(subsystem: "app.life.mac", category: "login").notice("Registering the stopped unlock daemon again")
+            do {
+                try await unregister()
+            } catch {
+                Logger(subsystem: "app.life.mac", category: "login")
+                    .error("Could not unregister the stopped unlock daemon")
+            }
+            guard isStillWanted() else { return nil }
+        }
+        return await syncLoginItem(enabled: enabled, status: status, register: register, unregister: unregister)
     }
 
     /// Registers or unregisters the macOS Login Item and reports whether user approval in Login Items is needed.
