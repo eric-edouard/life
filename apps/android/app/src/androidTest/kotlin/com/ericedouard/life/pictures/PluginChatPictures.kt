@@ -314,7 +314,7 @@ class PluginChatPictures : Pictures() {
             }
         }
         return MadeUpLife(
-            says = mapOf("read_life_conversation" to threadWithMainSession()),
+            says = mapOf("read_life_conversation" to threadWithMainSession(), "read_settings" to MadeUpLife.settings(MadeUpLife.READY_AI)),
             pluginChat = { request ->
                 when {
                     request.url.encodedPath == "/plugin-chat" -> MockResponse.Builder()

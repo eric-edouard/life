@@ -120,26 +120,23 @@ public struct MainSessionPillPresentation: Equatable, Sendable {
         }
     }
 
-    public static func needsAISetup(_ settings: SettingsView?) -> Bool {
-        guard let overview = settings?.aiOverview else { return false }
-        if let setup = overview.askLife.setup { return setup == .needed }
-        return overview.askLife.effective == "Off" && overview.memory.configuredProvider == nil
-    }
-
     /// What stands in place of a model while Ask Life is known to be off; nil otherwise.
     public static func offTitle(_ settings: SettingsView?) -> String? {
-        if needsAISetup(settings) { return "AI not set up" }
-        return AskLifeReadiness(settings) == .paused ? "Automatic work is off" : nil
+        switch AskLifeReadiness(settings) {
+        case .needsSetup: "AI not set up"
+        case .paused: "Automatic work is off"
+        case .needsAccount, .ready, .unknown: nil
+        }
     }
 
     private static func modelName(_ status: MainSessionStatus?, _ settings: SettingsView?) -> String? {
         if let model = status?.model?.trimmingCharacters(in: .whitespacesAndNewlines), !model.isEmpty {
             return model
         }
-        guard let user = settings?.aiOverview?.askLife, user.hasNoAccount != true else { return nil }
+        guard let user = settings?.aiOverview?.askLife, user.setup == nil, user.hasNoAccount != true else { return nil }
         let pieces = user.effective.components(separatedBy: " · ")
         let name = pieces[pieces.count > 1 ? 1 : 0].trimmingCharacters(in: .whitespacesAndNewlines)
-        return ["", "Off", "No account", "Not set", "Not set up"].contains(name) ? nil : name
+        return name.isEmpty ? nil : name
     }
 
     public static func canStartFirstConversation(

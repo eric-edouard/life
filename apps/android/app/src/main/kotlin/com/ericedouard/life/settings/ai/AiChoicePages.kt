@@ -362,10 +362,7 @@ private fun AgentChoice(app: App, view: SettingsView) {
         SettingsRow(app, SettingsPath.Ai(AiPage.Memory), memory.label, memory.now(model.shown(memory)))
     }
     if (overview != null) {
-        PlainRow(
-            "When it runs out",
-            overview.backup?.let { "$it takes over" } ?: "Nobody takes over",
-        )
+        PlainRow("When it runs out", overview.backupWords)
     }
     overview?.let(::agentNotes)?.forEach { Said(it) }
     SignIns(app, view, "agents")

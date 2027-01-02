@@ -50,7 +50,7 @@ import kotlinx.serialization.Serializable
         val hasNoAccount: Boolean? = null,
         /** Its account is known not to run. Null is no proof that it does: nothing may have been read. */
         val isUnready: Boolean? = null,
-        /** Why Ask Life is off, `needed` or `paused`; null while it is on, and from a computer that doesn't say. */
+        /** Why Ask Life is off, `needed` or `paused`; null while it is on. */
         val setup: String? = null,
     ) {
         /** A move to another account, under way or failed. */
@@ -59,6 +59,19 @@ import kotlinx.serialization.Serializable
         /** The same, as one sentence's part. */
         val words: String get() = effective.replace(" · ", ", ")
     }
+
+    /** Why Ask Life and his agents run on nothing, as the computer declares it; null while they are on (the iPhone's `offWords`). */
+    val offWords: String?
+        get() = when (askLife.setup) {
+            null -> null
+            "needed" -> "Not set up yet"
+            "paused" -> "Automatic work is off"
+            else -> "Off"
+        }
+
+    /** Who carries on when his usual AI runs out. */
+    val backupWords: String
+        get() = if (backup == null) "Nobody takes over" else if (askLife.setup != null) "Nobody takes over now" else "$backup takes over"
 
     fun account(id: String): AiAccount? = accounts?.firstOrNull { it.instanceId == id }
 

@@ -4,12 +4,8 @@ import com.ericedouard.life.pictures.Look.Dark
 import com.ericedouard.life.pictures.Look.LargeText
 import com.ericedouard.life.pictures.Look.Light
 import java.util.concurrent.atomic.AtomicReference
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
 import org.junit.Test
 
 /** Ask Life with no AI set up, paused, or with no account: what an empty chat and a refused ask say, and where each leads. */
@@ -33,7 +29,7 @@ class AskLifeSetupPictures : Pictures() {
     ) {
         see(REFUSED)
         val step = topOf("Set up AI on your computer")
-        askLife.set(READY)
+        askLife.set(MadeUpLife.READY_AI)
         tapIcon("Settings")
         see("Settings")
         // The chat reads again only once it has left the screen.
@@ -53,7 +49,7 @@ class AskLifeSetupPictures : Pictures() {
         see(REFUSED)
         val step = topOf("Set up AI on your computer")
         for ((now, before, after) in listOf(
-            Triple(READY, "Set up AI on your computer", "Try again"), Triple(PAUSED, "Try again", "Settings › Automation"),
+            Triple(MadeUpLife.READY_AI, "Set up AI on your computer", "Try again"), Triple(PAUSED, "Try again", "Settings › Automation"),
         )) {
             askLife.set(now)
             tapIcon("Settings")
@@ -86,16 +82,8 @@ class AskLifeSetupPictures : Pictures() {
         )
         return MadeUpLife(
             mapOf("read_life_conversation" to MadeUpDay.thread(turns)),
-            onTool = { tool, _ -> if (tool == "read_settings") settings() to false else null },
+            onTool = { tool, _ -> if (tool == "read_settings") MadeUpLife.settings(askLife.get()) to false else null },
         )
-    }
-
-    private fun settings(): String {
-        val read = Json.parseToJsonElement(MadeUpLife.fixture("read_settings")!!).jsonObject
-        val overview = Json.parseToJsonElement("""{"memory":{"provider":"Claude"},"askLife":${askLife.get()},"agents":{"effective":"Claude"}}""")
-        val step = Json.parseToJsonElement("""{"id":"agents","label":"AI accounts","section":"agents","canOpen":true,"status":"done"}""")
-        val steps = read.getValue("macSteps").jsonArray.filter { it.jsonObject["id"] != JsonPrimitive("agents") } + step
-        return JsonObject(read + mapOf("aiOverview" to overview, "macSteps" to JsonArray(steps))).toString()
     }
 
     private companion object {
@@ -104,6 +92,5 @@ class AskLifeSetupPictures : Pictures() {
         const val NEEDED = """{"effective":"Off","setup":"needed"}"""
         const val PAUSED = """{"effective":"Off","setup":"paused"}"""
         const val NO_ACCOUNT = """{"effective":"No account","hasNoAccount":true}"""
-        const val READY = """{"effective":"Claude","instanceId":"claude"}"""
     }
 }

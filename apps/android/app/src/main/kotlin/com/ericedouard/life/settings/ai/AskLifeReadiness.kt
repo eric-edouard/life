@@ -13,7 +13,7 @@ enum class AskLifeReadiness {
     NeedsAccount,
     /** It is on, and its account is among those the computer can run. */
     Ready,
-    /** Anything else, an older computer that only says "Off" included: never a reason to offer setup. */
+    /** Anything else, unread or unproven: never a reason to offer setup. */
     Unknown;
 
     companion object {
@@ -22,7 +22,7 @@ enum class AskLifeReadiness {
             return when {
                 ask.setup == "needed" -> NeedsSetup
                 ask.setup == "paused" -> Paused
-                ask.setup != null || ask.effective == "Off" -> Unknown
+                ask.setup != null -> Unknown
                 ask.hasNoAccount == true -> NeedsAccount
                 // The `agents` step is done only once the accounts were read.
                 ask.instanceId != null && ask.isUnready != true && settings.macStep("agents")?.status == MacStep.Status.Done -> Ready

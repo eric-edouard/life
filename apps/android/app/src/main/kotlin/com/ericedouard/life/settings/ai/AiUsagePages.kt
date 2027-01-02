@@ -149,8 +149,9 @@ internal fun SettingsView.isSpendingCounted(spending: ModelSpending?): Boolean? 
     return isPaidByUse(providers, spending)
 }
 
-/** "Claude, Opus, high effort", then Ask Life's when it has its own; null when it isn't known. */
+/** "Claude, Opus, high effort", then Ask Life's when it has its own, or why both are off; null when it isn't known. */
 internal fun SettingsView.agentAiWords(shown: (Setting) -> JsonElement?): String? {
+    aiOverview?.offWords?.let { return it }
     fun held(key: String) = setting(key)?.let { setting -> shown(setting)?.takeIf(setting::isKnown) }?.let(AISelection::of)
     val choices = setting(SettingsMap.AGENT_AI)?.choices.orEmpty()
     val agents = held(SettingsMap.AGENT_AI)?.words(choices)
