@@ -6,7 +6,7 @@ import Testing
 
 /// A made-up page: an ask, another field page, a file, a chat page (always Messaging's), or a modal.
 enum FakePage: TabbedPage {
-    case ask(UUID), matter, person, pendant, file, chat, landing, settings, forward, recovery
+    case ask(UUID), matter, person, pendant, file, chat, landing, settings, forward, recovery, reconnect
 
     var coversRoot: Bool { if case .pendant = self { true } else { false } }
 
@@ -17,6 +17,7 @@ enum FakePage: TabbedPage {
         default: nil
         }
     }
+    var isReconnect: Bool { if case .reconnect = self { true } else { false } }
     var tab: AppTab? {
         switch self {
         case .chat, .landing: .messaging
@@ -26,7 +27,7 @@ enum FakePage: TabbedPage {
     var isLanding: Bool { if case .landing = self { true } else { false } }
     var isPushed: Bool {
         switch self {
-        case .settings, .forward, .recovery: false
+        case .settings, .forward, .recovery, .reconnect: false
         default: true
         }
     }
@@ -39,6 +40,42 @@ enum FakePage: TabbedPage {
 @MainActor final class Dropped {
     var ids: [UUID] = []
     lazy var pages = TabbedPages<FakePage> { self.ids.append($0) }
+}
+
+@MainActor @Test func tryingAgainKeepsASettingsLinkWaitingAndLeavingEndsIt() {
+    let pages = TabbedPages<FakePage> { _ in }
+    // Settings in its own sheet.
+    #expect(pages.settingsLinkStand() == .left)
+    pages.open(.settings)
+    #expect(pages.settingsLinkStand() == .inFront)
+    pages.open(.reconnect)
+    #expect(pages.settingsLinkStand() == .reconnecting)
+    // Closed, whether the computer answered or not: the link goes on from there.
+    pages.closeModal(from: 1)
+    #expect(pages.settingsLinkStand() == .inFront)
+    // Another sheet, one over "Try again", a page, "Try again" from that page, and Close all leave it.
+    pages.open(.recovery)
+    #expect(pages.settingsLinkStand() == .left)
+    pages.closeModal(from: 1)
+    pages.open(.reconnect)
+    pages.open(.recovery)
+    #expect(pages.settingsLinkStand() == .left)
+    pages.closeModal(from: 1)
+    pages.settingsPath = [SettingsStep(.area(.computer))]
+    #expect(pages.settingsLinkStand() == .left)
+    pages.open(.reconnect)
+    #expect(pages.settingsLinkStand() == .left)
+    pages.closeModal(from: 0)
+    #expect(pages.settingsLinkStand() == .left)
+
+    // Settings as a page, in the Mac's window.
+    #expect(pages.settingsLinkStand(pagesOver: 0) == .inFront)
+    pages.open(.reconnect)
+    #expect(pages.settingsLinkStand(pagesOver: 0) == .reconnecting)
+    #expect(pages.settingsLinkStand(pagesOver: 1) == .left)
+    pages.closeModal(from: 0)
+    pages.open(.recovery)
+    #expect(pages.settingsLinkStand(pagesOver: 0) == .left)
 }
 
 /// Regression case `messaging-thread-boundary`: each tab's pages stay on its own path, and every close path touches

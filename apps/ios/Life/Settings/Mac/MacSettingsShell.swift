@@ -209,8 +209,8 @@ struct MacSettingsShell<StackView: View>: View {
         }
         .onChange(of: settingsRead.confirmedAt()) { resolveLink() }
         // He went somewhere else first: a late read never takes him away from it.
-        .onChange(of: pushedCount > 0 || !door.modals.isEmpty) { _, hasLeft in
-            if hasLeft { door.pendingSettingsPlace = nil }
+        .onChange(of: door.settingsLinkStand(pagesOver: pushedCount)) { was, stand in
+            if stand == .left { door.pendingSettingsPlace = nil } else if was == .reconnecting { resolveLink() }
         }
         .onChange(of: isInFront) { _, back in
             if back { backInFront() }
@@ -226,6 +226,9 @@ struct MacSettingsShell<StackView: View>: View {
     }
 
     private func resolveLink() {
+        // Never under "Try again": it opens once that sheet is gone.
+        let pagesOver = door.path(of: tab).count - currentSettingsIndex - 1
+        guard door.settingsLinkStand(pagesOver: max(0, pagesOver)) != .reconnecting else { return }
         let isFresh = settingsRead.confirmedAt() != answeredBefore
         if !door.resolvePendingSettingsPlace(in: settingsRead.value, isFresh: isFresh) { toasts.saySettingIsNowhere() }
     }

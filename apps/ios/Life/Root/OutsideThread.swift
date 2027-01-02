@@ -154,6 +154,7 @@ extension OutsideThread: TabbedPage {
         default: nil
         }
     }
+    var isReconnect: Bool { if case .reachComputer = self { true } else { false } }
     /// Messaging's own pages open on it; every other page on the tab it is opened from.
     var tab: AppTab? {
         switch self {
@@ -355,6 +356,7 @@ extension OutsideThread: TabbedPage {
     var front: AnyHashable { pages.front }
     /// Nothing over Settings' pages: no modal, or only the Settings sheet holding them.
     var isSettingsUncovered: Bool { modals.last.map { $0.what.modalNavigation == .settings } ?? true }
+    func settingsLinkStand(pagesOver: Int? = nil) -> SettingsLinkStand { pages.settingsLinkStand(pagesOver: pagesOver) }
     /// Whether `layer` (a tab's root by its name, a page by its id) is on top of its own tab, in front or beside it: its
     /// room for the tabs is live (`CompactTabsSlot`).
     func isFrontLayer(_ layer: String) -> Bool {
