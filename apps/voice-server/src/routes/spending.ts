@@ -6,7 +6,7 @@ import { transcribers } from "@voice/db/schema";
 import { spendingOf } from "../reads/index";
 import type { Services } from "../services";
 import { OffsetInstant } from "../shared/index";
-import { json, router } from "./common";
+import { json, router, spanQuery } from "./common";
 
 const Spending = z
   .object({
@@ -58,11 +58,10 @@ export const spendingRoutes = ({ db }: Pick<Services, "db">) =>
       method: "get",
       path: "/spending",
       request: {
-        query: z
-          .object({ from: OffsetInstant, to: OffsetInstant })
-          .refine((q) => Date.parse(q.to) - Date.parse(q.from) <= 31 * DAY, {
-            message: "at most 31 days: page a longer read",
-          }),
+        query: spanQuery(
+          31 * DAY,
+          "from must be before to, at most 31 days: page a longer read"
+        ),
       },
       responses: { 200: json(Spending, "Spending") },
     }),

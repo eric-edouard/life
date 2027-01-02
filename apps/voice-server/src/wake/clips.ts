@@ -9,9 +9,9 @@ import { join } from "node:path";
 import type { Db } from "@voice/db";
 import type { transcriptionJobs } from "@voice/db/schema";
 
+import { keptAt } from "../shared/index";
 import type { AudioStore } from "../store/index";
 import { jobAudioOf, quietIn } from "../store/index";
-import { keptAt } from "../transcribe/index";
 import type { ClassifiedExample } from "./drift";
 import { CLIP_DURATION_S, decodeOggWav } from "./wake-audio";
 

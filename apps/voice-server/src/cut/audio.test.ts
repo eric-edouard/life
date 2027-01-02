@@ -3,7 +3,7 @@ import { describe, expect, it, test } from "bun:test";
 import { z } from "zod";
 
 import { oggOpus } from "../../test-support/testing";
-import { captureMillis, keptAt } from "../transcribe/transcript";
+import { captureMillis, keptAt } from "../shared/job-map";
 import {
   concatTypedArrays,
   cutOggOpus,

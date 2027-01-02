@@ -46,7 +46,8 @@ export interface PressCandidates {
 
 export type PressHeard =
   | { turns: PressTurn[] }
-  | { error: "held" | "language" }
+  | { error: "held" }
+  | { error: "language" }
   | Unanswered;
 
 /**

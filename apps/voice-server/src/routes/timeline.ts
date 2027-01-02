@@ -17,7 +17,14 @@ import {
   settlePendingPresses,
   switches,
 } from "../store/index";
-import { ActivityAskId, json, router, SourceId, sizeLimit } from "./common";
+import {
+  ActivityAskId,
+  json,
+  router,
+  sizeLimit,
+  SourceId,
+  spanQuery,
+} from "./common";
 
 // The longest "Hey Life" a wake mark may span, from the phrase's start to the detector firing.
 const WAKE_PHRASE_MAX_MS = 5000;
@@ -197,11 +204,10 @@ export function timelineRoutes({
         method: "get",
         path: "/recorded",
         request: {
-          query: z
-            .object({ from: OffsetInstant, to: OffsetInstant })
-            .refine((q) => Date.parse(q.to) - Date.parse(q.from) <= 31 * DAY, {
-              message: "at most 31 days: page a longer read",
-            }),
+          query: spanQuery(
+            31 * DAY,
+            "from must be before to, at most 31 days: page a longer read"
+          ),
         },
         responses: {
           200: json(

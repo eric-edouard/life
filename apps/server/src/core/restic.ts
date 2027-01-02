@@ -240,3 +240,12 @@ export function parseResticTaggedSnapshotId(
   }
   return originalId;
 }
+
+/** Matches a rewritten snapshot record in `restic snapshots --json` by its `original` ID. */
+export function matchTaggedSnapshotId(
+  stdout: string,
+  originalId: string
+): string | undefined {
+  return parseResticSnapshots(stdout)?.find((s) => s.original === originalId)
+    ?.id;
+}
