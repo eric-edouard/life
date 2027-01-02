@@ -1,4 +1,4 @@
-import { expect, spyOn, test } from "bun:test";
+import { expect, jest, spyOn, test } from "bun:test";
 import { Worker } from "node:worker_threads";
 
 import { searchInWorker } from "./search-in-worker";
@@ -58,6 +58,53 @@ test("concurrent searches fan out across the worker pool, and a stopped worker i
     expect(await recovered).toBe("recovered");
   } finally {
     post.mockRestore();
+    await Promise.all(
+      [...new Set(sent.map((s) => s.worker))].map((w) => w.terminate())
+    );
+  }
+});
+
+// Regression (spare-search-workers, 2 Jan 2027): every burst left three workers for good, 400 MB more in each process.
+test("spare-search-workers: once idle the spares end, and one stays warm", async () => {
+  jest.useFakeTimers();
+  const sent: { id: number; worker: Worker }[] = [];
+  const ended: Worker[] = [];
+  const post = spyOn(Worker.prototype, "postMessage").mockImplementation(
+    function postMessage(this: Worker, { id }: { id: number }) {
+      sent.push({ id, worker: this });
+    }
+  );
+  const end = spyOn(Worker.prototype, "terminate").mockImplementation(
+    function terminate(this: Worker) {
+      ended.push(this);
+      return Promise.resolve(0);
+    }
+  );
+  const answer = (s: (typeof sent)[number]) =>
+    s.worker.emit("message", { id: s.id, result: "" });
+  try {
+    const burst = ["a", "b", "c"].map((w) => searchInWorker(w, {}));
+    const [first, second, third] = [...sent];
+    if (!(first && second && third)) {
+      throw new Error("the three searches must be sent");
+    }
+    answer(first);
+    answer(second);
+    jest.advanceTimersByTime(3 * 60_000);
+    // The third still reads: only the idle spare ended.
+    expect(ended).toEqual([second.worker]);
+    answer(third);
+    await Promise.all(burst);
+    jest.advanceTimersByTime(3 * 60_000);
+    expect(ended).toEqual([second.worker, third.worker]);
+    const after = searchInWorker("d", {});
+    expect(sent.at(-1)?.worker).toBe(first.worker);
+    answer(sent.at(-1) ?? first);
+    await after;
+  } finally {
+    post.mockRestore();
+    end.mockRestore();
+    jest.useRealTimers();
     await Promise.all(
       [...new Set(sent.map((s) => s.worker))].map((w) => w.terminate())
     );
