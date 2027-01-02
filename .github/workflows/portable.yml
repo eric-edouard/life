@@ -49,7 +49,7 @@ concurrency:
 jobs:
   plan:
     name: Plan checks
-    if: github.event_name == 'push' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    if: (github.event_name == 'push' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch') && !(github.event_name == 'workflow_dispatch' && inputs.group == 'static' && inputs.filter == '' && inputs.title == '' && github.ref_type == 'branch' && !startsWith(github.ref_name, 'promote/'))
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -181,6 +181,105 @@ jobs:
             --skip-groups="$SKIP_CSV" \
             --github-output "$GITHUB_OUTPUT"
 
+  # Single-job fast path for branch `group=static` dispatches (2 Jan 2027): skips plan/pending/result wrapper VMs,
+  # base comparison, and full git history so `Static checks (Linux)` starts immediately on 1 Linux VM.
+  static-fast:
+    name: Static checks (Linux)
+    if: github.event_name == 'workflow_dispatch' && inputs.group == 'static' && inputs.filter == '' && inputs.title == '' && github.ref_type == 'branch' && !startsWith(github.ref_name, 'promote/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 3
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+      - id: scope
+        name: Resolve merge-base for static scoping
+        if: github.ref_name != 'main' && github.ref_name != 'production'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          info=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" \
+            --jq '[.merge_base_commit.sha // "", (.ahead_by // 0)] | @tsv' 2>/dev/null || true)
+          IFS=$'\t' read -r base ahead <<< "$info"
+          if [[ -z "${base:-}" ]]; then
+            exit 0
+          fi
+          if [[ "$base" == "$GITHUB_SHA" ]]; then
+            echo "scope_base=$base" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ "${ahead:-0}" =~ ^[0-9]+$ ]] && (( ahead > 0 && ahead <= 50 )); then
+            auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')
+            git -c "http.${GITHUB_SERVER_URL}/.extraheader=AUTHORIZATION: basic ${auth}" \
+              fetch --no-tags --depth=$((ahead + 1)) origin "$GITHUB_SHA" >/dev/null 2>&1 || true
+            if git merge-base --is-ancestor "$base" HEAD 2>/dev/null; then
+              echo "scope_base=$base" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+          no-cache: true
+      - id: bun-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-cache-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            bun-cache-${{ runner.os }}-
+      - run: |
+          test "$(git rev-parse HEAD)" = "${{ github.sha }}"
+          git config --global user.name "Life CI"
+          git config --global user.email "ci@example.com"
+          bun install --frozen-lockfile --ignore-scripts
+      - if: github.ref == 'refs/heads/main' && steps.bun-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-cache-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+      - name: Cache Linux Swift static check tools
+        id: linux-swift-tools-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/life-swift-tools-linux
+          key: swift-tools-linux-amd64-0.65.1-0.51.3
+      - name: Install Linux Swift static check tools
+        run: |
+          TOOLS_DIR="$HOME/.cache/life-swift-tools-linux"
+          mkdir -p "$TOOLS_DIR"
+          if [[ "${{ steps.linux-swift-tools-cache.outputs.cache-hit }}" != "true" ]]; then
+            cd "$TOOLS_DIR"
+            install_tool() {
+              curl --fail --silent --show-error --location --retry 3 "https://github.com/$1" -o tool.zip
+              echo "$2  tool.zip" | sha256sum -c -
+              unzip -oq tool.zip
+              rm -f tool.zip
+            }
+            install_tool realm/SwiftLint/releases/download/0.65.1/swiftlint_linux_amd64.zip caeed6f4a679c35539ffaf124f6c4ab4a8416917f7d8796279dc52b74026059d
+            install_tool ast-grep/ast-grep/releases/download/0.51.3/app-x86_64-unknown-linux-gnu.zip 22803eb0c5bf83164fb7fd76d4721d355ecf0c8466ef47342c1ec7d80897ca47
+            rm -f "$TOOLS_DIR/swiftlint-static"
+            chmod +x "$TOOLS_DIR/swiftlint" "$TOOLS_DIR/ast-grep" "$TOOLS_DIR/sg"
+          fi
+          echo "$TOOLS_DIR" >> "$GITHUB_PATH"
+      - id: run-checks
+        name: Run synthetic checks
+        env:
+          GROUP: static
+          SCOPE_BASE: ${{ steps.scope.outputs.scope_base }}
+          SCOPE_HEAD: ${{ github.sha }}
+        run: |
+          git rev-parse HEAD "HEAD^{tree}"
+          bun --version
+          EXTRA_ARGS=()
+          if [[ -n "$SCOPE_BASE" ]]; then
+            EXTRA_ARGS+=(--base "$SCOPE_BASE" --head "$SCOPE_HEAD")
+          fi
+          bun scripts/gates/hosted-check.ts "$GROUP" ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}
+
   # Fast prerequisite: lint, type and gate failures fail the run in ~90s instead of burning Mac/Windows runners.
   static:
     name: ${{ matrix.label }}
@@ -226,7 +325,7 @@ jobs:
           path: ~/.bun/install/cache
           key: bun-cache-${{ runner.os }}-${{ hashFiles('bun.lock') }}
       - name: Check the live GNU process table
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && matrix.group == 'application'
         run: |
           NODE_ENV=test bun -e '
             import { PS_COMMAND, parseProcessTable } from "./scripts/gates/run-step";
@@ -234,7 +333,7 @@ jobs:
             if (!ps.success || !parseProcessTable(ps.stdout.toString()).some(row => row.pid === process.pid)) {
               throw new Error("Current process missing from parsed GNU ps output");
             }'
-      - if: runner.os == 'Linux'
+      - if: runner.os == 'Linux' && matrix.group == 'application'
         run: bun test --isolate scripts/gates/run-step.test.ts scripts/gates/check-trees.test.ts
       - name: Select Xcode
         if: runner.os == 'macOS'
@@ -489,7 +588,7 @@ jobs:
   # Macs are scarce: a failed Mac group never takes a second one to compare with its base.
   failed:
     needs: [plan, static, check]
-    if: ${{ !cancelled() && (needs.static.result == 'failure' || needs.check.result == 'failure') && needs.plan.outputs.base != '' }}
+    if: ${{ !cancelled() && inputs.group != 'static' && (needs.static.result == 'failure' || needs.check.result == 'failure') && needs.plan.outputs.base != '' }}
     permissions:
       actions: read
     runs-on: ubuntu-24.04
@@ -526,7 +625,7 @@ jobs:
   compare:
     name: Compare failed checks
     needs: [plan, static, check, baseline]
-    if: ${{ !cancelled() && (needs.static.result == 'failure' || needs.check.result == 'failure') && needs.plan.outputs.base != '' }}
+    if: ${{ !cancelled() && inputs.group != 'static' && (needs.static.result == 'failure' || needs.check.result == 'failure') && needs.plan.outputs.base != '' }}
     permissions:
       contents: read
       actions: read
@@ -774,7 +873,7 @@ jobs:
   # No checkout or branch code in either writer. A lost start notice must not prevent the final report.
   pending:
     name: Report dispatch start
-    if: github.event_name == 'workflow_dispatch' && github.ref_type == 'branch'
+    if: github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && !(inputs.group == 'static' && inputs.filter == '' && inputs.title == '' && !startsWith(github.ref_name, 'promote/'))
     permissions:
       statuses: write
     runs-on: ubuntu-24.04
@@ -812,7 +911,7 @@ jobs:
     name: Report dispatch result
     needs: [pending, plan, static, check, compare, windows, mac-packaged, android-compile]
     # Never on a cancelled run: its report waited 6 minutes for a machine (25 at worst), and the run replacing it waited too (29 Dec).
-    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' }}
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && !(inputs.group == 'static' && inputs.filter == '' && inputs.title == '' && !startsWith(github.ref_name, 'promote/')) }}
     permissions:
       statuses: write
     runs-on: ubuntu-24.04
