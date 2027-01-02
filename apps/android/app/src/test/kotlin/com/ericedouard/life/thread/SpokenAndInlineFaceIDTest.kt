@@ -216,6 +216,17 @@ class SpokenAndInlineFaceIDTest {
         assertFalse(OwnerVoiceRecovery.canRecordMissingVoice(OwnerVoiceRecovery.REFUSAL_MESSAGE, needed))
     }
 
+    @Test fun aStepHereNeverStandsUnderDirectionsToAnotherDevice() {
+        for (step in FailedAskAccountStep.entries) assertEquals("$step", step == FailedAskAccountStep.AtComputer, step.words == null)
+        val missing = "Life doesn’t know your voice yet. Teach it in Life’s setup on your computer."
+        fun said(status: OwnerVoiceStatus?, failure: String = missing) = OwnerVoiceRecovery.missingVoiceMessage(failure, status)
+        val (needed, ready) = OwnerVoiceStatus(OwnerVoiceStatus.State.Needed) to OwnerVoiceStatus(OwnerVoiceStatus.State.Ready)
+        assertEquals(OwnerVoiceRecovery.RECORD_MESSAGE, said(needed))
+        assertEquals(OwnerVoiceRecovery.KNOWN_MESSAGE, said(ready))
+        for (other in listOf(needed.copy(takesRecordings = false), OwnerVoiceStatus(OwnerVoiceStatus.State.Unavailable), null)) assertEquals(null, said(other))
+        for (status in listOf(needed, ready)) assertEquals(null, said(status, OwnerVoiceRecovery.REFUSAL_MESSAGE))
+    }
+
     private fun failedAsk(action: String = FailureAction.SIGN_IN, more: String = "", words: String = "What is left?"): ThreadEntry = ThreadEntry.of(
         wireJson.decodeFromString<WireEntry>(
             """{"id":5,"at":"2026-01-01T10:00:00Z","words":"$words","error":"Sign in, then ask again.","failureAction":"$action"$more}""",

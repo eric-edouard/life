@@ -34,6 +34,9 @@ object OwnerVoiceRecovery {
     const val CONFIRM_PROMPT = "Is this you?"
     const val CONFIRM_BUTTON_LABEL = "Me"
     const val ADDED_MESSAGE = "Voice updated"
+    /** In place of Life's directions to another device, once this one can record, and once a voice is known. */
+    const val RECORD_MESSAGE = "Life doesn’t know your voice yet. Record it, then ask again."
+    const val KNOWN_MESSAGE = "Life knows your voice now. You can ask again."
 
     /** Pendant inline action applies strictly to owner guesses ("Maybe you"). */
     fun canConfirmOwnerGuess(isGuess: Boolean, isOwner: Boolean): Boolean = isGuess && isOwner
@@ -52,6 +55,13 @@ object OwnerVoiceRecovery {
      * that wasn't recognized, is no missing setup. */
     fun canRecordMissingVoice(failure: String, status: OwnerVoiceStatus?): Boolean =
         isNoVoiceProfileMessage(failure) && status?.state == OwnerVoiceStatus.State.Needed && status.canRecord
+
+    /** What to say under an ask refused for a missing voice. Null: Life's own words, for nothing here settles it. */
+    fun missingVoiceMessage(failure: String, status: OwnerVoiceStatus?): String? = when {
+        canRecordMissingVoice(failure, status) -> RECORD_MESSAGE
+        isNoVoiceProfileMessage(failure) && status?.state == OwnerVoiceStatus.State.Ready -> KNOWN_MESSAGE
+        else -> null
+    }
 
     /** Eligible only on a failed, unanswered spoken entry with a valid voice-refusal turn ref on a paired host. */
     fun canConfirmSpokenRefusal(

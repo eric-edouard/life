@@ -253,7 +253,8 @@ export class GeminiLiveSession extends LiveVoiceSession {
         this.typedDuringReply = false;
         this.beginSpeech();
         this.goodbyeSpokenOver();
-      } else this.goodbyeSpeechStopped();
+      } else if (message.voiceActivity.type === "ACTIVITY_END")
+        this.speechStopped();
     }
     const cancelled = isRecord(message.toolCallCancellation)
       ? message.toolCallCancellation.ids

@@ -52,6 +52,8 @@ class MadeUpLife(
     private val liveVoice: ((RecordedRequest) -> MockResponse)? = null,
     /** Optional dynamic MCP tool override returning (text, isError); null falls back to `says` / fixtures. */
     private val onTool: ((tool: String, body: String) -> Pair<String, Boolean>?)? = null,
+    /** The tool it never answers: its call is held until this closes. */
+    private val heldTool: String? = null,
 ) : AutoCloseable {
     /** The arguments of each answer he gave to a card. */
     val answers = CopyOnWriteArrayList<String>()
@@ -111,6 +113,7 @@ class MadeUpLife(
                     answers += bodyText
                     onAnswer?.invoke(request)?.let { return it }
                 }
+                if (tool == heldTool) synchronized(newsLock) { while (!isClosed) newsLock.wait() }
                 onTool?.invoke(tool, bodyText)?.let { (customText, isErr) ->
                     val answer = buildJsonObject {
                         put("jsonrpc", "2.0")

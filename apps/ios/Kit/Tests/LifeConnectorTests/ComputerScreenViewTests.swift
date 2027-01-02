@@ -3,6 +3,7 @@ import Foundation
 import LifeWire
 import Synchronization
 import Testing
+import Wire
 
 /// His computer in tests: each view it was asked for, and every batch it took.
 final class FakeComputer: Sendable {
@@ -332,6 +333,47 @@ private func picture(_ seq: UInt32, isKey: Bool = false) -> ComputerScreen.Heard
         #expect(look.computer.viewCount == 1)
     }
 
+    @Test(
+        arguments: [(.notPaired, .ended(.revoked)), (.unknownPhone, .unknownPhone)]
+            as [(MCPError, ComputerScreenView.Phase)])
+    func aRefusedPairingIsSaidAsOneAndOpensAgainOnlyOnHisTap(
+        error: MCPError, phase: ComputerScreenView.Phase
+    ) async throws {
+        let look = Look()
+        look.computer.failViews([error])
+        look.view.open()
+        await look.until { look.view.phase != .connecting }
+        #expect(look.view.phase == phase)
+        #expect(look.computer.viewCount == 1)
+        // His way back: nothing of the view before is left.
+        look.view.open()
+        #expect(look.view.phase == .connecting)
+        await look.computer.opened(2)
+        #expect(look.computer.batches.isEmpty)
+    }
+
+    @Test func aPairingRefusedWhileHeUsesItIsSaidAsOne() async throws {
+        let look = Look()
+        try await look.live()
+        look.computer.fail([.unknownPhone, .unknownPhone, .unknownPhone])
+        look.view.act([.key("return")])
+        await look.until { look.view.phase != .live }
+        #expect(look.view.phase == .unknownPhone)
+    }
+
+    @Test(arguments: [
+        ("needed", true), ("broken", true), ("waiting", true), ("done", false), ("unknown", false), ("newer", false),
+    ])
+    func accessibilityIsOfferedOnlyWhileTheComputerSaysItIsToDo(status: String, isOffered: Bool) throws {
+        func view(_ id: String) throws -> SettingsView {
+            let step = #"{"id":"\#(id)","label":"A","section":"host","status":"\#(status)","canOpen":false}"#
+            return try JSONDecoder.json().decode(
+                SettingsView.self, from: Data(#"{"sections":[],"settings":[],"macSteps":[\#(step)]}"#.utf8))
+        }
+        #expect(try (view("permission:accessibility").accessibilityStepToDo != nil) == isOffered)
+        #expect(try view("computer_screen").accessibilityStepToDo == nil)
+    }
+
     @Test func repeatedStartupFailureEndsInFailedOnceRetriesExhaust() async throws {
         let look = Look()
         look.view.open()
@@ -413,6 +455,16 @@ private func picture(_ seq: UInt32, isKey: Bool = false) -> ComputerScreen.Heard
         look.computer.say(picture(1, isKey: true))
         await look.computer.took(1)
         #expect(look.computer.batches[0]["inputs"] == nil)
+        // Allowed since: opened again, nothing he tried before is done.
+        look.view.open()
+        await look.computer.opened(2)
+        look.computer.say(.opened("view-2"))
+        look.computer.say(try shown())
+        look.computer.say(picture(2, isKey: true))
+        await look.until { look.view.phase == .live }
+        await look.computer.took(2)
+        #expect(look.view.screen?.canControl == true)
+        #expect(look.computer.batches.allSatisfy { $0["inputs"] == nil })
     }
 
     @Test func aWindowsComputerSaysWhatItKeepsFromHisHands() async throws {
