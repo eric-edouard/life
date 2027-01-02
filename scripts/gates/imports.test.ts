@@ -78,6 +78,8 @@ const MODEL_CALL_FILES = [
   "apps/server/src/models/providers/codex/codex.ts",
   "apps/server/src/models/providers/local-photo.ts",
   "apps/server/src/models/providers/mock-completion.ts",
+  // Offline experiment comparing observer JSON reads against read-only tools.
+  "scripts/evals/observer-tools-runner.ts",
   // The outside replay proxy permits the single chat path after checking the route.
   "scripts/evals/replay-outside.ts",
 ];

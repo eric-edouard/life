@@ -121,7 +121,7 @@ const okRead = (
   fresh: Record<string, FreshRead> = {}
 ) => Promise.resolve({ fresh, payload, request, status: "ok" as const });
 
-function readersForFixture(f: MatterEvalFixture): ObserverReaders {
+export function readersForFixture(f: MatterEvalFixture): ObserverReaders {
   const r = f.readers ?? {};
   const [appts, pays, projects, searchMap, units] = [
     r.appointments ?? [],

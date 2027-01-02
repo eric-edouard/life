@@ -26,6 +26,7 @@ import type { ObserverReaders } from "@life/server/src/memory/observer/matter-ob
 import type { ObserverReadResult } from "@life/server/src/memory/observer/matter-reread";
 import { isReplyMatterKeyOf } from "@life/server/src/memory/replies/reply-matter";
 import { readsOf } from "@life/server/src/memory/runs/run";
+import type { Llm } from "@life/server/src/models/contract/model-call";
 import { askOnce, llmFor } from "@life/server/src/models/llm";
 import { promptTextOf } from "@life/server/src/models/prompt-parts";
 import type { MatterNow } from "@life/server/src/records/matter-event";
@@ -361,6 +362,25 @@ export const isInCheckout = (file: string) => {
   }
   return true;
 };
+
+/** One ephemeral observer JSON call through Life's production `askOnce`, for offline eval comparisons. */
+export const askObserverJson = (opts: {
+  id: string;
+  input: unknown;
+  llm: Llm;
+  run: string;
+  system: string;
+}): Promise<unknown> =>
+  askOnce({
+    dir: tmpdir(),
+    ephemeral: true,
+    input: opts.input,
+    llm: opts.llm,
+    prompt: MATTER_OBSERVER_PROMPT,
+    reads: readsOf([{ source: "memory", unit: opts.id }]),
+    run: opts.run,
+    system: opts.system,
+  });
 
 /** The verdicts already in `file` asked with one of `digests`, so a stopped run goes on where it was; a failed one is asked again. */
 export const doneIn = (
