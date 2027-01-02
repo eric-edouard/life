@@ -602,12 +602,32 @@ test("phoneQuiet only while the conversation's own audio is behind", async () =>
     creditsOut: () => false,
     macAble: () => true,
   };
+  const heartbeatId = randomUUID();
+  const observedAt = new Date();
+  const observedIso = observedAt.toISOString();
   env.db
     .insert(heartbeats)
     .values({
-      body: { recording: { state: "recording" } },
-      id: randomUUID(),
-      observedAt: new Date(),
+      body: {
+        build: {
+          appBuild: "1",
+          appVersion: "1.0",
+          device: "iPhone17,1",
+          os: "iOS 27",
+        },
+        connection: { since: observedIso, state: "ready" },
+        id: heartbeatId,
+        incidents: [],
+        observedAt: observedIso,
+        pendant: {},
+        phone: { lowPowerMode: false },
+        reason: HEARTBEAT_REASON,
+        recording: { state: "recording" },
+        sync: "caught_up",
+        wakes: { bytes24h: 0, duplicates24h: 0, last24h: 0, pagesSaved24h: 0 },
+      },
+      id: heartbeatId,
+      observedAt,
       reason: HEARTBEAT_REASON,
     })
     .run();
