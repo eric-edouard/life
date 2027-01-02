@@ -26,6 +26,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import com.ericedouard.life.settings.phone.PhoneSettings
+import com.ericedouard.life.settings.privacy.ProfilePart
 import com.ericedouard.life.settings.privacy.listed
 
 /** Where each setting is found, by the cases of the iPhone's `SettingsMapTests`, on the server's own list of settings. */
@@ -134,17 +135,13 @@ class SettingsMapTest {
 
     @Serializable private data class LinkNames(val pages: List<String>, val listed: List<String>)
 
-    /** The names Life's agents are given. One added there opens here, or is listed below as missing. */
+    /** The names Life's agents are given. One added there opens here. */
     @Test fun everyPageAnAgentCanLinkToOpensBeforeSettingsLoad() {
         val names: LinkNames = LifeAPI.json.decodeFromString(File("../../server/src/wire/settings/settings-links.json").readText())
-        val missing = setOf(
-            "phone/chat-filters/new", "privacy/about-you/about", "privacy/about-you/called", "privacy/about-you/goals",
-            "privacy/about-you/languages", "privacy/about-you/mayKeep",
-        )
-        assertEquals(missing, names.pages.filter { SettingsMap.openingOfLink(it, null) == null }.toSet())
+        assertEquals(emptyList<String>(), names.pages.filter { SettingsMap.openingOfLink(it, null) == null })
         val notDrawn = names.pages.filter { name -> SettingsMap.openingOfLink(name, null)?.path?.all { it.isBuilt } == false }
         assertEquals(listOf("phone-backup"), notDrawn)
-        assertEquals(listOf("phone/messaging-networks"), names.listed.filter { SettingsMap.openingOfLink("$it/line", null) != null })
+        assertEquals(emptyList<String>(), names.listed.filter { SettingsMap.openingOfLink("$it/line", null) == null })
         // A page's name never hides a setting.
         assertEquals(emptySet<String>(), names.pages.intersect(rows.map { it.key }.toSet()))
     }
@@ -161,8 +158,26 @@ class SettingsMapTest {
         )
     }
 
+    @Test fun aLinkToOneThingOpensItOverItsList() {
+        fun path(raw: String) = SettingsMap.openingOfLink(raw, null)?.path
+        val filters = listOf(Area(SettingsArea.Phone), More(SettingsArea.Phone), SettingsPath.ChatFilters)
+        assertEquals(filters + SettingsPath.ChatFilter("quiet"), path("phone/chat-filters/quiet"))
+        assertEquals(filters + SettingsPath.ChatFilter(null), path("phone/chat-filters/new"))
+        assertEquals(
+            listOf(Area(SettingsArea.Automation), More(SettingsArea.Automation), SettingsPath.Agents, SettingsPath.Agent("writer")),
+            path("automation/agents/writer"),
+        )
+        assertEquals(listOf(Area(SettingsArea.Privacy), SettingsPath.SharedWith("maker")), path("privacy/shared-with/maker"))
+        assertEquals(listOf(Area(SettingsArea.Privacy), Privacy(PrivacyPage.Diagnostics)), path("privacy/shared-with/developer"))
+        assertEquals(
+            listOf(Area(SettingsArea.Privacy), Privacy(PrivacyPage.AboutYou), SettingsPath.Profile(ProfilePart.MayKeep)),
+            path("privacy/about-you/mayKeep"),
+        )
+    }
+
     @Test fun aMalformedLinkOpensNothing() {
         val broken = listOf(
+            "automation/agents/", "phone/chat-filters/ ", "privacy/shared-with/", "privacy/shared-with", "privacy/about-you/MayKeep",
             "", "/", "phone/messaging-networks/", "phone/messaging-networks//", "phone/messaging-networks/line/reconnect",
             "phone/messaging-networks/Your account is locked", "phone/messaging-networks/line\n", "phone/messaging-networksline",
             "ai-usage/memory/", "ai-usage/unknown", "AI-usage/memory", " ai-usage/memory",

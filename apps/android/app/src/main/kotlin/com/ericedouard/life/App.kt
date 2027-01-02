@@ -118,6 +118,8 @@ import com.ericedouard.life.settings.phone.PhoneSettings
 import com.ericedouard.life.settings.SettingSave
 import com.ericedouard.life.settings.SettingsArea
 import com.ericedouard.life.settings.SettingsFind
+import com.ericedouard.life.settings.SettingsLinkEnd
+import com.ericedouard.life.settings.endOfLink
 import com.ericedouard.life.settings.SettingsMap
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPage
@@ -1110,9 +1112,12 @@ class App(application: Application) : AndroidViewModel(application) {
             return
         }
         viewModelScope.launch {
-            if (model.view == null) model.refresh()
-            val opening = SettingsMap.openingOfLink(place, model.view) ?: return@launch
-            if (pages.top.page == SettingsPage) openSettings(opening)
+            launch { model.refresh() }
+            when (val end = model.endOfLink(place, pages)) {
+                is SettingsLinkEnd.Opens -> openSettings(end.opening)
+                SettingsLinkEnd.IsNowhere -> toasts.say("This setting isn’t available here.")
+                SettingsLinkEnd.Left -> {}
+            }
         }
     }
 

@@ -22,6 +22,7 @@ import com.ericedouard.life.settings.SettingsPath.SpeechToText
 import com.ericedouard.life.settings.SettingsPath.Updates
 import com.ericedouard.life.settings.SettingsPath.Value
 import com.ericedouard.life.settings.phone.PhoneSettings
+import com.ericedouard.life.settings.privacy.ProfilePart
 import com.ericedouard.life.settings.privacy.listed
 
 /**
@@ -445,9 +446,13 @@ object SettingsMap {
         under(SettingsArea.Pendant, "speech-to-text", SpeechToText)
         under(SettingsArea.Pendant, "voice-recognition", SettingsPath.VoiceRecognition)
         underMore(SettingsArea.Phone, "chat-filters", SettingsPath.ChatFilters)
+        underMore(SettingsArea.Phone, "chat-filters/new", SettingsPath.ChatFilters, SettingsPath.ChatFilter(null))
         underMore(SettingsArea.Phone, "messaging-networks", MessagingNetworks)
         underMore(SettingsArea.Phone, "text-size", SettingsPath.TextAndSpacing)
         under(SettingsArea.Privacy, "about-you", Privacy(PrivacyPage.AboutYou))
+        for (part in ProfilePart.entries) {
+            under(SettingsArea.Privacy, "about-you/${part.name.replaceFirstChar(Char::lowercase)}", Privacy(PrivacyPage.AboutYou), SettingsPath.Profile(part))
+        }
         under(SettingsArea.Privacy, "diagnostics", Privacy(PrivacyPage.Diagnostics))
         under(SettingsArea.Privacy, "google-accounts", Privacy(PrivacyPage.Sources), GoogleAccounts)
         under(SettingsArea.Privacy, "hidden", Privacy(PrivacyPage.Hidden))
@@ -459,6 +464,14 @@ object SettingsMap {
         put("privacy/saved-logins", listOf(Area(SettingsArea.Security), SettingsPath.Vault))
     }
 
+    /** The pages that show one thing of many, by the name before its id (the iPhone's `SettingsLinks.listed`). */
+    private val itemPages: Map<String, (String) -> SettingsPath> = mapOf(
+        "automation/agents" to { id: String -> SettingsPath.Agent(id) },
+        "phone/chat-filters" to { id: String -> SettingsPath.ChatFilter(id) },
+        // What Life's maker gets is Diagnostics' page, as on the map.
+        "privacy/shared-with" to { id: String -> if (id == "developer") Privacy(PrivacyPage.Diagnostics) else SettingsPath.SharedWith(id) },
+    )
+
     /** A network's name in a link becomes its page's title, and any app may send a link: a plain name, never words. */
     private val networkName = Regex("[a-z0-9_-]+")
 
@@ -469,6 +482,11 @@ object SettingsMap {
         if (raw.startsWith("plugins/")) {
             val id = raw.removePrefix("plugins/").trim()
             if (id.isNotEmpty()) return SettingsOpening(listOf(SettingsPath.Plugins, SettingsPath.Plugin(id)))
+        }
+        // An id only looks its page up, which says when Life has none of it.
+        for ((list, page) in itemPages) {
+            val id = raw.removePrefix("$list/")
+            if (id != raw && id.isNotBlank()) return SettingsOpening((links[list] ?: links.getValue("privacy")) + page(id))
         }
         val networks = "phone/messaging-networks"
         val network = raw.removePrefix("$networks/")

@@ -29,7 +29,7 @@ struct OnePasswordSheet: View {
             facts: status?.facts, isReading: isReading, hasToken: hasToken, isChecking: isChecking)
         OnePasswordLook(
             stage: stage, token: $token, isBusy: isChecking || isDisconnecting || isReading && status != nil,
-            failure: failure
+            failure: isChecking ? failure : life.whyOutOfReach ?? failure
         ) { act(stage) }
         .disabled(life.isOutOfReach)
         .sheetScroll { SheetHeader(close: close) }
@@ -37,6 +37,10 @@ struct OnePasswordSheet: View {
         .task { await read() }
         .onChange(of: stage.state) { before, now in
             if before == .checking, now == .connected { Haptics.play(.success) }
+        }
+        // Back in reach: what it says now, the token typed here kept.
+        .onChange(of: life.isOutOfReach) { _, isAway in
+            if !isAway, !isReading, !isChecking, !isDisconnecting { Task { await read() } }
         }
         .onDisappear { token = "" }
     }

@@ -202,6 +202,25 @@ private struct LinkNames: Decodable {
     #expect(SettingsMap.place(of: "voice.transcriber", in: nil) == nil)
 }
 
+@Test func aLinkWaitsForALifeThatAnswersAndOnlyThenIsNowhere() throws {
+    let known = try view([("voice.transcriber", "developer", #""a""#)])
+    let other = try view([])
+    func end(_ raw: String, _ view: SettingsView?, isFresh: Bool) -> SettingsMap.LinkEnd {
+        SettingsMap.linkEnd(of: raw, in: view, isFresh: isFresh)
+    }
+    let place = try #require(SettingsMap.place(of: "voice.transcriber", in: known))
+    // The first read failed, or only an older one is kept: neither says the setting is gone.
+    #expect(end("voice.transcriber", nil, isFresh: false) == .waits)
+    #expect(end("voice.transcriber", other, isFresh: false) == .waits)
+    // The next one that lands opens it, and a kept one that has it does at once.
+    #expect(end("voice.transcriber", known, isFresh: true) == .opens(place))
+    #expect(end("voice.transcriber", known, isFresh: false) == .opens(place))
+    // Life answered without it.
+    #expect(end("voice.transcriber", other, isFresh: true) == .isNowhere)
+    // A page of this app waits for nothing.
+    #expect(end("privacy", nil, isFresh: false) == .opens(.init(path: [.area(.privacy)])))
+}
+
 @Test func theExampleFollowsTheFourPartsAndIsNeverGuessed() throws {
     func parts(_ on: [Bool?], app: Bool = true) -> AutomationParts? {
         let known = zip(AutomationParts.keys, on).compactMap { key, isOn in isOn.map { (key, $0) } }

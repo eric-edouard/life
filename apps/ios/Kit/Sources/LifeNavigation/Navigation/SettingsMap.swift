@@ -339,6 +339,21 @@ public enum SettingsMap {
         public var setting: String?
     }
 
+    /// What a link does with what is known of the settings now.
+    public enum LinkEnd: Equatable, Sendable {
+        case opens(Place)
+        /// No read since he followed it: a failed one proves nothing.
+        case waits
+        /// Life answered since, and has nothing of that name.
+        case isNowhere
+    }
+
+    /// - Parameter isFresh: Life answered a read of the settings since he followed the link.
+    public static func linkEnd(of raw: String, in view: SettingsView?, isFresh: Bool) -> LinkEnd {
+        if let place = place(of: raw, in: view) { return .opens(place) }
+        return isFresh && view != nil ? .isNowhere : .waits
+    }
+
     /// `raw` is a page's name (`SettingsLinks`), a setting's key or a section; nil when Life has none of that name. A
     /// page needs no read of the settings.
     public static func place(of raw: String, in view: SettingsView?) -> Place? {

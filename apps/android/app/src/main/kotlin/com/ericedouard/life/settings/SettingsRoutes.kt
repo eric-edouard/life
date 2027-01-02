@@ -2,6 +2,7 @@ package com.ericedouard.life.settings
 
 import kotlinx.serialization.Serializable
 import com.ericedouard.life.settings.phone.ComputerSleep
+import com.ericedouard.life.settings.privacy.ProfilePart
 
 /** One of Settings' eight areas, each with its page (`#5504`). */
 @Serializable enum class SettingsArea(
@@ -63,7 +64,15 @@ import com.ericedouard.life.settings.phone.ComputerSleep
     /** One learned skill from scoped feedback (`#5462`). */
     @Serializable data class LearnedSkill(val id: String) : SettingsPath
     @Serializable data object Agents : SettingsPath
+    /** One registered agent, by its id. */
+    @Serializable data class Agent(val id: String) : SettingsPath
     @Serializable data object ChatFilters : SettingsPath
+    /** One chat filter; null: a new one. */
+    @Serializable data class ChatFilter(val id: String?) : SettingsPath
+    /** What one company receives. */
+    @Serializable data class SharedWith(val id: String) : SettingsPath
+    /** One part of About you. */
+    @Serializable data class Profile(val part: ProfilePart) : SettingsPath
     @Serializable data object ComputerSetup : SettingsPath
     @Serializable data object ComputerSleep : SettingsPath
     /** Instructions he replaced or ended. */

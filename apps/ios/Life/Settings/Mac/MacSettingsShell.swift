@@ -27,6 +27,7 @@ struct MacSettingsShell<StackView: View>: View {
     @Environment(OnboardingStore.self) private var onboarding: OnboardingStore?
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(LifeThread.self) private var thread: LifeThread?
+    @Environment(Toasts.self) private var toasts
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -39,6 +40,8 @@ struct MacSettingsShell<StackView: View>: View {
     @State private var escapeDedup = SettingsEscapeDeduplicator()
     @State private var search = SettingsSearchSelection<SettingsFind.Target>()
     @State private var hasRefusedSend = false
+    /// The last read Life had answered as he followed a link here.
+    @State private var answeredBefore: Date?
 
     private static var floatingColumnWidth: CGFloat { 240 }
     private static var floatingInset: CGFloat { Metrics.Spacing.s }
@@ -184,10 +187,11 @@ struct MacSettingsShell<StackView: View>: View {
         .notesOpening(.settings)
         .onAppear {
             registerEscape { handleEscape(source: .shortcut) }
-            door.resolvePendingSettingsPlace(in: settingsRead.value)
+            followLink()
         }
         .onDisappear {
-            door.pendingSettingsPlace = nil
+            // A link opens Settings again in this one's place: its own place stays.
+            if door.settingsHomeIndex == nil { door.pendingSettingsPlace = nil }
         }
         .onChange(of: layout.isSettingsColumnFloating) { _, floating in
             if !floating {
@@ -199,11 +203,14 @@ struct MacSettingsShell<StackView: View>: View {
         .onChange(of: search.query) { _, _ in
             hasRefusedSend = false
         }
-        .onChange(of: door.pendingSettingsPlace) { _, _ in
-            door.resolvePendingSettingsPlace(in: settingsRead.value)
+        .onChange(of: door.pendingSettingsPlace) {
+            followLink()
+            if door.pendingSettingsPlace != nil { backInFront() }
         }
-        .onChange(of: settingsRead.value != nil) { _, hasValue in
-            if hasValue { door.resolvePendingSettingsPlace(in: settingsRead.value) }
+        .onChange(of: settingsRead.confirmedAt()) { resolveLink() }
+        // He went somewhere else first: a late read never takes him away from it.
+        .onChange(of: pushedCount > 0 || !door.modals.isEmpty) { _, hasLeft in
+            if hasLeft { door.pendingSettingsPlace = nil }
         }
         .onChange(of: isInFront) { _, back in
             if back { backInFront() }
@@ -211,6 +218,16 @@ struct MacSettingsShell<StackView: View>: View {
         .task {
             await refreshOnOpen()
         }
+    }
+
+    private func followLink() {
+        answeredBefore = settingsRead.confirmedAt()
+        resolveLink()
+    }
+
+    private func resolveLink() {
+        let isFresh = settingsRead.confirmedAt() != answeredBefore
+        if !door.resolvePendingSettingsPlace(in: settingsRead.value, isFresh: isFresh) { toasts.saySettingIsNowhere() }
     }
 
     private func backInFront() {
@@ -323,7 +340,6 @@ struct MacSettingsShell<StackView: View>: View {
 
     private func refreshOnOpen() async {
         await SettingsHomeRefresh.refreshOnOpen(life: life, onboarding: onboarding)
-        door.resolvePendingSettingsPlace(in: settingsRead.value)
         forgetSolved()
     }
 

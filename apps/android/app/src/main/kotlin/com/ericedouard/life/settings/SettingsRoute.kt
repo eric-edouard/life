@@ -58,12 +58,16 @@ import com.ericedouard.life.update.UpdateRow
 import com.ericedouard.life.update.updateWords
 import kotlinx.coroutines.awaitCancellation
 import com.ericedouard.life.settings.ai.AccountShare
+import com.ericedouard.life.settings.agents.AgentPage
 import com.ericedouard.life.settings.agents.AgentsModel
 import com.ericedouard.life.settings.privacy.BACKUP
 import com.ericedouard.life.settings.privacy.BackupKeyRows
 import com.ericedouard.life.settings.privacy.BackupPage
 import com.ericedouard.life.settings.privacy.HistoryPage
 import com.ericedouard.life.settings.privacy.OtherSourcesPage
+import com.ericedouard.life.settings.privacy.ProfilePage
+import com.ericedouard.life.settings.privacy.SharedWithPage
+import com.ericedouard.life.settings.networks.ChatFilterPage
 import com.ericedouard.life.settings.networks.MessagingNetworkPage
 import com.ericedouard.life.settings.phone.ComputerAlertsPage
 import com.ericedouard.life.settings.phone.NotificationWordingPage
@@ -283,6 +287,10 @@ fun App.openSettings(opening: SettingsOpening) {
                 SettingsPath.Value(SettingsMap.NIGHTLY_REPORT) -> ComputerAlertsPage
                 is SettingsPath.MessagingNetwork -> MessagingNetworkPage(it.source, NetworkName.of(it.source))
                 SettingsPath.OtherSources -> OtherSourcesPage
+                is SettingsPath.Agent -> AgentPage(it.id)
+                is SettingsPath.ChatFilter -> ChatFilterPage(it.id)
+                is SettingsPath.SharedWith -> SharedWithPage(it.id)
+                is SettingsPath.Profile -> ProfilePage(it.part)
                 is SettingsPath.Value ->
                     if (it.key == "backfillFrom") HistoryPage
                     else SettingDetailPage(store.settingsModel.view?.setting(it.key)?.label.orEmpty(), listOf(it.key))

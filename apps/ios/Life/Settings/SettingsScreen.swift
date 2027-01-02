@@ -14,8 +14,11 @@ struct SettingsScreen: View {
     @Environment(LifeSettingsActions.self) private var settingsActions
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
-    /// Where it opened has been taken: once, after the first read on a cold cache (#2827).
+    @Environment(Toasts.self) private var toasts
+    /// Where it opened has been taken, or he went elsewhere first: once, when a read places it (#2827).
     @State private var hasOpenedInitial = false
+    /// The last read Life had answered as he followed the link.
+    @State private var answeredBefore: Date?
 
     var body: some View {
         if isPushed {
@@ -37,15 +40,22 @@ struct SettingsScreen: View {
             .background(Palette.sheet)
             .presentationBackground(Palette.sheet)
             .environment(\.isTopLayer, door.modals.last?.what.modalNavigation == .settings)
-            .onAppear { openInitial() }
-            .task {
-                await settingsActions.refreshSettings()
+            .onAppear {
+                answeredBefore = settings.confirmedAt()
                 openInitial()
             }
+            .onChange(of: settings.confirmedAt()) { openInitial() }
+            .onChange(of: hasLeftFirstScreen) { _, hasLeft in if hasLeft { hasOpenedInitial = true } }
+            .task { await settingsActions.refreshSettings() }
         }
     }
 
-    /// Opens where the link said, once: at once from a kept read, else when the first read lands.
+    /// A page or a sheet of his own choice is over the first screen.
+    private var hasLeftFirstScreen: Bool {
+        !door.settingsPath.isEmpty || door.modals.last?.what.modalNavigation != .settings
+    }
+
+    /// Opens where the link said, once: at once from a kept read, else when a read lands, however many failed before.
     private func openInitial() {
         guard !hasOpenedInitial, door.settingsPath.isEmpty, let initial else { return }
         switch initial {
@@ -54,14 +64,26 @@ struct SettingsScreen: View {
         case .reconnectNetwork: return
         case .setting(let key):
             let view = settings.value
-            guard let place = SettingsMap.place(of: key, in: view) else {
-                if view == nil { return }
-                break
+            switch SettingsMap.linkEnd(of: key, in: view, isFresh: settings.confirmedAt() != answeredBefore) {
+            case .waits: return
+            case .isNowhere: toasts.saySettingIsNowhere()
+            case .opens(let place):
+                door.settingsPath = place.path.map { SettingsStep($0) }
+                if let setting = place.setting.flatMap({ view?.setting($0) }) {
+                    door.openSetting(setting, zoom: .system)
+                }
             }
-            door.settingsPath = place.path.map { SettingsStep($0) }
-            if let setting = place.setting.flatMap({ view?.setting($0) }) { door.openSetting(setting, zoom: .system) }
         }
         hasOpenedInitial = true
+    }
+}
+
+extension Toasts {
+    /// Life answered, and neither it nor this app has what a link named.
+    func saySettingIsNowhere() {
+        post(
+            Toast(mark: .settings, title: "This setting isn’t available here"), about: .notice("settingsLink"),
+            stay: .seconds(5))
     }
 }
 

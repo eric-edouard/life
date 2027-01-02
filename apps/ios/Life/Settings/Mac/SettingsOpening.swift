@@ -102,9 +102,10 @@ extension OutsideThreadDoor {
         }
     }
 
-    /// Resolves a queued `SettingsPlace` once `settingsRead.value` is available (cold-start retry).
-    func resolvePendingSettingsPlace(in view: SettingsView?) {
-        guard let place = pendingSettingsPlace else { return }
+    /// Resolves a queued `SettingsPlace` once a read places it, however many failed before. False when Life answered
+    /// (`isFresh`) and has nothing of that name.
+    func resolvePendingSettingsPlace(in view: SettingsView?, isFresh: Bool) -> Bool {
+        guard let place = pendingSettingsPlace else { return true }
         switch place {
         case .phone(let page):
             pendingSettingsPlace = nil
@@ -113,16 +114,20 @@ extension OutsideThreadDoor {
         case .reconnectNetwork:
             pendingSettingsPlace = nil
         case .setting(let key):
-            guard let found = SettingsMap.place(of: key, in: view) else {
-                if view != nil { pendingSettingsPlace = nil }
-                return
-            }
-            pendingSettingsPlace = nil
-            pushSettingsSteps(found.path)
-            if let setting = found.setting.flatMap({ view?.setting($0) }) {
-                openSetting(setting, zoom: .system)
+            switch SettingsMap.linkEnd(of: key, in: view, isFresh: isFresh) {
+            case .waits: break
+            case .isNowhere:
+                pendingSettingsPlace = nil
+                return false
+            case .opens(let found):
+                pendingSettingsPlace = nil
+                pushSettingsSteps(found.path)
+                if let setting = found.setting.flatMap({ view?.setting($0) }) {
+                    openSetting(setting, zoom: .system)
+                }
             }
         }
+        return true
     }
 
     func resignFirstResponderForSettings() {

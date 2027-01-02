@@ -16,6 +16,9 @@ sealed interface SetupFix {
     /** Its card, which says what no page here does: the PIN to confirm, or to open Life on his computer. */
     data object Card : SetupFix
 
+    /** Its card is not where it is fixed: one opened before it was read goes on to the fix. */
+    val leavesCard: Boolean get() = this != Card
+
     companion object {
         /** Null for a request that is not broken setup. */
         fun of(request: RequestForOwner): SetupFix? {

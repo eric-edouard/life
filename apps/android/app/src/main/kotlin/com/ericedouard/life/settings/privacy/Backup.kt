@@ -60,9 +60,12 @@ data object BackupPage : SettingsPlace {
         val state = ComputerBackup.of(view)
         val canFinish = state == ComputerBackup.NotSetUp || state == ComputerBackup.Waiting || state == ComputerBackup.Broken
         Said(if (state == ComputerBackup.On) state.means else view.setupStep(BACKUP)?.reason ?: state.means, isLarge = true)
+        // What he can do here waits for his computer: why, over it.
+        val away = app.thread.outOfReachReason
+        if (away != null) Said("Last known, from before the connection was lost. ${away.shortLine}")
         RemindAgain(app, "When backup stops", SettingsAlert.BackupStopped.id)
         if (canFinish) {
-            PlainRow("Computer", state.words, isFlagged = state != ComputerBackup.Waiting)
+            PlainRow("Computer", state.words, isFlagged = state != ComputerBackup.Waiting && away == null)
             OnComputer(app, BACKUP, if (state == ComputerBackup.Broken) "Fix backup" else "Set up backup", isPrimary = true)
         }
         // Broken and on: he can still turn it off.

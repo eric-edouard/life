@@ -88,6 +88,8 @@ import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn
 import com.ericedouard.life.thread.AskField
 import com.ericedouard.life.thread.AskedFrom
+import com.ericedouard.life.thread.SetupFix
+import com.ericedouard.life.thread.openFix
 import com.ericedouard.life.thread.ThreadRequestPresentation
 import com.ericedouard.life.thread.ThreadRequestVerbPill
 import com.ericedouard.life.ui.Brand
@@ -133,6 +135,13 @@ class CardPage(
             }
             if (!allowDirectComputerLaunch || checkedDirectLaunch || ask == null) return@LaunchedEffect
             checkedDirectLaunch = true
+            // Its notification, tapped before the thread was read, opens the fix as `App.openRef` does.
+            val broken = ask.card?.takeIf { SetupFix.of(it)?.leavesCard == true }
+            if (broken != null && app.pages.top.page === this@CardPage) {
+                app.pages.back()
+                app.openFix(broken)
+                return@LaunchedEffect
+            }
             val state = states[ask.ref]
             val isAnswered = state?.isRunning == true || state is ActionState.Succeeded ||
                 app.store.answers.queued.value.any { it.request.ref == ask.ref }
