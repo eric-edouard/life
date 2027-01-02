@@ -47,7 +47,10 @@ export function latestLiveConversationBefore(
   {
     isExcluded,
     maxAgeMs = DAY,
-  }: { isExcluded?: (id: string) => boolean; maxAgeMs?: number } = {}
+  }: {
+    isExcluded?: (id: string, startedAt?: string) => boolean;
+    maxAgeMs?: number;
+  } = {}
 ): LiveConversationRef | undefined {
   const atMs = Date.parse(at);
   if (!Number.isFinite(atMs)) {
@@ -63,7 +66,7 @@ export function latestLiveConversationBefore(
        order by julianday(c.end_at) desc, julianday(c.start_at) desc, c.id desc`
     )
     .all(new Date(atMs).toISOString(), new Date(atMs - maxAgeMs).toISOString());
-  return recent.find((row) => isExcluded?.(row.id) !== true);
+  return recent.find((row) => isExcluded?.(row.id, row.startedAt) !== true);
 }
 
 /**

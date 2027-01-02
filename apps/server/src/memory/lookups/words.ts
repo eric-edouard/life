@@ -13,12 +13,18 @@ import {
   turnsOverlapping,
 } from "../../voice-server/voice-turns";
 import { deletionsNow } from "../corrections/corrections";
+import type { Deletions } from "../corrections/deletions";
 import { isGone, messageRefOf, refKeyOf } from "../corrections/deletions";
 import {
   hiddenRecordWordsOf,
   isSourceHidden,
 } from "../corrections/hidden-sources";
 import { OWNER } from "../identity/read-truth";
+import type { VoiceDeletionScope } from "../index/voice-deletion-scope";
+import {
+  isVoiceTurnDeleted,
+  voiceDeletionScopeOf,
+} from "../index/voice-deletion-scope";
 import type { People } from "../people/read-people";
 import { readPeople } from "../people/read-people";
 import { withGuessesShown } from "../people/voice-guesses";
@@ -443,6 +449,23 @@ async function spokenPage(
       unavailable: false,
     };
   }
+  const isTurnDeleted = (
+    t: { at: string; jobId: string; turnIndex: number },
+    d: Deletions,
+    s: VoiceDeletionScope
+  ) =>
+    isVoiceTurnDeleted(
+      {
+        allowCuts: true,
+        at: t.at,
+        conversationId: key,
+        jobId: t.jobId,
+        turnIndex: t.turnIndex,
+      },
+      d,
+      s
+    );
+  const scope = voiceDeletionScopeOf(deletions);
   const read =
     span && isEmptySpan(span)
       ? {
@@ -461,7 +484,7 @@ async function spokenPage(
               unavailable: false,
             };
           }
-          const turns = span
+          const rawTurns = span
             ? turnsOnUnitDay(
                 turnsOverlapping(
                   store,
@@ -476,15 +499,19 @@ async function spokenPage(
                 turnsBetween(store, key, unit?.start, unit?.end, names),
                 unit
               );
+          const turns = rawTurns.filter(
+            (t) => !isTurnDeleted(t, deletions, scope)
+          );
           const pending =
             meta !== null &&
             meta.isLive &&
             (meta.state === "uploaded" || meta.state === "transcribing");
           const first = turns[from];
-          const prior =
+          const prior = (
             span && first && limit > 0
               ? turnsBefore(store, key, first, LEAD + 1, unit?.start, unit?.end)
-              : turns.slice(Math.max(0, from - LEAD - 1), from);
+              : turns.slice(Math.max(0, from - LEAD - 1), from)
+          ).filter((t) => !isTurnDeleted(t, deletions, scope));
           return { pending, turns, prior, unavailable: false };
         }, open).catch(() => ({
           pending: false,
@@ -519,15 +546,19 @@ async function spokenPage(
       unavailable: false,
     };
   }
+  const latestScope = voiceDeletionScopeOf(latestDeletions);
   const visibleTurns = shown.filter(
-    (t) => !isGone(turnRef(t.jobId, t.turnIndex, t.at), latestDeletions)
+    (t) => !isTurnDeleted(t, latestDeletions, latestScope)
+  );
+  const visibleLead = lead.filter(
+    (t) => !isTurnDeleted(t, latestDeletions, latestScope)
   );
   const said = pageTranscript(
     visibleTurns,
     jobs,
     span,
     latestDeletions,
-    lead,
+    visibleLead,
     prior.length > LEAD
   );
   // A voice guess is shown here, in the display alone: the lines extraction and the episodes read never carry it.
@@ -661,13 +692,26 @@ async function spokenPageWithWait(
       unavailable: false,
     };
   }
+  const latestScope = voiceDeletionScopeOf(latestDeletions);
   return {
     ...read,
-    lines: read.lines.filter(
-      (l) =>
-        !isGone(l.ref, latestDeletions) &&
+    lines: read.lines.filter((l) => {
+      const parsed = parseTurnRef(l.ref);
+      return (
+        !isVoiceTurnDeleted(
+          {
+            allowCuts: true,
+            at: l.at,
+            conversationId: key,
+            jobId: parsed?.jobId,
+            turnIndex: parsed?.turnIndex,
+          },
+          latestDeletions,
+          latestScope
+        ) &&
         (latestDeletions.cuts.get(refKeyOf(l.ref))?.length ?? 0) ===
           (read.cutCounts.get(refKeyOf(l.ref)) ?? 0)
-    ),
+      );
+    }),
   };
 }

@@ -16,6 +16,7 @@ import type { Observation } from "../../records/observation";
 import type { Person } from "../../records/people-file";
 import { isUnderway } from "../../records/project";
 import type { Unit } from "../../records/unit";
+import { refuseIfDeletedSince } from "../corrections/corrections";
 import type { ObservationStatusInputs } from "../corrections/status-folds";
 import type { Truth } from "../identity/read-truth";
 import {
@@ -576,6 +577,7 @@ export async function pages(opts: PagesOptions) {
         const page = await buildOne(t, r, bdir);
         await recordCorrections(page.corrections);
         if (typeof page.text === "string" && page.text !== "") {
+          refuseIfDeletedSince(now);
           await mkdir(join(t.path, ".."), { recursive: true });
           writeWhole(t.path, page.text);
         }
@@ -599,6 +601,7 @@ export async function pages(opts: PagesOptions) {
     gone.flatMap((g) => newCorrections(g.meta.page, g, r))
   );
   if ((typeof only !== "string" || only === "") && step.stats.failed === 0) {
+    refuseIfDeletedSince(now);
     current.advance(stamp());
   }
   return {

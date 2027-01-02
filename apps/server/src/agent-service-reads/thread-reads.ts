@@ -51,9 +51,12 @@ export const deletedThreadEntriesOf = (
   gone: ReadonlySet<string>
 ) =>
   db
-    .query<{ id: number; key: string | null }, [string]>(
+    .query<
+      { deletedAt: string | null; id: number; key: string | null },
+      [string]
+    >(
       `with gone as (select value from json_each(?))
-         select id, ask_key as key from thread_entry
+         select id, ask_key as key, deleted_at as deletedAt from thread_entry
          where deleted_at is not null or 'thread:' || id in gone
            or (refs != '[]' and exists (select 1 from json_each(refs) where value in gone))
          order by id`

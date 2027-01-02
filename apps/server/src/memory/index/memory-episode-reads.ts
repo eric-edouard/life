@@ -21,9 +21,10 @@ export const isEpisodesDirty = (db: Database) =>
 /** Episodes as they stand (`episodesNow`), by their first day. */
 export const episodesInDayOrder = (
   lines: Episode[],
-  corrections: Correction[]
+  corrections: Correction[],
+  opts?: { includeStale?: boolean }
 ) =>
-  episodesNow(lines, corrections).toSorted((a, b) =>
+  episodesNow(lines, corrections, opts).toSorted((a, b) =>
     daysOf(a)[0].localeCompare(daysOf(b)[0])
   );
 
@@ -179,7 +180,8 @@ export function readRecentEpisodesForPeople(
     refOf: (ref: string, from?: HandleFrom, inConversation?: string) => string;
   },
   minImportance = 0,
-  indexPath = INDEX
+  indexPath = INDEX,
+  opts?: { includeStale?: boolean }
 ): Episode[] {
   if (subjects.length === 0) {
     return [];
@@ -232,7 +234,8 @@ export function readRecentEpisodesForPeople(
     }
     return episodesInDayOrder(
       episodeLinesForIds(db, [...ids]),
-      people.corrections
+      people.corrections,
+      opts
     );
   }, indexPath);
 }
