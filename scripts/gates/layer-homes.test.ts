@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 
 import { repoFiles } from "@life/server/src/core/git";
+import { z } from "zod";
 
 import type { Zone } from "../gen/folder-order";
 import {
@@ -18,11 +19,13 @@ import {
   MEMORY_ROOT,
   memoryZones,
 } from "../gen/folder-order";
-import type { SyntaxNode } from "./gate-source.test";
 import {
+  arrayAt,
   importsOf,
   isInstructionsFile,
   nameOf,
+  nodeAt,
+  nodesAt,
   nodesIn,
   nodesOf,
   targetOf,
@@ -106,7 +109,7 @@ const voiceSharedOf = (files: Map<string, string>, dev: boolean) => {
       ...importsOf(nodes),
       ...nodes.flatMap((n) =>
         n.type === "NewExpression" && nameOf(n.callee) === "URL"
-          ? [nameOf((n.arguments as SyntaxNode[])[0]) ?? ""]
+          ? [nameOf(nodesAt(n, "arguments")[0]) ?? ""]
           : []
       ),
     ]
@@ -248,10 +251,15 @@ const orderProblemsOf = (zones: Zone[]) =>
     })
   );
 
+const FallowBoundariesSchema = z.object({
+  rules: z.array(z.object({ allow: z.array(z.string()), from: z.string() })),
+  zones: z.array(z.object({ name: z.string(), patterns: z.array(z.string()) })),
+});
+
 test("memory/ and host/: the zones are exactly the order's, one way, with no exception", (): void => {
-  const { boundaries } = JSON.parse(readFileSync(".fallowrc.json", "utf8")) as {
-    boundaries: FallowBoundaries;
-  };
+  const { boundaries } = z
+    .object({ boundaries: FallowBoundariesSchema })
+    .parse(JSON.parse(readFileSync(".fallowrc.json", "utf8")));
   expect(folderZoneProblemsOf(boundaries)).toStrictEqual([]);
   expect(orderProblemsOf([...memoryZones(), ...hostZones()])).toStrictEqual([]);
   const changed = (change: (b: FallowBoundaries) => void) => {
@@ -330,11 +338,14 @@ export const exportCountOf = (text: string) =>
     if (node.type !== "ExportNamedDeclaration") {
       return sum;
     }
-    const declaration = node.declaration as SyntaxNode | null;
+    const declaration = nodeAt(node, "declaration");
     const declared =
-      (declaration?.declarations as unknown[] | undefined)?.length ??
-      (declaration ? 1 : 0);
-    return sum + declared + (node.specifiers as unknown[]).length;
+      declaration !== undefined && Array.isArray(declaration.declarations)
+        ? declaration.declarations.length
+        : declaration
+          ? 1
+          : 0;
+    return sum + declared + arrayAt(node, "specifiers").length;
   }, 0);
 
 // Each memory/ file has one job its name states (owner-requests/ and matters/ are their batches'; memory-paths.ts is the
@@ -476,9 +487,7 @@ export function wireStoredOf(file: string, text: string) {
           n.type === "ImportDeclaration" &&
           importsOf([n]).some((spec) => targetOf(file, spec).includes("/wire/"))
       )
-      .flatMap((n) =>
-        (n.specifiers as { local: unknown }[]).map((sp) => nameOf(sp.local))
-      )
+      .flatMap((n) => nodesAt(n, "specifiers").map((sp) => nameOf(sp.local)))
   );
   return nodes
     .filter(
@@ -486,7 +495,7 @@ export function wireStoredOf(file: string, text: string) {
         n.type === "CallExpression" &&
         STORED_LINE_CALLS.has(nameOf(n.callee) ?? "")
     )
-    .map((n) => nameOf((n.arguments as SyntaxNode[])[1]))
+    .map((n) => nameOf(nodesAt(n, "arguments")[1]))
     .filter((schema) => schema !== undefined && fromWire.has(schema))
     .map((schema) => `${file}: ${schema}`);
 }

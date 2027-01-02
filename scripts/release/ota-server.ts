@@ -13,7 +13,7 @@ import {
 } from "./ota-page";
 import { isPushSubscription } from "./ota-push";
 import type { OtaPush } from "./ota-server-push";
-import { otaPushOf, readJson, sendPush } from "./ota-server-push";
+import { isRecord, otaPushOf, readJson, sendPush } from "./ota-server-push";
 import type {
   HostCompatibility,
   OtaHostConfig,
@@ -167,23 +167,23 @@ const statusOf = (
   };
 };
 
-interface VoiceLive {
-  phones?: Partial<PhoneReport>[] | null;
-}
-
 /** The phones the voice server listed, each with a build and when; undefined when it lists none at all (too old). */
-const phonesOf = (phones: VoiceLive["phones"]): PhoneState =>
+const phonesOf = (phones: unknown): PhoneState =>
   Array.isArray(phones)
-    ? phones.flatMap((p: Partial<PhoneReport>): PhoneReport[] =>
-        p.build !== undefined &&
+    ? phones.flatMap((p: unknown): PhoneReport[] =>
+        isRecord(p) &&
+        typeof p.build === "string" &&
         p.build !== "" &&
-        p.seenAt !== undefined &&
+        typeof p.seenAt === "string" &&
         p.seenAt !== ""
           ? [
               {
                 build: p.build,
-                model: p.model ?? "unknown",
-                runningSince: p.runningSince ?? p.seenAt,
+                model: typeof p.model === "string" ? p.model : "unknown",
+                runningSince:
+                  typeof p.runningSince === "string"
+                    ? p.runningSince
+                    : p.seenAt,
                 seenAt: p.seenAt,
               },
             ]
@@ -196,8 +196,11 @@ const readPhoneBuild = async (
   voice: NonNullable<OtaConfig["voice"]>
 ): Promise<PhoneState> => {
   try {
+    const secrets = readJson(voice.secretsPath);
     const token =
-      readJson<{ lifeToken?: string }>(voice.secretsPath, {}).lifeToken ?? "";
+      isRecord(secrets) && typeof secrets.lifeToken === "string"
+        ? secrets.lifeToken
+        : "";
     if (token === "") {
       return undefined;
     }
@@ -208,8 +211,8 @@ const readPhoneBuild = async (
     if (!res.ok) {
       return undefined;
     }
-    const live: VoiceLive = await res.json();
-    return phonesOf(live.phones);
+    const live: unknown = await res.json();
+    return isRecord(live) ? phonesOf(live.phones) : undefined;
   } catch {
     return undefined;
   }
@@ -243,10 +246,6 @@ const phoneReaderOf = (voice: OtaConfig["voice"]): PhoneReader =>
 const notFound = (): Response =>
   new Response("not found\n", { status: HTTP.notFound });
 
-/** What `install-phone-ota.ts` writes as each step of a build begins, and removes once the build is served. */
-interface MakingFile extends Omit<PageMaking, "isRunning"> {
-  pid: number;
-}
 const isRunning = (pid: number): boolean => {
   try {
     return process.kill(pid, 0);
@@ -254,25 +253,53 @@ const isRunning = (pid: number): boolean => {
     return false;
   }
 };
+const isMakingStep = (v: unknown): v is PageMaking["step"] =>
+  v === "download" ||
+  v === "github" ||
+  v === "mac" ||
+  v === "publish" ||
+  v === "remote" ||
+  v === "sign";
+
 const readMaking = (config: OtaConfig): PageMaking | undefined => {
-  const file = readJson<MakingFile | undefined>(
-    join(config.publicDir, "..", "making.json"),
-    undefined
-  );
-  return file === undefined
-    ? undefined
-    : {
+  const file = readJson(join(config.publicDir, "..", "making.json"));
+  return isRecord(file) &&
+    typeof file.pid === "number" &&
+    typeof file.startedAt === "string" &&
+    typeof file.stepAt === "string" &&
+    isMakingStep(file.step)
+    ? {
         isRunning:
           Date.now() - Date.parse(file.startedAt) < TIMINGS_MS.making &&
           isRunning(file.pid),
         startedAt: file.startedAt,
         step: file.step,
         stepAt: file.stepAt,
-      };
+      }
+    : undefined;
 };
+const isOtaEventKind = (v: unknown): v is OtaEvent["kind"] =>
+  v === "asked" || v === "cut" || v === "downloaded" || v === "downloading";
+
 const parseEvent = (line: string): OtaEvent => {
-  const event: OtaEvent = JSON.parse(line);
-  return event;
+  const raw: unknown = JSON.parse(line);
+  if (
+    !(
+      isRecord(raw) &&
+      typeof raw.at === "string" &&
+      typeof raw.build === "string" &&
+      isOtaEventKind(raw.kind)
+    )
+  ) {
+    throw new TypeError("Invalid OTA event record");
+  }
+  return {
+    at: raw.at,
+    build: raw.build,
+    ...(typeof raw.commit === "string" ? { commit: raw.commit } : {}),
+    kind: raw.kind,
+    ...(typeof raw.model === "string" ? { model: raw.model } : {}),
+  };
 };
 const readEvents = (path: string): OtaEvent[] =>
   existsSync(path)
@@ -668,10 +695,55 @@ const otaHandlerOf = (
   return (req: Request): Promise<Response> => routeOf(server, req);
 };
 
+const parseOtaConfig = (raw: unknown): OtaConfig => {
+  if (
+    !(
+      isRecord(raw) &&
+      typeof raw.eventsPath === "string" &&
+      typeof raw.ipaPrefix === "string" &&
+      typeof raw.port === "number" &&
+      typeof raw.publicDir === "string" &&
+      typeof raw.title === "string"
+    )
+  ) {
+    throw new TypeError("Invalid OTA config");
+  }
+  const host =
+    isRecord(raw.host) &&
+    typeof raw.host.infoPlistPath === "string" &&
+    typeof raw.host.repoDir === "string"
+      ? {
+          infoPlistPath: raw.host.infoPlistPath,
+          repoDir: raw.host.repoDir,
+          ...(typeof raw.host.swappedPath === "string"
+            ? { swappedPath: raw.host.swappedPath }
+            : {}),
+        }
+      : undefined;
+  const voice =
+    isRecord(raw.voice) &&
+    typeof raw.voice.secretsPath === "string" &&
+    typeof raw.voice.url === "string"
+      ? { secretsPath: raw.voice.secretsPath, url: raw.voice.url }
+      : undefined;
+  return {
+    ...(typeof raw.assetsDir === "string" ? { assetsDir: raw.assetsDir } : {}),
+    eventsPath: raw.eventsPath,
+    ...(host ? { host } : {}),
+    ipaPrefix: raw.ipaPrefix,
+    ...(typeof raw.origin === "string" ? { origin: raw.origin } : {}),
+    port: raw.port,
+    publicDir: raw.publicDir,
+    ...(typeof raw.pushDir === "string" ? { pushDir: raw.pushDir } : {}),
+    title: raw.title,
+    ...(voice ? { voice } : {}),
+  };
+};
+
 if (import.meta.main) {
-  const config: OtaConfig = await Bun.file(
-    join(import.meta.dir, "config.json")
-  ).json();
+  const config = parseOtaConfig(
+    await Bun.file(join(import.meta.dir, "config.json")).json()
+  );
   const push = otaPushOf(config, sendPush);
   const readHost = cachedHostReaderOf(hostReaderOf(config.host));
   Bun.serve({

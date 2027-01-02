@@ -152,8 +152,9 @@ const READ_PATHS: Record<
   sync: "no: plugin source refresh over JSON-RPC, never a SQLite store",
   zoneSamples: "plan",
 };
-const METHODS = (Object.keys(READ_PATHS) as (keyof typeof READ_PATHS)[])
-  .filter((k) => READ_PATHS[k] === "plan")
+const METHODS = Object.entries(READ_PATHS)
+  .filter(([, mode]) => mode === "plan")
+  .map(([key]) => key)
   .toSorted();
 const BIG_TABLES = [
   "messages",
@@ -615,7 +616,10 @@ test("bridged reads: the list, a page each way, a message's versions, read throu
   });
   expectIndexed("bridged", (read) => {
     const [newest] = read("page.newest", () => reads.page(ROOM, {}, 2));
-    const cursor = { at: newest?.at as string, id: newest?.id as string };
+    if (!newest) {
+      throw new Error("expected newest bridged message");
+    }
+    const cursor = { at: newest.at, id: newest.id };
     read("page.before", () => reads.page(ROOM, { before: cursor }, 2));
     read("page.after", () => reads.page(ROOM, { after: cursor }, 2));
     read("page.around", () => reads.page(ROOM, { around: cursor.id }, 2));
@@ -660,7 +664,10 @@ test("WhatsApp reads: the list, a page each way, versions, changed and a message
   });
   expectIndexed("whatsapp", (read) => {
     const [newest] = read("page.newest", () => reads.page(chat, {}, 2));
-    const cursor = { at: newest?.at as string, id: newest?.id as string };
+    if (!newest) {
+      throw new Error("expected newest whatsapp message");
+    }
+    const cursor = { at: newest.at, id: newest.id };
     read("page.before", () => reads.page(chat, { before: cursor }, 2));
     read("page.after", () => reads.page(chat, { after: cursor }, 2));
     read("page.around", () => reads.page(chat, { around: cursor.id }, 2));
@@ -713,7 +720,10 @@ test("capture-windowed-query-plans: iMessage messaging reads explain all queries
   expectIndexed("imessage", (read) => {
     const [newest] = read("page.newest", () => reads.page(chat, {}, 2));
     expect(newest).toBeDefined();
-    const cursor = { at: newest?.at as string, id: newest?.id as string };
+    if (!newest) {
+      throw new Error("expected newest imessage message");
+    }
+    const cursor = { at: newest.at, id: newest.id };
     read("page.before", () => reads.page(chat, { before: cursor }, 2));
     read("page.after", () => reads.page(chat, { after: cursor }, 2));
     read("page.around", () => reads.page(chat, { around: cursor.id }, 2));

@@ -260,15 +260,13 @@ describe("e2e-key-flows 1", () => {
       setSystemTime(NOW);
       await installModel();
       const { page, stages, storedUnits } = await capture();
-      expect({ page, stages, storedUnits }).toMatchObject({
-        page: expect.stringContaining(words),
-        stages: [
-          { failed: 0 },
-          { failed: 0, added: 2 },
-          { failed: 0, pages: 1 },
-        ],
-        storedUnits: expect.arrayContaining([spoken.unit.id]),
-      });
+      expect(page).toContain(words);
+      expect(stages).toMatchObject([
+        { failed: 0 },
+        { failed: 0, added: 2 },
+        { failed: 0, pages: 1 },
+      ]);
+      expect(storedUnits).toContain(spoken.unit.id);
       expect(storedUnits).toHaveLength(2);
       expect(page).toContain("obs_");
     } finally {

@@ -128,13 +128,14 @@ describe("required witnesses", () => {
     "requires the comparison and its gate for both OpenAPI claims",
     () => {
       for (const id of ["snapshot", "pinned"]) {
-        expect(sources("voice.gating.process-contract", id)).toStrictEqual(
-          expect.arrayContaining([
-            "apps/voice-server/scripts/openapi.ts",
-            "scripts/gates/check.ts",
-            "scripts/gates/check-scope.ts",
-          ])
-        );
+        const list = sources("voice.gating.process-contract", id);
+        for (const expected of [
+          "apps/voice-server/scripts/openapi.ts",
+          "scripts/gates/check.ts",
+          "scripts/gates/check-scope.ts",
+        ]) {
+          expect(list).toContain(expected);
+        }
       }
     }
   );
@@ -147,13 +148,14 @@ describe("required witnesses", () => {
         ["capture.modularity.source-contract", "one-edit"],
         ["capture.gating.contract-surface", "rejects"],
       ] as const) {
-        expect(sources(id, clause)).toStrictEqual(
-          expect.arrayContaining([
-            "apps/server/src/sources/shared/contract.ts",
-            "apps/server/src/memory/units/source-registry.ts",
-            "apps/server/src/memory/units/source-registry.test.ts",
-          ])
-        );
+        const list = sources(id, clause);
+        for (const expected of [
+          "apps/server/src/sources/shared/contract.ts",
+          "apps/server/src/memory/units/source-registry.ts",
+          "apps/server/src/memory/units/source-registry.test.ts",
+        ]) {
+          expect(list).toContain(expected);
+        }
       }
     }
   );

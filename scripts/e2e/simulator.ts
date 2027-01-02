@@ -15,7 +15,11 @@ import { execSyncResult, startScriptProcess } from "../shared/script-cli";
 
 const REPO = join(import.meta.dir, "../..");
 // The iPhone app's id, from its one place (`PHONE_BUNDLE_ID`, project.yml).
-export const APP_ID: string = project.settings.base.PHONE_BUNDLE_ID;
+export const APP_ID: string = z
+  .object({
+    settings: z.object({ base: z.object({ PHONE_BUNDLE_ID: z.string() }) }),
+  })
+  .parse(project).settings.base.PHONE_BUNDLE_ID;
 
 /** All trees that feed an iOS app or E2E build: iOS code, wire/E2E fixtures, and Life's bundled fonts. */
 const IOS_BUILD_INPUTS = [
@@ -33,6 +37,33 @@ interface SimulatorDevice {
   udid: string;
 }
 
+const RuntimesSchema = z.object({
+  runtimes: z.array(
+    z.object({
+      identifier: z.string(),
+      platform: z.string(),
+      supportedDeviceTypes: z.array(
+        z.object({
+          identifier: z.string(),
+          productFamily: z.string().optional(),
+        })
+      ),
+    })
+  ),
+});
+
+const SimulatorDeviceSchema = z.object({
+  deviceTypeIdentifier: z.string().optional(),
+  isAvailable: z.boolean().default(false),
+  name: z.string().default(""),
+  state: z.string().optional(),
+  udid: z.string().optional(),
+});
+
+const DevicesSchema = z.object({
+  devices: z.record(z.string(), z.array(SimulatorDeviceSchema)),
+});
+
 /**
  * A new simulator named `name` on the newest iOS runtime, of `deviceType` (else its first iPhone): an older runtime may
  * be a beta that lacks the SDK's APIs, and the app dies.
@@ -42,15 +73,9 @@ export async function createSimulator(
   deviceType?: string,
   run = execOk
 ): Promise<string> {
-  const { runtimes } = JSON.parse(
-    await run(["xcrun", "simctl", "list", "runtimes", "-j"])
-  ) as {
-    runtimes: {
-      identifier: string;
-      platform: string;
-      supportedDeviceTypes: { identifier: string; productFamily: string }[];
-    }[];
-  };
+  const { runtimes } = RuntimesSchema.parse(
+    JSON.parse(await run(["xcrun", "simctl", "list", "runtimes", "-j"]))
+  );
   const newest = runtimes.findLast((r) => r.platform === "iOS");
   const type =
     deviceType !== undefined && deviceType !== ""
@@ -77,19 +102,36 @@ export async function createSimulator(
 export const PHONE_TEST_NAME = process.env.LIFE_E2E_SIMULATOR ?? "e2e-1";
 
 async function readSimulators(run: typeof execOk): Promise<SimulatorDevice[]> {
-  const { devices } = JSON.parse(
-    await run(["xcrun", "simctl", "list", "devices", "-j"])
-  ) as { devices: Record<string, SimulatorDevice[]> };
+  const { devices } = DevicesSchema.parse(
+    JSON.parse(await run(["xcrun", "simctl", "list", "devices", "-j"]))
+  );
   const all = Object.values(devices).flat();
-  if (
-    all.length === 0 ||
-    all.some((device) => !(device.state && device.udid))
-  ) {
+  const valid: SimulatorDevice[] = [];
+  for (const device of all) {
+    if (
+      device.state === undefined ||
+      device.state === "" ||
+      device.udid === undefined ||
+      device.udid === ""
+    ) {
+      throw new Error(
+        "Cannot determine simulator capacity. Check the device inventory."
+      );
+    }
+    valid.push({
+      deviceTypeIdentifier: device.deviceTypeIdentifier,
+      isAvailable: device.isAvailable,
+      name: device.name,
+      state: device.state,
+      udid: device.udid,
+    });
+  }
+  if (valid.length === 0) {
     throw new Error(
       "Cannot determine simulator capacity. Check the device inventory."
     );
   }
-  return all;
+  return valid;
 }
 
 /** Called inside the sim lane. Read only the stock phone's type. Cloning it would shut down an interactive session. */
@@ -327,9 +369,16 @@ export async function cleanTestingClones(cloneName: string) {
     "devices",
     "-j",
   ]);
-  const parsed = JSON.parse(stdout.length > 0 ? stdout : "{}") as {
-    devices?: Record<string, { name: string; udid: string }[]>;
-  };
+  const parsed = z
+    .object({
+      devices: z
+        .record(
+          z.string(),
+          z.array(z.object({ name: z.string(), udid: z.string() }))
+        )
+        .optional(),
+    })
+    .parse(JSON.parse(stdout.length > 0 ? stdout : "{}"));
   for (const d of Object.values(parsed.devices ?? {}).flat()) {
     if (!d.name.endsWith(` of ${cloneName}`)) {
       continue;

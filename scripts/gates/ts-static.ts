@@ -2,6 +2,9 @@
 
 import { relative } from "node:path";
 
+import { isObject } from "@life/server/src/core/settings";
+import { z } from "zod";
+
 import { execSyncResult, parseScriptArgs } from "../shared/script-cli";
 import type { GateFinding } from "./findings-baseline";
 import { checkFindingBaseline, runFindingGate } from "./findings-baseline";
@@ -9,17 +12,22 @@ import { withLintSuppressionsFile } from "./lint-suppressions";
 
 const pathOf = (path: string): string =>
   path.startsWith("/") ? relative(process.cwd(), path) : path;
-const reportOf = (command: string[], cwd?: string) => {
+const reportOf = <S extends z.ZodType>(
+  command: string[],
+  schema: S,
+  cwd?: string
+): z.infer<S> => {
   const result = execSyncResult(command, { cwd });
   if (![0, 1].includes(result.code)) {
     throw new Error(`${command.join(" ")} (${result.code}): ${result.stderr}`);
   }
-  const report = JSON.parse(result.stdout);
-  const hasError = Boolean(report.error);
-  if (hasError) {
-    throw new Error(report.message);
+  const report: unknown = JSON.parse(result.stdout);
+  if (isObject(report) && Boolean(report.error)) {
+    throw new Error(
+      typeof report.message === "string" ? report.message : String(report.error)
+    );
   }
-  return report;
+  return schema.parse(report);
 };
 
 /**
@@ -159,13 +167,36 @@ export const deadCodeFindingOf = (
     key: `${path}:${category}:${crossing ?? row.rule_id ?? row.name ?? row.export_name ?? row.binary_name ?? ""}:${row.matched ?? imported}`,
   };
 };
+const DeadCodeRowSchema = z.object({
+  binary_name: z.string().optional(),
+  export_name: z.string().optional(),
+  from_path: z.string().optional(),
+  from_zone: z.string().optional(),
+  line: z.number().optional(),
+  matched: z.string().optional(),
+  message: z.string().optional(),
+  name: z.string().optional(),
+  path: z.string().optional(),
+  rule_id: z.string().optional(),
+  to_path: z.string().optional(),
+  to_zone: z.string().optional(),
+  used_in: z
+    .array(
+      z.object({ line: z.number().optional(), path: z.string().optional() })
+    )
+    .optional(),
+});
+const DeadCodeReportSchema = z
+  .object({
+    summary: z.record(z.string(), z.number()),
+  })
+  .loose();
+
 const deadCodeFindings = (): GateFinding[] => {
-  const report = reportOf([
-    "node_modules/.bin/fallow",
-    "dead-code",
-    "--format",
-    "json",
-  ]);
+  const report = reportOf(
+    ["node_modules/.bin/fallow", "dead-code", "--format", "json"],
+    DeadCodeReportSchema
+  );
   // All summary categories are consumed; a new tool category cannot silently bypass the gate.
   return Object.entries(report.summary).flatMap(([category, count]) => {
     if (category === "total_issues" || count === 0) {
@@ -175,9 +206,49 @@ const deadCodeFindings = (): GateFinding[] => {
     if (!Array.isArray(rows)) {
       throw new TypeError(`Unmapped Fallow category ${category}`);
     }
-    return rows.map((row: DeadCodeRow) => deadCodeFindingOf(category, row));
+    return DeadCodeRowSchema.array()
+      .parse(rows)
+      .map((row) => deadCodeFindingOf(category, row));
   });
 };
+const HealthReportSchema = z.object({
+  findings: z.array(
+    z.object({
+      exceeded: z.string(),
+      line: z.number(),
+      name: z.string(),
+      path: z.string(),
+    })
+  ),
+  shallow_directories: z.object({
+    directories: z.array(
+      z.object({ anchor_file: z.string(), path: z.string() })
+    ),
+  }),
+});
+const SuppressionsReportSchema = z.object({
+  files: z.array(
+    z.object({
+      path: z.string(),
+      suppressions: z.array(
+        z.object({
+          kind: z.string().optional(),
+          line: z.number().optional(),
+        })
+      ),
+    })
+  ),
+});
+const DupesReportSchema = z.object({
+  clone_groups: z.array(
+    z.object({
+      fingerprint: z.string(),
+      instances: z.array(
+        z.object({ file: z.string(), start_line: z.number() })
+      ),
+    })
+  ),
+});
 interface HealthReport {
   findings: { exceeded: string; line: number; name: string; path: string }[];
   shallow_directories: {
@@ -212,17 +283,20 @@ export const healthFindingsOf = (health: HealthReport): GateFinding[] => {
 };
 const healthFindings = (): GateFinding[] =>
   healthFindingsOf(
-    reportOf([
-      "node_modules/.bin/fallow",
-      "health",
-      "--complexity",
-      "--shallow-directories",
-      "--file-scores",
-      "--max-file-lines",
-      "800",
-      "--format",
-      "json",
-    ])
+    reportOf(
+      [
+        "node_modules/.bin/fallow",
+        "health",
+        "--complexity",
+        "--shallow-directories",
+        "--file-scores",
+        "--max-file-lines",
+        "800",
+        "--format",
+        "json",
+      ],
+      HealthReportSchema
+    )
   );
 interface SuppressionFile {
   path: string;
@@ -242,8 +316,10 @@ const readFallowFindings = (): GateFinding[] => [
   ...deadCodeFindings(),
   ...healthFindings(),
   ...suppressionFindingsOf(
-    reportOf(["node_modules/.bin/fallow", "suppressions", "--format", "json"])
-      .files
+    reportOf(
+      ["node_modules/.bin/fallow", "suppressions", "--format", "json"],
+      SuppressionsReportSchema
+    ).files
   ),
 ];
 /** Rule-pack findings have their own shrinking inventory: it is where a new rule's legacy sites are listed. */
@@ -266,32 +342,27 @@ const checkFallowBaselines = (findings: GateFinding[]): void => {
   );
 };
 const readDupeFindings = (): GateFinding[] => {
-  const report = reportOf([
-    "node_modules/.bin/fallow",
-    "dupes",
-    "--mode",
-    "mild",
-    "--near",
-    "--skip-local",
-    "--no-fragments",
-    "--format",
-    "json",
-  ]);
-  return report.clone_groups.flatMap(
-    (group: {
-      fingerprint: string;
-      instances: { file: string; start_line: number }[];
-    }): { path: string; line: number; message: string; key: string }[] =>
-      group.instances.map(
-        (
-          row: (typeof group.instances)[number]
-        ): { path: string; line: number; message: string; key: string } => ({
-          path: row.file,
-          line: row.start_line,
-          message: `mild clone ${group.fingerprint}`,
-          key: `${row.file}:${group.fingerprint}`,
-        })
-      )
+  const report = reportOf(
+    [
+      "node_modules/.bin/fallow",
+      "dupes",
+      "--mode",
+      "mild",
+      "--near",
+      "--skip-local",
+      "--no-fragments",
+      "--format",
+      "json",
+    ],
+    DupesReportSchema
+  );
+  return report.clone_groups.flatMap((group) =>
+    group.instances.map((row) => ({
+      key: `${row.file}:${group.fingerprint}`,
+      line: row.start_line,
+      message: `mild clone ${group.fingerprint}`,
+      path: row.file,
+    }))
   );
 };
 const TS_BASELINES = {

@@ -2,6 +2,9 @@ import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { isObject } from "@life/server/src/core/settings";
+
+import type { DesignCheckContext } from "./design-decisions-checks";
 import { extraDesignDecisionChecksOf } from "./design-decisions-checks";
 
 const COMPLETE_PICK =
@@ -129,8 +132,35 @@ const ownGlassProblemsOf = (path: string, text: string): string[] => {
   ];
 };
 
+type DesignLibrary = DesignCheckContext["library"] & {
+  DraftView: (props: {
+    openUrl: string;
+    recent: { text: string }[];
+    to: string;
+  }) => string;
+  ItemRow: (props: {
+    card: { sent: { at: string }; title: string };
+    state: string;
+  }) => string;
+  PlaceBlock: (props: { address: string; name: string }) => string;
+};
+
+const isDesignLibrary = (v: unknown): v is DesignLibrary =>
+  isObject(v) &&
+  typeof v.DraftView === "function" &&
+  typeof v.ItemRow === "function" &&
+  typeof v.PlaceBlock === "function" &&
+  typeof v.SentLine === "function" &&
+  typeof v.SettingsAnswerBlock === "function";
+
 // Scope each assertion to the path that actually handles the interaction. A comment about the pick is not evidence.
-const library = await import(join(root, "docs/design/system/index.js"));
+const rawLibrary: unknown = await import(
+  join(root, "docs/design/system/index.js")
+);
+if (!isDesignLibrary(rawLibrary)) {
+  throw new TypeError("Invalid design system library module");
+}
+const library: DesignLibrary = rawLibrary;
 const checks: Record<string, () => void> = {
   "voice-naming-direct-deck": () => {
     const row = app("Items/VoicesRow");

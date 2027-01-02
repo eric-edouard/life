@@ -38,7 +38,9 @@ interface PromptFile {
 export const readPromptFiles = (): PromptFile[] =>
   readdirSync(join(LIFE_CODE_DIR, "prompts")).flatMap((file) => {
     const m = FILE.exec(file);
-    return m ? [{ file, name: m[1] as string, version: Number(m[2]) }] : [];
+    return m?.[1] !== undefined
+      ? [{ file, name: m[1], version: Number(m[2]) }]
+      : [];
   });
 
 /** Production prompt references exclude historical test fixtures. */
@@ -81,7 +83,7 @@ export const readPromptCalls = (): Call[] =>
             ...(bound ? { bound: bound[1] ?? bound[2] } : {}),
             file,
             line: i + 1,
-            name: m[1] as string,
+            name: m[1] ?? "",
             version: Number(m[2]),
           };
         })
@@ -129,9 +131,9 @@ const readShownWords = (
     new RegExp(`\\b${bound}\\b`).test(text);
   const keyUses = (key: string) => {
     const aliases = [...code.values()].flatMap((text) =>
-      [...text.matchAll(new RegExp(`(\\w+) = ["'\`]${key}["'\`]`, "g"))].map(
-        (m) => m[1] as string
-      )
+      [
+        ...text.matchAll(new RegExp(`(\\w+) = ["'\`]${key}["'\`]`, "g")),
+      ].flatMap((m) => (m[1] === undefined ? [] : [m[1]]))
     );
     return (text: string) =>
       new RegExp(`\\bREADS\\.${key}\\b`).test(text) ||
@@ -192,7 +194,9 @@ export const readCodeNames = (): CodeNames => {
         existsSync(join(LIFE_CODE_DIR, dir, path))
       ),
     nightSteps: new Set([
-      ...[...nightly.matchAll(NIGHT_STEP)].map((m) => m[1] as string),
+      ...[...nightly.matchAll(NIGHT_STEP)].flatMap((m) =>
+        m[1] === undefined ? [] : [m[1]]
+      ),
       ...PROCESSING_STEPS.filter((s) => s.inNight === true).map(
         (s) => s.nightName ?? s.name
       ),
@@ -233,7 +237,7 @@ const missingNamesOf = (
   isIn: (n: string) => boolean
 ) =>
   [...text.matchAll(BACKTICKED)]
-    .map((m) => m[1] as string)
+    .flatMap((m) => (m[1] === undefined ? [] : [m[1]]))
     .filter((n) => !isIn(n))
     .map((n) => `${name}: names \`${n}\`, which the code doesn't have`);
 
@@ -265,7 +269,7 @@ export const catalogNameProblemsOf = (
             : inCode(n)
         ),
         ...[...`${e.when} ${e.input}`.matchAll(NIGHT_STEP_NAMED)]
-          .map((m) => m[1] as string)
+          .flatMap((m) => (m[1] === undefined ? [] : [m[1]]))
           .filter((n) => !code.nightSteps.has(n))
           .map(
             (n) => `${name}: night step \`${n}\` is not a step of the night`
@@ -317,7 +321,10 @@ export const promptsDoc = (
       const own = files
         .filter((f) => f.name === name)
         .toSorted((a, b) => b.version - a.version);
-      const latest = own[0] as PromptFile;
+      const [latest] = own;
+      if (!latest) {
+        throw new Error(`No prompt file found for ${name}`);
+      }
       const text = readFileSync(
         join(LIFE_CODE_DIR, "prompts", latest.file),
         "utf8"
@@ -327,7 +334,9 @@ export const promptsDoc = (
       const params = [
         ...new Set([
           ...(FRAMES[frame].hasOwnerRule ? ["owner"] : []),
-          ...[...text.matchAll(PARAM)].map((m) => m[1] as string),
+          ...[...text.matchAll(PARAM)].flatMap((m) =>
+            m[1] === undefined ? [] : [m[1]]
+          ),
         ]),
       ].toSorted();
       return {

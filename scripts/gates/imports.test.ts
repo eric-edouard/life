@@ -533,7 +533,7 @@ const argsAt = (text: string, from: number) => {
 const matterInstantOverridesOf = (text: string): string[] =>
   [...text.matchAll(MATTER_FOLD_CALL)].flatMap((m) => {
     const args = argsAt(text, m.index + m[0].length);
-    const at = INSTANTS_AT[m[1] as string];
+    const at = INSTANTS_AT[m[1] ?? ""];
     const isOther =
       at === undefined
         ? args.some((a) => INSTANT_OF.test(a))

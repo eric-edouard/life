@@ -81,7 +81,11 @@ const symbols = new Map<string, string>();
 await Promise.all(
   [...Map.groupBy(ours, (f) => `${f.dwarf.file} ${f.load}`).values()].map(
     async (frames) => {
-      const [{ dwarf, load }] = frames as [(typeof frames)[number]];
+      const [first] = frames;
+      if (!first) {
+        return;
+      }
+      const { dwarf, load } = first;
       const out = await execOk([
         "atos",
         "-o",

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import { runInNewContext } from "node:vm";
 
+import { z } from "zod";
+
 import { otaLandingHtml, versionInPage } from "./ota-page";
 import type {
   InstallView,
@@ -253,24 +255,23 @@ describe("installViewOf: an install from tap to first report", () => {
 
 describe("installViewOf: after the download", () => {
   it("installs, nudges to open Life, then confirms by the phone's own report", () => {
-    expect(
-      installViewOf(
-        statusWith({
-          lastDownload: downloaded(1),
-          phones: [phoneOn("20261215.0900")],
-        }),
-        0,
-        NOW
-      )
-    ).toMatchObject({
-      // iOS reports nothing while it installs: the page says what it knows and where iOS shows its progress.
-      detail: expect.stringMatching(
-        /^Downloaded [\d.]+ MB 1 min ago\. .*Home Screen icon/u
-      ),
+    const installing = installViewOf(
+      statusWith({
+        lastDownload: downloaded(1),
+        phones: [phoneOn("20261215.0900")],
+      }),
+      0,
+      NOW
+    );
+    expect(installing).toMatchObject({
       isLive: true,
       step: 1,
       title: "Installing",
     });
+    // iOS reports nothing while it installs: the page says what it knows and where iOS shows its progress.
+    expect(installing.detail).toMatch(
+      /^Downloaded [\d.]+ MB 1 min ago\. .*Home Screen icon/u
+    );
     expect(
       installViewOf(
         statusWith({
@@ -594,23 +595,27 @@ describe("the page", () => {
 
   it("embeds the next build's view too", () => {
     const script = otaLandingHtml({ title: "Life" }).split("<script>")[1] ?? "";
-    const inPage: typeof makingViewOf = runInNewContext(
-      `${script.split("const $ =")[0]}\n;improvementsOf(${JSON.stringify(latest)}, ""); makingViewOf`,
-      {}
-    );
-    expect(
-      inPage(
-        {
-          making: {
-            isRunning: true,
-            startedAt: ago(1),
-            step: "publish",
-            stepAt: ago(0),
-          },
-        },
-        NOW
-      )?.title
-    ).toBe("Putting it on this page");
+    const result = z
+      .object({ title: z.string() })
+      .nullable()
+      .parse(
+        runInNewContext(
+          `${script.split("const $ =")[0]}\n;improvementsOf(latest, ""); makingViewOf(status, now)`,
+          {
+            latest,
+            now: NOW,
+            status: {
+              making: {
+                isRunning: true,
+                startedAt: ago(1),
+                step: "publish",
+                stepAt: ago(0),
+              },
+            },
+          }
+        )
+      );
+    expect(result?.title).toBe("Putting it on this page");
   });
 });
 
@@ -618,13 +623,6 @@ describe("the page's script", () => {
   it("embeds the tested view as written and runs", () => {
     const html = otaLandingHtml({ title: "Life" });
     const script = html.split("<script>")[1]?.split("</script>")[0] ?? "";
-    const view: typeof installViewOf = runInNewContext(
-      `${script.split("const $ =")[0]}\n;installViewOf`,
-      {}
-    );
-    expect(view(statusWith({ phones: [] }), 0, NOW).title).toBe(
-      "Not installed"
-    );
     const behind = statusWith({
       latest: {
         ...latest,
@@ -632,14 +630,29 @@ describe("the page's script", () => {
       },
       phones: [phoneOn("20261216.0900")],
     });
-    expect(view(behind, 0, NOW).detail).toBe(
-      "1 change since your iPhone's build."
-    );
     const duo = phoneOn("20261216.0900", 1, 1, "iPhone19,4");
     const testFlight = statusWith({ phones: [{ ...duo, isTestFlight: true }] });
-    expect(view(testFlight, 0, NOW, duo.model).title).toBe(
-      "Updates come from TestFlight"
-    );
+    const ViewResultSchema = z.object({
+      detail: z.string(),
+      title: z.string(),
+    });
+    const [emptyView, behindView, testFlightView] = z
+      .tuple([ViewResultSchema, ViewResultSchema, ViewResultSchema])
+      .parse(
+        runInNewContext(
+          `${script.split("const $ =")[0]}\n;[installViewOf(empty, 0, now), installViewOf(behind, 0, now), installViewOf(testFlight, 0, now, duoModel)]`,
+          {
+            behind,
+            duoModel: duo.model,
+            empty: statusWith({ phones: [] }),
+            now: NOW,
+            testFlight,
+          }
+        )
+      );
+    expect(emptyView.title).toBe("Not installed");
+    expect(behindView.detail).toBe("1 change since your iPhone's build.");
+    expect(testFlightView.title).toBe("Updates come from TestFlight");
     expect(html).toContain('rel="manifest"');
     expect(html).toContain('rel="apple-touch-icon"');
     expect(html).not.toContain("—");

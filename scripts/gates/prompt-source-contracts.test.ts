@@ -13,6 +13,8 @@ import {
   codeChildrenOf,
   isNode,
   nameOf,
+  nodeAt,
+  nodesAt,
   nodesIn,
   parseCode,
   textOf,
@@ -65,10 +67,17 @@ const INSTRUCTIONS_IN_CODE: Record<string, number> = {
 };
 
 /** The operands of a `+` chain, left to right. */
-const operandsOf = (n: Node): Node[] =>
-  n.type === "BinaryExpression" && n.operator === "+"
-    ? [...operandsOf(n.left as Node), ...operandsOf(n.right as Node)]
-    : [n];
+const operandsOf = (n: Node): Node[] => {
+  if (n.type === "BinaryExpression" && n.operator === "+") {
+    const left = nodeAt(n, "left");
+    const right = nodeAt(n, "right");
+    return [
+      ...(left ? operandsOf(left) : []),
+      ...(right ? operandsOf(right) : []),
+    ];
+  }
+  return [n];
+};
 
 /** The fixed text of a `+` chain's strings, joined; none when it holds no string. */
 function chainTextOf(operands: Node[]) {
@@ -89,21 +98,21 @@ function codeIn(operands: Node[], out: string[]) {
 
 /** The elements of `[...].join(sep)` as `+` chains and its separator, or none when `n` is no such call. */
 function joinedOf(n: Node) {
-  const callee = n.callee as Node | undefined;
+  const callee = nodeAt(n, "callee");
+  const object = callee ? nodeAt(callee, "object") : undefined;
+  const property = callee ? nodeAt(callee, "property") : undefined;
   if (
     n.type !== "CallExpression" ||
     callee?.type !== "MemberExpression" ||
     callee.computed === true ||
-    (callee.property as Node).name !== "join" ||
-    (callee.object as Node).type !== "ArrayExpression"
+    property?.name !== "join" ||
+    object?.type !== "ArrayExpression"
   ) {
     return undefined;
   }
-  const [arg] = n.arguments as Node[];
+  const [arg] = nodesAt(n, "arguments");
   return {
-    elements: ((callee.object as Node).elements as (Node | null)[]).flatMap(
-      (e) => (e ? [operandsOf(e)] : [])
-    ),
+    elements: nodesAt(object, "elements").map(operandsOf),
     separator: arg ? (textOf(arg) ?? " ") : ",",
   };
 }
@@ -133,7 +142,7 @@ function textsIn(node: unknown, out: string[] = []) {
     for (const operands of joined.elements) {
       codeIn(operands, out);
     }
-    textsIn((node.callee as Node).property, out);
+    textsIn(nodeAt(node, "callee")?.property, out);
     textsIn(node.arguments, out);
     return out;
   }

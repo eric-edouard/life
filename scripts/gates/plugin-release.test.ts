@@ -11,9 +11,9 @@ import {
   ADD_ON_STEPS,
   PERSONAL_ADD_ONS,
 } from "@life/server/src/personal/personal-add-ons";
+import { z } from "zod";
 
-import type { SyntaxNode } from "./gate-source.test";
-import { nameOf, nodesOf, readCode } from "./gate-source.test";
+import { nameOf, nodesAt, nodesOf, readCode } from "./gate-source.test";
 
 const PAGES_PROMPT = /memory-pages\.v\d+\.md$/;
 const MOVED_ADD_ON_DIRS = /\b(PERSONAS|HISTORIES)\b/;
@@ -43,7 +43,7 @@ const releaseMatches = (
 const callsOf = (text: string, callee: string) =>
   nodesOf(text).flatMap((node) =>
     node.type === "CallExpression" && nameOf(node.callee) === callee
-      ? [nameOf((node.arguments as SyntaxNode[])[0])].filter(
+      ? [nameOf(nodesAt(node, "arguments")[0])].filter(
           (value): value is string => value !== undefined
         )
       : []
@@ -107,10 +107,9 @@ const shippedOf = (file: string): string => {
   if (file !== `${PLUGIN}.claude-plugin/plugin.json`) {
     return bytes.toString("hex");
   }
-  const manifest = JSON.parse(bytes.toString("utf8")) as Record<
-    string,
-    unknown
-  >;
+  const manifest = z
+    .record(z.string(), z.unknown())
+    .parse(JSON.parse(bytes.toString("utf8")));
   return Buffer.from(JSON.stringify({ ...manifest, version: "" })).toString(
     "hex"
   );
@@ -121,11 +120,9 @@ it("the Claude plugin payload matches its release version and digest", () => {
   const files = repoFiles(LIFE_CODE_DIR, [PLUGIN], [""]).filter(
     (file) => !file.endsWith(".test.ts")
   );
-  const { version } = JSON.parse(
-    readCode(`${PLUGIN}.claude-plugin/plugin.json`)
-  ) as {
-    version: string;
-  };
+  const { version } = z
+    .object({ version: z.string() })
+    .parse(JSON.parse(readCode(`${PLUGIN}.claude-plugin/plugin.json`)));
   expect({
     digest: payloadDigestOf(
       files.map((file) => [file.slice(PLUGIN.length), shippedOf(file)])

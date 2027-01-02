@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { clock } from "@life/server/src/core/clock";
 import { git } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
+import { isObject } from "@life/server/src/core/settings";
 
 import { overdueOf, parseDated } from "./exemptions";
 
@@ -41,7 +42,8 @@ export function parseRetiringList(
     throw new TypeError(`${src}: expected a JSON array`);
   }
   const entries = parsed.map((item, i): RetiringEntry => {
-    const { args, issue, max } = (item ?? {}) as Record<string, unknown>;
+    const rec = isObject(item) ? item : {};
+    const { approved, args, due, issue, max, until } = rec;
     if (
       issue !== undefined &&
       !(typeof issue === "number" && Number.isInteger(issue) && issue > 0)
@@ -62,10 +64,12 @@ export function parseRetiringList(
       throw new Error(`${src}[${i}]: max must be a non-negative integer`);
     }
     return {
-      ...(item as RetiringEntry),
+      ...(typeof approved === "string" ? { approved } : {}),
       args,
+      due: typeof due === "string" ? due : "",
       ...(issue !== undefined ? { issue } : {}),
       max,
+      until: typeof until === "string" ? until : "",
     };
   });
   return parseDated<RetiringEntry>(

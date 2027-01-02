@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { Glob } from "bun";
+import { z } from "zod";
 
 // The phone E2E's hand-made reads (`fixtures/e2e/`): every request for the owner carries `isOpen`, agreeing with its `state`
 // as the server works it out (`itemStateOf`, `apps/server/src/host/life-thread/life-thread.ts`: open is `needs_you` or `later`).
@@ -68,16 +69,37 @@ interface Read {
   without?: string[];
 }
 
+const ReadSchema = z.object({
+  base: z.string().optional(),
+  decisions: z.array(z.object({ ref: z.string() })).optional(),
+  items: z
+    .array(
+      z.object({
+        id: z.unknown().optional(),
+        isOpen: z.unknown().optional(),
+        kind: z.string().optional(),
+        ref: z.string().optional(),
+        state: z.string().optional(),
+      })
+    )
+    .optional(),
+  kind: z.string().optional(),
+  without: z.array(z.string()).optional(),
+});
+
+const parseRead = (path: string): Read => {
+  const raw: unknown = JSON.parse(readFileSync(join(FIXTURES, path), "utf8"));
+  return Array.isArray(raw) ? {} : ReadSchema.parse(raw);
+};
+
 /** A read as the fake Life serves it (`E2ELife.fixture`): one naming a `base` is a delta over it, its items replacing
  * the base's of the same id (or ref) and its `without` ids leaving the base's out. */
 const readFixture = (path: string): Read => {
-  const read: Read = JSON.parse(readFileSync(join(FIXTURES, path), "utf8"));
+  const read = parseRead(path);
   if (read.base === undefined || read.base === "") {
     return read;
   }
-  const under: Read = JSON.parse(
-    readFileSync(join(FIXTURES, read.base), "utf8")
-  );
+  const under = parseRead(read.base);
   const idOf = (item: { id?: unknown; ref?: string }) =>
     typeof item.id === "string" || typeof item.id === "number"
       ? String(item.id)
@@ -119,9 +141,15 @@ const pageRequestsOf = (path: string, tool: string) => {
 // Every request on a person or matter page must also appear in the same step's thread read (#2392).
 test("e2e-matter-asks-in-thread (#2694): every request for the owner a scenario's person or matter read names is in that step's thread read", () => {
   const missing: string[] = [];
+  const ScenarioSchema = z.object({
+    steps: z
+      .array(z.object({ reads: z.record(z.string(), z.string()).optional() }))
+      .optional(),
+  });
   for (const file of new Glob("*.json").scanSync(SCENARIOS)) {
-    const scenario: { steps?: { reads?: Record<string, string> }[] } =
-      JSON.parse(readFileSync(join(SCENARIOS, file), "utf8"));
+    const scenario = ScenarioSchema.parse(
+      JSON.parse(readFileSync(join(SCENARIOS, file), "utf8"))
+    );
     for (const { reads = {} } of scenario.steps ?? []) {
       const inThread = threadRequestsOf(reads.read_life_conversation);
       missing.push(

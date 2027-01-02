@@ -580,7 +580,7 @@ export async function verifiedWindowsT3(
   pin: EmbeddedT3Pin = EMBEDDED_T3_PIN
 ) {
   const dir = resolve(bundle);
-  const raw = JSON.parse(await readFile(join(dir, RECORD), "utf8"));
+  const raw: unknown = JSON.parse(await readFile(join(dir, RECORD), "utf8"));
   const parsed = windowsRecord.safeParse(raw);
   refuse(parsed.success ? [] : [`${dir} is not a Windows x64 T3 bundle`]);
   const record = windowsRecord.parse(raw);

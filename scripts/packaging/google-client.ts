@@ -1,6 +1,14 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
+import { z } from "zod";
+
+const GoogleClientSchema = z
+  .object({
+    installed: z.record(z.string(), z.unknown()),
+  })
+  .strict();
+
 /** Desktop OAuth app registration only. Reject exports containing user credentials. */
 export async function copyGoogleClient(
   dir: string,
@@ -11,13 +19,14 @@ export async function copyGoogleClient(
     return;
   }
   const raw = await readFile(file, "utf8");
-  let doc: { installed?: Record<string, unknown> } | null;
+  let parsed: unknown;
   try {
-    doc = JSON.parse(raw);
+    parsed = JSON.parse(raw);
   } catch {
     throw new Error("Invalid Google Desktop OAuth JSON");
   }
-  const app = doc?.installed;
+  const checked = GoogleClientSchema.safeParse(parsed);
+  const app = checked.success ? checked.data.installed : undefined;
   const fields = new Set([
     "client_id",
     "client_secret",
@@ -27,9 +36,7 @@ export async function copyGoogleClient(
     "auth_provider_x509_cert_url",
   ]);
   if (
-    !doc ||
     !app ||
-    Object.keys(doc).length !== 1 ||
     typeof app.client_id !== "string" ||
     !app.client_id.endsWith(".apps.googleusercontent.com") ||
     typeof app.client_secret !== "string" ||

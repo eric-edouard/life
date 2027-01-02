@@ -26,6 +26,7 @@ import {
   launchdDomain,
   plistOf,
 } from "@life/server/src/host/platform/launchd-mac";
+import { z } from "zod";
 
 import { isPhoneFile } from "../gates/check-scope";
 import { maskCredentials } from "../gates/scrub-check";
@@ -247,6 +248,27 @@ export const shouldRunDemo = (
       f.startsWith("apps/server/src/host/")
   );
 
+const NightlyStepResultSchema = z.object({
+  code: z.number(),
+  flaky: z.boolean().optional(),
+  retries: z.number().optional(),
+  seconds: z.number(),
+});
+
+const NightlyRecordSchema = z.object({
+  at: z.string().default(""),
+  demoSha: z.string().optional(),
+  failedStep: z.string().optional(),
+  flaky: z.boolean().optional(),
+  ok: z.boolean(),
+  perfWarnings: z.array(z.string()).optional(),
+  sha: z.string(),
+  steps: z.record(z.string(), NightlyStepResultSchema).default({}),
+  testSumSeconds: z.number().optional(),
+  yieldReason: z.string().optional(),
+  yielded: z.boolean().optional(),
+});
+
 /** Reads the most recent nightly records from `file` (ignoring blank or malformed lines). */
 export function readNightlyLog(file = LOG_FILE): NightlyRecord[] {
   if (!existsSync(file)) {
@@ -256,12 +278,8 @@ export function readNightlyLog(file = LOG_FILE): NightlyRecord[] {
     .split("\n")
     .flatMap((line) => {
       try {
-        const value = JSON.parse(line) as NightlyRecord | null;
-        return value &&
-          typeof value.sha === "string" &&
-          typeof value.ok === "boolean"
-          ? [value]
-          : [];
+        const parsed = NightlyRecordSchema.safeParse(JSON.parse(line));
+        return parsed.success ? [parsed.data] : [];
       } catch {
         return [];
       }

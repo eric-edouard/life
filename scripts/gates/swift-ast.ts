@@ -1,5 +1,7 @@
 import { readFileSync } from "node:fs";
 
+import { z } from "zod";
+
 import type { GateFinding } from "./findings-baseline";
 import { checkFindingBaseline, runFindingGate } from "./findings-baseline";
 import { swiftCommand } from "./swift-baseline";
@@ -116,16 +118,27 @@ interface AstMatch {
   text: string;
 }
 
+const AstMatchSchema = z.object({
+  file: z.string(),
+  lines: z.string(),
+  message: z.string(),
+  range: z.object({ start: z.object({ line: z.number() }) }),
+  ruleId: z.string(),
+  text: z.string(),
+});
+
 export function readSwiftAstFindings(): GateFinding[] {
   if (!swiftCommand(["ast-grep", "--version"]).includes("0.51.3")) {
     throw new Error("ast-grep 0.51.3 required");
   }
-  const rows = JSON.parse(
-    swiftCommand(
-      ["ast-grep", "scan", "--json=compact", "apps/ios", "apps/mac"],
-      [0, 1]
+  const rows: AstMatch[] = AstMatchSchema.array().parse(
+    JSON.parse(
+      swiftCommand(
+        ["ast-grep", "scan", "--json=compact", "apps/ios", "apps/mac"],
+        [0, 1]
+      )
     )
-  ) as AstMatch[];
+  );
   const directives = new Map<string, { line: number; text: string }[]>();
   for (const row of rows.filter(
     (item) => item.ruleId === "swift-conditional-directive"

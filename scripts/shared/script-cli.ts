@@ -7,29 +7,28 @@ import { parseArgs } from "node:util";
 // Shared script primitives: `parseScriptArgs` over `node:util` `parseArgs`, `timedStep`, `withScratchDir`, and
 // `execSyncResult` for synchronous script helpers that cannot await `execOk`.
 
-type ScriptArgsConfig = Omit<ParseArgsConfig, "args">;
+type ScriptArgsConfig = Omit<ParseArgsConfig, "args"> & { usage?: string };
 
 /**
  * Parses CLI flags for a script using `node:util` `parseArgs`. Prints `usage` to stdout and exits 0 on `--help`/`-h`
  * (when `help` is declared or defaulted), and prints the error + `usage` to stderr and exits 2 on invalid arguments.
  */
 const parseScriptArgs = <T extends ScriptArgsConfig>(
-  config: T & { usage?: string },
+  config: T,
   argv: readonly string[] = process.argv.slice(2)
 ) => {
-  const { usage, ...rest } = config;
+  const { usage } = config;
   const options = {
     help: { short: "h", type: "boolean" as const },
-    ...rest.options,
+    ...config.options,
   };
   try {
     const parsed = parseArgs({
-      strict: true,
-      ...rest,
+      ...config,
       args: [...argv],
       options,
-    } as T & { args: string[]; options: typeof options });
-    if ((parsed.values as { help?: boolean }).help === true) {
+    });
+    if ("help" in parsed.values && parsed.values.help === true) {
       if (usage !== undefined) {
         process.stdout.write(`${usage}\n`);
       }

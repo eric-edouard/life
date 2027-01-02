@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 import { parseScriptArgs } from "../shared/script-cli";
 import { runFindingGate } from "./findings-baseline";
 import { swiftCommand } from "./swift-baseline";
@@ -65,11 +67,15 @@ runFindingGate(() => {
   }
   const output = swiftCommand(command, [0, 1]);
   if (command[0] === "ast-grep") {
-    const rows = JSON.parse(output) as {
-      file: string;
-      range: { start: { line: number } };
-      text: string;
-    }[];
+    const rows = z
+      .array(
+        z.object({
+          file: z.string(),
+          range: z.object({ start: z.object({ line: z.number() }) }),
+          text: z.string(),
+        })
+      )
+      .parse(JSON.parse(output));
     for (const row of rows) {
       process.stdout.write(
         `${row.file}:${row.range.start.line + 1}:${row.text.replaceAll(/\s+/g, " ")}\n`

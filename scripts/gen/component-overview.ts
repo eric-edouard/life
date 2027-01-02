@@ -4,6 +4,7 @@ import { basename, join } from "node:path";
 
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
+import { z } from "zod";
 
 import openRequests from "../../fixtures/design/read_pending_owner_requests.json" with { type: "json" };
 
@@ -44,10 +45,18 @@ export const notInAppV4: Record<string, string> = {
   CatalogGallery: "the component gallery is a Debug tool opened from Settings",
 };
 
+const ControlExceptionSchema = z.object({
+  detail: z.string(),
+  file: z.string(),
+  rule: z.string(),
+  view: z.string(),
+});
+
 export function readComponentOverview() {
-  const controlExceptions: ControlException[] = JSON.parse(
-    read("docs/design/control-exceptions.json")
-  );
+  const controlExceptions: ControlException[] =
+    ControlExceptionSchema.array().parse(
+      JSON.parse(read("docs/design/control-exceptions.json"))
+    );
 
   const designs = repoFiles(LIFE_CODE_DIR, [SYSTEM], [".js"]).filter((path) =>
     COMPONENT.test(basename(path))

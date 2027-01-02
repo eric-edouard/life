@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 
 import { exec } from "@life/server/src/core/proc";
+import { z } from "zod";
 
 import { isExempt } from "./exemptions";
 
@@ -60,7 +61,13 @@ listedTest(
       "--format",
       "json",
     ]);
-    const parsed = JSON.parse(stdout) as { unused_exports?: UnusedExport[] };
+    const parsed = z
+      .object({
+        unused_exports: z
+          .array(z.object({ export_name: z.string(), path: z.string() }))
+          .optional(),
+      })
+      .parse(JSON.parse(stdout));
     expect(Array.isArray(parsed.unused_exports), stderr).toBe(true);
     expect(
       unexpectedTestOnlyExportsOf(parsed.unused_exports ?? [])

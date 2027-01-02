@@ -16,6 +16,7 @@ import process from "node:process";
 import { iso, MIN, realTime, SECOND } from "@life/server/src/core/clock";
 import { gitOut } from "@life/server/src/core/git";
 import { oneAtATimeAcross } from "@life/server/src/core/lock";
+import { z } from "zod";
 
 import { parseScriptArgs } from "../shared/script-cli";
 import { mapPool } from "../shared/worker-pool";
@@ -227,15 +228,19 @@ const readTimingLog = async (
 ): Promise<{ file: string; seconds: number }[]> => {
   const byFile = new Map<string, number>();
   const contents = await Bun.file(log).text();
+  const TimingRowSchema = z.object({
+    file: z.string(),
+    seconds: z.number(),
+  });
   for (const line of contents.split("\n").filter(Boolean)) {
     try {
-      const row = JSON.parse(line);
+      const parsed = TimingRowSchema.safeParse(JSON.parse(line));
       if (
-        typeof row.file === "string" &&
-        Number.isFinite(row.seconds) &&
-        row.seconds >= 0
+        parsed.success &&
+        Number.isFinite(parsed.data.seconds) &&
+        parsed.data.seconds >= 0
       ) {
-        byFile.set(row.file, row.seconds);
+        byFile.set(parsed.data.file, parsed.data.seconds);
       }
     } catch {
       /* A stopped check can leave its last timing line incomplete. */

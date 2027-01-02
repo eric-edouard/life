@@ -28,6 +28,7 @@ import {
 } from "typescript/unstable/ast";
 // TS7's compiler API supplies parsed syntax; no regex over comments/strings or table allowlist.
 import { API } from "typescript/unstable/async";
+import { z } from "zod";
 
 const VOICE_ROOT = /^apps\/voice-server\/src\//;
 const ZONE_ENTRY = /^index(?:\.ts)?$/;
@@ -116,7 +117,10 @@ test("voice-zones-routes-thin: Fallow's real rules reject a reverse stage import
       "export const value = 1;"
     );
     writeFileSync(join(root, "package.json"), "{}");
-    const config = JSON.parse(readFileSync(".fallowrc.json", "utf8"));
+    const config = z
+      .object({ rulePacks: z.array(z.string()).optional() })
+      .loose()
+      .parse(JSON.parse(readFileSync(".fallowrc.json", "utf8")));
     for (const pack of config.rulePacks ?? []) {
       const target = join(root, pack);
       mkdirSync(dirname(target), { recursive: true });
@@ -329,9 +333,13 @@ async function syntaxProblems(
       if (!source) {
         throw new Error(`compiler did not parse ${path}`);
       }
-      const sites = inspect(source, files[i] as string);
+      const file = files[i];
+      if (file === undefined) {
+        continue;
+      }
+      const sites = inspect(source, file);
       if (sites.length) {
-        problems[files[i] as string] = sites;
+        problems[file] = sites;
       }
     }
     return problems;

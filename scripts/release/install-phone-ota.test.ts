@@ -47,15 +47,29 @@ it("otaTargetsOf defines the full Life app targets", () => {
 });
 
 it("otaTargetsOf covers every transitive target dependency of Life in project.yml", () => {
-  const baseBundleId: string = project.settings.base.PHONE_BUNDLE_ID;
-  const targets = project.targets as Record<
-    string,
-    {
-      dependencies?: { target?: string }[];
-      settings?: { base?: { PRODUCT_BUNDLE_IDENTIFIER?: string } };
-      type?: string;
-    }
-  >;
+  const parsedProject = z
+    .object({
+      settings: z.object({ base: z.object({ PHONE_BUNDLE_ID: z.string() }) }),
+      targets: z.record(
+        z.string(),
+        z.object({
+          dependencies: z
+            .array(z.object({ target: z.string().optional() }))
+            .optional(),
+          settings: z
+            .object({
+              base: z
+                .object({ PRODUCT_BUNDLE_IDENTIFIER: z.string().optional() })
+                .optional(),
+            })
+            .optional(),
+          type: z.string().optional(),
+        })
+      ),
+    })
+    .parse(project);
+  const baseBundleId = parsedProject.settings.base.PHONE_BUNDLE_ID;
+  const { targets } = parsedProject;
   const expected = new Set<string>();
   const visit = (name: string) => {
     const spec = targets[name];
@@ -260,7 +274,13 @@ it("otaHandlerOf serves only its routes, logs a whole download, and leaves HEAD 
   expect((await get("/../secret")).status).toBe(404);
   await verifyFixture(handle);
   expect(await Bun.file(eventsPath).exists()).toBe(false);
-  expect((await (await get("/status.json")).json()).progress).toBeNull();
+  const StatusSchema = z.object({
+    lastDownload: z.object({ build: z.string() }).nullable().optional(),
+    progress: z.unknown(),
+  });
+  expect(
+    StatusSchema.parse(await (await get("/status.json")).json()).progress
+  ).toBeNull();
   await get("/manifest.plist", "HEAD");
   await get("/Life-1.2.ipa", "HEAD");
   await (await get("/manifest.plist")).text();
@@ -268,10 +288,10 @@ it("otaHandlerOf serves only its routes, logs a whole download, and leaves HEAD 
   const kinds = readFileSync(eventsPath, "utf8")
     .trim()
     .split("\n")
-    .map((line) => JSON.parse(line).kind);
+    .map((line) => z.object({ kind: z.string() }).parse(JSON.parse(line)).kind);
   expect(kinds).toEqual(["asked", "downloading", "downloaded"]);
-  const status = await (await get("/status.json")).json();
-  expect(status.lastDownload.build).toBe("1.2");
+  const status = StatusSchema.parse(await (await get("/status.json")).json());
+  expect(status.lastDownload?.build).toBe("1.2");
   expect(status.progress).toBeNull();
 });
 

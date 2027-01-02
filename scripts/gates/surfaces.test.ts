@@ -7,10 +7,13 @@ import type { SyntaxNode } from "./gate-source.test";
 import {
   importsOf,
   nameOf,
+  nodeAt,
+  nodesAt,
   nodesIn,
   nodesOf,
   ROOT,
   readCode,
+  strAt,
   swiftCodeOf,
   TEST_FILE,
   targetOf,
@@ -150,20 +153,21 @@ const RUNTIME = /^(?:claude|codex|openrouter)$/;
 const runtimeNamesOf = (nodes: SyntaxNode[]) =>
   nodes.flatMap((node) => {
     const value =
-      node.type === "RegExpLiteral" ? (node.pattern as string) : textOf(node);
+      node.type === "RegExpLiteral" ? strAt(node, "pattern") : textOf(node);
     return value !== undefined && value !== "" && RUNTIME.test(value)
       ? [value]
       : [];
   });
 const directRuntimeLookupsOf = (nodes: SyntaxNode[]) =>
-  nodes.filter(
-    (node) =>
+  nodes.filter((node) => {
+    const obj = nodeAt(node, "object");
+    return (
       node.type === "MemberExpression" &&
       node.computed === true &&
-      (node.object as SyntaxNode | undefined)?.type === "MemberExpression" &&
-      ((node.object as SyntaxNode).property as SyntaxNode | undefined)?.name ===
-        "runtimes"
-  );
+      obj?.type === "MemberExpression" &&
+      nodeAt(obj, "property")?.name === "runtimes"
+    );
+  });
 const swiftNamesOf = (text: string) =>
   [...swiftCodeOf(text).matchAll(SWIFT_DEPENDENCY)].map((match) => match[0]);
 
@@ -411,13 +415,14 @@ export function singleLayerCoreOf(edges: [string, string][]) {
     if (
       !target.startsWith(`${ROOT}core/`) ||
       target.endsWith(".json") ||
+      layer === undefined ||
       layer === "core"
     ) {
       continue;
     }
     importers.set(
       target,
-      (importers.get(target) ?? new Set<string>()).add(layer as string)
+      (importers.get(target) ?? new Set<string>()).add(layer)
     );
   }
   return Object.fromEntries(
@@ -472,8 +477,8 @@ const CAPTURE_ENV_DIRS = [
 ];
 const envReadsOf = (nodes: SyntaxNode[]) =>
   nodes.filter((node) => {
-    const obj = node.object as SyntaxNode | undefined;
-    const prop = node.property as SyntaxNode | undefined;
+    const obj = nodeAt(node, "object");
+    const prop = nodeAt(node, "property");
     return (
       node.type === "MemberExpression" &&
       (obj?.name === "process" || obj?.name === "Bun") &&
@@ -482,7 +487,7 @@ const envReadsOf = (nodes: SyntaxNode[]) =>
   });
 const copyFileSyncCallsOf = (nodes: SyntaxNode[]) =>
   nodes.filter((node) => {
-    const imported = node.imported as SyntaxNode | undefined;
+    const imported = nodeAt(node, "imported");
     return (
       (node.type === "Identifier" && node.name === "copyFileSync") ||
       (node.type === "ImportSpecifier" && imported?.name === "copyFileSync")
@@ -492,13 +497,13 @@ const copyFileSyncCallsOf = (nodes: SyntaxNode[]) =>
 // The canonical parsers live in sources/shared/normalize.ts alone: phone digits, Message-ID brackets, mail:/gmail: id prefixes.
 const NORMALIZE = `${ROOT}sources/shared/normalize.ts`;
 const inlineNormalizersOf = (nodes: SyntaxNode[]) => {
-  const isCallTo = (node: SyntaxNode, name: string) =>
-    node.type === "CallExpression" &&
-    (
-      (node.callee as SyntaxNode | undefined)?.property as
-        | SyntaxNode
-        | undefined
-    )?.name === name;
+  const isCallTo = (node: SyntaxNode, name: string) => {
+    const callee = nodeAt(node, "callee");
+    return (
+      node.type === "CallExpression" &&
+      (callee ? nodeAt(callee, "property")?.name : undefined) === name
+    );
+  };
   const regexes = nodes.filter(
     (node) =>
       node.type === "RegExpLiteral" &&
@@ -508,9 +513,7 @@ const inlineNormalizersOf = (nodes: SyntaxNode[]) => {
   const prefixes = nodes.filter(
     (node) =>
       isCallTo(node, "startsWith") &&
-      ["mail:", "gmail:"].includes(
-        String(((node.arguments as SyntaxNode[])[0] as SyntaxNode).value)
-      )
+      ["mail:", "gmail:"].includes(String(nodesAt(node, "arguments")[0]?.value))
   );
   return [
     ...regexes,
@@ -603,7 +606,7 @@ const ARCHIVE_OPEN_OR_INSERT =
   /^(?:open(?:Archive|Bridged|Gmail|Notes|Phone|Screen|Whatsapp)|insertDetails|insertRecords)$/;
 const archiveWriteViolationsOf = (nodes: SyntaxNode[]) =>
   nodes.filter((node) => {
-    const imported = node.imported as SyntaxNode | undefined;
+    const imported = nodeAt(node, "imported");
     const nodeName = typeof node.name === "string" ? node.name : "";
     const importedName =
       typeof imported?.name === "string" ? imported.name : "";
@@ -722,13 +725,10 @@ const OWN_SQLITE_READERS = new Set([
 const RAW_SQLITE_OPEN = /^(?:openReadOnly|readOnlyKept)$/;
 const rawSqliteOpensOf = (nodes: SyntaxNode[]) =>
   nodes.filter((node) => {
-    if (
-      node.type === "NewExpression" &&
-      (node.callee as SyntaxNode | undefined)?.name === "Database"
-    ) {
+    const calleeName = nodeAt(node, "callee")?.name;
+    if (node.type === "NewExpression" && calleeName === "Database") {
       return true;
     }
-    const calleeName = (node.callee as SyntaxNode | undefined)?.name;
     if (
       node.type === "CallExpression" &&
       typeof calleeName === "string" &&
@@ -825,8 +825,8 @@ const optionalDescriptorMembersOf = (code: string) => {
   // Scan until the closing `);\n` of `export type Descriptor = { ... } & (...)`.
   const end = code.indexOf("export const isActivity", start);
   const block = code.slice(start, end > start ? end : undefined);
-  return [...block.matchAll(/^\s{2,6}([a-zA-Z]\w*)\?:/gm)].map(
-    (m) => m[1] as string
+  return [...block.matchAll(/^\s{2,6}([a-zA-Z]\w*)\?:/gm)].flatMap((m) =>
+    m[1] === undefined ? [] : [m[1]]
   );
 };
 

@@ -41,15 +41,17 @@ describe("ts-static 1", () => {
   });
 });
 
-const fixtures = JSON.parse(
-  readFileSync("rules/lint/fixtures.json", "utf8")
-) as {
-  rule: string;
-  bad: string;
-  good: string;
-  path: string;
-  message: string | null;
-}[];
+const fixtures = z
+  .array(
+    z.object({
+      bad: z.string(),
+      good: z.string(),
+      message: z.string().nullable(),
+      path: z.string(),
+      rule: z.string(),
+    })
+  )
+  .parse(JSON.parse(readFileSync("rules/lint/fixtures.json", "utf8")));
 /** What the real config reports for one snippet at its path, for one rule (`life/x` → `life(x)`). */
 const lintMessagesOf = async (
   rule: string,
@@ -157,7 +159,14 @@ test("ts-fallow-rejections: every policy rejects its bad file and permits read h
         type: "module",
       })
     );
-    const pack = JSON.parse(readFileSync("rules/fallow/life.json", "utf8"));
+    const pack = z
+      .object({
+        rules: z.array(
+          z.object({ zones: z.array(z.string()).optional() }).loose()
+        ),
+      })
+      .loose()
+      .parse(JSON.parse(readFileSync("rules/fallow/life.json", "utf8")));
     writeFileSync(join(dir, "policy.json"), JSON.stringify(pack));
     writeFileSync(
       join(dir, ".fallowrc.json"),
@@ -167,9 +176,7 @@ test("ts-fallow-rejections: every policy rejects its bad file and permits read h
         boundaries: {
           // Every zone a rule names must exist, or Fallow refuses the pack.
           zones: [
-            ...new Set<string>(
-              pack.rules.flatMap((r: { zones?: string[] }) => r.zones ?? [])
-            ),
+            ...new Set<string>(pack.rules.flatMap((r) => r.zones ?? [])),
           ].map((name): { name: string; patterns: string[] } => ({
             name,
             patterns: [`${source}${name.replace("-pure", "")}/**`],
@@ -211,10 +218,18 @@ test("ts-fallow-rejections: every policy rejects its bad file and permits read h
       "--root",
       dir,
     ]);
-    const report = JSON.parse(result.stdout);
+    const report = z
+      .object({
+        error: z.unknown().optional(),
+        message: z.string().optional(),
+        policy_violations: z
+          .array(z.object({ path: z.string(), rule_id: z.string() }))
+          .default([]),
+      })
+      .parse(JSON.parse(result.stdout));
     const hasError = Boolean(report.error);
     if (hasError) {
-      throw new Error(report.message);
+      throw new Error(report.message ?? String(report.error));
     }
     for (const [rule, file] of [
       ["pure-filesystem", "core/effects-bad.ts"],
@@ -227,13 +242,12 @@ test("ts-fallow-rejections: every policy rejects its bad file and permits read h
     ]) {
       expect(
         report.policy_violations.some(
-          (row: { rule_id: string; path: string }): boolean =>
-            row.rule_id === rule && row.path === source + file
+          (row): boolean => row.rule_id === rule && row.path === source + file
         )
       ).toBe(true);
     }
     expect(
-      report.policy_violations.some((row: { path: string }): boolean =>
+      report.policy_violations.some((row): boolean =>
         row.path.endsWith("-good.ts")
       )
     ).toBe(false);

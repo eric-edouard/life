@@ -489,11 +489,10 @@ describe("interrupted release alerts", () => {
       );
       await resumePromotionIfPublished(io);
       await resumePromotionIfPublished(io);
-      expect(mails).toStrictEqual([
-        expect.stringContaining("Attempt 1"),
-        expect.stringContaining("Attempt 1"),
-        expect.stringContaining("Attempt 2"),
-      ]);
+      expect(mails).toHaveLength(3);
+      expect(mails[0]).toContain("Attempt 1");
+      expect(mails[1]).toContain("Attempt 1");
+      expect(mails[2]).toContain("Attempt 2");
     },
     TEST_TIMEOUT_MS
   );

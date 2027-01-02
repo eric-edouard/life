@@ -125,9 +125,11 @@ describe("script-helpers 2", () => {
         "utf-8"
       )
     ).not.toContain(".claude/worktrees/install-build");
-    const pkg = JSON.parse(
-      readFileSync(join(LIFE_CODE_DIR, "package.json"), "utf-8")
-    ) as { scripts: Record<string, string> };
+    const pkg = z
+      .object({ scripts: z.record(z.string(), z.string()) })
+      .parse(
+        JSON.parse(readFileSync(join(LIFE_CODE_DIR, "package.json"), "utf-8"))
+      );
     const releasing = readFileSync(
       join(LIFE_CODE_DIR, "docs/releasing.md"),
       "utf-8"
@@ -150,16 +152,27 @@ const missingSchemaKeys = (schema: Schema): string[] => [
   ...Object.values(schema.properties ?? {}).flatMap(missingSchemaKeys),
   ...(schema.items ? missingSchemaKeys(schema.items) : []),
 ];
-const AsyncFunction = Object.getPrototypeOf(async () => {
-  await Promise.resolve();
-}).constructor;
 type WorkflowRun = new (
   ...args: string[]
 ) => (...args: unknown[]) => Promise<unknown>;
+const isWorkflowRun = (value: unknown): value is WorkflowRun =>
+  typeof value === "function";
+const asyncFnProto: unknown = Object.getPrototypeOf(async () => {
+  await Promise.resolve();
+});
+const asyncFnCtor: unknown =
+  typeof asyncFnProto === "object" &&
+  asyncFnProto !== null &&
+  "constructor" in asyncFnProto
+    ? asyncFnProto.constructor
+    : undefined;
+if (!isWorkflowRun(asyncFnCtor)) {
+  throw new TypeError("Missing AsyncFunction constructor");
+}
+const AsyncFunctionCtor: WorkflowRun = asyncFnCtor;
 const checkWorkflow = async (body: string): Promise<void> => {
   const schemas: Schema[] = [];
-  const Constructor: WorkflowRun = AsyncFunction;
-  const run = new Constructor(
+  const run = new AsyncFunctionCtor(
     "args",
     "agent",
     "pipeline",

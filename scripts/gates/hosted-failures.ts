@@ -1,14 +1,24 @@
 // Advisory only. Compare the completed jobs in this attempt, never their exit codes as proof of a pass.
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import { execSyncResult } from "../shared/script-cli";
 
-interface Job {
-  conclusion: string;
-  id: number;
-  name: string;
-  steps: { name: string; conclusion: string }[];
-}
+const JobSchema = z.object({
+  conclusion: z.string().nullish(),
+  id: z.number(),
+  name: z.string(),
+  steps: z
+    .array(
+      z.object({
+        conclusion: z.string().nullish(),
+        name: z.string(),
+      })
+    )
+    .default([]),
+});
+type Job = z.infer<typeof JobSchema>;
 const macRunner = /^(?:xcode|macos)-/u;
 const newline = /\r?\n/u;
 const timestamp = /^\uFEFF?\d{4}-\d\d-\d\dT[\d:.]+Z /u;
@@ -95,7 +105,7 @@ const gatesOf = (
     lines[summary] ===
       `error: Failed hosted checks: ${[...gates.keys()].join(", ")}`
     ? gates
-    : new Map();
+    : new Map<string, Failure>();
 };
 
 const scopeOfLog = (
@@ -197,11 +207,15 @@ if (import.meta.main) {
   ) {
     throw new Error("Missing comparison inputs");
   }
-  const { jobs }: { jobs: Job[] } = await Bun.file(
-    join(dir, "jobs.json")
-  ).json();
-  const matrix: { group: string; label: string; runner?: string }[] =
-    JSON.parse(MATRIX);
+  const MatrixItemSchema = z.object({
+    group: z.string(),
+    label: z.string(),
+    runner: z.string().optional(),
+  });
+  const { jobs } = z
+    .object({ jobs: z.array(JobSchema) })
+    .parse(await Bun.file(join(dir, "jobs.json")).json());
+  const matrix = MatrixItemSchema.array().parse(JSON.parse(MATRIX));
   process.stdout.write(`Comparing head ${head} with main base ${base}\n`);
   await Promise.all(
     matrix.map(async ({ group, label, runner }) => {
