@@ -5,6 +5,7 @@ import com.ericedouard.life.Store
 import com.ericedouard.life.onboarding.SetupPage
 import com.ericedouard.life.onboarding.SetupRecord
 import com.ericedouard.life.onboarding.SetupWalkCursor
+import kotlinx.coroutines.runBlocking
 import org.junit.Test
 
 class SetupPictures : Pictures() {
@@ -60,6 +61,18 @@ class SetupPictures : Pictures() {
                 scrollTo("Open Life")
             }
         }
+    }
+
+    /** As his refusal leaves it: Health Connect itself is never asked here. */
+    @Test fun setupHealthRefused() {
+        val health = Store.of(InstrumentationRegistry.getInstrumentation().targetContext).health
+        runBlocking { health.refresh(answer = emptySet()) }
+        picture(
+            "setup-health-refused", "Setup, Health Connect refused", "Where to allow it, one button there, and Not now.",
+            Look.Light, Look.Dark, Look.LargeText,
+            life = at(SetupRecord(isBegun = true, isOpen = true)),
+            cursor = SetupWalkCursor(page = SetupPage.Health.id),
+        ) { scrollTo("Open Health Connect") }
     }
 
     @Test fun setupLocation() {
