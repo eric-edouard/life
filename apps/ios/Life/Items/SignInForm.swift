@@ -207,13 +207,13 @@ struct SignInForm: View {
             Text(
                 approval.kind == .redirect
                     ? "Allow opening \(approval.targetHost)?"
-                    : "Confirm you're signed in?"
+                    : "Confirm you’re signed in?"
             )
             .font(.bodyStrong).foregroundStyle(Palette.fg)
             Text(
                 approval.kind == .redirect
-                    ? "Life won't send your password to \(approval.targetHost). This allows one check there."
-                    : "Life submitted the form on \(approval.targetHost), but couldn't confirm your account."
+                    ? "Life won’t send your password to \(approval.targetHost). This allows one check there."
+                    : "Life submitted the form on \(approval.targetHost), but couldn’t confirm your account."
             )
             .font(.line).foregroundStyle(Palette.muted)
             .fixedSize(horizontal: false, vertical: true)

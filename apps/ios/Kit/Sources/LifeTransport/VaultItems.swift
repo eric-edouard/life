@@ -260,7 +260,7 @@ struct VaultItemsKey: Sendable {
     private let hasBiometry: () -> Bool
     private let faces: @Sendable () -> Data?
 
-    public init(
+    @preconcurrency public init(
         items: any SavedLoginItems = SystemSavedLoginItems(),
         hasBiometry: @escaping () -> Bool = {
             LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)

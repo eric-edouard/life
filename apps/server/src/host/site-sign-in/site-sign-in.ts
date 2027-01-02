@@ -321,7 +321,7 @@ export const isAccountTokenInText = (
     .split(/\s+/u)
     .some(
       (token): boolean =>
-        token === name || token.replace(/^[("“]+|[)"”!,.;]+$/gu, "") === name
+        token === name || token.replaceAll(/^[("“]+|[)"”!,.;]+$/gu, "") === name
     );
 };
 
@@ -376,16 +376,17 @@ const confirmSessionOnOrigin = async (
   if (
     direct.outcome === "signedIn" ||
     !shown.ready ||
-    !account?.trim() ||
+    account === undefined ||
+    account.trim() === "" ||
     !isAccountTokenInText(shown.text, account) ||
-    !shown.elements?.some(
+    shown.elements?.some(
       (e) =>
-        !e.disabled &&
+        e.disabled !== true &&
         (e.tag === "button" || e.role === "button") &&
         /^(?:my account|account|account menu|profile|profile menu|mon compte|profil)$/iu.test(
           e.label.trim()
         )
-    )
+    ) !== true
   )
     return direct;
   return {

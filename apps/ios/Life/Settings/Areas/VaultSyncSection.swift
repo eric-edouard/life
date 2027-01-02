@@ -137,7 +137,7 @@ struct VaultSyncSection: View {
             text:
                 "Save both keys until rotation finishes. All encrypted copies on your computer will be re-sealed with the new key."
         )
-        if let old = sync.oldRecovery {
+        if let old = sync.previousRecoveryKey {
             Text("Current key").font(.bodyStrong)
             keyBlock(old, copyLabel: "Copy current key")
         }
@@ -161,7 +161,7 @@ struct VaultSyncSection: View {
             text:
                 "This deletes all encrypted copies on your computer. Saved items on this \(DestinationCopy.device) stay."
         )
-        if let old = sync.oldRecovery {
+        if let old = sync.previousRecoveryKey {
             Text("Previous key").font(.bodyStrong)
             keyBlock(old, copyLabel: "Copy previous key")
         }
@@ -183,7 +183,7 @@ struct VaultSyncSection: View {
     @ViewBuilder private var pendingView: some View {
         SettingsNoteLine(
             text: "Keep this screen open and check status. Leaving locks your Vault and clears the keys shown here.")
-        if let old = sync.oldRecovery {
+        if let old = sync.previousRecoveryKey {
             Text("Previous key").font(.bodyStrong)
             keyBlock(old, copyLabel: "Copy previous key")
         }

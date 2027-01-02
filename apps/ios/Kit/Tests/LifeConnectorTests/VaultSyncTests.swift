@@ -287,7 +287,7 @@ private final class FakeKeyItems: SavedLoginItems {
         api: visit.api, logins: SavedLogins(items: visit.items, hasPasscode: { true }), cards: nil,
         current: { visit.paired })
     #expect(visit.sync.pendingResolution == .needsReload)
-    #expect(visit.sync.oldRecovery == code)
+    #expect(visit.sync.previousRecoveryKey == code)
 }
 
 @MainActor @Test func vaultConflictsAreExplicitAndBoundToBothCopies() async throws {
@@ -342,7 +342,7 @@ private final class FakeKeyItems: SavedLoginItems {
     visit.sync.beginRotation()
     let newCode = try #require(visit.sync.nextRecovery)
     #expect(newCode.hasPrefix("LV2."))
-    #expect(visit.sync.oldRecovery == recoveryV1)
+    #expect(visit.sync.previousRecoveryKey == recoveryV1)
     // Wrong confirmation refused, both keys remain.
     await visit.sync.confirmRotation(
         api: visit.api, logins: SavedLogins(items: visit.items, hasPasscode: { true }), cards: nil,

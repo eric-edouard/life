@@ -20,12 +20,13 @@ const ORIGIN = "https://accounts.example.com";
 const TOKEN = "ops_synthetic_otp_token_9911";
 const OTP = "482910";
 
-const ok = (stdout: string): OpExecResult => ({
-  code: 0,
-  stderr: "",
-  stdout,
-  timedOut: false,
-});
+const ok = (stdout: string): Promise<OpExecResult> =>
+  Promise.resolve({
+    code: 0,
+    stderr: "",
+    stdout,
+    timedOut: false,
+  });
 
 const makeRunner = (
   itemOverride: Record<string, unknown> = {},
@@ -33,7 +34,7 @@ const makeRunner = (
 ): { calls: string[][]; runner: OpRunner } => {
   const calls: string[][] = [];
   const runner: OpRunner = {
-    exec: async (args): Promise<OpExecResult> => {
+    exec: (args): Promise<OpExecResult> => {
       calls.push([...args]);
       if (args[0] === "--version") {
         return ok("2.30.0\n");
@@ -62,7 +63,12 @@ const makeRunner = (
           })
         );
       }
-      return { code: 1, stderr: "unexpected", stdout: "", timedOut: false };
+      return Promise.resolve({
+        code: 1,
+        stderr: "unexpected",
+        stdout: "",
+        timedOut: false,
+      });
     },
     findBinary: () => "/usr/local/bin/op",
   };
@@ -98,9 +104,7 @@ describe("fetchOnePasswordOtp", () => {
   });
 
   test("refuses missing, ambiguous, stale, wrong-vault, and wrong-origin OTPs", async () => {
-    const cases: Array<
-      [string, Record<string, unknown>, string, string, string]
-    > = [
+    const cases: [string, Record<string, unknown>, string, string, string][] = [
       [
         "missing OTP",
         { fields: [{ purpose: "PASSWORD", value: "synthetic-pass-77" }] },
@@ -151,14 +155,14 @@ describe("fetchOnePasswordOtp", () => {
 describe("sign-in route admission for OTP and one-attempt approval", () => {
   const appWith = (role: "agent" | "phone"): Hono<Admitted> => {
     const app = new Hono<Admitted>();
-    app.use("*", async (c, next) => {
+    app.use("*", (c, next) => {
       c.set("auth", {
         clientId: role,
         extra: role === "phone" ? { phone: true } : { agent: "worker_1" },
         scopes: [],
         token: `tok_${role}`,
       } as Admitted["Variables"]["auth"]);
-      await next();
+      return next();
     });
     return app.route("/", signInRoutes());
   };

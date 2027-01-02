@@ -460,7 +460,7 @@ const hasUniqueOnePasswordOtp = (item: OpItemDetail): boolean =>
 
 /** Validates a one-time code returned by `op item get --otp` without ever echoing it on failure. */
 const extractOnePasswordOtp = (stdout: string): string => {
-  const code = stdout.replace(/\s+/g, "");
+  const code = stdout.replaceAll(/\s+/g, "");
   if (!/^\d{4,10}$/.test(code)) {
     throw notDone("1Password returned no valid one-time code: enter it below.");
   }

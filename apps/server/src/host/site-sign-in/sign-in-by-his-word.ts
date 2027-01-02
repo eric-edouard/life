@@ -761,9 +761,9 @@ const enterOnePasswordCodeByHisWord = (
           "that 1Password code does not match the active sign-in challenge: enter it manually."
         );
       }
-      const liveOrigin = await held.session
-        .currentOrigin()
-        .catch((): undefined => undefined);
+      const liveOrigin = await held.session.currentOrigin().catch((): never => {
+        throw notDone("Could not verify the sign-in page. Start again.");
+      });
       if (liveOrigin !== binding.challengeOrigin) {
         throw notDone(
           "the sign-in page left the card's site: enter the code manually or start over."

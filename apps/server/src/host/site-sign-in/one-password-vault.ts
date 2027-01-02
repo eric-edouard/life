@@ -100,7 +100,7 @@ const readOnePasswordConnection = (
       path,
       WINDOWS
         ? "r"
-        : constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
+        : constants.O_RDONLY + constants.O_NOFOLLOW + constants.O_NONBLOCK
     );
     let raw: unknown;
     try {
@@ -109,7 +109,7 @@ const readOnePasswordConnection = (
         !file.isFile() ||
         file.nlink !== 1 ||
         (!WINDOWS &&
-          (file.uid !== process.getuid?.() || (file.mode & 0o077) !== 0))
+          (file.uid !== process.getuid?.() || file.mode % 0o100 !== 0))
       )
         return undefined;
       raw = JSON.parse(readFileSync(fd, "utf8"));

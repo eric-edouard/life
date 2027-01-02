@@ -210,12 +210,12 @@ const signInRoutes = (op: OpRunner = defaultOpRunner): Hono<Admitted> => {
         return signInRefusalOf(error);
       }
     })
-    .get("/sign-in/sessions", owner, async () => {
-      return Response.json(
+    .get("/sign-in/sessions", owner, async () =>
+      Response.json(
         { sessions: await listRetainedSessions() },
         { headers: HEADERS }
-      );
-    })
+      )
+    )
     .post(
       "/sign-in/sessions/revoke",
       owner,

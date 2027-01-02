@@ -76,13 +76,13 @@ import Observation
         let replacement: CodeSaves
         let key: VaultItemsKey
         let nextKey: VaultItemsKey?
-        let deletesOldVaultKey: Bool
+        let forgetsReplacedKey: Bool
     }
 
     public private(set) var busy = false
     public private(set) var failure: String?
     public private(set) var recovery: String?
-    public private(set) var oldRecovery: String?
+    public private(set) var previousRecoveryKey: String?
     public private(set) var nextRecovery: String?
     public private(set) var needsKey = false
     public private(set) var hasRememberedKey = false
@@ -142,7 +142,7 @@ import Observation
         hasRememberedKey = false
         rememberKey = false
         recovery = nil
-        oldRecovery = nil
+        previousRecoveryKey = nil
         nextRecovery = nil
         failure = nil
         rows = nil
@@ -170,7 +170,7 @@ import Observation
         guard canRotate, let currentKey = key else { return }
         let fresh = VaultItemsKey(version: .v2)
         nextKey = fresh
-        oldRecovery = currentKey.recovery
+        previousRecoveryKey = currentKey.recovery
         nextRecovery = fresh.recovery
         isRotating = true
         failure = nil
@@ -181,7 +181,7 @@ import Observation
         let fresh = VaultItemsKey(version: .v2)
         nextKey = fresh
         resetExpected = snapshot
-        oldRecovery = key?.recovery
+        previousRecoveryKey = key?.recovery
         nextRecovery = fresh.recovery
         isResetting = true
         failure = nil
@@ -193,7 +193,7 @@ import Observation
         isResetting = false
         nextKey = nil
         resetExpected = nil
-        oldRecovery = nil
+        previousRecoveryKey = nil
         nextRecovery = nil
         failure = nil
     }
@@ -333,7 +333,7 @@ import Observation
                 }
                 let replacement = CodeSaves(vault: key.vault, records: nextRecords, deleted: [])
                 let write = PendingWrite(
-                    expected: host, replacement: replacement, key: key, nextKey: nil, deletesOldVaultKey: false)
+                    expected: host, replacement: replacement, key: key, nextKey: nil, forgetsReplacedKey: false)
                 attemptedWrite = true
                 do {
                     try await api.replaceVaultItems(
@@ -341,7 +341,7 @@ import Observation
                 } catch {
                     try check()
                     pendingWrite = write
-                    oldRecovery = key.recovery
+                    previousRecoveryKey = key.recovery
                     pendingResolution = .checking
                     throw VaultSyncError.unconfirmed
                 }
@@ -387,7 +387,8 @@ import Observation
     public func confirmRotation(
         api: any LifeAPI, logins: SavedLogins, cards: SavedCards?, current: () -> PairedLife?, entry: String
     ) async {
-        guard !busy, pendingWrite == nil, isRotating, let oldKey = key, let targetKey = nextKey, let paired = current(),
+        guard !busy, pendingWrite == nil, isRotating, let currentKey = key, let targetKey = nextKey,
+            let paired = current(),
             pairing == nil || paired == pairing
         else { return }
         guard entry == targetKey.recovery else {
@@ -409,11 +410,11 @@ import Observation
             let host = try await api.readVaultItems(for: paired.target)
             guard active === context, current() == paired, !Task.isCancelled else { throw VaultSyncError.stale }
             guard let host, host == reviewedSnapshot else { throw VaultSyncError.stale }
-            let live = try oldKey.open(host)
+            let live = try currentKey.open(host)
             let resealed = try live.map { try targetKey.seal($0.item) }
             let replacement = CodeSaves(vault: targetKey.vault, records: resealed, deleted: [])
             let write = PendingWrite(
-                expected: host, replacement: replacement, key: oldKey, nextKey: targetKey, deletesOldVaultKey: true)
+                expected: host, replacement: replacement, key: currentKey, nextKey: targetKey, forgetsReplacedKey: true)
             do {
                 try await api.replaceVaultItems(.init(expected: host, replacement: replacement), for: paired.target)
             } catch {
@@ -475,7 +476,7 @@ import Observation
             let replacement = CodeSaves(vault: targetKey.vault, records: [], deleted: [])
             let write = PendingWrite(
                 expected: expected, replacement: replacement, key: key ?? targetKey, nextKey: targetKey,
-                deletesOldVaultKey: true)
+                forgetsReplacedKey: true)
             do {
                 try await api.replaceVaultItems(
                     .init(expected: expected, replacement: replacement), for: paired.target)
@@ -596,8 +597,8 @@ import Observation
 
     private func finishWrite(_ write: PendingWrite, paired: PairedLife) {
         let winningKey = write.nextKey ?? write.key
-        if write.deletesOldVaultKey, let oldVault = write.expected?.vault {
-            keyStore.forget(for: paired.target, vault: oldVault)
+        if write.forgetsReplacedKey, let replacedVault = write.expected?.vault {
+            keyStore.forget(for: paired.target, vault: replacedVault)
         }
         key = winningKey
         needsKey = false
@@ -610,7 +611,7 @@ import Observation
         isResetting = false
         nextKey = nil
         resetExpected = nil
-        oldRecovery = nil
+        previousRecoveryKey = nil
         nextRecovery = nil
         if rememberKey && keyStore.canRemember {
             hasRememberedKey = keyStore.save(winningKey, for: paired.target)
