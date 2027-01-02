@@ -428,7 +428,7 @@ before raising a pin. It can't see a network's change that no release answers ye
 
 The same check fails for the PDF reader, the picture tool and the libraries inside them (`PICTURE_PDF_SOURCES`), which
 open files from strangers, once two newer versions are out. Raise them together: version, address and sha256, and
-`IMAGEMAGICK_WINDOWS` with ImageMagick. `poppler-mac.patch` must still apply; packaging tests the result on each system.
+`IMAGEMAGICK_WINDOWS` with ImageMagick. `poppler.patch` must still apply; packaging tests the result on each system.
 A security fix for one can't wait for the second version.
 
 ## Backups and exports

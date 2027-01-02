@@ -38,11 +38,13 @@ import {
 // formats, and `check-bridge-pins.ts` tells when a source here fell behind. To raise one: its version, address and sha256 in
 // `PICTURE_PDF_SOURCES`; the build then proves itself (`checkPicturesAndPdfs`).
 
-const POPPLER_PATCH = join(import.meta.dir, "poppler-mac.patch");
+const POPPLER_PATCH = join(import.meta.dir, "poppler.patch");
 const POLICY = join(import.meta.dir, "imagemagick-policy.xml");
 const BUILD_TOOLS = join(import.meta.dir, "picture-pdf-build-tools.txt");
 const PDF_PROGRAMS = ["pdftotext", "pdftoppm", "pdfinfo"] as const;
 const EXE = WINDOWS ? ".exe" : "";
+/** Where nobody can put a file: the programs look for no settings or data in a folder of the build machine. */
+const NOWHERE = "/var/empty";
 type Source = keyof typeof PICTURE_PDF_SOURCES;
 
 /** A static library each, without its tools and tests. */
@@ -86,6 +88,8 @@ const POPPLER_OPTIONS = [
   "-DCMAKE_DISABLE_FIND_PACKAGE_Cairo=ON",
   // Nothing of the build machine's: every library it uses is found without pkg-config.
   "-DPKG_CONFIG_EXECUTABLE=none",
+  // Never used: both systems look beside the program.
+  `-DPOPPLER_DATADIR=${NOWHERE}`,
   ...(WINDOWS
     ? ["-DFONT_CONFIGURATION=win32"]
     : [
@@ -93,10 +97,15 @@ const POPPLER_OPTIONS = [
         "-DCMAKE_EXE_LINKER_FLAGS=-lexpat -Wl,-dead_strip",
       ]),
 ];
-/** No cache of its own on a user's Mac, and macOS's font folders, which are its defaults there. */
+/**
+ * The folders a Mac's fonts are in. Its own default adds macOS's downloads, thousands of folders that took seconds to look
+ * through and 23 MB to remember in the user's `~/.cache/fontconfig`.
+ */
 const FONTCONFIG_OPTIONS = [
+  "-Ddefault-fonts-dirs=/System/Library/Fonts,/Library/Fonts,~/Library/Fonts",
   ...["--libdir=lib", "--default-library=static", "--buildtype=release"],
-  ...["--wrap-mode=nodownload", "-Dcache-dir=/var/empty"],
+  ...[`--sysconfdir=${NOWHERE}`, `-Dtemplate-dir=${NOWHERE}`],
+  ...["--wrap-mode=nodownload", `-Dcache-dir=${NOWHERE}`],
   ...["tests", "tools", "doc", "nls", "cache-build"].map(
     (part) => `-D${part}=disabled`
   ),
@@ -109,6 +118,7 @@ const IMAGEMAGICK_OPTIONS = [
   ...["xml", "lcms", "heic", "jxl", "openexr", "openjp2", "pango", "raqm"],
   ...["raw", "rsvg", "tiff", "djvu", "dps", "fftw", "fpx", "gslib", "gvc"],
   ...["jbig", "lqr", "wmf", "uhdr", "thorvg", "dmr", "flif"],
+  `--prefix=${NOWHERE}`,
 ].map((option) => (option.startsWith("--") ? option : `--without-${option}`));
 
 /** The sources this system's programs are made of, `magick`'s own included. */
@@ -125,11 +135,13 @@ async function writeLicenses(src: string, file: string) {
   const lines = SOURCES.map((name) => {
     const { license, url, version } = PICTURE_PDF_SOURCES[name];
     const changed =
-      !WINDOWS && name === "poppler"
-        ? "changed by Life to find its data in the app: https://github.com/eric-edouard/life/blob/main/scripts/packaging/poppler-mac.patch"
+      name === "poppler"
+        ? "changed by Life to build with Windows' newest compiler and, on a Mac, to find its data in the app: https://github.com/eric-edouard/life/blob/main/scripts/packaging/poppler.patch"
         : name === "imagemagick"
           ? "with Life's own limits built in: https://github.com/eric-edouard/life/blob/main/scripts/packaging/imagemagick-policy.xml"
-          : "unchanged";
+          : name === "fontconfig"
+            ? "changed by Life to use its built-in settings, as a Mac has no file of them"
+            : "unchanged";
     return `${name} ${version}, ${license}: ${url} (${changed})`;
   });
   await writeFile(file, `${lines.join("\n")}\n`);
@@ -178,6 +190,18 @@ const buildEnv = (bin: string, work: string) =>
         TMPDIR: work,
       });
 
+/** Changes the one place in the source `file` that says `from`. */
+async function changeSource(file: string, from: string, to: string) {
+  const code = await readFile(file, "utf8");
+  if (code.split(from).length !== 2) {
+    throw new Error(`${file} no longer says ${from} once`);
+  }
+  await writeFile(
+    file,
+    code.replace(from, () => to)
+  );
+}
+
 /** The Mac's fontconfig and `magick`, which build with their own tools; `zlib` and `expat` are macOS's. */
 async function buildMacPictures(
   src: string,
@@ -196,32 +220,34 @@ async function buildMacPictures(
   }
   const env = { PKG_CONFIG_LIBDIR: pkg };
   const fontconfig = join(src, "fontconfig");
+  // Its built-in settings always: it falls back to them on a Mac anyway, after an error line at each run.
+  await changeSource(
+    join(fontconfig, "src", "fcinit.c"),
+    "if (!FcConfigParseAndLoad (config, 0, FcTrue)) {",
+    "if (config) {"
+  );
   await run(
     ["meson", "setup", "built", ...FONTCONFIG_OPTIONS, `--prefix=${installed}`],
     fontconfig,
     { ...env, PKG_CONFIG: "pkgconf" }
   );
-  await run(["ninja", "-C", "built", "install"], fontconfig);
+  // The library alone: its settings files would go to `NOWHERE`.
+  await run(["meson", "install", "-C", "built", "--tags", "devel"], fontconfig);
 
   const imagemagick = join(src, "imagemagick");
-  const header = join(imagemagick, "MagickCore", "policy-private.h");
-  const code = await readFile(header, "utf8");
-  const none = '"<policymap> \\\n</policymap>"';
-  if (!code.includes(none)) {
-    throw new Error("ImageMagick's built-in policy is not where it was");
-  }
   const policy = (await readFile(POLICY, "utf8"))
     .replace(/<!--.*?-->/su, "")
     .split("\n")
     .filter((line) => line.trim() !== "")
     .map((line) => JSON.stringify(line.trim()));
-  await writeFile(
-    header,
-    code.replace(none, () => policy.join("\n"))
+  await changeSource(
+    join(imagemagick, "MagickCore", "policy-private.h"),
+    '"<policymap> \\\n</policymap>"',
+    policy.join("\n")
   );
   await run(
     [
-      ...["./configure", ...IMAGEMAGICK_OPTIONS, `--prefix=${installed}`],
+      ...["./configure", ...IMAGEMAGICK_OPTIONS],
       ...["PKG_CONFIG=pkgconf --static", "LIBS=-lexpat"],
     ],
     imagemagick,
@@ -328,9 +354,12 @@ async function builtPicturePdfTools(cache: string, uv: string, tar: string) {
     };
     if (WINDOWS) {
       await cmake("zlib", ZLIB_OPTIONS, ["install"]);
-    } else {
-      await run(["patch", "-p1", "-i", POPPLER_PATCH], join(src, "poppler"));
     }
+    // The ceiling keeps git from finding a repository above, whose own settings would decide what it applies.
+    await execOk(["git", "-c", "core.autocrlf=false", "apply", POPPLER_PATCH], {
+      cwd: join(src, "poppler"),
+      env: { ...process.env, GIT_CEILING_DIRECTORIES: src },
+    });
     for (const [name, options] of Object.entries(LIBRARIES)) {
       await cmake(name as Source, options, ["install"]);
     }
