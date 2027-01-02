@@ -1,7 +1,6 @@
 import { readAgentChoices } from "../../agent-service-reads/agent-choices";
 import { cached } from "../../core/cached";
 import { clock } from "../../core/clock";
-import { wasLastAccountsReadFailed } from "../../core/gog";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { OUTPUTS } from "../../core/outputs";
@@ -328,7 +327,7 @@ const readFacts = async (
     google: googleStepOf(
       integration("google"),
       reads?.google ?? [],
-      wasLastAccountsReadFailed()
+      !reads || reads.googleUnread === true
     ),
     ...pendantStepsOf({
       hasBeenHeard: reads?.turn.ok === true && Boolean(reads.turn.value),
