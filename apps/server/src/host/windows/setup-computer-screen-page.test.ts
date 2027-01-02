@@ -10,6 +10,8 @@ import { launchTestBrowser } from "../../test-data/test-browser";
 import { setupPageUrlOf } from "../platform/children";
 import { createSetupReporter } from "../setup/setup-reporting";
 import { isSetupCommand, serveSetup } from "./setup-server";
+import { createComputerScreen } from "./setup/setup-computer-screen.js";
+import { S } from "./setup/setup-state.js";
 
 // "Let your computer reach you" in headless Chrome over a made-up Life, one use at a time: what each tap writes and asks,
 // a language Windows keeps, "Not now", and the page opened on a PC already set up.
@@ -31,14 +33,15 @@ afterAll(async () => {
   setup.close();
 }, 30_000);
 
-/** The page over a made-up PC: `unread` is the language it can't read, and `install` what adding it answers. */
+/** The page over a made-up PC: `unread` is the language it can't read, and `install` what adding it answers, and
+ * whether every check after it fails. */
 async function open({
   install,
   isStarted = false,
   settings = {},
   unread = "",
 }: {
-  install?: { code?: number; status?: string };
+  install?: { code?: number; isCheckFailingAfter?: boolean; status?: string };
   isStarted?: boolean;
   settings?: Record<string, Record<string, unknown>>;
   unread?: string;
@@ -85,6 +88,7 @@ async function open({
       );
     } else if (args[1] === "install-ocr") {
       pc.ran.push(line);
+      pc.isOcrCheckFailing = install?.isCheckFailingAfter === true;
       if (install?.code !== undefined) {
         return route.fulfill({ body: `exit: ${install.code}\n` });
       }
@@ -212,15 +216,65 @@ test.skipIf(!browser)(
     await page.close();
 
     const adding = await open({
-      install: { status: "opened-settings" },
+      // Failing only from his tap on: a background check failing sooner would rightly take "Add French" away.
+      install: { isCheckFailingAfter: true, status: "opened-settings" },
       unread: "fr-FR",
     });
-    adding.pc.isOcrCheckFailing = true;
     await go(adding.page, "Add French").click();
     await adding.page.getByText("Add it in Windows’ settings.").waitFor();
+    await go(adding.page, "Continue").waitFor();
+    expect(adding.pc.ran).toEqual(["computer-screen install-ocr fr-FR"]);
   },
   30_000
 );
+
+test("a language just added stays being added while its check runs and when it fails, and Windows is asked once", async () => {
+  const before = { ...S };
+  const ran: string[] = [];
+  const check = Promise.withResolvers<{ code: number; out: string }>();
+  const checking = Promise.withResolvers<undefined>();
+  const drawn = Promise.withResolvers<undefined>();
+  const screen = createComputerScreen({
+    busy: (_label, run) => run(),
+    command: ([, verb = ""]) => {
+      ran.push(verb);
+      if (verb === "install-ocr") {
+        return Promise.resolve({ code: 0, out: '{"status":"installed"}' });
+      }
+      checking.resolve(undefined);
+      return check.promise;
+    },
+    draw: () => {
+      if (ran.includes("ocr-status")) {
+        drawn.resolve(undefined);
+      }
+    },
+    finish: () => undefined,
+    go: () => undefined,
+    json: (out) => JSON.parse(out) as unknown,
+    refresh: () => Promise.resolve(),
+    writeSetting: () => Promise.resolve(true),
+  });
+  try {
+    Object.assign(S, {
+      screenAdding: "",
+      screenAt: 0,
+      screenUnread: "fr-FR",
+      screenUses: ["find", "phone"],
+      settings: {},
+    });
+    await screen.answered();
+    await checking.promise;
+    expect(screen.answers()).toEqual({ go: "Continue", skip: null });
+    check.resolve({ code: 1, out: "" });
+    await drawn.promise;
+    expect(screen.page()).toContain("Windows is adding it.");
+    await screen.answered();
+    expect(ran).toEqual(["install-ocr", "ocr-status"]);
+  } finally {
+    Object.assign(S, before);
+  }
+});
 
 test.skipIf(!browser)(
   "Not now leaves only that use off, and Back shows the one before",

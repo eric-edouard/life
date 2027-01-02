@@ -238,12 +238,9 @@ export function createComputerScreen(ctx) {
       code === 0 &&
       /** @type {{ status?: string }} */ (json(out)).status ===
         "opened-settings";
-    S.screenAdding = code === 0 ? (isOpened ? "settings" : "") : "failed";
+    // Added still reads "adding" until a check finds it, so a failed check keeps it and Continue never asks Windows again.
+    S.screenAdding = code === 0 ? (isOpened ? "settings" : "adding") : "failed";
     await readUnread();
-    // Added, and Windows still says no: it counts only at its next look.
-    if (S.screenUnread !== "" && S.screenAdding === "") {
-      S.screenAdding = "adding";
-    }
     draw();
   }
 
