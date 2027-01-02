@@ -4,6 +4,7 @@ import LifeAppWire
 import LifeWire
 import Testing
 import Wire
+import os
 
 @testable import LifeAppCore
 
@@ -575,13 +576,14 @@ private final class SlowFirstWebAddressGateway: WebAddressGateway {
         await replay.supervisor.refresh()
         defer { replay.supervisor.stop() }
 
-        var gateway = SetupReplayGateway(
-            name: nil,
-            currentAddress: "https://sam-notes.hostedbyme.app",
-            expires: "2027-01-01T00:00:00Z",
-            canChange: false
-        )
-        let picker = WebAddressPicker(supervisor: replay.supervisor) { gateway }
+        let gateway = OSAllocatedUnfairLock(
+            initialState: SetupReplayGateway(
+                name: nil,
+                currentAddress: "https://sam-notes.hostedbyme.app",
+                expires: "2027-01-01T00:00:00Z",
+                canChange: false
+            ))
+        let picker = WebAddressPicker(supervisor: replay.supervisor) { gateway.withLock { $0 } }
         await picker.read()
         #expect(picker.currentAddress == "https://sam-notes.hostedbyme.app")
         #expect(picker.readyAddress == nil)
@@ -594,7 +596,7 @@ private final class SlowFirstWebAddressGateway: WebAddressGateway {
         #expect(picker.readyAddress == nil && picker.isExpired && picker.phase == .picking)
 
         // Once Life renews the certificate in the background, rechecking enters `.ready`.
-        gateway.expires = "2027-03-09T00:00:00.000Z"
+        gateway.withLock { $0.expires = "2027-03-09T00:00:00.000Z" }
         await picker.read()
         #expect(picker.readyAddress == "https://sam-notes.hostedbyme.app")
         #expect(!picker.isExpired)
@@ -602,14 +604,15 @@ private final class SlowFirstWebAddressGateway: WebAddressGateway {
 
         // Random address with expired cert stays out of `.ready` on keep or failed rename, honors waiting/refusal,
         // and clears expiry on successful rename unless a subsequent fresh poll reports an expired cert.
-        var randomGateway = SetupReplayGateway(
-            name: nil,
-            changeLines: [.error("gateway timeout")],
-            currentAddress: "https://k3f9q2m7xa.hostedbyme.app",
-            expires: "2027-01-01T00:00:00Z",
-            canChange: true
-        )
-        let randomPicker = WebAddressPicker(supervisor: replay.supervisor) { randomGateway }
+        let randomGateway = OSAllocatedUnfairLock(
+            initialState: SetupReplayGateway(
+                name: nil,
+                changeLines: [.error("gateway timeout")],
+                currentAddress: "https://k3f9q2m7xa.hostedbyme.app",
+                expires: "2027-01-01T00:00:00Z",
+                canChange: true
+            ))
+        let randomPicker = WebAddressPicker(supervisor: replay.supervisor) { randomGateway.withLock { $0 } }
         await randomPicker.read()
         #expect(randomPicker.isExpired && randomPicker.readyAddress == nil && randomPicker.canChange)
         await randomPicker.pick()
@@ -620,30 +623,32 @@ private final class SlowFirstWebAddressGateway: WebAddressGateway {
         await randomPicker.pick()
         #expect(randomPicker.phase == .later && randomPicker.isExpired && randomPicker.readyAddress == nil)
 
-        randomGateway.changeLines = [.waiting]
+        randomGateway.withLock { $0.changeLines = [.waiting] }
         randomPicker.phase = .picking
         randomPicker.pickOwn()
         randomPicker.name = "garden"
         await randomPicker.pick()
         #expect(randomPicker.phase == .waiting)
 
-        randomGateway.changeLines = [.refused(why: "name not free")]
+        randomGateway.withLock { $0.changeLines = [.refused(why: "name not free")] }
         randomPicker.phase = .picking
         randomPicker.pickOwn()
         randomPicker.name = "garden"
         await randomPicker.pick()
         #expect(randomPicker.phase == .picking && randomPicker.refused == "name not free")
 
-        randomGateway.changeLines = [.done(address: "https://garden.hostedbyme.app")]
+        randomGateway.withLock { $0.changeLines = [.done(address: "https://garden.hostedbyme.app")] }
         await randomPicker.pick()
         #expect(
             randomPicker.phase == .ready(address: "https://garden.hostedbyme.app")
                 && !randomPicker.isExpired && randomPicker.readyAddress == "https://garden.hostedbyme.app")
 
         // A fresh poll returning an expired cert after `.done` leaves `.ready`.
-        randomGateway.currentAddress = "https://garden.hostedbyme.app"
-        randomGateway.canChange = false
-        randomGateway.expires = "2027-01-01T00:00:00Z"
+        randomGateway.withLock {
+            $0.currentAddress = "https://garden.hostedbyme.app"
+            $0.canChange = false
+            $0.expires = "2027-01-01T00:00:00Z"
+        }
         await randomPicker.read()
         #expect(randomPicker.isExpired && randomPicker.readyAddress == nil && randomPicker.phase == .picking)
 
@@ -664,7 +669,7 @@ private final class SlowFirstWebAddressGateway: WebAddressGateway {
         try await eventually { slowGateway.reads == 1 }
         await racingPicker.read()
         gate.yield(expiredPayload)
-        await staleRead.value
+        _ = await staleRead.value
         #expect(
             racingPicker.phase == .ready(address: "https://sam-notes.hostedbyme.app")
                 && !racingPicker.isExpired && !racingPicker.isReading)

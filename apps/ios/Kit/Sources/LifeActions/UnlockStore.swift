@@ -306,7 +306,7 @@ public final class UnlockStore {
             return .failed("Still unlocking…")
         case .trouble(let found):
             trouble = found
-            device.feel(false)
+            device.feel(found == .alreadyOpen)
             return found == .alreadyOpen ? .alreadyOpen : .failed(found.title)
         case .allowTyping:
             gate = result.shows

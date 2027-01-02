@@ -385,7 +385,7 @@ class UnlockStore(
             is UnlockResult.Shows.Trouble -> {
                 updatePhase(Phase.Idle)
                 trouble = shows.trouble
-                feel(false)
+                feel(shows.trouble == UnlockTrouble.AlreadyOpen)
                 val why = shows.trouble.title(currentBiometry)
                 if (shows.trouble == UnlockTrouble.AlreadyOpen) {
                     onUnlocked()

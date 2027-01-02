@@ -144,7 +144,7 @@ public actor CoreBluetoothTransport: PendantTransport {
                     ?? central.retrieveConnectedPeripherals(withServices: [
                         serviceUUID, omiAudioServiceUUID, omiStorageUUID,
                     ])
-                    .first { $0.identifier == id }
+                    .first(where: { $0.identifier == id })
         else {
             // An id from another iPhone, or one iOS forgot: no connect can be pending, only a scan finds the pendant.
             // Answering "disconnected" made the machine connect again at once, forever.
