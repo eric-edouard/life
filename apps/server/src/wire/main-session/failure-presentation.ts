@@ -39,12 +39,15 @@ export const RUN_FAILURE = {
 /** What he sees when a restart cut the turn on his ask: never asked again on its own, its acts could run twice. */
 export const CUT_BY_RESTART = "Life restarted before it finished this.";
 
+/** A request from before the owner’s requests-only boundary. */
+const TOO_OLD = "That request was too old. Say it again if you still want it.";
+
 /** Every reason an ask refused for his voice ends with (`isVoiceRefusalAsk`): the intake stores one, the thread shows it. */
 export const VOICE_REFUSAL = {
   notRecognized:
     "Life didn’t recognize your voice. Say “Hey Life” to try again.",
   notSetUp: "Life didn’t know your voice yet, so it did nothing.",
-  tooOld: "That request was too old. Say it again if you still want it.",
+  tooOld: TOO_OLD,
   unchecked: "Life couldn’t check your voice. Say “Hey Life” to try again.",
 } as const;
 export type VoiceRefusal = (typeof VOICE_REFUSAL)[keyof typeof VOICE_REFUSAL];
