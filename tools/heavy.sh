@@ -5,7 +5,8 @@
 # First come, first served in that one queue (HEAVY_PRIORITY=1 and mac jump ahead; sorted numerically per dot-separated field).
 # A default or sim job starts whenever memory/swap are safe and no release build or landing is running (never gated on vm.loadavg,
 # which a booted iOS Simulator inflates to 300+).
-# Fast commands (bun check, bun lint, or bun test on 1-10 explicit test files) auto-route to light when HEAVY_LANE is unset;
+# Fast commands (bun check, bun lint, bun run lint:changed, or bun test on 1-10 explicit test files) auto-route to light when HEAVY_LANE is unset;
+# I/O-bound evals (bun scripts/evals/*) auto-route to eval;
 # plain `git push` serializes pushes separately (use HEAVY_LANE=land to land).
 # push leaves HEAVY_HELD unset so pre-push's `bun run check` still queues in default or light instead of bypassing the gate.
 # Never hold HEAVY_LANE=sim across LLM turns with sleep loops: it holds every heavy job. Wrap only the simulator command.
@@ -13,7 +14,8 @@
 # HEAVY_LANE=release: the phone install; starts at once and pauses queued default and sim jobs.
 # HEAVY_LANE=mac: a Life.app build: next in the queue, and never behind a phone build, which can hold `release` for an hour.
 # HEAVY_LANE=sim: iOS Simulator jobs (e2e:phone, e2e:demo, mock screenshots); queues like default, under its own lock name.
-# HEAVY_LANE=light: a job under a minute (one test file, one bun check, already-passed check); its own lane, one at a time.
+# HEAVY_LANE=light: a fast job (one test file, one bun check, lint:changed, already-passed check); up to 3 concurrent slots, memory-guarded.
+# HEAVY_LANE=eval: I/O-bound LLM/network evals (scripts/evals/*); up to 3 concurrent slots, memory-guarded, never blocks default.
 # The locks are shared by every session's builders, and by any repo on the Mac: run this script by its absolute path.
 # A job already inside a slot (HEAVY_HELD) runs at once: waiting would deadlock on its own parent's lock (28 Nov: a
 # build-and-swap wrapped in heavy.sh waited 35 minutes on the release lock it held, and every push queued behind it).
@@ -46,11 +48,12 @@ fi
 source "$(dirname "$0")/memory-guard.sh"
 D=${LIFE_TOOLS_STATE:-/private/tmp/life-tools}
 Q="$D/queue"; mkdir -p "$Q"
-# Fast commands auto-route to light when HEAVY_LANE is unset so 2-5 s checks never queue behind full checks.
+# Fast commands auto-route to light and I/O-bound evals auto-route to eval when HEAVY_LANE is unset.
 if [ -z "${HEAVY_LANE:-}" ]; then
   case "$*" in
     "git push"|"git push "*) HEAVY_LANE="push" ;;
-    "bun check"|"bun check "*|"bun lint"|"bun lint "*) HEAVY_LANE="light" ;;
+    "bun check"|"bun check "*|"bun lint"|"bun lint "*|"bun run lint:changed"|"bun run lint:changed "*|"bun lint:changed"|"bun lint:changed "*|"bun scripts/gates/changed-lint.ts"|"bun scripts/gates/changed-lint.ts "*) HEAVY_LANE="light" ;;
+    "bun scripts/evals/"*|"bun ./scripts/evals/"*|"bun run scripts/evals/"*|"bun run ./scripts/evals/"*) HEAVY_LANE="eval" ;;
     "bun test "*)
       files=0; ok=1; skip=0
       for a in "${@:3}"; do
@@ -65,15 +68,16 @@ if [ -z "${HEAVY_LANE:-}" ]; then
       [ "$ok" -eq 1 ] && [ "$files" -ge 1 ] && [ "$files" -le 10 ] && HEAVY_LANE="light" ;;
   esac
 fi
-# Swift and Xcode compile on every core, so they are never light; non-simulator swift test/build never uses sim.
+# Swift and Xcode compile on every core, so they are never light or eval; non-simulator swift test/build never uses sim.
 case "${HEAVY_LANE:-} $*" in
   "light swift "*|light*"swift test"*|light*"swift build"*|light*xcodebuild*|light*gradlew*) HEAVY_LANE="" ;;
+  "eval swift "*|eval*"swift test"*|eval*"swift build"*|eval*xcodebuild*|eval*gradlew*) HEAVY_LANE="" ;;
   "sim swift "*|sim*"swift test"*|sim*"swift build"*) HEAVY_LANE="" ;;
 esac
 # These lanes run beside the heavy job. Any other name queues for the one heavy slot, so a made-up lane never skips it.
 is_side_lane=0
 case "${HEAVY_LANE:-}" in
-  release|land|push|light) is_side_lane=1 ;;
+  release|land|push|light|eval) is_side_lane=1 ;;
   sim|mac) ;;
   *) HEAVY_LANE="" ;;
 esac
@@ -211,24 +215,44 @@ if [[ ${1:-} = --release-remote || ${1:-} = --release-local || ${1:-} = --releas
   exit 1
 fi
 if [ "$is_side_lane" -eq 1 ]; then
-  poll=$POLL; [ "$HEAVY_LANE" = "light" ] && [ -z "${LIFE_HEAVY_POLL:-}" ] && poll=1
+  poll=$POLL; { [ "$HEAVY_LANE" = "light" ] || [ "$HEAVY_LANE" = "eval" ]; } && [ -z "${LIFE_HEAVY_POLL:-}" ] && poll=1
+  lane_slots=("$D/check.lock.${HEAVY_LANE}")
+  use_mem_guard=0
+  case "$HEAVY_LANE" in
+    light|eval)
+      lane_slots+=("$D/check.lock.${HEAVY_LANE}.2" "$D/check.lock.${HEAVY_LANE}.3")
+      use_mem_guard=1
+      ;;
+  esac
   lw=""
   rp=""
   if [ "$HEAVY_LANE" = "land" ]; then
     lw="$D/land.waiting.$$"; : >"$lw"
-    trap 'rm -f "$lw" "$rp"' EXIT
   elif [ "$HEAVY_LANE" = "release" ] && [ "${HEAVY_PRIORITY:-0}" = "1" ]; then
     rp="$D/release.priority.$$"; : >"$rp"
-    trap 'rm -f "$lw" "$rp"' EXIT
   fi
+  trap 'rm -f "$lw" "$rp"; release_lock' EXIT
   until [ -n "$L" ]; do
     if [ "$HEAVY_LANE" = "release" ] && [ -z "$rp" ] && release_priority_waiting; then
       [ "$waited" -eq 0 ] && { waited=1; echo "[heavy] waiting (lane=release, yielding to priority release)" >&2; }
       sleep "$poll"
       continue
     fi
-    if take "$D/check.lock.${HEAVY_LANE}"; then
-      L="$D/check.lock.${HEAVY_LANE}"
+    if [ "$use_mem_guard" -eq 1 ]; then
+      read_memory_guard
+      if is_memory_blocked; then
+        [ "$waited" -eq 0 ] && { waited=1; echo "[heavy] waiting (lane=$HEAVY_LANE, guard=mem/swap)" >&2; }
+        sleep "$poll"
+        continue
+      fi
+    fi
+    for slot in "${lane_slots[@]}"; do
+      if take "$slot"; then
+        L="$slot"
+        break
+      fi
+    done
+    if [ -n "$L" ]; then
       if [ "$HEAVY_LANE" = "release" ] && [ -z "$rp" ] && release_priority_waiting; then
         release_lock
         L=""
@@ -237,12 +261,11 @@ if [ "$is_side_lane" -eq 1 ]; then
         continue
       fi
     else
-      [ "$waited" -eq 0 ] && { waited=1; echo "[heavy] waiting (lane=$HEAVY_LANE, holder=$(holder_info "$D/check.lock.${HEAVY_LANE}"))" >&2; }
+      [ "$waited" -eq 0 ] && { waited=1; echo "[heavy] waiting (lane=$HEAVY_LANE, holder=$(holder_info "${lane_slots[0]}"))" >&2; }
       sleep "$poll"
     fi
   done
   [ -n "$rp" ] && rm -f "$rp"
-  trap 'rm -f "$lw" "$rp"; release_lock' EXIT
   # A landing waits for any already-running default build (including legacy numbered slots during rollout) to drain so both don't peg 100% CPU and time out tests.
   if [ "$HEAVY_LANE" = "land" ]; then
     for d in "$D/check.lock" "${legacy_slots[@]}"; do
