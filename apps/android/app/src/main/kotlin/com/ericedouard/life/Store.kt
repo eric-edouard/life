@@ -98,6 +98,7 @@ import com.ericedouard.life.press.ButtonReport
 import com.ericedouard.life.press.PressCoordinator
 import com.ericedouard.life.press.PressMode
 import com.ericedouard.life.pendant.RecordingState
+import com.ericedouard.life.pendant.SyncService
 import com.ericedouard.life.pendant.SystemPendantNotices
 import com.ericedouard.life.pendant.UploadWorker
 import com.ericedouard.life.push.AndroidLiveNotificationSink
@@ -1363,6 +1364,7 @@ class Store(private val context: Context) {
                 override val hasPendant get() = pendant.chosen.value != null
                 override val kind get() = pendant.kind
                 override val isSyncOn get() = pendant.isSyncOn
+                override val isAllowed get() = SyncService.maySyncPendant(context)
                 override val status get() = pendant.status
                 override fun askRecording(toRecord: Boolean) {
                     pendant.recordingAsked.trySend(toRecord)

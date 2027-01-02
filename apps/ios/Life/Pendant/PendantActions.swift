@@ -11,9 +11,12 @@ struct PendantActions {
     var sync: SyncStore?
 
     /// What came of it: the condition it was for gone ("Reconnected", "Synced"), or still there. Opening iOS Settings
-    /// has no answer here: the row changes when he comes back.
-    func recover(_ recovery: Recovery) async -> RowState {
+    /// or iOS's Bluetooth question has no answer here: the page changes with what he chose.
+    func recover(_ recovery: CaptureCondition.Recovery) async -> RowState {
         switch recovery {
+        case .allowBluetooth:
+            await capture.askBluetooth()
+            return .known
         case .openSettings:
             openAppSettings()
             return .known

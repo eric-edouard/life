@@ -55,6 +55,38 @@ private func evaluate(
         #expect(evaluate(.bluetoothOff) == [.bluetoothOff])
     }
 
+    /// Life's page in iOS Settings holds only Life's own switches: it mends a refusal and nothing else.
+    @Test func onlyARefusalOpensLifesSettings() {
+        func recovery(_ permission: CaptureContext.BluetoothPermission) -> CaptureCondition.Recovery? {
+            evaluate(.unauthorized, context: { $0.bluetoothPermission = permission }).first?.recovery
+        }
+        #expect(recovery(.denied) == .openSettings)
+        #expect(recovery(.restricted) == nil)
+        #expect(CaptureCondition.bluetoothOff.recovery == nil)
+        #expect(CaptureCondition.phoneStorageLow(freeBytes: 100).recovery == nil)
+        #expect(CaptureCondition.bluetoothPermissionNotDetermined.recovery == .allowBluetooth)
+    }
+
+    @Test func aPhoneWithNoPendantIsOfferedPairingBeforeBluetoothIsAsked() {
+        let unpaired = evaluate(
+            .idle,
+            context: {
+                $0.hasKnownPendant = false
+                $0.bluetoothPermission = .notDetermined
+            })
+        #expect(unpaired == [.neverConfigured])
+    }
+
+    @Test func siriNamesOnlyWhatTheIPhoneKnows() {
+        let reasons = [
+            CaptureCondition.bluetoothOff, .bluetoothDenied, .bluetoothRestricted, .bluetoothPermissionNotDetermined,
+            .neverConfigured,
+        ].map(\.phoneSideReason)
+        #expect(!reasons.contains(nil) && Set(reasons).count == reasons.count)
+        #expect(CaptureCondition.outOfReach(lastContact: now).phoneSideReason == nil)
+        #expect(CaptureCondition.busyElsewhere.phoneSideReason == nil)
+    }
+
     @Test func scanningIsNeverConfiguredThenNotFound() {
         let fresh = evaluate(.scanning, { $0.lastContact = nil }, context: { $0.hasKnownPendant = false })
         #expect(fresh == [.neverConfigured])

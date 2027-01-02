@@ -38,7 +38,8 @@ struct PendantSyncSheet: View {
         // What screens read never says "caught up": the store keeps when it did.
         if phase == .idle, let caughtUp = capture.lastCaughtUp { phase = .caughtUp(at: caughtUp) }
         return .init(
-            connection: shown.connection, sync: phase, isFull: capture.isPendantFull, isRoomKnown: shown.storage != nil)
+            connection: shown.connection, sync: phase, isFull: capture.isPendantFull, isRoomKnown: shown.storage != nil,
+            isBluetoothRestricted: capture.isBluetoothRestricted)
     }
 
     private var left: Duration? {
@@ -67,6 +68,8 @@ struct PendantSyncSheet: View {
         switch sync.stage {
         case .done: close()
         case .notAllowed: openAppSettings()
+        // No button: nothing here can allow it.
+        case .restricted: break
         case .looking, .running, .stopped, .phoneRefused, .notFound, .bluetoothOff, .noAnswer: ask()
         }
     }
@@ -116,7 +119,7 @@ struct PendantSyncLook: View {
 
     private var light: PendantLight.Colour? {
         switch stage {
-        case .bluetoothOff, .notAllowed, .notFound: nil
+        case .bluetoothOff, .notAllowed, .restricted, .notFound: nil
         case .done: kind == .omi ? .blue : .white
         case .looking, .running, .stopped, .phoneRefused, .noAnswer: .red
         }

@@ -14,11 +14,11 @@ public enum PendantPairing: Hashable, Sendable {
     /// `found`: the pendant really heard or linked with (`CaptureStatus.foundPendant`).
     public static func of(
         connection: ConnectionState, found: UUID?, hasCaughtUp: Bool, hasGivenUp: Bool, kind: DeviceKind? = nil,
-        firmwareRevision: String? = nil, modelNumber: String? = nil
+        firmwareRevision: String? = nil, modelNumber: String? = nil, isBluetoothRestricted: Bool = false
     ) -> PendantPairing {
         if let failure = Failure.of(
             connection: connection, found: found, hasCaughtUp: hasCaughtUp, hasGivenUp: hasGivenUp, kind: kind,
-            firmwareRevision: firmwareRevision)
+            firmwareRevision: firmwareRevision, isBluetoothRestricted: isBluetoothRestricted)
         {
             return .failed(
                 failure == .firmwareTooOld ? firmwareTooOld(firmwareRevision, model: modelNumber) : failure.words)
@@ -48,6 +48,8 @@ public enum PendantPairing: Hashable, Sendable {
     public enum Failure: String, Sendable {
         case bluetoothOff = "bluetooth_off"
         case bluetoothUnauthorized = "bluetooth_unauthorized"
+        /// Screen Time or a profile blocks it: Life's page in Settings can't allow it.
+        case bluetoothRestricted = "bluetooth_restricted"
         case bluetoothUnsupported = "bluetooth_unsupported"
         case scanTimedOut = "scan_timed_out"
         case nothingAnswered = "nothing_answered"
@@ -59,7 +61,9 @@ public enum PendantPairing: Hashable, Sendable {
         public var missedScan: Bool { self == .scanTimedOut || self == .nothingAnswered }
 
         /// A phone-side Bluetooth blocker: no scan ran and Settings may be needed.
-        public var needsBluetoothSettings: Bool { self == .bluetoothOff || self == .bluetoothUnauthorized }
+        public var needsBluetoothSettings: Bool {
+            self == .bluetoothOff || self == .bluetoothUnauthorized || self == .bluetoothRestricted
+        }
 
         public func setupHelp(for kind: DeviceKind) -> String? {
             guard missedScan, kind == .omi else { return nil }
@@ -71,11 +75,11 @@ public enum PendantPairing: Hashable, Sendable {
 
         public static func of(
             connection: ConnectionState, found: UUID?, hasCaughtUp: Bool, hasGivenUp: Bool, kind: DeviceKind? = nil,
-            firmwareRevision: String? = nil
+            firmwareRevision: String? = nil, isBluetoothRestricted: Bool = false
         ) -> Failure? {
             switch connection {
             case .bluetoothOff: return .bluetoothOff
-            case .unauthorized: return .bluetoothUnauthorized
+            case .unauthorized: return isBluetoothRestricted ? .bluetoothRestricted : .bluetoothUnauthorized
             case .unsupported: return .bluetoothUnsupported
             case .scanTimedOut: return .scanTimedOut
             case .choosing: return nil
@@ -103,6 +107,9 @@ public enum PendantPairing: Hashable, Sendable {
                 "On this iPhone, open Settings › Bluetooth and turn it on. Come back to Life to pair here."
             case .bluetoothUnauthorized:
                 "Allow Bluetooth for Life. Tap Open Settings, turn on Bluetooth for Life, then come back."
+            case .bluetoothRestricted:
+                "This iPhone restricts Bluetooth for apps. Check Settings › Screen Time › "
+                    + "Content & Privacy Restrictions, or ask whoever manages this iPhone."
             case .bluetoothUnsupported: "This iPhone can’t connect to a pendant."
             case .scanTimedOut: "No pendant found"
             case .nothingAnswered: PendantPairing.nothingAnswered

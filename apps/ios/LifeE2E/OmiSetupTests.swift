@@ -42,6 +42,8 @@ import XCTest
     func testBluetoothOffVsDeniedGuidance() {
         launch("H1", open: "life://open?screen=pendant", extraArguments: ["-fakePendant", "bluetoothOff"])
         appears(element("pendant.sheet"), "the Pendant sheet")
+        appears(text("Turn on Bluetooth in Settings"), "where Bluetooth is turned on")
+        XCTAssertFalse(element("pendant.recover.openSettings").exists, "Life's settings can't turn Bluetooth on")
         tapPendantRow("pendant.change")
         tap("pendant.replace")
         let replaceNow = app.buttons["Replace now"]
