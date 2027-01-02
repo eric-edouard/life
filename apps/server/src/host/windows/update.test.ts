@@ -504,8 +504,8 @@ test("applyUpdate asks Update.exe to wait on its parent (--wait, never --waitPid
 });
 
 test("the supervisor outlives a slow Update.exe start, and exits before Update.exe or the recovery script stops waiting", () => {
-  // A busy PC took 5 s from acceptance to Update.exe opening its parent; both waits on the supervisor end at 60 s.
-  expect(HANDOFF_GRACE_MS).toBeGreaterThan(5000);
+  // A busy Windows runner took ~17 s from hand-off to Update.exe opening its parent; both waits on the supervisor end at 60 s.
+  expect(HANDOFF_GRACE_MS).toBeGreaterThan(17_000);
   expect(HANDOFF_GRACE_MS).toBeLessThan(30_000);
 });
 
