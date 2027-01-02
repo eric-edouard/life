@@ -170,6 +170,19 @@ private func snapshot(_ phase: String, _ current: String = "1.0.0", deferred: Bo
     #expect(updates.phone == nil)
 }
 
+@MainActor @Test func onlyASwitchReadAsOffExplainsAMissingCheck() async throws {
+    let paired = PairedLife(origin: testURL("https://example.invalid"), generation: 1)
+    let updates = HostUpdates()
+    _ = await updates.refresh(paired) { _, _ in .inactive() }
+    #expect(updates.isStoppedBySwitch(areChecksOn: false))
+    #expect(!updates.isStoppedBySwitch(areChecksOn: true))
+    #expect(!updates.isStoppedBySwitch(areChecksOn: nil))
+    // An update this phone needs is still said, whatever the switch.
+    let needsPhone = PhoneVersionFit(range: "2-2", pilot: nil, installed: nil)
+    _ = await updates.refresh(paired) { _, _ in .inactive(needsPhone) }
+    #expect(!updates.isStoppedBySwitch(areChecksOn: false))
+}
+
 @Test func twoDevicesUpdateTheComputerFirstUnlessItAlreadyNeedsANewerPhone() {
     func order(hostRange: String) -> UpdateCoordination {
         UpdateCoordination.resolve(

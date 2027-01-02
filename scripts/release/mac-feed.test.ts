@@ -3,6 +3,7 @@ import { readdir, readFile, utimes } from "node:fs/promises";
 import { join } from "node:path";
 
 import { DAY, HOUR, MIN } from "@life/server/src/core/clock";
+import { takeHostUpdateCheck } from "@life/server/src/host/updates/host-update-status";
 
 import { madeUpWindow } from "../packaging/app-window-fixture";
 import type { WindowFaults } from "../packaging/app-window-fixture";
@@ -428,7 +429,17 @@ describe("mac-feed from a build to an offer", () => {
   it("offers a good build with its own stored shape, and keeps the archive offered before", async () => {
     await withScratchDir("mac-feed-test-", async (root) => {
       const { feed, files, offered, state } = await madeUpFeed(root, {});
+      await Bun.write(
+        join(feed.updateDir, "status.json"),
+        JSON.stringify({
+          at: feed.now(),
+          current: state.installed,
+          phase: "current",
+          platform: "mac",
+        })
+      );
       expect(await feedStep(feed, COMMIT)).toEqual({ said: "OFFERED 1.6.1" });
+      expect(takeHostUpdateCheck(feed.updateDir, feed.now())).toBe(true);
       const now = await offered();
       expect(now).toContain("<sparkle:version>1.6.1</sparkle:version>");
       expect(now).toContain(
@@ -442,6 +453,7 @@ describe("mac-feed from a build to an offer", () => {
         "appcast.xml",
       ]);
       expect(await feedStep(feed, COMMIT)).toEqual({ said: "" });
+      expect(takeHostUpdateCheck(feed.updateDir, feed.now())).toBe(false);
 
       // A public release that changed nothing on the Mac carries the older app: what is offered stays.
       state.published = appcastOf("1.6.0", "carried");

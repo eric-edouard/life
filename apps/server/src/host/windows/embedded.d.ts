@@ -272,6 +272,27 @@ declare module "*/setup-address.js" {
   export default path;
 }
 
+declare module "*/setup-computer-screen.js" {
+  export function createComputerScreen(ctx: {
+    busy: (label: string, run: () => Promise<void>) => Promise<void>;
+    command: (
+      args: string[]
+    ) => Promise<{ code: number; error?: string; out: string }>;
+    draw: () => void;
+    finish: () => void;
+    go: (by: number) => void;
+    json: (out: string) => unknown;
+    refresh: () => Promise<void>;
+    writeSetting: (key: string, value: unknown) => Promise<boolean>;
+  }): {
+    answered: () => Promise<void>;
+    answers: () => { go: string; skip: string | null };
+    page: () => string;
+  };
+  const path: string;
+  export default path;
+}
+
 declare module "*/setup-whatsapp.js" {
   const path: string;
   export default path;

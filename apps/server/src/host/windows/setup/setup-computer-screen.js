@@ -167,7 +167,7 @@ const page = () => {
 export function createComputerScreen(ctx) {
   const { busy, command, draw, finish, go, json, refresh, writeSetting } = ctx;
 
-  /** What Windows allows and can read now; a failed read keeps the last one. */
+  /** What Windows allows and can read now; a failed read keeps the access last seen, never a language called missing. */
   async function read() {
     const { code, out } = await command(["computer-screen", "status"]);
     if (code === 0) {
@@ -187,6 +187,9 @@ export function createComputerScreen(ctx) {
             ? said.language
             : "your language"
           : "";
+    } else if (S.screenAdding === "") {
+      // An older answer proves nothing now. While he is adding the language, what was missing stands.
+      S.screenUnread = "";
     }
   }
 
@@ -235,12 +238,9 @@ export function createComputerScreen(ctx) {
       code === 0 &&
       /** @type {{ status?: string }} */ (json(out)).status ===
         "opened-settings";
-    S.screenAdding = code === 0 ? (isOpened ? "settings" : "") : "failed";
+    // Added still reads "adding" until a check finds it, so a failed check keeps it and Continue never asks Windows again.
+    S.screenAdding = code === 0 ? (isOpened ? "settings" : "adding") : "failed";
     await readUnread();
-    // Added, and Windows still says no: it counts only at its next look.
-    if (S.screenUnread !== "" && S.screenAdding === "") {
-      S.screenAdding = "adding";
-    }
     draw();
   }
 

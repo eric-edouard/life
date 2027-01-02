@@ -70,8 +70,17 @@ test("only a current main-session quote can ask for one native check, never a de
     expect(readdirSync(dir).sort()).toEqual(["check.json", "status.json"]);
     expect(takeHostUpdateCheck()).toBe(true);
     expect(takeHostUpdateCheck()).toBe(false);
-    expect(requestHostUpdate(dir, now, false)).toHaveProperty("error");
-    expect(requestHostUpdate(dir, now + MIN, true)).toHaveProperty("error");
+    // Off names its switch; unread blames none. Neither leaves a check behind.
+    expect(requestHostUpdate(dir, now, "disabled").error).toContain(
+      "turn update checks on"
+    );
+    const unread = requestHostUpdate(dir, now, "unknown").error;
+    expect(unread).toContain("couldn't read");
+    expect(unread).not.toContain("turn update checks on");
+    expect(takeHostUpdateCheck()).toBe(false);
+    expect(requestHostUpdate(dir, now + MIN, "enabled")).toHaveProperty(
+      "error"
+    );
     for (const phase of [
       "downloading",
       "waiting",
@@ -80,7 +89,7 @@ test("only a current main-session quote can ask for one native check, never a de
       "manual",
     ]) {
       writeJson(status, { ...current, phase });
-      expect(requestHostUpdate(dir, now, true)).toHaveProperty("error");
+      expect(requestHostUpdate(dir, now, "enabled")).toHaveProperty("error");
     }
     expect(takeHostUpdateCheck()).toBe(false);
     const offered = { offerId: crypto.randomUUID(), target: "1.2.4" };
@@ -92,7 +101,9 @@ test("only a current main-session quote can ask for one native check, never a de
       ["rolledBack", "computer", { platform: "mac" }],
     ] as const) {
       writeJson(status, { ...current, ...offer, phase });
-      expect(requestHostUpdate(dir, now, true)).toMatchObject({ confirmOn });
+      expect(requestHostUpdate(dir, now, "enabled")).toMatchObject({
+        confirmOn,
+      });
     }
     expect(takeHostUpdateCheck()).toBe(true);
     for (const value of [now - MIN, now + 1, { at: now, action: "update" }]) {
