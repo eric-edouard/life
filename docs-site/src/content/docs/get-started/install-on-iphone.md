@@ -17,7 +17,7 @@ Install the app through Apple's TestFlight, then scan the QR code on your comput
 
 1. Install TestFlight from the App Store.
 2. Open your invite link and install Life.
-3. On your computer, choose **Pair an app** in Life's menu. Setup also shows the QR code at its last step.
+3. On your computer, choose **Pair an app** in Life's menu. Setup also shows this QR code.
 4. Open Life on your iPhone and scan the code within 5 minutes.
 
 The iPhone then connects to your computer over an encrypted link. Life also tries to register a web address for your computer. If Apple's check of the app fails, Life waits about a day before it tries again. The app works without it.

@@ -36,6 +36,8 @@ code:
   - apps/server/src/host/platform/project-tools.ts
   - scripts/packaging/project-tools/package.json
   - apps/server/src/agent-service/peer-inbox.ts
+  - apps/server/src/agent-service/computer-now.ts
+  - prompts/host-access.v*.md
 ---
 
 Runs agent work in separate turns. Between turns no model runs; code waits for an event, a date or the owner.

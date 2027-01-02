@@ -56,7 +56,7 @@ If syncing stalls, open **Settings**, **Pendant** and tap **Sync now**. Check th
 ## Privacy and security
 
 - Reads: Ambient audio from the pendant, Bluetooth status and battery level.
-- Stored: Buffered audio stays on your phone (encrypted until first unlock on iPhone; readable in app storage on Android) until uploaded, then stays on your computer unencrypted by Life.
+- Stored: Buffered audio stays on your phone (encrypted until first unlock on iPhone; readable in app storage on Android) until uploaded, then stays on your computer. See [Storage and encryption](../privacy-and-security/storage-and-encryption.md).
 - Leaves your computer: Uploads go over the encrypted link to your computer. Removing a phone in **Settings**, **Security**, **Connected apps** ends its access, recordings included.
 - Who approves: You grant Bluetooth permission and pair the pendant on your phone.
 - Turn it off: Pause recording. On Android, **Forget this pendant** under **Change phone or pendant** on the **Pendant** page also disconnects it. If you have no pendant, tap **I don’t use one** during pairing on iPhone.

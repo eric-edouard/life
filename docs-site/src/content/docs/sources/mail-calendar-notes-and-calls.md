@@ -44,7 +44,7 @@ You need your own Google client only when:
 ## Privacy and security
 
 - Reads: Enabled mail, notes, call logs, calendar events and contacts. Locked Apple Notes are skipped.
-- Stored: Gmail, Apple Notes versions and call logs archive on your computer, not encrypted by Life. Google tokens stay in a local keyring on your computer, never with Life's maker.
+- Stored: Gmail, Apple Notes versions and call logs archive on your computer. Google tokens stay in a local keyring on your computer, never with Life's maker. See [Storage and encryption](../privacy-and-security/storage-and-encryption.md).
 - Leaves your computer: Google requests go directly from your computer to Google. Selected text goes to your AI provider.
 - Who approves: You grant **Full Disk Access** on Mac and sign in to Google in your browser.
 - Turn it off: Turn off sources in **Settings**, **Privacy**, **Data sources**, revoke **Full Disk Access** or remove an account in **Google accounts**.

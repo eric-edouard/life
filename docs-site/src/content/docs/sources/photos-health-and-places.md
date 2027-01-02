@@ -37,7 +37,7 @@ Life reads photo metadata and writes photo descriptions locally on a Mac, syncs 
 ## Privacy and security
 
 - Reads: Photo metadata and local descriptions, sleep and workout records, and GPS fixes (plus iOS visits).
-- Stored: Descriptions, health records and location history stay on your computer, not encrypted by Life. Pending uploads stay in phone app storage.
+- Stored: Descriptions, health records and location history stay on your computer. Pending uploads stay in phone app storage. See [Storage and encryption](../privacy-and-security/storage-and-encryption.md).
 - Leaves your computer: Raw photos stay on your Mac; a second Mac sends only metadata and text descriptions over an encrypted link. On iPhone, coordinates go to Apple Maps for place names. Your AI provider receives text summaries for answers.
 - Who approves: You grant **Full Disk Access** on Mac for Photos, and Apple Health, Health Connect and Location permissions on your phone.
 - Turn it off: Turn off sources in **Settings**, **Privacy**, **Data sources**, or remove OS permissions.

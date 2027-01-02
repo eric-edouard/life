@@ -5,6 +5,7 @@ code:
   - apps/server/src/core/gog.ts
   - apps/server/src/host/bridges/bridge-check.ts
   - apps/server/src/host/bridges/bridges.ts
+  - apps/server/src/host/bridges/linking-code-taken.ts
   - apps/server/src/host/bridges/network-sign-in.ts
   - apps/server/src/host/health/networks-to-sign-in.ts
   - apps/server/src/host/http/event-poll.ts
@@ -93,7 +94,7 @@ iMessage and Apple Mail are Mac-only. Messages deleted before reaching the compu
 
    A paired iPhone or Android phone can add a new network or repeat sign-in over the private link to the computer.
 
-   The answers go only to the bridge and are not stored by Life. LINE is the exception: Life keeps its email and password in a private file, to sign in again. A new WhatsApp link also asks for some history: at most 50 chats with 200 messages each.
+   The answers go only to the bridge and are not stored by Life. LINE is the exception: Life keeps its email and password in a private file, to sign in again. A new WhatsApp link also asks for some history: at most 50 chats with 200 messages each. If WhatsApp accepts a phone linking code but does not finish within 1 minute, Life detects it from the bridge log and offers the QR code instead.
 
 - **Instant arrival signal** (Computer): Watches the local Matrix server and signals the archive to copy that network immediately instead of waiting 5 seconds.
 

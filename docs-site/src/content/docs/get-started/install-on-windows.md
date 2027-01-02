@@ -31,7 +31,7 @@ iMessage, Apple Notes, unlocking the computer from a phone and running commands 
 ## Privacy and security
 
 - Reads: The sources you connect.
-- Stored: On your PC, not encrypted by Life. See [Storage and encryption](../privacy-and-security/storage-and-encryption.md).
+- Stored: On your PC. Life encrypts its folder with Windows EFS on supported editions once backups are verified and your recovery key is saved. See [Storage and encryption](../privacy-and-security/storage-and-encryption.md).
 - Leaves your computer: Your AI provider receives the text and files it needs to work. See [What leaves your computer](../privacy-and-security/what-leaves-your-computer.md).
 - Who approves: You run the installer and finish setup on the PC.
 - Turn it off: Quit Life from the system tray, or uninstall it in Windows Settings.

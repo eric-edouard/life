@@ -18,7 +18,7 @@ Pair an iPhone or Android phone by scanning a 5-minute QR code on your computer.
 
 ## Pair a phone
 
-1. On your computer, open Life's menu and choose **Pair an app**. Setup also shows this QR code on its last step.
+1. On your computer, open Life's menu and choose **Pair an app**. Setup also shows this QR code.
 2. Open Life on your phone and scan the code within 5 minutes.
 3. Wait for pairing to finish over the encrypted private link.
 

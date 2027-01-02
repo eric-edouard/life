@@ -47,7 +47,7 @@ While your phone plays a clip out loud, Life marks that time, so the pendant's c
 ## Privacy and security
 
 - Reads: Speech captured by your pendant while recording is on.
-- Stored: Recordings and transcripts stay on your computer, not encrypted by Life. See [Storage and encryption](../privacy-and-security/storage-and-encryption.md).
+- Stored: Recordings and transcripts stay on your computer. See [Storage and encryption](../privacy-and-security/storage-and-encryption.md).
 - Leaves your computer: Playback streams to your paired phone over the encrypted link. Transcription stays on your computer unless you turn on cloud transcription.
 - Who approves: You control pause and resume on your phone or pendant.
 - Turn it off: Pause recording on the pendant or on its status screen in Life, or unpair the pendant.

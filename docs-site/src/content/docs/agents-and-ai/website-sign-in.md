@@ -3,9 +3,13 @@ title: Website sign-in
 description: Signing an agent in to an HTTPS website through a temporary browser without exposing your password or two-factor code.
 code:
   - apps/server/src/host/site-sign-in/*.ts
+  - apps/server/src/host/platform/captcha.ts
   - apps/server/src/host/http/sign-in-routes.ts
   - apps/server/src/agent-service/registered-agent-tools/signed-in-site-read.ts
   - apps/ios/Life/Items/SignInForm.swift
+  - apps/ios/Life/Items/CaptchaPicture.swift
+  - apps/ios/Life/Items/CaptchaStep.swift
+  - prompts/ask-captcha-page.v*.md
   - apps/ios/Kit/Sources/MacLink/LoginImport.swift
   - apps/ios/Life/LoginImport/**
   - apps/ios/LoginImport/**
@@ -20,8 +24,10 @@ When an agent needs a signed-in website, it first uses access it already has on 
 1. An agent requests sign-in for one HTTPS site.
 2. In your phone or Mac app, fill the form, pick a login saved in **Your Vault**, or pick a matching 1Password item. With no login for that site, tap **Bring it from your password app**.
 3. Life opens the browser in a fresh temporary profile, verifies the site's HTTPS address, and fills your credentials directly.
-4. If the site asks for a two-factor code, Life asks you and enters it the same way.
+4. If the site asks for a two-factor code or shows a CAPTCHA, Life asks you on the same card. For a CAPTCHA, your phone or Mac app shows a picture of the puzzle and sends each press back to the browser; no agent or AI model sees it.
 5. Once signed in, the agent can read pages on that site, or click and type if you approved an interactive card. The session closes after up to 30 minutes, or sooner if you tap Undo, unless you chose to stay signed in.
+
+If an agent reading a public website hits a CAPTCHA, it asks you on a CAPTCHA card (valid up to 30 minutes) and cannot use that browser until you solve or skip it.
 
 Declining a card blocks further sign-in cards for that site on that task.
 
@@ -54,7 +60,7 @@ Life takes website logins on HTTPS sites, up to 2,000 at a time. It also takes p
 
 - Reads: The card's URL, credentials or code you submit, and same-site pages the agent reads.
 - Stored: Passwords are not saved on your computer, and the temporary browser profile is deleted on close. If you stay signed in, the site's cookies stay on your computer, outside Life's backups and Time Machine. A 1Password token stays on your computer outside backups. Saved logins and payment cards stay on your phone. See [Storage and encryption](../privacy-and-security/storage-and-encryption.md).
-- Leaves your computer: Life enters your credentials only on the site named on the card. If 1Password is connected, your computer contacts 1Password for that vault.
+- Leaves your computer: Life enters your credentials only on the site named on the card. If a sign-in or public page shows a CAPTCHA, the browser contacts Google reCAPTCHA, hCaptcha or Cloudflare Turnstile with your IP address, browser details, page address and presses (never your password). If 1Password is connected, your computer contacts 1Password for that vault.
 - Who approves: You, in the Life app. Connected assistants cannot approve website sign-in.
 - Turn it off: Decline a card, tap Undo to close the browser, sign out of a kept session, or remove logins and disconnect 1Password in **Settings**, **Security**, **Your Vault**.
 - Limits: The browser cannot open other sites, but the site's own scripts can still send information to other services in the background. Sign in only on sites you trust. Malware running as your user can access host processes and the cookies of a kept session.
