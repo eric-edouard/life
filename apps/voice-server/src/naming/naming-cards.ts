@@ -464,17 +464,11 @@ export function samePersonCards(
 
 export const cardPriority = (a: NamingCard, b: NamingCard) =>
   Number(
-    b.clips.some(
-      (c) =>
-        (c.audio !== null && c.audio.length > 0) ||
-        (c.at !== null && c.at.length > 0)
-    )
+    b.clips.some((c) => c.audio !== null || (c.at !== null && c.at.length > 0))
   ) -
     Number(
       a.clips.some(
-        (c) =>
-          (c.audio !== null && c.audio.length > 0) ||
-          (c.at !== null && c.at.length > 0)
+        (c) => c.audio !== null || (c.at !== null && c.at.length > 0)
       )
     ) ||
   Number(b.likely.length > 0) - Number(a.likely.length > 0) ||
