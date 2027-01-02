@@ -83,7 +83,7 @@ const fakeWindows = () => {
     });
     return [...steps];
   };
-  return { encrypted, inUse, start };
+  return { encrypted, inUse, ops, start };
 };
 
 test("encrypt-new-install: the certificate is copied under the recovery key before the folder is encrypted", () => {
