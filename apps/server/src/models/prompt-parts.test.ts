@@ -347,7 +347,7 @@ it("an agent service brief starts with who {{owner}} is and names him, filled", 
   expect(brief).not.toContain("{{");
 });
 
-it("main-session.v48 weighs quick vs hand-on, keeps one-owner staffing invisible, and keeps authority and Matter contracts", () => {
+it("main-session.v48 settles what is quick, hands on what takes digging or is to be made, and keeps authority and Matter contracts", () => {
   const brief = briefText("main-session.v48", [], {
     answerFirst: "",
     blockGuide: "",
@@ -355,10 +355,11 @@ it("main-session.v48 weighs quick vs hand-on, keeps one-owner staffing invisible
     developerContact: "",
     recipientRule: "",
   });
-  expect(brief).toContain("Finish what is quick");
-  expect(brief).toContain("hand on what would keep");
-  expect(brief).not.toContain("is a worker's, the small and urgent ones too");
-  expect(brief).toContain("Keep internal staffing invisible");
+  expect(brief).toContain("settle what you can settle quickly");
+  expect(brief).toContain("hand on what takes digging");
+  expect(brief).toContain("is a worker's, the small and urgent ones too");
+  expect(brief).toContain("a project's owner when the project has one");
+  expect(brief).toContain("Keep staffing out of what");
   expect(brief).toContain("wants to see it first");
   expect(brief).toContain("`to` its `assignment`");
   expect(brief).toContain("`sendNow`");
