@@ -386,7 +386,13 @@ const stateNow = () =>
     refresh: Record<string, { client: string }>;
     clients: Record<
       string,
-      { name?: string; phone?: true; phoneIds?: string[]; redirects?: string[] }
+      {
+        awaitsRecoveryKey?: true;
+        name?: string;
+        phone?: true;
+        phoneIds?: string[];
+        redirects?: string[];
+      }
     >;
     pairing?: { prover?: string; tries: number };
     phoneIds?: string[];

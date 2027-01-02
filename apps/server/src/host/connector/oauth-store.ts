@@ -520,10 +520,10 @@ export function mayAskForRecoveryKey(clientId: string): boolean {
 /** This phone keeps the key: its pairing is told it no more. */
 export const recordRecoveryKeyKept = (clientId: string) =>
   updateOAuthState((s) => {
-    const { awaitsRecoveryKey, ...client } = s.clients[clientId] ?? {};
-    return awaitsRecoveryKey === undefined
-      ? s
-      : ({ ...s, clients: { ...s.clients, [clientId]: client } } as Stored);
+    const found = s.clients[clientId];
+    if (found?.awaitsRecoveryKey === undefined) return s;
+    const { awaitsRecoveryKey: _, ...client } = found;
+    return { ...s, clients: { ...s.clients, [clientId]: client } };
   });
 
 /** A satellite collector client is authorized only by the single-use satellite pairing proof (never phone or agent). */
