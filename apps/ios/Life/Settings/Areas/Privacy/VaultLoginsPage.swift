@@ -7,7 +7,7 @@ import SwiftUI
 /// Saved logins on this device: locked plates with exact row geometry unlock in place on Face ID, with instant search
 /// over pre-folded strings, lazy rendering for 300+ logins, and height-holding deletes.
 struct VaultLoginsPage: View {
-    private struct PreparedLogin: Identifiable {
+    nonisolated private struct PreparedLogin: Identifiable, Sendable {
         let login: SavedLogin
         let folded: String
         var id: String { login.id }
@@ -22,8 +22,9 @@ struct VaultLoginsPage: View {
 
     @State private var method = InlineFaceID.Method.passcode
     @State private var prepared: [PreparedLogin]?
-    @State private var isOpen = false
-    @State private var isUnlocking = false
+    @State private var visit = VaultLoginVisit()
+    private var isOpen: Bool { visit.opened != nil }
+    private var isUnlocking: Bool { visit.checking != nil }
     @State private var showBusySpinner = false
     @State private var query = ""
     @State private var deletedIDs: Set<String> = []
@@ -33,6 +34,8 @@ struct VaultLoginsPage: View {
     @FocusState private var isSearchFocused: Bool
     @AccessibilityFocusState private var focusedRowID: String?
 
+    @ScaledMetric(relativeTo: .body) private var plateHeight: CGFloat = 36
+    @ScaledMetric(relativeTo: .body) private var barHeight: CGFloat = 10
     private static let plateBarWidths: [CGFloat] = [0.56, 0.38, 0.50, 0.44]
 
     private var lockedCount: Int {
@@ -83,6 +86,8 @@ struct VaultLoginsPage: View {
         }
         .privacySensitive()
         .opacity(scenePhase == .active ? 1 : 0)
+        .accessibilityHidden(scenePhase != .active)
+        .animation(nil, value: scenePhase)
         .background {
             // Command F focuses login search when open on Mac / hardware keyboard.
             if isOpen, lockedCount > 8 {
@@ -91,22 +96,19 @@ struct VaultLoginsPage: View {
                     .hidden()
             }
         }
-        .task {
-            method = await LifeStore.ownerCheckMethod()
-            await summary.refreshLocal()
+        .task { method = await LifeStore.ownerCheckMethod() }
+        .task(id: scenePhase == .active ? settingsActions.vaultAdditions : nil) {
+            if scenePhase == .active { await refreshAfterMutation() }
         }
+        .task(id: visit.checking) {
+            if let attempt = visit.checking { await unlock(attempt) }
+        }
+        .task(id: visit.checking) { await showBusyIfWaiting() }
         .onChange(of: scenePhase) { _, next in
-            if next == .background {
-                lockImmediately()
-            } else if next == .active {
-                Task { await summary.refreshLocal() }
-            }
+            if next == .background { lockImmediately() }
         }
         .onChange(of: settingsActions.pairedLife) { _, _ in
             lockImmediately()
-        }
-        .onChange(of: settingsActions.vaultAdditions) {
-            Task { await refreshAfterMutation() }
         }
         .onChange(of: query) { _, next in
             if !next.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !deletedIDs.isEmpty {
@@ -152,7 +154,7 @@ struct VaultLoginsPage: View {
         ZStack(alignment: .leading) {
             if isOpen {
                 HStack(spacing: Metrics.Spacing.s) {
-                    if lockedCount > 8 {
+                    if lockedCount > 8 || !query.isEmpty {
                         HStack(spacing: Metrics.Spacing.s) {
                             Glyph(.search, size: 16).foregroundStyle(Palette.muted)
                             TextField(
@@ -172,7 +174,7 @@ struct VaultLoginsPage: View {
                                     query = ""
                                 } label: {
                                     Glyph(.close, size: 14).foregroundStyle(Palette.muted)
-                                        .frame(width: 28, height: 28)
+                                        .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
                                         .contentShape(.circle)
                                 }
                                 .buttonStyle(.plain)
@@ -196,7 +198,7 @@ struct VaultLoginsPage: View {
                 .transition(.opacity.animation(reduceMotion ? .easeInOut(duration: 0.2) : Motion.standard.delay(0.20)))
             } else {
                 Button("Show with \(VaultCopy.checkName(for: method))") {
-                    unlock()
+                    visit.begin(pairing: settingsActions.pairedLife)
                 }
                 .buttonStyle(.pill(.filled, isBusy: showBusySpinner))
                 .disabled(isUnread || isUnlocking)
@@ -295,12 +297,12 @@ struct VaultLoginsPage: View {
                         GeometryReader { geo in
                             Capsule()
                                 .fill(Palette.frame)
-                                .frame(width: max(40, geo.size.width * widthFraction), height: 10)
+                                .frame(width: max(40, geo.size.width * widthFraction), height: barHeight)
                                 .frame(maxHeight: .infinity, alignment: .center)
                                 .opacity(isRevealed ? 0 : 1)
                                 .blur(radius: (!reduceMotion && isRevealed) ? 4 : 0)
                         }
-                        .frame(height: 36)
+                        .frame(height: plateHeight)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
 
@@ -390,8 +392,7 @@ struct VaultLoginsPage: View {
                 Text(verbatim: item.login.account)
                     .font(.line)
                     .foregroundStyle(Palette.muted)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
+                    .fixedSize(horizontal: false, vertical: true)
                     .accessibilityLabel(item.login.account)
             }
         }
@@ -428,76 +429,74 @@ struct VaultLoginsPage: View {
 
     // MARK: Actions
 
-    private func unlock() {
-        guard !isUnlocking, let savedLogins = settingsActions.savedLogins else { return }
-        isUnlocking = true
-        statusLine = nil
-        let busyTask = Task {
-            try? await Task.sleep(for: .milliseconds(300))
-            if isUnlocking { showBusySpinner = true }
+    private func showBusyIfWaiting() async {
+        guard let attempt = visit.checking else { return }
+        do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+        if visit.checking == attempt { showBusySpinner = true }
+    }
+
+    /// The system check and Keychain reads may finish even after SwiftUI cancels this visit.
+    private func unlock(_ attempt: UUID) async {
+        func isCurrent() -> Bool {
+            !Task.isCancelled && visit.accepts(attempt, pairing: settingsActions.pairedLife)
         }
-        Task {
-            defer {
-                busyTask.cancel()
-                isUnlocking = false
+        defer {
+            if visit.checking == attempt {
+                visit.lock()
                 showBusySpinner = false
             }
-            let refusal = await LifeStore.verifyDeviceOwner(reason: "See your saved logins")
-            if let refusal {
-                if refusal != .cancelled {
-                    statusLine = "Couldn’t confirm it’s you. Try again."
-                }
-                return
-            }
-            guard let list = await savedLogins.readAvailableMetadata(requireComplete: false) else {
-                statusLine = "Couldn’t read saved logins."
-                return
-            }
-            let ready = Self.prepare(list)
-            await summary.refreshLocal()
-            guard !ready.isEmpty else {
-                prepared = []
-                isOpen = false
-                return
-            }
-            Haptics.play(.success)
-            deletedIDs = []
-            deleteFailures = [:]
-            prepared = ready
-            withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : Motion.standard) {
-                isOpen = true
-            }
-            let count = ready.count
-            AccessibilityNotification.Announcement("\(VaultCopy.plural(count, "login")) shown").post()
-            focusedRowID = ready.first?.id
         }
+        guard isCurrent(), let savedLogins = settingsActions.savedLogins else { return }
+        statusLine = nil
+        let refusal = await LifeStore.verifyDeviceOwner(reason: "See your saved logins")
+        guard isCurrent() else { return }
+        if let refusal {
+            if refusal != .cancelled { statusLine = "Couldn’t confirm it’s you. Try again." }
+            return
+        }
+        let list = await savedLogins.readAvailableMetadata(requireComplete: true)
+        guard isCurrent() else { return }
+        guard let list else {
+            statusLine = "Couldn’t read saved logins."
+            return
+        }
+        let ready = await Self.prepare(list)
+        guard isCurrent() else { return }
+        prepared = ready
+        guard !ready.isEmpty else { return }
+        showBusySpinner = false
+        Haptics.play(.success)
+        deletedIDs = []
+        deleteFailures = [:]
+        withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : Motion.standard) {
+            visit.open(attempt, pairing: settingsActions.pairedLife)
+        }
+        AccessibilityNotification.Announcement("\(VaultCopy.plural(ready.count, "login")) shown").post()
+        focusedRowID = ready.first?.id
     }
 
     private func lockByTap() {
-        query = ""
-        isSearchFocused = false
-        pruneDeleted()
         withAnimation(reduceMotion ? nil : Motion.leave) {
-            isOpen = false
-        }
-        Task {
-            try? await Task.sleep(for: .milliseconds(reduceMotion ? 0 : 220))
-            if !isOpen { prepared = nil }
+            clearLogins()
         }
     }
 
     private func lockImmediately() {
         var transaction = Transaction()
         transaction.disablesAnimations = true
-        withTransaction(transaction) {
-            isOpen = false
-            prepared = nil
-            query = ""
-            isSearchFocused = false
-            deletedIDs = []
-            deleteFailures = [:]
-            statusLine = nil
-        }
+        withTransaction(transaction) { clearLogins() }
+    }
+
+    private func clearLogins() {
+        visit.lock()
+        showBusySpinner = false
+        prepared = nil
+        query = ""
+        isSearchFocused = false
+        focusedRowID = nil
+        deletedIDs = []
+        deleteFailures = [:]
+        statusLine = nil
     }
 
     private func pruneDeleted() {
@@ -507,10 +506,18 @@ struct VaultLoginsPage: View {
     }
 
     private func refreshAfterMutation() async {
+        let pairing = settingsActions.pairedLife
+        let opened = visit.opened
         await summary.refreshLocal()
-        guard isOpen, let savedLogins = settingsActions.savedLogins else { return }
-        if let list = await savedLogins.readAvailableMetadata(requireComplete: false) {
-            prepared = Self.prepare(list)
+        guard !Task.isCancelled, let opened, opened == visit.opened, settingsActions.pairedLife == pairing,
+            let savedLogins = settingsActions.savedLogins
+        else { return }
+        let list = await savedLogins.readAvailableMetadata(requireComplete: true)
+        let ready: [PreparedLogin]?
+        if let list { ready = await Self.prepare(list) } else { ready = nil }
+        guard !Task.isCancelled, opened == visit.opened, settingsActions.pairedLife == pairing else { return }
+        if let ready {
+            prepared = ready
             statusLine = nil
         } else {
             statusLine = "Couldn’t refresh saved logins."
@@ -551,7 +558,7 @@ struct VaultLoginsPage: View {
         )
     }
 
-    private static func prepare(_ logins: [SavedLogin]) -> [PreparedLogin] {
+    @concurrent nonisolated private static func prepare(_ logins: [SavedLogin]) async -> [PreparedLogin] {
         logins
             .sorted {
                 let siteOrder = $0.origin.text.localizedCaseInsensitiveCompare($1.origin.text)

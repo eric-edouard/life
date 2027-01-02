@@ -110,11 +110,13 @@ internal suspend fun readUnlockedLogins(
 ): Result<List<SavedLogin>>? {
     val outcome = checkOwner("See your saved logins")
     currentCoroutineContext().ensureActive()
-    if (outcome is Outcome.NotPassed) {
-        denied(outcome)
-        return null
+    val result = when (outcome) {
+        is Outcome.NotPassed -> {
+            denied(outcome)
+            return null
+        }
+        is Outcome.Passed -> read()
     }
-    val result = read()
     currentCoroutineContext().ensureActive()
     return result
 }
@@ -271,6 +273,8 @@ internal fun VaultLoginsBody(
     val knownCount = count
     val isEmpty = hasScreenLock && !readFailed && knownCount == 0 && !isOpen
     val plateCount = minOf(4, knownCount ?: 0)
+    // Reserve the search field's minimum height before the unlock button gives way to it.
+    val slotHeight = if (showLoginSearch(knownCount, search.text)) 56.dp else 52.dp
 
     Box(Modifier.fillMaxSize().imePadding(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
@@ -323,7 +327,7 @@ internal fun VaultLoginsBody(
                                     .fillMaxWidth()
                                     .inset
                                     .padding(vertical = 6.dp)
-                                    .heightIn(min = 52.dp)
+                                    .heightIn(min = slotHeight)
                                     .testTag("vault.logins.slot"),
                                 contentAlignment = Alignment.CenterStart,
                             ) {

@@ -23,6 +23,7 @@ struct VaultSignedInSitesPage: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    @State private var retry = 0
     @State private var rowStates: [String: RowState] = [:]
     @State private var displayed: [SiteSignIn.RetainedSession]?
 
@@ -55,7 +56,7 @@ struct VaultSignedInSitesPage: View {
                     .font(.body15)
                     .foregroundStyle(Palette.flag)
                     .fixedSize(horizontal: false, vertical: true)
-                Button("Try again") { Task { await load() } }
+                Button("Try again") { retry += 1 }
                     .buttonStyle(.pill(.quiet, size: .row))
                     .padding(.top, Metrics.Spacing.m)
             } else if sessions.isEmpty {
@@ -81,9 +82,17 @@ struct VaultSignedInSitesPage: View {
                 .padding(.top, Metrics.Spacing.m)
             }
         }
-        .task { await load() }
-        .onChange(of: scenePhase) { _, next in
-            if next == .active { Task { await load() } }
+        .privacySensitive()
+        .opacity(scenePhase == .active ? 1 : 0)
+        .accessibilityHidden(scenePhase != .active)
+        .animation(nil, value: scenePhase)
+        .task(id: scenePhase == .active ? retry : nil) {
+            if scenePhase == .active { await load() }
+        }
+        .onChange(of: settingsActions.pairedLife) {
+            rowStates = [:]
+            displayed = nil
+            retry += 1
         }
     }
 
@@ -145,7 +154,9 @@ struct VaultSignedInSitesPage: View {
     }
 
     private func load() async {
+        let pairing = settingsActions.pairedLife
         await summary.refreshComputer()
+        guard !Task.isCancelled, settingsActions.pairedLife == pairing else { return }
         if let fresh = summary.retainedSessions.value {
             let ordered = sorted(fresh)
             if displayed == nil {
@@ -165,6 +176,7 @@ struct VaultSignedInSitesPage: View {
     }
 
     private func confirmSignOut(_ session: SiteSignIn.RetainedSession) {
+        let pairing = settingsActions.pairedLife
         Haptics.play(.warning)
         door.open(
             .confirm(
@@ -174,26 +186,30 @@ struct VaultSignedInSitesPage: View {
                     action: "Sign out",
                     isDestructive: true
                 ) {
-                    Task { await signOut(session) }
+                    Task { await signOut(session, pairing: pairing) }
                 }
             ),
             zoom: .system
         )
     }
 
-    private func signOut(_ session: SiteSignIn.RetainedSession) async {
+    private func signOut(_ session: SiteSignIn.RetainedSession, pairing: PairedLife?) async {
+        guard let pairing, settingsActions.pairedLife == pairing else { return }
         rowStates[session.id] = .signingOut
         do {
             let outcome = try await settingsActions.revokeRetainedSession(id: session.id)
+            guard settingsActions.pairedLife == pairing else { return }
             withAnimation(reduceMotion ? nil : Motion.standard) {
                 rowStates[session.id] = outcome == .pending ? .revoking : .signedOut
             }
             await summary.refreshComputer()
         } catch {
+            guard settingsActions.pairedLife == pairing else { return }
             let mcp = MCPError.of(error)
             if mcp == .timedOut || mcp == .streamDropped || mcp == .unreachable {
                 rowStates[session.id] = .lostAnswer
                 await summary.refreshComputer()
+                guard settingsActions.pairedLife == pairing else { return }
                 if let latest = summary.retainedSessions.value {
                     if !latest.contains(where: { $0.id == session.id }) {
                         rowStates[session.id] = .signedOut

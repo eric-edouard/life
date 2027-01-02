@@ -188,19 +188,25 @@ final class LifeStore {
         let logins = vault.savedLogins
         let cards = vault.savedCards
         let macPassword = vault.macPassword
-        let readCards: (@MainActor @Sendable () async -> [SavedCard]?)? =
-            PhoneServices.keepsPaymentCards
-            ? { await cards.readAvailableMetadata(requireComplete: false) }
-            : nil
-        let readPassword: (@MainActor @Sendable () async -> Bool?)? =
-            PhoneServices.canUnlockComputer
-            ? { [weak self] in
+        let readCards: (@MainActor @Sendable () async -> [SavedCard]?)?
+        if PhoneServices.keepsPaymentCards {
+            readCards = { @MainActor @Sendable () async -> [SavedCard]? in
+                await cards.readAvailableMetadata(requireComplete: true)
+            }
+        } else {
+            readCards = nil
+        }
+        let readPassword: (@MainActor @Sendable () async -> Bool?)?
+        if PhoneServices.canUnlockComputer {
+            readPassword = { @MainActor @Sendable [weak self] () async -> Bool? in
                 guard let self, let link = self.pairedComputer else { return false }
                 return await macPassword.readPresence(for: link)
             }
-            : nil
+        } else {
+            readPassword = nil
+        }
         return VaultSummary(
-            readLogins: { await logins.readAvailableMetadata(requireComplete: false) },
+            readLogins: { await logins.readAvailableMetadata(requireComplete: true) },
             readCards: readCards,
             readPassword: readPassword,
             readSessions: { [weak self] in

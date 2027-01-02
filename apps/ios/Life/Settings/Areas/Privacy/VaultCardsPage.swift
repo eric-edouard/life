@@ -13,6 +13,7 @@ struct VaultCardsPage: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    @State private var retry = 0
     @State private var cards: [SavedCard]?
     @State private var readFailed = false
     @State private var deletedRefs: Set<Data> = []
@@ -47,7 +48,7 @@ struct VaultCardsPage: View {
                     .font(.body15)
                     .foregroundStyle(Palette.flag)
                     .fixedSize(horizontal: false, vertical: true)
-                Button("Try again") { Task { await load() } }
+                Button("Try again") { retry += 1 }
                     .buttonStyle(.pill(.quiet, size: .row))
                     .padding(.top, Metrics.Spacing.m)
             } else if isEmpty {
@@ -70,12 +71,11 @@ struct VaultCardsPage: View {
             }
         }
         .privacySensitive()
-        .task { await load() }
-        .onChange(of: settingsActions.vaultAdditions) {
-            Task { await load() }
-        }
-        .onChange(of: scenePhase) { _, next in
-            if next == .active { Task { await load() } }
+        .opacity(scenePhase == .active ? 1 : 0)
+        .accessibilityHidden(scenePhase != .active)
+        .animation(nil, value: scenePhase)
+        .task(id: scenePhase == .active ? [retry, settingsActions.vaultAdditions] : nil) {
+            if scenePhase == .active { await load() }
         }
     }
 
@@ -152,8 +152,10 @@ struct VaultCardsPage: View {
 
     private func load() async {
         await summary.refreshLocal()
-        guard let savedCards = settingsActions.savedCards else { return }
-        if let found = await savedCards.readAvailableMetadata(requireComplete: false) {
+        guard !Task.isCancelled, let savedCards = settingsActions.savedCards else { return }
+        let found = await savedCards.readAvailableMetadata(requireComplete: true)
+        guard !Task.isCancelled else { return }
+        if let found {
             cards = found
             readFailed = false
             deletedRefs = []
