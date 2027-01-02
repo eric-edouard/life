@@ -43,6 +43,7 @@ struct DraftCard: View {
     @Environment(ThreadRequests.self) private var cards
     @Environment(ComposerStore<AskAttachment>.self) private var composers
     @Environment(ReadStore<AgentWorkNow>.self) private var agentWork
+    @Environment(ReadStore<IntegrationList>.self) private var integrations
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(\.isTopLayer) private var isTopLayer
     @Environment(\.openURL) private var openURL
@@ -430,20 +431,22 @@ struct DraftCard: View {
     /// On `.card`, `RequestReviewFilesView` already shows the single proof error beside Retry, while `whyNotOption` disables
     /// Send and `moreMenu` options and preserves their accessible reason.
     private func whyNotSend(_ draft: RequestForOwner.Draft) -> String? {
-        if context != .card, let sendID = answers.send?.id,
-            let proofWhy = card.request?.unavailableProofReason(
-                forOption: sendID, failedFileIDs: failedReviewFileIDs)
-        {
-            return proofWhy
-        }
+        if context != .card, let proofWhy { return proofWhy }
         if life.isOutOfReach { return "Your computer is offline" }
         return messaging.whyNotSendDraft(through: draft.isMail ? nil : draft.channel, in: card.chatTarget)
     }
 
+    private var proofWhy: String? {
+        answers.send.flatMap {
+            card.request?.unavailableProofReason(forOption: $0.id, failedFileIDs: failedReviewFileIDs)
+        }
+    }
+
     /// What holds Send that he can lift from here. In its chat, and on a page with that chat's composer, the notices
-    /// already offer it (`ChatNetworkNotice`, `ChatComposer`): never a second time.
+    /// already offer it (`ChatNetworkNotice`, `ChatComposer`): never a second time. A proof file that didn't load comes
+    /// first, and signing in would not lift it.
     private var sendBlocker: SendBlocker? {
-        guard context != .chat, let draft = card.draft, !draft.isMail else { return nil }
+        guard context != .chat, let draft = card.draft, !draft.isMail, proofWhy == nil else { return nil }
         let blocker = messaging.sendBlocker(through: draft.channel, in: card.chatTarget)
         return blocker == .unpaired && context == .card && card.request?.chatPage != nil ? nil : blocker
     }
@@ -451,8 +454,8 @@ struct DraftCard: View {
     private var sendRecovery: SendRecovery? {
         guard sendBlocker != nil, let channel = card.draft?.channel else { return nil }
         return messaging.sendRecovery(
-            through: channel, in: card.chatTarget, integrations: life.integrations.value,
-            card: life.signInCard(for: channel))
+            through: channel, in: card.chatTarget, integrations: integrations[""].value,
+            card: cards.signInCard(for: channel))
     }
 
     // MARK: His taps

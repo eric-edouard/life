@@ -5,6 +5,7 @@ import LifeNavigation
 import LifeReadState
 import LifeTransport
 import LifeWire
+import CryptoKit
 import Foundation
 import Observation
 import Wire
@@ -52,8 +53,11 @@ public final class MessagingStore {
     public let archived: ChatListStore
     public let versionReads: ReadStore<MessageVersions>
     public let forwardReads: ReadStore<[ChatMessage]>
-    /// shortcut: kept until the app closes or pairs again; keep it on disk, as Android does, to outlive a restart.
-    private var unsureForwards: [String: ChatAnswerEnd] = [:]
+    /// The forwards claimed since the app opened, for the screen to follow; `forwardClaims` on disk outlives it.
+    private var claimedForwards: Set<String> = []
+    /// Where the claims are kept, as digests alone: no chat and no message can be read from them. Nil keeps none.
+    @ObservationIgnored private let forwardClaims: UserDefaults?
+    private static let forwardClaimsKey = "messaging.forwardClaims"
     /// Report read results to the shared reachability check.
     @ObservationIgnored public var noteRead: (Result<Void, MCPError>, Date) -> Void {
         get { reads.noteRead }
@@ -111,11 +115,13 @@ public final class MessagingStore {
     @preconcurrency
     public init(
         api: any LifeAPI, generation: PairingGeneration, rows: MessagingRows = .chat, cache: ReadCache? = nil,
+        forwardClaims: UserDefaults? = nil,
         now: @escaping @Sendable () -> Date = { Date() }, calendar: Calendar = .autoupdatingCurrent,
         sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
         event: @escaping @Sendable (String, [String: String]) -> Void = { _, _ in }
     ) {
         self.event = event
+        self.forwardClaims = forwardClaims
         let reads = LatestRead(generation: generation, now: now)
         (self.api, self.reads, self.sleep, self.calendar, self.now) = (api, reads, sleep, calendar, now)
         versionReads = ReadStore(generation: generation, capacity: 40)
@@ -454,15 +460,49 @@ public final class MessagingStore {
         return .failure(.unreadable)
     }
 
-    /// How a forward of `message` into `chat` ended when it may have gone: it is never sent again, only checked.
-    public func unsureForward(_ message: ChatMessage, into chat: ChatRef) -> ChatAnswerEnd? {
-        unsureForwards["\(message.id) \(chat)"]
+    /// Whether a forward of `message` into `chat` is under way or may have gone: it is never sent again, only checked.
+    public func isUnsureForward(_ message: ChatMessage, into chat: ChatRef) -> Bool {
+        forwardClaim(message, into: chat).map(isClaimed) ?? false
     }
 
-    /// Forward the exact preview, including file digests, against its last visible second.
+    /// One message into one chat, under this pairing.
+    private func forwardClaim(_ message: ChatMessage, into chat: ChatRef) -> String? {
+        guard let target = pairedLife()?.target else { return nil }
+        let attempt = [target.origin.absoluteString, target.clientID ?? "", "\(message.id)", "\(chat)"]
+        return SHA256.hash(data: Data(attempt.joined(separator: "\n").utf8))
+            .map { String(format: "%02x", $0) }.joined()
+    }
+
+    private var keptClaims: [String] { forwardClaims?.stringArray(forKey: Self.forwardClaimsKey) ?? [] }
+
+    private func isClaimed(_ claim: String) -> Bool { claimedForwards.contains(claim) || keptClaims.contains(claim) }
+
+    private func setClaim(_ claim: String, isHeld: Bool) {
+        let others = keptClaims.filter { $0 != claim }
+        forwardClaims?.set(isHeld ? others + [claim] : others, forKey: Self.forwardClaimsKey)
+        if isHeld { claimedForwards.insert(claim) } else { claimedForwards.remove(claim) }
+    }
+
+    /// Forward the exact preview, including file digests, against its last visible second. Claimed on disk before
+    /// anything leaves, and given back only once it surely went or surely did not: a closed sheet, a lost answer or a
+    /// killed app leaves it claimed.
     public func forward(_ message: ChatMessage, into chat: ChatRef, seen: [ChatMessage]) async -> ChatAnswerEnd {
-        if let unsure = unsureForward(message, into: chat) { return unsure }
+        guard let claim = forwardClaim(message, into: chat) else { return .outOfReach }
+        guard !isClaimed(claim) else {
+            return .notAsked("It may have gone already. Check the chat before sending it again.")
+        }
         guard canSend(in: .chat(chat), through: chat.source) else { return .outOfReach }
+        let pairing = reads.generation.current
+        setClaim(claim, isHeld: true)
+        let end = await sendForward(message, into: chat, seen: seen)
+        if end.isForwardSettled, reads.generation.current == pairing { setClaim(claim, isHeld: false) }
+        return end
+    }
+
+    private func sendForward(
+        _ message: ChatMessage, into chat: ChatRef, seen: [ChatMessage]
+    ) async -> ChatAnswerEnd {
+        let pairing = reads.generation.current
         var bytes: [Data] = []
         for file in message.files {
             do { bytes.append(try await api.readChatFile(token: file.token, form: .full)) } catch {
@@ -472,12 +512,9 @@ public final class MessagingStore {
         let digest = ForwardDigest.of(text: message.text, files: bytes)
         var card = OwnerComposedMessage.forward(message.id, digest: digest, into: chat, seenUpTo: seen.first?.id)
         card.sameSecond = seen.count > 1 ? seen.dropFirst().map(\.id.description) : nil
-        let pairing = reads.generation.current
-        let end = await answerSend(.typed(card), in: .chat(chat))
-        if case .answered(_, let state) = end, DraftDelivery(state).isMayHaveGone, reads.generation.current == pairing {
-            unsureForwards["\(message.id) \(chat)"] = end
-        }
-        return end
+        // Paired again while its files were read: what he picked was for the last Life.
+        guard reads.generation.current == pairing else { return .outOfReach }
+        return await answerSend(.typed(card), in: .chat(chat))
     }
 
     /// A voice note's word timings (`read_voice_note_transcript`), nil when it has none or can't be heard now.
@@ -618,7 +655,8 @@ public final class MessagingStore {
     public func startOver(cache: ReadCache? = nil) {
         versionReads.startOver()
         forwardReads.startOver()
-        unsureForwards = [:]
+        claimedForwards = []
+        forwardClaims?.removeObject(forKey: Self.forwardClaimsKey)
         list.dropHeld()
         list.cache = cache
         api.clearChatFileCache()

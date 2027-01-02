@@ -580,7 +580,13 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
         )
     }
     forwarding?.let { message ->
-        ForwardSheet(app, message, into = forwardingInto?.let { ChatRef.parse(it) }, onPick = { forwardingInto = it?.description }) {
+        ForwardSheet(
+            app.chats, message, into = forwardingInto?.let { ChatRef.parse(it) },
+            isOutOfReach = app.thread.outOfReachSince != null,
+            heldSendTo = { app.heldSendNow(it) },
+            onRecover = app::openRecovery,
+            onPick = { forwardingInto = it?.description },
+        ) {
             forwarding = null
             forwardingId = null
             forwardingInto = null

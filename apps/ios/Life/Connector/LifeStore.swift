@@ -284,7 +284,8 @@ final class LifeStore {
         let chatCache = Self.chatListCache(tokens)
         let threadCache = ReadCache(directory: URL.applicationSupportDirectory.appending(path: "lifelog/life-thread"))
         messaging = MessagingStore(
-            api: api, generation: parties.generation, rows: .kept(), cache: chatCache, now: now, event: appEvent)
+            api: api, generation: parties.generation, rows: .kept(), cache: chatCache,
+            forwardClaims: .standard, now: now, event: appEvent)
         thumbnailsDrop = NotificationCenter.default.addObserver(
             forName: MessagingStore.decodedChatFilesDropped, object: nil, queue: .main
         ) { _ in MainActor.assumeIsolated { Thumbnails.dropAll() } }
@@ -1233,8 +1234,7 @@ final class LifeStore {
     }
 
     func signInCard(for source: String) -> RequestForOwner? {
-        let ask = cards.ask("fix:signed-out/\(source)")
-        return ask?.isAnswerable == true ? ask?.requestForOwner : nil
+        cards.signInCard(for: source)
     }
 
     /// Register the newest token under the paired phone's key. On generation conflict renew all tokens together once.

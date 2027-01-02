@@ -1,7 +1,9 @@
 package com.ericedouard.life.messaging
 
 import com.ericedouard.life.answers.ActionFailure
+import com.ericedouard.life.answers.ActionProof
 import com.ericedouard.life.answers.ActionState
+import com.ericedouard.life.answers.AnswerResult
 import com.ericedouard.life.answers.CallError
 import com.ericedouard.life.answers.ChatAnswerEnd
 import com.ericedouard.life.connector.FakeLife
@@ -12,6 +14,8 @@ import com.ericedouard.life.pageOf
 import java.io.File
 import java.nio.file.Files
 import java.time.Instant
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -128,6 +132,111 @@ class MessagingVerifierPolishTest {
             }
         } finally {
             dir.deleteRecursively()
+        }
+    }
+
+    /** Regression case `forward-claimed-before-it-leaves`: a page opened over the sheet cancels it mid-send; nothing sends it twice. */
+    @Test fun aForwardIsClaimedBeforeItLeavesAndOutlivesItsSheet() = runBlocking {
+        val dir = Files.createTempDirectory("forward-claims").toFile()
+        try {
+            val storeFile = File(dir, "unsure-forwards.json")
+            FakeLife().use { life ->
+                life.answer = { name -> if (name == "read_chat_list") wireChatList() else """{"ok":true}""" }
+                var sendCalls = 0
+                val left = CompletableDeferred<Unit>()
+                val end = CompletableDeferred<ChatAnswerEnd>()
+                val door = object : ChatSendDoor {
+                    override suspend fun askAndSend(
+                        card: OwnerComposedMessage,
+                        isReachable: () -> Boolean,
+                        sameSecond: () -> List<String>,
+                        asked: (ref: String, cardVersion: String) -> Unit,
+                    ): ChatAnswerEnd {
+                        sendCalls += 1
+                        left.complete(Unit)
+                        return end.await()
+                    }
+
+                    override suspend fun answerCard(ref: String, cardVersion: String, isReachable: () -> Boolean): ChatAnswerEnd =
+                        ChatAnswerEnd.OutOfReach
+                }
+                val creds = FakeLife.Memory(life.pair())
+                val client = MCPClient(creds)
+                suspend fun opened() = Chats(
+                    api = { creds.held?.let { LifeAPI(client, it.pairingId) } },
+                    sendDoor = door,
+                    unsureForwardsFile = storeFile,
+                ) { true }.also { it.list.refresh() }
+                val msg = ChatMessage(id = "msg:whatsapp|whatsapp:${wa.key}/7", chat = wa.description, at = now, fromMe = true, text = "See you at 8")
+                val why = "May have gone. Check WhatsApp."
+                val chats = opened()
+
+                val sheet = launch { chats.forward(msg, into = wa, seen = emptyList()) }
+                left.await()
+                sheet.cancel()
+                // The sheet opened again, and the app killed then relaunched, both mid-send.
+                for (again in listOf(chats, opened())) {
+                    assertEquals(why, again.unsureForwardReason(msg.id, wa))
+                    assertEquals(ChatAnswerEnd.NotAsked(why), again.forward(msg, into = wa, seen = emptyList()))
+                    assertNull(again.unsureForwardReason(msg.id, tg))
+                }
+                assertEquals(1, sendCalls)
+
+                // Its own sheet still shows it sending, never as may have gone.
+                val sending = ForwardSendState(newest = emptyList(), isSending = true)
+                assertEquals(sending, forwardSendStateFor(sending, why))
+
+                // The send ran to its end though its sheet is gone: it surely went, so it is his to forward again.
+                end.complete(ChatAnswerEnd.Answered("dec_1", ActionState.Succeeded(ActionProof.Answered(AnswerResult("dec_1", "answer", send = AnswerResult.Send(AnswerResult.SendState.SENT))))))
+                sheet.join()
+                assertNull(chats.unsureForwardReason(msg.id, wa))
+                assertNull(opened().unsureForwardReason(msg.id, wa))
+            }
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    /** A claim that can't be kept sends nothing, and only an end that settles it gives one back. */
+    @Test fun aForwardNeedsItsClaimAndOnlyASettledEndGivesItBack() = runBlocking {
+        fun failed(failure: ActionFailure) = ChatAnswerEnd.Answered("dec_1", ActionState.Failed(failure))
+        assertTrue(ChatAnswerEnd.OutOfReach.isForwardSettled)
+        assertTrue(ChatAnswerEnd.NotAsked("Changed").isForwardSettled)
+        assertTrue(failed(ActionFailure("Not sent", isRetryAllowed = true)).isForwardSettled)
+        assertFalse(failed(ActionFailure.of(CallError.TimedOut)).isForwardSettled)
+        assertFalse(failed(ActionFailure.noAnswer).isForwardSettled)
+        assertFalse(ChatAnswerEnd.Answered("dec_1", ActionState.Idle).isForwardSettled)
+        assertFalse(ChatAnswerEnd.Answered("dec_1", ActionState.Succeeded(ActionProof.Recorded)).isForwardSettled)
+
+        val blocker = Files.createTempFile("not-a-folder", "").toFile()
+        try {
+            FakeLife().use { life ->
+                life.answer = { name -> if (name == "read_chat_list") wireChatList() else """{"ok":true}""" }
+                val creds = FakeLife.Memory(life.pair())
+                val client = MCPClient(creds)
+                var sendCalls = 0
+                val door = object : ChatSendDoor {
+                    override suspend fun askAndSend(
+                        card: OwnerComposedMessage,
+                        isReachable: () -> Boolean,
+                        sameSecond: () -> List<String>,
+                        asked: (ref: String, cardVersion: String) -> Unit,
+                    ): ChatAnswerEnd = ChatAnswerEnd.OutOfReach.also { sendCalls += 1 }
+
+                    override suspend fun answerCard(ref: String, cardVersion: String, isReachable: () -> Boolean): ChatAnswerEnd =
+                        ChatAnswerEnd.OutOfReach
+                }
+                val chats = Chats(
+                    api = { creds.held?.let { LifeAPI(client, it.pairingId) } }, sendDoor = door, unsureForwardsFile = File(blocker, "claims.json"),
+                ) { true }
+                chats.list.refresh()
+                val msg = ChatMessage(id = "msg:whatsapp|whatsapp:${wa.key}/7", chat = wa.description, at = now, fromMe = true, text = "See you at 8")
+                assertTrue(chats.forward(msg, into = wa, seen = emptyList()) is ChatAnswerEnd.NotAsked)
+                assertEquals(0, sendCalls)
+                assertNull(chats.unsureForwardReason(msg.id, wa))
+            }
+        } finally {
+            blocker.delete()
         }
     }
 
