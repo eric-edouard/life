@@ -24,6 +24,7 @@ const PROGRAMS: Record<
   "llama-server": { from: "Life ships it" },
   osascript: { from: "macOS", lost: "a PDF's words on Windows" },
   cat: { from: "the system" },
+  du: { from: "the system" },
   explorer: { from: "the system" },
   id: { from: "the system" },
   ioreg: { from: "the system" },
