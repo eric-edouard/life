@@ -1,0 +1,29 @@
+--- a/poppler/GlobalParams.cc
++++ b/poppler/GlobalParams.cc
+@@ -103,6 +103,10 @@
+ 
+ #include "fofi/FoFiTrueType.h"
+ #include "fofi/FoFiIdentifier.h"
++
++#ifdef __APPLE__
++#    include <mach-o/dyld.h>
++#endif
+ 
+ //------------------------------------------------------------------------
+ 
+@@ -478,6 +482,15 @@
+ void GlobalParams::scanEncodingDirs()
+ {
+     std::string dataRoot = !popplerDataDir.empty() ? popplerDataDir : std::string { POPPLER_DATADIR };
++#ifdef __APPLE__
++    // Changed by Life, 2 January 2027: in Life.app the data is at a fixed place from the program, wherever the app is.
++    char program[4096];
++    uint32_t size = sizeof(program);
++    std::error_code unresolved;
++    if (popplerDataDir.empty() && _NSGetExecutablePath(program, &size) == 0) {
++        dataRoot = (std::filesystem::canonical(program, unresolved).parent_path() / "../../../Resources/poppler").string();
++    }
++#endif
+ 
+     std::error_code ec; // if ec is set, we also get the end iterator, so that's kind of okay.  If not creating with a error code, we get an exception if poppler data is missing
+     for (const auto &entry : std::filesystem::directory_iterator { dataRoot + "/nameToUnicode", ec }) {

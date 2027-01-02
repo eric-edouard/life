@@ -178,7 +178,7 @@ function appendFallbackPath(
 const AGENT_SHELL_SETUP = "unsetopt nomatch 2>/dev/null || true\n";
 const AGENT_SHELL_SETUP_FILE = "agent-shell-setup.sh";
 
-/** Where `uv` and `ffmpeg` are for agents, last on their PATH: the person's own copy, often a fuller one, wins. */
+/** Where the tools Life ships (`uv`, `ffmpeg`, `magick`, the PDF reader) are for agents, last on their PATH: the person's own copy, often a fuller one, wins. */
 const FALLBACK_BIN = "fallback-bin";
 
 /** Any of these means the Mac has Apple's developer tools, and its own `python3` and `git` work. */

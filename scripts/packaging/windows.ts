@@ -38,6 +38,11 @@ import { copyReleaseNotes } from "./bundle-release-notes";
 import { checkConverts } from "./bundled-tools";
 import { copyGoogleClient } from "./google-client";
 import { buildResources, COMPILE_FLAGS, NATIVE_COMPILE_FLAGS } from "./helper";
+import {
+  checkPicturesAndPdfs,
+  stageWindowsImageMagick,
+  stageWindowsPoppler,
+} from "./picture-pdf-tools";
 import { smokeProjectTools, stageProjectTools } from "./project-tools";
 import { REPORTING_FLAGS } from "./reporting-flags";
 import { writeRollbackShape } from "./rollback-shape";
@@ -452,7 +457,7 @@ async function compileLifeExe(version: string) {
   );
   if (!isWindows) {
     console.log(
-      "windows: built off Windows, so this life.exe gets no icon or version metadata (Setup.exe's icon comes from vpk), no life-screen.exe and no messaging server: a phone can't see this computer's screen and no messaging network can be added"
+      "windows: built off Windows, so this life.exe gets no icon or version metadata (Setup.exe's icon comes from vpk), no life-screen.exe, no PDF reader and no messaging server: a phone can't see this computer's screen and no messaging network can be added"
     );
   }
   if (feed === undefined) {
@@ -624,10 +629,17 @@ async function build(version: string) {
       await unpackArchive(GIT_WINDOWS, gitDir, EXCLUDED_BUNDLED_GIT_TAR_PATHS);
       await pruneAndVerifyBundledGit(gitDir);
     })(),
-    // It installs the messaging server, and local speech where that is packaged.
+    stageWindowsImageMagick(APP, unpackArchive),
+    // It installs the messaging server, and local speech where that is packaged, and brings what builds the PDF reader.
     (async () => {
       const uv = await cachedDownload(UV_WINDOWS, CACHE);
       await execOk([TAR, "-xf", uv, "-C", APP, "uv.exe"], { timeout: 300_000 });
+      if (isWindows) {
+        await stageWindowsPoppler(APP, CACHE, {
+          tar: TAR,
+          uv: join(APP, "uv.exe"),
+        });
+      }
     })(),
     ...(isWindows
       ? [
@@ -642,6 +654,10 @@ async function build(version: string) {
 
   if (isWindows) {
     await checkConverts(join(bin, "ffmpeg.exe"));
+    await checkPicturesAndPdfs(
+      bin,
+      join(APP, "tools", "imagemagick", "magick.exe")
+    );
     await provePageLoads({
       executablePath: join(resources, "browser", "chrome.exe"),
       // Its files were checked against their pinned digests as they were staged.

@@ -55,7 +55,7 @@ export async function writeLaunchers(bin: string, windows: boolean) {
   }
 }
 
-/** `uv` and `ffmpeg` as Life ships them, in a folder of their own that comes last on the agents' PATH (`t3LaunchOf`). */
+/** The programs Life ships that a person may have a fuller copy of, in a folder of their own that comes last on the agents' PATH (`t3LaunchOf`). */
 export async function writeFallbackLaunchers(dir: string, windows: boolean) {
   const bin = join(dir, "fallback-bin");
   await mkdir(bin, { recursive: true });
@@ -64,6 +64,10 @@ export async function writeFallbackLaunchers(dir: string, windows: boolean) {
   for (const [name, at] of [
     ["uv", "uv"],
     ["ffmpeg", "tools/bin/ffmpeg"],
+    ["magick", windows ? "tools/imagemagick/magick" : "tools/bin/magick"],
+    ["pdfinfo", "tools/bin/pdfinfo"],
+    ["pdftoppm", "tools/bin/pdftoppm"],
+    ["pdftotext", "tools/bin/pdftotext"],
   ] as const) {
     const target = `${helpers}/${at}${ext}`;
     await writeFile(
@@ -167,7 +171,7 @@ export async function stageProjectTools(dir: string, windows: boolean) {
   }
 }
 
-/** Run after the helper, bundled Git and ffmpeg have landed, before sealing the installer. */
+/** Run after the helper and the bundled tools have landed, before sealing the installer. */
 export async function smokeProjectTools(dir: string, helper: string) {
   const bin = join(dir, "bin");
   const fallback = join(dir, "fallback-bin");
@@ -198,6 +202,8 @@ export async function smokeProjectTools(dir: string, helper: string) {
   const commands = [
     ...names.map((name) => `${name} --version`),
     "ffmpeg -version",
+    "magick -version",
+    ...["pdfinfo", "pdftoppm", "pdftotext"].map((name) => `${name} -v`),
     "life browser status",
   ].join(" && ");
   const shells = WINDOWS

@@ -171,7 +171,7 @@ test.skipIf(process.platform !== "darwin")(
 );
 
 test.skipIf(process.platform === "win32")(
-  "an agent finds Life's uv and ffmpeg by name, arguments kept; Windows gets both shells' launchers",
+  "an agent finds the tools Life ships by name, arguments kept; Windows gets both shells' launchers",
   async () => {
     const root = await mkdtemp(join(tmpdir(), "Life bundle "));
     const t3 = join(root, "Contents", "Resources", "t3");
@@ -181,7 +181,9 @@ test.skipIf(process.platform === "win32")(
       await writeFallbackLaunchers(t3, false);
       for (const [name, at] of [
         ["uv", join(helpers, "uv")],
-        ["ffmpeg", join(helpers, "tools", "bin", "ffmpeg")],
+        ...["ffmpeg", "magick", "pdfinfo", "pdftoppm", "pdftotext"].map(
+          (tool) => [tool, join(helpers, "tools", "bin", tool)] as const
+        ),
       ] as const) {
         await writeFile(at, `#!/bin/sh\necho "life-${name}:$1"\n`, {
           mode: 0o755,
@@ -197,6 +199,9 @@ test.skipIf(process.platform === "win32")(
       expect(await cmd("uv")).toContain('"%~dp0..\\..\\uv.exe" %*');
       expect(await cmd("ffmpeg")).toContain(
         '"%~dp0..\\..\\tools\\bin\\ffmpeg.exe" %*'
+      );
+      expect(await cmd("magick")).toContain(
+        '"%~dp0..\\..\\tools\\imagemagick\\magick.exe" %*'
       );
     } finally {
       await rm(root, { recursive: true, force: true });
