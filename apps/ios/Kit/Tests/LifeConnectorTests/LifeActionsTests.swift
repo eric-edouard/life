@@ -335,8 +335,8 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
         return try await decodeWire(try await typedAnswer(card), as: OwnerMessageSubmission.self)
     }
 
-    func reconnectMessagingNetwork(_: NetworkReconnectRequest) async throws -> NetworkReconnectReply {
-        try await decodeWire(try wireText("life/reconnect_messaging_network_done.json"), as: NetworkReconnectReply.self)
+    func reconnectMessagingNetwork(_: BridgeSignInRequest) async throws -> BridgeSignInReply {
+        try await decodeWire(try wireText("life/reconnect_messaging_network_done.json"), as: BridgeSignInReply.self)
     }
     func removeMessagingNetwork(_ request: NetworkRemoveRequest) async throws -> NetworkRemoveReply {
         NetworkRemoveReply(network: request.network, label: request.network.capitalized, removed: true)

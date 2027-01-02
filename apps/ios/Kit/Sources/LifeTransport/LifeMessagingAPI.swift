@@ -36,7 +36,7 @@ public protocol LifeMessagingAPI: Sendable {
     /// Perform one chat action without message content (`act_in_chat`).
     func actInChat(_ act: ChatAct) async throws -> String
     /// Restart or advance one messaging bridge sign-in step from this phone (`reconnect_messaging_network`).
-    func reconnectMessagingNetwork(_ request: NetworkReconnectRequest) async throws -> NetworkReconnectReply
+    func reconnectMessagingNetwork(_ request: BridgeSignInRequest) async throws -> BridgeSignInReply
     func removeMessagingNetwork(_ request: NetworkRemoveRequest) async throws -> NetworkRemoveReply
     /// A chat voice note's words with their times (`read_voice_note_transcript`), as `VoiceNoteWords`.
     func readVoiceNoteTranscript(message: MessageRef) async throws -> VoiceNoteWords

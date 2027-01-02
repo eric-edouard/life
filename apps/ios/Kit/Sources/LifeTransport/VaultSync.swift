@@ -79,6 +79,14 @@ import Observation
         let forgetsReplacedKey: Bool
     }
 
+    private struct RunContext {
+        let api: any LifeAPI
+        let logins: SavedLogins
+        let cards: SavedCards?
+        let paired: PairedLife
+        let context: LAContext
+    }
+
     public private(set) var busy = false
     public private(set) var failure: String?
     public private(set) var recovery: String?
@@ -208,38 +216,15 @@ import Observation
             failure = "Connect to your paired computer and try again."
             return
         }
-        let context = LAContext()
-        context.localizedReason = "Sync your Vault with your computer"
-        active = context
+        let context = startSession(reason: "Sync your Vault with your computer")
         pairing = paired
-        busy = true
-        failure = nil
-        defer {
-            context.invalidate()
-            if active === context { busy = false; active = nil }
-        }
-
-        func check() throws {
-            guard active === context, current() == paired, !Task.isCancelled else { throw VaultSyncError.stale }
-        }
-        @MainActor func readHost() async throws -> CodeSaves? {
-            try check()
-            let snapshot: CodeSaves?
-            do { snapshot = try await api.readVaultItems(for: paired.target) } catch { throw VaultSyncError.offline }
-            try check()
-            if snapshot == nil && hasComputerCopy { throw VaultSyncError.stale }
-            if snapshot != nil { hasComputerCopy = true }
-            return snapshot
-        }
+        defer { endSession(context) }
+        let session = RunContext(api: api, logins: logins, cards: cards, paired: paired, context: context)
+        func check() throws { try verifyActive(context, paired: paired, current: current) }
         var attemptedWrite = false
         do {
-            do {
-                guard try await authenticate(context) else { throw VaultSyncError.authentication }
-            } catch { throw VaultSyncError.authentication }
-            try check()
-            context.interactionNotAllowed = true
-            let host = try await readHost()
-            try check()
+            try await authenticateSession(context, paired: paired, current: current)
+            let host = try await readHost(session, check: check)
             if useRemembered, let host {
                 switch await keyStore.read(for: paired.target, vault: host.vault, reason: "Open your Vault sync key") {
                 case .read(let loaded):
@@ -254,8 +239,7 @@ import Observation
                     needsKey = true
                     failure = "Your remembered key was removed because biometrics changed. Enter your recovery key."
                     return
-                case .cancelled:
-                    throw VaultSyncError.authentication
+                case .cancelled: throw VaultSyncError.authentication
                 }
             } else if let entry {
                 let parsed = try VaultItemsKey(entry)
@@ -279,21 +263,14 @@ import Observation
             } else if let host {
                 hasRememberedKey = keyStore.presence(for: paired.target, vault: host.vault) == true
             }
-            func supported(_ records: [(record: CodeSaves.Record, item: VaultItem)]) -> [(id: String, item: VaultItem)]
-            {
-                records.compactMap { entry in
-                    if case .card = entry.item, cards == nil { return nil }
-                    return (entry.record.id, entry.item)
-                }
-            }
             needsKey = false
             recovery = nil
             let local = try await Self.readLocal(logins, cards, context, check)
             try check()
-            let latest = try Entry.reconcile(local, supported(allLive))
+            let latest = try Entry.reconcile(local, Self.filterSupported(allLive, includeCards: cards != nil))
             guard let action else { present(latest, snapshot: host); return }
             let changes = try selected(action, latest)
-            guard try await readHost() == host else { throw VaultSyncError.stale }
+            guard try await readHost(session, check: check) == host else { throw VaultSyncError.stale }
             // Import from the just-verified snapshot before any upload can suspend the batch.
             let downloads = changes.filter {
                 if case .download = $0.0 { return true }
@@ -323,12 +300,9 @@ import Observation
                         guard let local = item.local else { throw VaultSyncError.stale }
                         try await Self.checkUpload(local, logins, cards, context)
                         try check()
-                        if let previous = item.revision {
-                            nextRecords.removeAll { $0.id == previous }
-                        }
+                        if let previous = item.revision { nextRecords.removeAll { $0.id == previous } }
                         nextRecords.append(try key.seal(local.item))
-                    case .download, .newItems:
-                        throw VaultSyncError.stale
+                    case .download, .newItems: throw VaultSyncError.stale
                     }
                 }
                 let replacement = CodeSaves(vault: key.vault, records: nextRecords, deleted: [])
@@ -348,12 +322,13 @@ import Observation
                 try check()
                 hasComputerCopy = true
             }
-            let updated = try await readHost()
-            try check()
+            let updated = try await readHost(session, check: check)
             let updatedLive = try key.open(updated)
             let after = try await Self.readLocal(logins, cards, context, check)
             try check()
-            present(try Entry.reconcile(after, supported(updatedLive)), snapshot: updated)
+            present(
+                try Entry.reconcile(after, Self.filterSupported(updatedLive, includeCards: cards != nil)),
+                snapshot: updated)
         } catch {
             guard active === context else { return }
             if current() != paired { close(); return }
@@ -369,8 +344,7 @@ import Observation
             case VaultSyncError.local: failure = "Couldn’t read or save an item in Keychain. Unlock and review again."
             case VaultSyncError.offline:
                 failure = "Can’t read your computer’s Vault. Check the connection and try again."
-            case VaultSyncError.unconfirmed:
-                failure = "Couldn’t confirm the change. Check status before trying again."
+            case VaultSyncError.unconfirmed: failure = "Couldn’t confirm the change. Check status before trying again."
             default: failure = "Couldn’t verify the encrypted copies. Check your computer’s Vault."
             }
             if pendingWrite == nil {
@@ -388,62 +362,34 @@ import Observation
         api: any LifeAPI, logins: SavedLogins, cards: SavedCards?, current: () -> PairedLife?, entry: String
     ) async {
         guard !busy, pendingWrite == nil, isRotating, let currentKey = key, let targetKey = nextKey,
-            let paired = current(),
-            pairing == nil || paired == pairing
+            let paired = current(), pairing == nil || paired == pairing
         else { return }
         guard entry == targetKey.recovery else {
             failure = "Enter the exact new key to confirm you saved it."
             return
         }
-        let context = LAContext()
-        context.localizedReason = "Rotate your Vault sync key"
-        active = context
-        busy = true
-        failure = nil
-        defer {
-            context.invalidate()
-            if active === context { busy = false; active = nil }
-        }
+        let context = startSession(reason: "Rotate your Vault sync key")
+        defer { endSession(context) }
+        let session = RunContext(api: api, logins: logins, cards: cards, paired: paired, context: context)
+        func check() throws { try verifyActive(context, paired: paired, current: current) }
         do {
-            guard try await authenticate(context) else { throw VaultSyncError.authentication }
-            guard active === context, current() == paired, !Task.isCancelled else { throw VaultSyncError.stale }
-            let host = try await api.readVaultItems(for: paired.target)
-            guard active === context, current() == paired, !Task.isCancelled else { throw VaultSyncError.stale }
+            try await authenticateSession(context, paired: paired, current: current)
+            let host = try await readHost(session, check: check)
             guard let host, host == reviewedSnapshot else { throw VaultSyncError.stale }
-            let live = try currentKey.open(host)
-            let resealed = try live.map { try targetKey.seal($0.item) }
+            let resealed = try currentKey.open(host).map { try targetKey.seal($0.item) }
             let replacement = CodeSaves(vault: targetKey.vault, records: resealed, deleted: [])
             let write = PendingWrite(
                 expected: host, replacement: replacement, key: currentKey, nextKey: targetKey, forgetsReplacedKey: true)
-            do {
-                try await api.replaceVaultItems(.init(expected: host, replacement: replacement), for: paired.target)
-            } catch {
-                guard active === context, current() == paired, !Task.isCancelled else { return }
-                pendingWrite = write
-                pendingResolution = .checking
-                failure = "Couldn’t confirm the key rotation. Keep both keys and check status."
-                return
-            }
-            guard active === context, current() == paired, !Task.isCancelled else { return }
-            finishWrite(write, paired: paired)
-            let updated = try await api.readVaultItems(for: paired.target)
-            let updatedLive = try targetKey.open(updated)
-            context.interactionNotAllowed = true
-            let local = try await Self.readLocal(logins, cards, context) {
-                guard active === context, current() == paired, !Task.isCancelled else { throw VaultSyncError.stale }
-            }
-            let filtered = updatedLive.compactMap { entry -> (id: String, item: VaultItem)? in
-                if case .card = entry.item, cards == nil { return nil }
-                return (entry.record.id, entry.item)
-            }
-            guard active === context, current() == paired, !Task.isCancelled else { return }
-            present(try Entry.reconcile(local, filtered), snapshot: updated)
-        } catch VaultSyncError.authentication {
-            failure = "Unlock your device to rotate the key. Try again."
-        } catch VaultSyncError.stale {
-            failure = "Your Vault changed. Review it again before rotating."
+            try await commitWrite(
+                write, in: session,
+                unconfirmedMessage: "Couldn’t confirm the key rotation. Keep both keys and check status.", check: check)
         } catch {
-            failure = "Couldn’t rotate your Vault sync key. Keep both keys and try again."
+            guard active === context, current() == paired, !Task.isCancelled else { return }
+            switch error {
+            case VaultSyncError.authentication: failure = "Unlock your device to rotate the key. Try again."
+            case VaultSyncError.stale: failure = "Your Vault changed. Review it again before rotating."
+            default: failure = "Couldn’t rotate your Vault sync key. Keep both keys and try again."
+            }
         }
     }
 
@@ -451,62 +397,34 @@ import Observation
         api: any LifeAPI, logins: SavedLogins, cards: SavedCards?, current: () -> PairedLife?, entry: String
     ) async {
         guard !busy, pendingWrite == nil, isResetting, let expected = resetExpected, let targetKey = nextKey,
-            let paired = current(),
-            pairing == nil || paired == pairing
+            let paired = current(), pairing == nil || paired == pairing
         else { return }
         guard entry == targetKey.recovery else {
             failure = "Enter the exact new key to confirm you saved it."
             return
         }
-        let context = LAContext()
-        context.localizedReason = "Reset encrypted copies on your computer"
-        active = context
-        busy = true
-        failure = nil
-        defer {
-            context.invalidate()
-            if active === context { busy = false; active = nil }
-        }
+        let context = startSession(reason: "Reset encrypted copies on your computer")
+        defer { endSession(context) }
+        let session = RunContext(api: api, logins: logins, cards: cards, paired: paired, context: context)
+        func check() throws { try verifyActive(context, paired: paired, current: current) }
         do {
-            guard try await authenticate(context) else { throw VaultSyncError.authentication }
-            guard active === context, current() == paired, !Task.isCancelled else { throw VaultSyncError.stale }
-            let host = try await api.readVaultItems(for: paired.target)
-            guard active === context, current() == paired, !Task.isCancelled else { throw VaultSyncError.stale }
-            guard host == expected else { throw VaultSyncError.stale }
+            try await authenticateSession(context, paired: paired, current: current)
+            guard try await readHost(session, check: check) == expected else { throw VaultSyncError.stale }
             let replacement = CodeSaves(vault: targetKey.vault, records: [], deleted: [])
             let write = PendingWrite(
                 expected: expected, replacement: replacement, key: key ?? targetKey, nextKey: targetKey,
                 forgetsReplacedKey: true)
-            do {
-                try await api.replaceVaultItems(
-                    .init(expected: expected, replacement: replacement), for: paired.target)
-            } catch {
-                guard active === context, current() == paired, !Task.isCancelled else { return }
-                pendingWrite = write
-                pendingResolution = .checking
-                failure = "Couldn’t confirm the reset. Keep both keys and check status."
-                return
-            }
-            guard active === context, current() == paired, !Task.isCancelled else { return }
-            finishWrite(write, paired: paired)
-            let updated = try await api.readVaultItems(for: paired.target)
-            let updatedLive = try targetKey.open(updated)
-            context.interactionNotAllowed = true
-            let local = try await Self.readLocal(logins, cards, context) {
-                guard active === context, current() == paired, !Task.isCancelled else { throw VaultSyncError.stale }
-            }
-            let filtered = updatedLive.compactMap { entry -> (id: String, item: VaultItem)? in
-                if case .card = entry.item, cards == nil { return nil }
-                return (entry.record.id, entry.item)
-            }
-            guard active === context, current() == paired, !Task.isCancelled else { return }
-            present(try Entry.reconcile(local, filtered), snapshot: updated)
-        } catch VaultSyncError.authentication {
-            failure = "Unlock your device to reset your computer’s copies. Try again."
-        } catch VaultSyncError.stale {
-            failure = "Your Vault changed. Review it again before resetting."
+            try await commitWrite(
+                write, in: session, unconfirmedMessage: "Couldn’t confirm the reset. Keep both keys and check status.",
+                check: check)
         } catch {
-            failure = "Couldn’t reset your computer’s copies. Try again."
+            guard active === context, current() == paired, !Task.isCancelled else { return }
+            switch error {
+            case VaultSyncError.authentication:
+                failure = "Unlock your device to reset your computer’s copies. Try again."
+            case VaultSyncError.stale: failure = "Your Vault changed. Review it again before resetting."
+            default: failure = "Couldn’t reset your computer’s copies. Try again."
+            }
         }
     }
 
@@ -517,82 +435,134 @@ import Observation
         guard !busy, let write = pendingWrite, let paired = current(), pairing == nil || paired == pairing else {
             return
         }
-        let context = LAContext()
-        context.localizedReason = "Check your Vault sync status"
-        active = context
-        busy = true
-        failure = nil
-        defer {
-            context.invalidate()
-            if active === context { busy = false; active = nil }
-        }
+        let context = startSession(reason: "Check your Vault sync status")
+        defer { endSession(context) }
+        let session = RunContext(api: api, logins: logins, cards: cards, paired: paired, context: context)
+        func check() throws { try verifyActive(context, paired: paired, current: current) }
         do {
-            guard try await authenticate(context) else { throw VaultSyncError.authentication }
-            guard active === context, current() == paired, !Task.isCancelled else { throw VaultSyncError.stale }
-            let latestHost = try await api.readVaultItems(for: paired.target)
-            guard active === context, current() == paired, !Task.isCancelled else { throw VaultSyncError.stale }
+            try await authenticateSession(context, paired: paired, current: current)
+            let latestHost = try await readHost(session, check: check)
             if latestHost == write.replacement {
-                let winningKey = write.nextKey ?? write.key
-                let live = try winningKey.open(latestHost)
-                guard active === context, current() == paired, !Task.isCancelled else { return }
-                finishWrite(write, paired: paired)
-                context.interactionNotAllowed = true
-                let local = try await Self.readLocal(logins, cards, context) {
-                    guard active === context, current() == paired, !Task.isCancelled else {
-                        throw VaultSyncError.stale
-                    }
-                }
-                let filtered = live.compactMap { entry -> (id: String, item: VaultItem)? in
-                    if case .card = entry.item, cards == nil { return nil }
-                    return (entry.record.id, entry.item)
-                }
-                guard active === context, current() == paired, !Task.isCancelled else { return }
-                present(try Entry.reconcile(local, filtered), snapshot: latestHost)
-                return
-            }
-            if latestHost == write.expected {
+                try await finishAndReconcile(write, snapshot: latestHost, in: session, check: check)
+            } else if latestHost == write.expected {
                 if retryIfUnchanged {
-                    do {
-                        try await api.replaceVaultItems(
-                            .init(expected: write.expected, replacement: write.replacement), for: paired.target)
-                    } catch {
-                        guard active === context, current() == paired, !Task.isCancelled else { return }
-                        pendingResolution = .checking
-                        failure = "Still couldn’t confirm the change. Keep both keys and check status again."
-                        return
-                    }
-                    let winningKey = write.nextKey ?? write.key
-                    guard active === context, current() == paired, !Task.isCancelled else { return }
-                    finishWrite(write, paired: paired)
-                    let updated = write.replacement
-                    let live = try winningKey.open(updated)
-                    context.interactionNotAllowed = true
-                    let local = try await Self.readLocal(logins, cards, context) {
-                        guard active === context, current() == paired, !Task.isCancelled else {
-                            throw VaultSyncError.stale
-                        }
-                    }
-                    let filtered = live.compactMap { entry -> (id: String, item: VaultItem)? in
-                        if case .card = entry.item, cards == nil { return nil }
-                        return (entry.record.id, entry.item)
-                    }
-                    guard active === context, current() == paired, !Task.isCancelled else { return }
-                    present(try Entry.reconcile(local, filtered), snapshot: updated)
+                    try await commitWrite(
+                        write, snapshot: write.replacement, in: session,
+                        unconfirmedMessage: "Still couldn’t confirm the change. Keep both keys and check status again.",
+                        check: check)
                 } else {
                     pendingResolution = .retryable
                     failure = "The change did not go through. You can safely retry."
                 }
-                return
+            } else {
+                pendingResolution = .needsReload
+                failure = "Your computer’s Vault has a different state. Keep both keys, then reload to review."
             }
-            pendingResolution = .needsReload
-            failure = "Your computer’s Vault has a different state. Keep both keys, then reload to review."
         } catch VaultSyncError.authentication {
+            guard active === context else { return }
             failure = "Unlock your device to check status. Try again."
         } catch {
-            guard active === context, current() == paired, pendingWrite != nil else { return }
-            pendingResolution = .needsReload
-            failure = "Couldn’t verify your computer’s Vault. Keep both keys and try checking status again."
+            guard active === context, current() == paired, !Task.isCancelled else { return }
+            if pendingWrite != nil {
+                pendingResolution = .needsReload
+                failure = "Couldn’t verify your computer’s Vault. Keep both keys and try checking status again."
+            } else {
+                rows = nil
+                reviewed = [:]
+                reviewedSnapshot = nil
+                failure = "The change synced, but couldn’t refresh your Vault. Review sync again."
+            }
         }
+    }
+
+    private func startSession(reason: String) -> LAContext {
+        let context = LAContext()
+        context.localizedReason = reason
+        active = context
+        busy = true
+        failure = nil
+        return context
+    }
+
+    private func endSession(_ context: LAContext) {
+        context.invalidate()
+        if active === context { busy = false; active = nil }
+    }
+
+    private func authenticateSession(
+        _ context: LAContext, paired: PairedLife, current: () -> PairedLife?
+    ) async throws {
+        do {
+            guard try await authenticate(context) else { throw VaultSyncError.authentication }
+        } catch { throw VaultSyncError.authentication }
+        try verifyActive(context, paired: paired, current: current)
+        context.interactionNotAllowed = true
+    }
+
+    private func verifyActive(_ context: LAContext, paired: PairedLife, current: () -> PairedLife?) throws {
+        guard active === context, current() == paired, !Task.isCancelled else { throw VaultSyncError.stale }
+    }
+
+    private func commitWrite(
+        _ write: PendingWrite, snapshot: CodeSaves? = nil, in session: RunContext, unconfirmedMessage: String,
+        check: () throws -> Void
+    ) async throws {
+        do {
+            try await session.api.replaceVaultItems(
+                .init(expected: write.expected, replacement: write.replacement), for: session.paired.target)
+        } catch {
+            try check()
+            pendingWrite = write
+            pendingResolution = .checking
+            failure = unconfirmedMessage
+            return
+        }
+        try await finishAndReconcile(write, snapshot: snapshot, in: session, check: check)
+    }
+
+    private func readHost(_ session: RunContext, check: () throws -> Void) async throws -> CodeSaves? {
+        try check()
+        let snapshot: CodeSaves?
+        do { snapshot = try await session.api.readVaultItems(for: session.paired.target) } catch {
+            throw VaultSyncError.offline
+        }
+        try check()
+        if snapshot == nil && hasComputerCopy { throw VaultSyncError.stale }
+        if snapshot != nil { hasComputerCopy = true }
+        return snapshot
+    }
+
+    private static func filterSupported(
+        _ records: [(record: CodeSaves.Record, item: VaultItem)], includeCards: Bool
+    ) -> [(id: String, item: VaultItem)] {
+        records.compactMap { entry in
+            if case .card = entry.item, !includeCards { return nil }
+            return (entry.record.id, entry.item)
+        }
+    }
+
+    private func finishAndReconcile(
+        _ write: PendingWrite, snapshot: CodeSaves?, in session: RunContext, check: () throws -> Void
+    ) async throws {
+        let winningKey = write.nextKey ?? write.key
+        let resolved: CodeSaves?
+        let live: [(record: CodeSaves.Record, item: VaultItem)]
+        if let snapshot {
+            live = try winningKey.open(snapshot)
+            try check()
+            finishWrite(write, paired: session.paired)
+            resolved = snapshot
+        } else {
+            try check()
+            finishWrite(write, paired: session.paired)
+            resolved = try await readHost(session, check: check)
+            live = try winningKey.open(resolved)
+        }
+        let local = try await Self.readLocal(session.logins, session.cards, session.context, check)
+        try check()
+        present(
+            try Entry.reconcile(local, Self.filterSupported(live, includeCards: session.cards != nil)),
+            snapshot: resolved)
     }
 
     private func finishWrite(_ write: PendingWrite, paired: PairedLife) {
