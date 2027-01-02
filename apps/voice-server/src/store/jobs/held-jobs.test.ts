@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 
 import {
@@ -119,25 +119,13 @@ const planOf = (db: Db, query: string): string =>
 
 // The SQL texts `read` prepares on `db`.
 const statementsOf = (db: Db, read: () => unknown): string[] => {
-  const { $client: client } = db;
-  const { prepare } = client;
-  const seen: string[] = [];
-  client.prepare = new Proxy(prepare, {
-    apply: (
-      target: typeof prepare,
-      self: unknown,
-      args: Parameters<typeof prepare>
-    ): ReturnType<typeof prepare> => {
-      seen.push(args[0]);
-      return Reflect.apply(target, self, args);
-    },
-  });
+  const spy = spyOn(db.$client, "prepare");
   try {
     read();
+    return spy.mock.calls.map(([statement]) => statement);
   } finally {
-    client.prepare = prepare;
+    spy.mockRestore();
   }
-  return seen;
 };
 
 // The plans of the reads that ask which jobs a live conversation holds.

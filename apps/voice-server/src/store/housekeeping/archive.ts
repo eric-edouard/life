@@ -89,11 +89,8 @@ export function rowsIn(file: string) {
     return Object.fromEntries(
       tables.map(({ name }) => [
         name,
-        (
-          db.query(`select count(*) as n from "${name}"`).get() as {
-            n: number;
-          }
-        ).n,
+        db.query<{ n: number }, []>(`select count(*) as n from "${name}"`).get()
+          ?.n ?? 0,
       ])
     );
   } finally {

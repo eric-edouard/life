@@ -7,7 +7,10 @@ let ownerZone = DEFAULT_TIME_ZONE;
 export const ownerTimeZone = () => ownerZone;
 
 export const setOwnerTimeZone = (zone: string | null | undefined) => {
-  ownerZone = zone && isTimeZone(zone) ? zone : DEFAULT_TIME_ZONE;
+  ownerZone =
+    zone !== null && zone !== undefined && zone !== "" && isTimeZone(zone)
+      ? zone
+      : DEFAULT_TIME_ZONE;
 };
 
 export function ownerClock(at: Date) {

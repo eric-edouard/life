@@ -10,6 +10,7 @@ import {
   timelineSpans,
 } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
+import { z } from "zod";
 
 import { oggOpusSeconds } from "../src/cut/audio";
 import { startsOf } from "../src/shared/job-map";
@@ -22,6 +23,39 @@ import { storePages } from "../src/thin-phone/pages";
 import { VAD_WORKER_URL } from "../src/worker-urls";
 import { testDb } from "./testing";
 
+const NumberPair = z.tuple([z.number(), z.number()]);
+const ExpectedFragment = z.object({
+  last: z.number(),
+  pages: z.tuple([NumberPair]).rest(NumberPair),
+  segments: z.tuple([NumberPair]).rest(NumberPair),
+});
+const ExpectedPiece = z.object({
+  end: z.number(),
+  first: z.number(),
+  last: z.number(),
+  probabilities: z.array(z.number()),
+  speech: z.array(NumberPair),
+  start: z.number(),
+});
+const ExpectedPages = z.object({
+  fragments: z.tuple([ExpectedFragment]).rest(ExpectedFragment),
+  heardThrough: z.number(),
+  kept: z.array(NumberPair),
+  pieces: z.tuple([ExpectedPiece, ExpectedPiece]).rest(ExpectedPiece),
+  quiet: z.tuple([NumberPair]).rest(NumberPair),
+  timeline: z.array(
+    z.object({
+      audible: z.array(NumberPair),
+      breaks: z.array(z.string()),
+      end: z.number(),
+      firstPage: z.number(),
+      speech: z.array(NumberPair),
+      start: z.number(),
+      unanalyzed: z.array(NumberPair),
+    })
+  ),
+});
+
 const tables =
   /\b(page_pieces|raw_pages|transcription_jobs|speech_fragments)\b/;
 export async function pageProcessingBench() {
@@ -30,12 +64,20 @@ export async function pageProcessingBench() {
   const bin = new Uint8Array(
     await Bun.file(new URL("omi.bin", dir)).arrayBuffer()
   );
-  const expected = await Bun.file(new URL("expected.json", dir)).json();
+  const expected = ExpectedPages.parse(
+    await Bun.file(new URL("expected.json", dir)).json()
+  );
   const [kit] = expected.fragments;
   const SOURCE = "omi-pendant";
 
   const PAGES = bin.length / 444;
-  const spanEnd = (i: number) => expected.pieces[i].end as number;
+  const spanEnd = (i: number) => {
+    const piece = expected.pieces[i];
+    if (piece === undefined) {
+      throw new Error(`missing expected piece ${i}`);
+    }
+    return piece.end;
+  };
   const env = testDb();
   afterEach(() => {
     mock.restore();
@@ -114,9 +156,7 @@ export async function pageProcessingBench() {
         unanalyzed: ms(s.facts.unanalyzed),
       }));
   const kitPieces = () =>
-    expected.pieces.map(
-      ({ probabilities: _, ...p }: Record<string, unknown>) => p
-    );
+    expected.pieces.map(({ probabilities: _, ...p }) => p);
   const quiet = ([start, end]: [number, number]) =>
     env.db
       .insert(quietRanges)
@@ -134,8 +174,7 @@ export async function pageProcessingBench() {
     for (const [s, e] of map.segments) {
       expect(
         kit.segments.some(
-          ([ks, ke]: [number, number]) =>
-            ks <= s && e <= ke && e - s >= ke - ks - 40
+          ([ks, ke]) => ks <= s && e <= ke && e - s >= ke - ks - 40
         )
       ).toBe(true);
     }
@@ -154,7 +193,7 @@ export async function pageProcessingBench() {
   ) {
     const sent: number[] = [];
     let n = 0;
-    const original = vad.label;
+    const original = vad.label.bind(vad);
     spyOn(vad, "label").mockImplementation((req, packetsNow) => {
       n += 1;
       const failure = onCall(n, req);
@@ -198,7 +237,11 @@ export async function pageProcessingBench() {
       await labelAll(labelBatch);
     }
     await labelAll(labelBatch);
-    return { pieces: pieces(), sent: sent.toSorted(), timeline: timeline() };
+    return {
+      pieces: pieces(),
+      sent: sent.toSorted((a, b) => a - b),
+      timeline: timeline(),
+    };
   }
   function restamped(t0: number, at: number, jump: number) {
     const out = new Uint8Array(bin);

@@ -163,7 +163,7 @@ export function setEvidence(
   db.delete(voiceProfiles)
     .where(inArray(voiceProfiles.sampleId, sampleIds))
     .run();
-  if (personId) {
+  if (personId !== null && personId !== "") {
     db.insert(voiceProfiles)
       .values(sampleIds.map((sampleId) => ({ personId, sampleId })))
       .run();

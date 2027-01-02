@@ -43,10 +43,10 @@ export function jobBench() {
     LIFE_CLOUD_SPEECH_SCOPE: "mai" as const,
   };
   const env = testDb();
-  afterAll(() => {
+  afterAll(async () => {
     env.drop();
-    fake.server.stop(true);
-    speech.server.stop(true);
+    await fake.server.stop(true);
+    await speech.server.stop(true);
   });
   const okAnswer = () => Response.json(maiTranscript);
   beforeEach(() => {
@@ -77,7 +77,9 @@ export function jobBench() {
   // The audio of the last upload MAI got.
   const sentAudio = () => {
     const data = uploads().at(-1)?.body?.input_audio?.data;
-    return data ? new Uint8Array(Buffer.from(data, "base64")) : null;
+    return data !== undefined && data !== ""
+      ? new Uint8Array(Buffer.from(data, "base64"))
+      : null;
   };
   type App = ReturnType<typeof appWith>;
   const auth = { Authorization: `Bearer ${OWNER_TOKEN}` };
@@ -135,7 +137,7 @@ export function jobBench() {
     if (!("objectKey" in fragment)) {
       throw new TypeError("it waits in the holding store");
     }
-    if (fragment.jobId) {
+    if (fragment.jobId !== null && fragment.jobId !== "") {
       return fragment.jobId;
     }
     const objectKey = blockKey(SOURCE, fragment.pages[0]?.[0] ?? 0, a.sha);
@@ -181,7 +183,8 @@ export function jobBench() {
   ) => ({
     end,
     language,
-    scores: language ? (SCORES[language] ?? null) : null,
+    scores:
+      language !== null && language !== "" ? (SCORES[language] ?? null) : null,
     speaker,
     start,
   });

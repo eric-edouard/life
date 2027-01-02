@@ -325,7 +325,7 @@ export function latestHeartbeats(
             .get(),
         ].filter((row) => row !== undefined);
   return rows.map((row) => ({
-    ...(row.body as z.infer<typeof HeartbeatUpload>),
+    ...HeartbeatUpload.parse(row.body),
     receivedAt: row.receivedAt.toISOString(),
   }));
 }

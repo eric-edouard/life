@@ -123,11 +123,20 @@ export function saveTimeline(
   const [page] = db.all<{ source: number }>(
     sql`select ${hasRawPages(sql`${sourceId}`)} as source`
   );
-  const phone = !page?.source;
-  const heard = phone && body.heardThrough ? new Date(body.heardThrough) : null;
-  const sent = phone && body.sentThrough ? new Date(body.sentThrough) : null;
+  const phone = page?.source === undefined || page.source === 0;
+  const heard =
+    phone && body.heardThrough !== null && body.heardThrough !== ""
+      ? new Date(body.heardThrough)
+      : null;
+  const sent =
+    phone &&
+    body.sentThrough !== undefined &&
+    body.sentThrough !== null &&
+    body.sentThrough !== ""
+      ? new Date(body.sentThrough)
+      : null;
   const done = db.transaction((tx) => {
-    const source = tx
+    const [source] = tx
       .insert(sources)
       .values({
         heardThrough: heard,
@@ -144,7 +153,7 @@ export function saveTimeline(
         target: sources.id,
       })
       .returning({ heardThrough: sources.heardThrough })
-      .get();
+      .all();
     return {
       heardThrough: source?.heardThrough ?? null,
       moved: saveSpans(tx, sourceId, body.spans),

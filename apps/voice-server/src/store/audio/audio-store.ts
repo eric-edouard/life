@@ -50,7 +50,7 @@ export const pagesKey = (sourceId: string, firstPage: number, sha: string) =>
 
 // Durable local audio; hosted-era S3 storage is retired.
 export function audioStore(config: { AUDIO_DIR?: string }): AudioStore {
-  if (!config.AUDIO_DIR) {
+  if (config.AUDIO_DIR === undefined || config.AUDIO_DIR === "") {
     throw new Error("Set AUDIO_DIR: every job's audio is kept");
   }
   return diskAudioStore(config.AUDIO_DIR);
@@ -151,7 +151,7 @@ export function diskAudioStore(dir: string): AudioStore {
       if (!(await Bun.file(file).exists())) {
         return false;
       }
-      if (!isInventory) {
+      if (isInventory !== true) {
         return (await sha256Of(file)) === sha;
       }
       return await isVerifiedInventoryFile(verified, file, sha);
@@ -198,7 +198,10 @@ const BYTE_RANGE = /^bytes=(\d+)-(\d*)$/;
 export function byteRange(header: string | undefined, length: number) {
   const asked = BYTE_RANGE.exec(header ?? "");
   const start = Number(asked?.[1]);
-  const end = Math.min(asked?.[2] ? Number(asked[2]) : length, length - 1);
+  const end = Math.min(
+    asked?.[2] !== undefined && asked[2] !== "" ? Number(asked[2]) : length,
+    length - 1
+  );
   return asked && start <= end ? { end, start } : null;
 }
 
@@ -213,7 +216,7 @@ export async function storeAudio(
     await store.put(key, bytes, verifiedSha);
     return verifiedSha === undefined || (await store.matches(key, verifiedSha));
   } catch (error) {
-    console.error(`storing audio ${key}: ${String(error)}`);
+    process.stderr.write(`storing audio ${key}: ${String(error)}\n`);
     return false;
   }
 }

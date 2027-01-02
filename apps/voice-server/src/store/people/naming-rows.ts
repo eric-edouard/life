@@ -22,7 +22,7 @@ export function* liveNamingConversations(
   limit = PAGE
 ): Generator<{ id: string; started: Date }> {
   let after: { id: string; started: Date } | undefined;
-  while (true) {
+  for (;;) {
     const rows = db
       .select({ id: conversations.id, started: conversations.captureStartedAt })
       .from(conversations)

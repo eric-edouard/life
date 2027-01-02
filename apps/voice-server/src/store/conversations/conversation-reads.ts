@@ -10,9 +10,16 @@ import {
 } from "@voice/db/schema";
 import type { SQL } from "drizzle-orm";
 import { eq, sql } from "drizzle-orm";
+import { z } from "zod";
 
 import { dictationContains } from "../audio/quiet-ranges";
 import { among } from "../housekeeping/runs";
+
+const JobMapSchema: z.ZodType<JobMap> = z.object({
+  segments: z.array(z.tuple([z.number(), z.number()])),
+  separatorMs: z.number(),
+  starts: z.array(z.number()).optional(),
+});
 
 // The jobs whose turns a conversation holds, by their first turn there, with their maps.
 export const readJobsIn = (db: Db, conversationId: string) =>
@@ -23,7 +30,10 @@ export const readJobsIn = (db: Db, conversationId: string) =>
       join transcription_jobs j on j.id = t.job_id
       where c.id = ${conversationId}
       group by j.id order by min(t.start_at)`)
-    .map((j) => ({ jobId: j.jobId, map: JSON.parse(j.map) as JobMap }));
+    .map((j) => ({
+      jobId: j.jobId,
+      map: JobMapSchema.parse(JSON.parse(j.map)),
+    }));
 
 export const readConversation = (db: Db, id: string) =>
   db.query.conversations.findFirst({ where: eq(conversations.id, id) }).sync();

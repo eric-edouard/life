@@ -59,10 +59,16 @@ describe("bounded voice queues", () => {
     try {
       const naming = liveNamingConversations(env.db, sample.namingPage);
       const fragments = openFragments(env.db, sample.fragmentPage);
+      const firstNaming = naming.next();
+      const firstFragment = fragments.next();
       expect({
-        namingFirst: naming.next().value?.id,
+        namingFirst:
+          firstNaming.done === true ? undefined : firstNaming.value.id,
         namingRest: [...naming].length,
-        fragmentFirst: fragments.next().value?.fragment.id,
+        fragmentFirst:
+          firstFragment.done === true
+            ? undefined
+            : firstFragment.value.fragment.id,
         fragmentRest: new Set([...fragments].map((row) => row.fragment.id))
           .size,
       }).toStrictEqual({

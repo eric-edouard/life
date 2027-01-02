@@ -38,7 +38,9 @@ export function loadChapters(
     id: c.id,
     startAt: c.startAt.toISOString(),
     summary:
-      c.summary && (renderers.get(c.conversationId)?.(c.summary) ?? c.summary),
+      c.summary !== null && c.summary !== ""
+        ? (renderers.get(c.conversationId)?.(c.summary) ?? c.summary)
+        : c.summary,
     title: c.title,
   }));
 }

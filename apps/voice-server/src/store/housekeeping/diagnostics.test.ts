@@ -13,12 +13,14 @@ import { randomUUID } from "node:crypto";
 import { clock, MIN, SECOND } from "@life/server/src/core/clock";
 import * as reporting from "@life/server/src/core/developer-reporting";
 import { diagnostics, heartbeats } from "@voice/db/schema";
+import { z } from "zod";
 
 import { OWNER_TOKEN, testConfig, testDb } from "../../../test-support/testing";
 import { createApp } from "../../app";
 import { services } from "../../services";
 import {
   appBinaryUUIDs,
+  Diagnostic,
   DiagnosticUpload,
   problemLines,
   signatureOf,
@@ -59,6 +61,10 @@ const post = (path: string, body: unknown) =>
     method: "POST",
   });
 const get = (path: string) => app.request(path, { headers: auth });
+const errorOf = async (res: Response) =>
+  z.object({ error: z.string() }).parse(await res.json()).error;
+const listJson = async (path: string) =>
+  z.array(Diagnostic).parse(await (await get(path)).json());
 
 const build = {
   appBuild: "7",
@@ -333,7 +339,7 @@ test("invalid uploads are refused with the reason", async () => {
     reason: "bored",
   });
   expect(bad.status).toBe(400);
-  expect((await bad.json()).error).toBe("invalid_request");
+  expect(await errorOf(bad)).toBe("invalid_request");
   const frames = {
     ...crash(),
     callStacks: [
@@ -348,7 +354,7 @@ test("bodies over the limit are refused before parsing", async () => {
   const huge = `{"pad":"${"x".repeat(1024 * 1024)}"}`;
   const res = await post("/diagnostics", huge);
   expect(res.status).toBe(413);
-  expect((await res.json()).error).toBe("payload_too_large");
+  expect(await errorOf(res)).toBe("payload_too_large");
   const big = `{"pad":"${"x".repeat(17 * 1024)}"}`;
   expect((await post("/health/heartbeat", big)).status).toBe(413);
 });
@@ -361,15 +367,13 @@ test("diagnostics list since a time, newest first, with a signature", async () =
   expect(await (await post("/diagnostics", crash(id))).json()).toEqual({
     stored: false,
   });
-  const listed = await (
-    await get("/diagnostics?since=2020-01-01T00:00:00Z")
-  ).json();
+  const listed = await listJson("/diagnostics?since=2020-01-01T00:00:00Z");
   expect(listed).toHaveLength(1);
-  expect(listed[0].id).toBe(id);
-  expect(listed[0].signature).toBe(
+  expect(listed[0]?.id).toBe(id);
+  expect(listed[0]?.signature).toBe(
     "crash | signal 11 | Life+0x10 | Life+0x20 | Life+0x30"
   );
-  expect(listed[0].callStacks[1].frames).toHaveLength(4);
+  expect(listed[0]?.callStacks[1]?.frames).toHaveLength(4);
   const later = new Date(Date.now() + 60_000).toISOString();
   expect(await (await get(`/diagnostics?since=${later}`)).json()).toEqual([]);
   expect(await (await get("/diagnostics?kind=hang")).json()).toEqual([]);
@@ -462,10 +466,10 @@ test("an app error's repeats replace it with a higher count", async () => {
   const id = randomUUID();
   expect((await post("/diagnostics", appError(id, 1))).status).toBe(200);
   expect((await post("/diagnostics", appError(id, 4))).status).toBe(200);
-  const listed = await (await get("/diagnostics?kind=app_error")).json();
+  const listed = await listJson("/diagnostics?kind=app_error");
   expect(listed).toHaveLength(1);
-  expect(listed[0].error.count).toBe(4);
-  expect(listed[0].signature).toBe(
+  expect(listed[0]?.error?.count).toBe(4);
+  expect(listed[0]?.signature).toBe(
     "app_error | Life/Library/LibraryListStore.swift:127 | " +
       "Processing.TranscriptionClient.ClientError | code 1 | 503 | search_unavailable"
   );
@@ -503,26 +507,25 @@ test("a route that throws is answered 500 and kept as a server error", async () 
   const res = await app.request("/diagnostics", { headers: auth });
   failed.mockRestore();
   expect(res.status).toBe(500);
-  expect((await res.json()).error).toBe("internal_error");
-  const [stored] = await (await get("/diagnostics?kind=server_error")).json();
-  expect(stored.error).toMatchObject({
+  expect(await errorOf(res)).toBe("internal_error");
+  const [stored] = await listJson("/diagnostics?kind=server_error");
+  expect(stored?.error).toMatchObject({
     httpStatus: 500,
     message: "relation missing",
     method: "GET",
     route: "/diagnostics",
     type: "Error",
   });
-  expect(stored.error.stack).toContain("at ");
+  expect(stored?.error?.stack).toContain("at ");
   expect(JSON.stringify(stored)).not.toContain("secret");
   expect(JSON.stringify(stored)).not.toContain("never");
-  expect(stored.signature).toBe(
+  expect(stored?.signature).toBe(
     "server_error | GET /diagnostics | Error | 500"
   );
 });
 
 test("a background step that keeps failing is one server error a day's triage reads, with its count, never a row per try", () => {
-  const before = console.error;
-  console.error = () => undefined;
+  const stderr = spyOn(process.stderr, "write").mockImplementation(() => true);
   try {
     for (const _ of [1, 2, 3]) {
       reportError(
@@ -532,11 +535,11 @@ test("a background step that keeps failing is one server error a day's triage re
       );
     }
   } finally {
-    console.error = before;
+    stderr.mockRestore();
   }
   const rows = env.db.select().from(diagnostics).all();
   expect(rows).toHaveLength(1);
-  const body = rows[0]?.body as DiagnosticUpload;
+  const body = DiagnosticUpload.parse(rows[0]?.body);
   expect(body.kind).toBe("server_error");
   expect(body.error?.route).toBe("reconcile loop");
   expect(body.error?.count).toBe(3);

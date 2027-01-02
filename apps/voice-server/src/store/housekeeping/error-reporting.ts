@@ -6,8 +6,7 @@ import { diagnostics } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
 
 import { serverBuild } from "./build-state";
-import type { DiagnosticUpload } from "./diagnostics";
-import { signatureOf, storeDiagnostic } from "./diagnostics";
+import { DiagnosticUpload, signatureOf, storeDiagnostic } from "./diagnostics";
 
 export const MESSAGE_CHARS = 300;
 export const serverErrorMessage = (e: Error) =>
@@ -56,11 +55,13 @@ export function storeServerError(
   };
   const id = uuidOf(`${signatureOf(d)} ${now.slice(0, 13)}`);
   try {
-    const before = db
+    const prevRow = db
       .select({ body: diagnostics.body })
       .from(diagnostics)
       .where(eq(diagnostics.id, id))
-      .get()?.body as DiagnosticUpload | undefined;
+      .get();
+    const parsed = DiagnosticUpload.safeParse(prevRow?.body);
+    const before = parsed.success ? parsed.data : undefined;
     storeDiagnostic(db, {
       ...d,
       begin: before?.begin ?? now,
@@ -68,11 +69,11 @@ export function storeServerError(
       id,
     });
   } catch (stored: unknown) {
-    console.error(`server error not stored: ${String(stored)}`);
+    process.stderr.write(`server error not stored: ${String(stored)}\n`);
   }
 }
 export function reportError(db: Db, what: string, error: unknown) {
-  console.error(`${what}: ${String(error)}`);
+  process.stderr.write(`${what}: ${String(error)}\n`);
   storeServerError(db, error, { method: "background", route: what });
 }
 export function logged(db: Db, what: string, work: () => void) {

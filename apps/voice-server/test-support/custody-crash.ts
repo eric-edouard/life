@@ -14,7 +14,10 @@ import { jobWorker } from "../src/transcribe/jobs";
 import { priceAdmission } from "../src/transcribe/mai-pricing";
 import { maiTranscript, testConfig } from "./testing";
 
-const [dir, phase, kind] = process.argv.slice(2) as [string, string, string];
+const [dir, phase, kind] = process.argv.slice(2);
+if (dir === undefined || phase === undefined || kind === undefined) {
+  throw new Error("usage: custody-crash <dir> <phase> <kind>");
+}
 const db = connect(join(dir, "archive.sqlite"));
 migrateDb(db);
 const audio = diskAudioStore(join(dir, "audio"));
@@ -86,7 +89,12 @@ if (kind === "pages") {
   };
   globalThis.fetch = Object.assign(
     (input: string | URL | Request) => {
-      const path = String(input);
+      const path =
+        typeof input === "string"
+          ? input
+          : input instanceof URL
+            ? input.toString()
+            : input.url;
       if (!path.endsWith("/audio/transcriptions")) {
         throw new Error(`unexpected fixture network: ${path}`);
       }
