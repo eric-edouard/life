@@ -63,7 +63,7 @@ async function readChatRefusal(
   const path = enabledSources().find(
     (s) => s.name === source && s.kind === "chat"
   )?.send;
-  const why = await path?.refusal({
+  const refusal = await path?.refusal({
     chat,
     files: [
       {
@@ -74,6 +74,7 @@ async function readChatRefusal(
       },
     ],
   });
+  const why = typeof refusal === "string" ? refusal : refusal?.words;
   return why === undefined
     ? undefined
     : `${why.charAt(0).toUpperCase()}${why.slice(1)}.`;
