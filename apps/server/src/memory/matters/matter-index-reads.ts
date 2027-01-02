@@ -7,7 +7,11 @@ import { ASK_WITHIN_DAYS } from "../asks/what-waits";
 import { deletionsNow } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
 import { MATTER_LOG } from "../store/memory-paths";
-import { rawRowOf, rawRowsOf } from "../store/projection";
+import { rawRowDecoderOf, rawRowsOf } from "../store/projection";
+
+const decodeAcceptedEvents = rawRowDecoderOf<AcceptedMatterEvent[]>();
+const decodeMatterNow = rawRowDecoderOf<MatterNow>();
+const decodeHiddenClosure = rawRowDecoderOf<HiddenClosure>();
 import type { MatterBatchItem } from "./matter-candidates";
 import { POLICY_LOOKBACK_DAYS } from "./matter-due";
 import type { AcceptedMatterEvent } from "./matter-events";
@@ -362,8 +366,8 @@ export const readMatterWithEvents = (
       .get(id);
     return row
       ? {
-          events: rawRowOf<AcceptedMatterEvent[]>(row.accepted_json),
-          now: rawRowOf<MatterNow>(row.matter_json),
+          events: decodeAcceptedEvents(row.accepted_json),
+          now: decodeMatterNow(row.matter_json),
         }
       : undefined;
   });
@@ -397,6 +401,6 @@ export const readHiddenClosures = (
           "select closure_json from hidden_closures"
         )
         .all()
-        .map((r) => rawRowOf<HiddenClosure>(r.closure_json)),
+        .map((r) => decodeHiddenClosure(r.closure_json)),
     busyMs
   ) ?? [];

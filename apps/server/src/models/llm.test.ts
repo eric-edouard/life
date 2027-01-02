@@ -581,6 +581,7 @@ async function spawnBoth(
         return fakeCatalog(catalogMs);
       }
       const cwd = o.cwd ?? "";
+      expect(o.env).toBeDefined();
       const env = Object.fromEntries(
         Object.entries(o.env ?? {}).flatMap(([k, v]) =>
           v === undefined ? [] : [[k, v] as const]

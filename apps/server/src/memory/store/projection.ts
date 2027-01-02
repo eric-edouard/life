@@ -424,10 +424,13 @@ export const idsOf = (db: Database, sql: string, ...args: SQLQueryBindings[]) =>
     .all(...args)
     .map((r) => r.id);
 
-/** Parse a single stored `raw_json` column on the hot-path SQLite index read. */
-export const rawRowOf = <T>(raw: string): T => {
-  const parsed: unknown = JSON.parse(raw);
-  return z.custom<T>().parse(parsed);
+/** Build a hoisted decoder for stored `raw_json` columns on hot-path SQLite index reads. */
+export const rawRowDecoderOf = <T>(): ((raw: string) => T) => {
+  const schema = z.custom<T>();
+  return (raw: string): T => {
+    const parsed: unknown = JSON.parse(raw);
+    return schema.parse(parsed);
+  };
 };
 
 /** The `raw_json` column of `sql`'s rows, each line as it was mirrored. */

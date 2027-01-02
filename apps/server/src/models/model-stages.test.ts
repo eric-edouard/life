@@ -111,6 +111,7 @@ const spawned = spyOn(Bun, "spawn").mockImplementation(
     expect(readdirSync(cwd)).toEqual([]);
     expect(cwd.startsWith(LIFE_CODE_DIR)).toBe(false);
     expect(cwd.startsWith(OWNER_DATA_DIR)).toBe(false);
+    expect(options.env).toBeDefined();
     expect(options.env?.OPENROUTER_API_KEY).toBeUndefined();
     const codex = argv.includes("-o");
     if (codex) {
