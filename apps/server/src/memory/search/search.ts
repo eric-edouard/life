@@ -479,7 +479,7 @@ export async function search(
 ) {
   const phases: SearchPhases = {};
   const busyMs = asked.busyMs ?? EPISODE_SYNC_BUSY_MS;
-  const limit = asked.limit ?? LIMIT;
+  const limit = Math.min(LIMIT, asked.limit ?? LIMIT);
   const voiceLimit =
     asked.limit === undefined
       ? VOICE_LIMIT

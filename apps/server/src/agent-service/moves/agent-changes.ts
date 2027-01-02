@@ -19,7 +19,11 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { requestedWorkSince } from "../../core/settings";
 import { asksFor } from "../../host/acts/asks";
-import { readScopeOfMatter, scopeOf } from "../../memory/matters/matter-scope";
+import {
+  readScopeOfMatter,
+  readScopeOfProject,
+  scopeOf,
+} from "../../memory/matters/matter-scope";
 import {
   isAwaitingHisWord,
   matterFinderOf,
@@ -359,7 +363,11 @@ async function prepareAgentChange(
         : activeProjectOwnerOf(agentService.db, c.data.project);
   }
   return {
-    blocked: await startBlockOf(agentService, c.data),
+    blocked: await startBlockOf(agentService, {
+      ...c.data,
+      scope:
+        c.data.project === undefined ? [] : readScopeOfProject(c.data.project),
+    }),
     cannotRun:
       repeat === undefined
         ? undefined

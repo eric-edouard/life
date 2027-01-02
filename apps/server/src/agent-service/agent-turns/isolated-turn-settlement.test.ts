@@ -704,3 +704,48 @@ test("control: Full Access turn in Full Access mode still nudges normally", asyn
   expect(turnOf(agentService.db, turn)?.reminded_at).not.toBeNull();
   expect(agentOf(agentService.db, agent)?.status).toBe("active");
 });
+
+test("a turn cut by his interrupt is no failed try: an event is dropped only after MAX_HANDED turns failed on it", () => {
+  const { agentService } = setup();
+  const { db } = agentService;
+  const agent = register(agentService, { brief: "Bake", runtime: "fake" });
+  const assignment = currentAssignmentOf(db, agent)?.id ?? "";
+  const at = clock().toISOString();
+  seedEventAndInput(db, {
+    assignment,
+    eventId: "evt_flour",
+    name: "message.received",
+    payload: "{}",
+    receivedAt: at,
+  });
+  const turnEnding = (outcome: "cut" | "failed") => {
+    const turnId = openSyntheticTurn(db, {
+      agent,
+      assignment,
+      session: null,
+      watched: false,
+    });
+    seeding(db).run(
+      "insert into turn_input (turn_id, source, ref, handed_at, applied_at) values (?, 'event', ?, ?, ?)",
+      [turnId, `evt_flour@${at}`, at, at]
+    );
+    closeTurn(db, {
+      assignmentId: assignment,
+      at,
+      maxHanded: MAX_HANDED,
+      outcome,
+      refusedBeforeIso: null,
+      session: null,
+      turnId,
+      usage: undefined,
+    });
+  };
+  turnEnding("cut");
+  turnEnding("cut");
+  for (let i = 1; i < MAX_HANDED; i += 1) {
+    turnEnding("failed");
+  }
+  expect(eventStateOf(db, assignment, "evt_flour")?.dropped_at).toBeNull();
+  turnEnding("failed");
+  expect(eventStateOf(db, assignment, "evt_flour")?.dropped_at).toBe(at);
+});

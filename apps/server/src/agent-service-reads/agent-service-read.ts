@@ -514,9 +514,9 @@ export const hasEventInput = (db: Database, id: number) =>
     )
     .get(id) !== null;
 
-/** How many turns event row alias `e` was handed (`turn_input`), as SQL. */
-export const handedCountOf = (e: string) =>
-  `(select count(*) from turn_input i join turn t on t.id = i.turn_id where i.source = 'event' and i.ref = ${eventRefOf(e)} and t.assignment_id = ${e}.assignment_id)`;
+/** How many turns event row alias `e` was handed (`turn_input`), as SQL; `triesOnly` leaves out the turns cut (`cut`), which never failed on it. */
+export const handedCountOf = (e: string, triesOnly = false) =>
+  `(select count(*) from turn_input i join turn t on t.id = i.turn_id where i.source = 'event' and i.ref = ${eventRefOf(e)} and t.assignment_id = ${e}.assignment_id${triesOnly ? " and t.outcome is not 'cut'" : ""})`;
 
 /** Whether any of `rowids` is still queued (`consumed_at is null and dropped_at is null`) and never handed to a turn. */
 export const hasUnhandedEvent = (
