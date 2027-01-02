@@ -708,6 +708,7 @@ fun RequestCard(
                         isActive = it.step == SiteSignIns.Step.Captcha,
                         said = it.said,
                         cardVersion = it.cardVersion,
+                        notLanded = it.notLanded,
                     )
                 },
                 onOpen = { signIns.open(card, SiteSignIns.Step.Captcha) },

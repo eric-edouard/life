@@ -31,7 +31,8 @@ class LifeAPI(private val client: MCPClient, val pairingId: String, internal val
         seconds: Long = MCPClient.READ_TIMEOUT_SECONDS,
         isSecret: Boolean = false,
         refusal: String = MCPClient.NOT_ENCRYPTED,
-    ) = client.exchange(pairingId, path, body, seconds, isSecret, refusal)
+        endsWithCaller: Boolean = false,
+    ) = client.exchange(pairingId, path, body, seconds, isSecret, refusal, endsWithCaller)
 
     /** One long-lived or binary Mac-link-only stream (`MCPClient.watch`). */
     internal suspend fun <T> watch(
@@ -63,9 +64,12 @@ class LifeAPI(private val client: MCPClient, val pairingId: String, internal val
     }
 }
 
-/** The text of a route his phone alone may call. `isSecret`: over the Mac link alone. */
-internal suspend fun LifeAPI.phoneOnly(path: String, body: JsonObject?, seconds: Long, isSecret: Boolean = false): String {
-    val reply = exchange(path, body?.toString(), seconds, isSecret)
+/** The text of a route his phone alone may call. `isSecret`: over the Mac link alone. `endsWithCaller`: it only reads, and
+ * is cut with its caller. */
+internal suspend fun LifeAPI.phoneOnly(
+    path: String, body: JsonObject?, seconds: Long, isSecret: Boolean = false, endsWithCaller: Boolean = false,
+): String {
+    val reply = exchange(path, body?.toString(), seconds, isSecret, endsWithCaller = endsWithCaller)
     return when (reply.code) {
         200 -> reply.text
         401 -> throw LifeError.Failed(MCPClient.NOT_SIGNED_IN, reply.code, hasGone = false)

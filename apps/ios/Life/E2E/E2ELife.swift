@@ -640,15 +640,21 @@ import SwiftUI
                 if url.path() == "/browser-turn", fields["ref"] as? String == "dec_00000000c0ec" {
                     return Self.checkout(fields, in: held, log: log)
                 }
-                if url.path() == "/browser-turn", fields["action"] == nil {
+                // A press at the picture's very top never reaches the page, and its answer takes long.
+                let isMissed = ((fields["action"] as? [String: Any])?["y"] as? Double).map { $0 < 20 } ?? false
+                if url.path() == "/browser-turn", fields["action"] == nil || isMissed {
                     let picture = Self.contents(of: held.fixtures.appending(path: "e2e/files/captcha.jpg")) ?? Data()
-                    return Self.json([
+                    var body: [String: Any] = [
                         "outcome": "waiting", "why": "the site shows a CAPTCHA",
                         "view": [
                             "generation": "made-up", "width": 360, "height": 520,
                             "picture": picture.base64EncodedString(),
                         ] as [String: Any],
-                    ])
+                    ]
+                    if isMissed { body["applied"] = "missed" }
+                    var reply = Self.json(body)
+                    if isMissed { reply.pace = 5 }
+                    return reply
                 }
                 // A public page's: solving it is all its card asks.
                 if url.path() == "/browser-turn", fields["ref"] as? String == "dec_00000000ca9c" {
