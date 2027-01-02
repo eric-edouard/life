@@ -1,3 +1,4 @@
+import Foundation
 import LifeWire
 
 /// The one button under an ask that found Ask Life not set up, paused or with no account chosen (Android's
