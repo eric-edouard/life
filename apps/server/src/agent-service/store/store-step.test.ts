@@ -77,7 +77,7 @@ const hasNote = (db: Parameters<StoreStep["isBefore"]>[0], note: string) =>
 
 const step = (id: string, ran: string[], after?: string): StoreStep => ({
   change: (db) => {
-    if (after && !hasNote(db, after)) {
+    if (typeof after === "string" && after !== "" && !hasNote(db, after)) {
       throw new Error(`${after} has not run`);
     }
     ran.push(id);

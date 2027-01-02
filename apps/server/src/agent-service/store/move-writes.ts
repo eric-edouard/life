@@ -98,7 +98,7 @@ export function rollbackRuntimeMove(
     [m.agent_id, m.from_runtime, m.from_session]
   );
   const current = currentAssignmentOf(db, m.agent_id)?.id;
-  if (current) {
+  if (typeof current === "string" && current !== "") {
     markAssignmentDueNow(db, current, reason);
   }
 }
@@ -119,7 +119,7 @@ export function failResumedSession(
   );
   setAgentRuntime(db, agentId, runtime);
   const current = currentAssignmentOf(db, agentId)?.id;
-  if (current) {
+  if (typeof current === "string" && current !== "") {
     markAssignmentDueNow(db, current, reason);
   }
 }

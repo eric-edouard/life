@@ -341,7 +341,9 @@ export const BEGIN_WITHIN_MS = 5 * MIN;
 
 /** Whether agent service turn `t` has gone `BEGIN_WITHIN_MS` since it was launched without beginning (its model never answered). */
 export const isBeginLate = (t: TurnRow, now: number) =>
-  !(t.begun_at || t.ended_at) && now - at(t.started_at) > BEGIN_WITHIN_MS;
+  (t.begun_at ?? "") === "" &&
+  (t.ended_at ?? "") === "" &&
+  now - at(t.started_at) > BEGIN_WITHIN_MS;
 
 /**
  * Whether assignment `s` holds his words (`HIS_WORDS`) its worker has not ended a turn on: an event neither consumed
@@ -361,13 +363,21 @@ export const isHoldingHisWords = (
     since === undefined
       ? ""
       : JSON.stringify(requestedWakeOf(db, s).events.map((e) => e.rowid));
-  return !!db
-    .query(
-      `select 1 from event where assignment_id = ?1 and name in (${HIS_WORDS.map((_, i) => `?${i + 5}`).join(", ")}) and consumed_at is null and dropped_at is null
+  return (
+    db
+      .query(
+        `select 1 from event where assignment_id = ?1 and name in (${HIS_WORDS.map((_, i) => `?${i + 5}`).join(", ")}) and consumed_at is null and dropped_at is null
        and (?3 = '' or rowid in (select value from json_each(nullif(?3, '')))) and (?2 is null or ${handedCountOf("event")} = 0)
        union all select 1 from handed_work where assignment_id = ?1 and (?4 = '' or julianday(handed_at) >= julianday(?4)) and handed_at > coalesce(?2, (select max(started_at) from turn where assignment_id = ?1 and ended_at is not null and ${AGENT_SERVICE_RUN}), '')`
-    )
-    .get(s.id, turn?.started_at ?? null, visible, since ?? "", ...HIS_WORDS);
+      )
+      .get(
+        s.id,
+        turn?.started_at ?? null,
+        visible,
+        since ?? "",
+        ...HIS_WORDS
+      ) !== null
+  );
 };
 
 const isMatterDeadlineEvent = (e: EventRow): boolean => {
@@ -429,11 +439,16 @@ export function nextWakeOf(
   turnGap = EVENT_GAP_MS
 ): { at: number; cause: WakeCause } | null {
   const [last] = turns;
-  if (last && !last.ended_at) {
+  if (last && (last.ended_at ?? "") === "") {
     return null;
   }
   const failures = failuresOf(turns);
-  if (last?.ended_at && failures > 0 && failures <= RETRIES.length) {
+  if (
+    typeof last?.ended_at === "string" &&
+    last.ended_at !== "" &&
+    failures > 0 &&
+    failures <= RETRIES.length
+  ) {
     return {
       at: at(last.ended_at) + (RETRIES[failures - 1] ?? 0),
       cause: "retry",
@@ -444,7 +459,9 @@ export function nextWakeOf(
   // Its retries spent (turns that never began drop nothing, so his answer or a matter's deadline event stays queued),
   // nothing wakes it before the last retry's gap after the last failure, never at once.
   const spent =
-    last?.ended_at && failures > RETRIES.length
+    typeof last?.ended_at === "string" &&
+    last.ended_at !== "" &&
+    failures > RETRIES.length
       ? at(last.ended_at) + (RETRIES.at(-1) ?? 0)
       : 0;
   const floored = (w: { at: number; cause: WakeCause } | null) =>
@@ -474,7 +491,9 @@ export function nextWakeOf(
         newest + settleMs,
         at(first.received_at) + Math.max(EVENT_GAP_MS, settleMs)
       ),
-      !hasDirect && last?.ended_at ? at(last.ended_at) + turnGap : 0
+      !hasDirect && typeof last?.ended_at === "string" && last.ended_at !== ""
+        ? at(last.ended_at) + turnGap
+        : 0
     ),
     cause: "event" as const,
   };
@@ -551,7 +570,7 @@ export function assignmentWakeOf(
   isDirect: IsDirect
 ) {
   const m = moveOn(db, s);
-  if (m && !m.moved_at) {
+  if (m && (m.moved_at ?? "") === "") {
     // Before a move's commit nothing runs on what it moves.
     return null;
   }

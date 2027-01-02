@@ -167,7 +167,9 @@ export function openAgentServiceStore(path = AGENT_SERVICE_STORE) {
   const db = openWritable(path, 5000, { strict: true });
   db.run("pragma synchronous = full");
   if (
-    db.query("select 1 from sqlite_master where type = 'table' limit 1").get()
+    db
+      .query("select 1 from sqlite_master where type = 'table' limit 1")
+      .get() !== null
   ) {
     if (isOldShape(db, true) || storeVersionOf(db) !== STORE_VERSION) {
       db.close();
@@ -440,12 +442,13 @@ export const writeQuietLine = (
   q: QuietLine,
   at: Date
 ) =>
-  q.doing &&
-  runWrite(
-    db,
-    "insert or replace into quiet_line (assignment_id, doing, eta, at, rev) values (?, ?, ?, ?, ?)",
-    [id, q.doing, q.eta ?? null, at.toISOString(), crypto.randomUUID()]
-  );
+  typeof q.doing === "string" && q.doing !== ""
+    ? runWrite(
+        db,
+        "insert or replace into quiet_line (assignment_id, doing, eta, at, rev) values (?, ?, ?, ?, ?)",
+        [id, q.doing, q.eta ?? null, at.toISOString(), crypto.randomUUID()]
+      )
+    : undefined;
 
 /**
  * Ends agent `agent` (`status`, `outcome`) when it holds no open assignment and no matter it gave away by a move that
@@ -579,7 +582,7 @@ export function moveAssignment(db: Database, id: string, to: string) {
     )
     .get(id);
   const from = row?.agent_id;
-  if (!from || from === to) {
+  if (typeof from !== "string" || from === "" || from === to) {
     return null;
   }
   runWrite(db, "update assignment set agent_id = ? where id = ?", [to, id]);

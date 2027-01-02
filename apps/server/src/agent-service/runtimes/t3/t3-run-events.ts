@@ -217,12 +217,12 @@ export function runFollowerOf(
     if (!run || i.runId !== run.id) {
       return;
     }
-    if (i.providerTurnId && !isBegun) {
+    if ((i.providerTurnId ?? "") !== "" && !isBegun) {
       isBegun = true;
       on.begun();
     }
     if (i.type === "assistant_message") {
-      if (i.messageId) {
+      if (typeof i.messageId === "string" && i.messageId !== "") {
         itemOfMessage.set(i.messageId, i.id);
       }
       if (!published.has(i.id)) {
@@ -261,7 +261,7 @@ export function runFollowerOf(
     if (i.type === "error") {
       // T3 also uses error items for retry progress, including retries that succeeded.
       if (i.status !== "failed") return;
-      isProviderError = !!i.providerTurnId;
+      isProviderError = (i.providerTurnId ?? "") !== "";
       const kind = i.failure?.class;
       providerFailure =
         kind === "usage_limit" ||
@@ -285,7 +285,10 @@ export function runFollowerOf(
   };
 
   const onTurn = (t: T3ProviderTurn) => {
-    if (!(run?.activeAttemptId && t.runAttemptId === run.activeAttemptId)) {
+    if (
+      (run?.activeAttemptId ?? "") === "" ||
+      t.runAttemptId !== run?.activeAttemptId
+    ) {
       return;
     }
     const u = providerTurnUsageOf(t);
@@ -350,7 +353,7 @@ export function runFollowerOf(
           }
         : {}),
       ...(usage ? { usage } : {}),
-      ...(why ? { why } : {}),
+      ...(typeof why === "string" && why !== "" ? { why } : {}),
     });
   };
 

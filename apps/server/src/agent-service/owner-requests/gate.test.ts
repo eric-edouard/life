@@ -420,7 +420,9 @@ test("a batch counts from the later of the ask and his words; a quiet's end is t
     schemaVersion: 2 as const,
     scope: "all",
     text: "made up",
-    ...(more.until ? { until: more.until } : {}),
+    ...(typeof more.until === "string" && more.until !== ""
+      ? { until: more.until }
+      : {}),
   });
   const times = ["09:00", "18:00"];
   const askedAt = new Date(at(-30));

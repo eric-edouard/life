@@ -109,7 +109,7 @@ interface McpToolCallResult {
 const parseMcpResult = (body: string): McpToolCallResult | undefined => {
   const data = body.split("\n").find((l) => l.startsWith("data:"));
   const parsed: { result?: McpToolCallResult } = JSON.parse(
-    data ? data.slice(DATA_PREFIX_LEN) : body
+    typeof data === "string" && data !== "" ? data.slice(DATA_PREFIX_LEN) : body
   );
   return parsed.result;
 };

@@ -56,7 +56,7 @@ const siblingLinesOf = (
     ...wakes.flatMap(({ lines, s }) =>
       lines.map(
         (l) =>
-          `Assignment ${s.id}${s.matter_id ? ` (matter ${s.matter_id})` : ""}: ${l}`
+          `Assignment ${s.id}${s.matter_id !== null && s.matter_id !== "" ? ` (matter ${s.matter_id})` : ""}: ${l}`
       )
     ),
   ].join("\n");
@@ -68,7 +68,7 @@ function ownEventsOf(
   isHeld: IsHeld
 ) {
   const move = moveOn(db, own);
-  return move && !move.moved_at
+  return move && (move.moved_at ?? "") === ""
     ? []
     : wakingEventsOf(requestedWakeOf(db, own).events, isHeld(own));
 }
@@ -110,7 +110,7 @@ function siblingWakesOf(
       isFresh(`${s.id} deadline ${s.wait_until ?? s.opened_at}`)
     ) {
       lines.push(
-        `its wait ended${s.wait_reason ? ` (${s.wait_reason})` : ""}.`
+        `its wait ended${s.wait_reason !== null && s.wait_reason !== "" ? ` (${s.wait_reason})` : ""}.`
       );
     }
     return lines.length > 0
@@ -138,13 +138,17 @@ async function leaveOutStrangers<
 /** Whether turn `t` may still take a steer: under way, no act has ended it (`set_assignment_wake_conditions`, `finish_assignment`), no reminder runs. */
 const isSteerableTurn = (db: AgentService["db"], id: number) => {
   const t = turnOf(db, id);
-  return Boolean(
-    t?.begun_at &&
+  return (
+    t !== null &&
+    t.begun_at !== null &&
+    t.begun_at !== "" &&
     (requestedWorkSince() === undefined ||
       assignmentOf(db, t.assignment_id)?.matter_id === t.matter_id) &&
     !hasSubjectChanged(db, t) &&
-    !(t.ended_at || t.outcome || t.reminded_at) &&
-    !activeTurnOf(db, id)?.isReminding
+    (t.ended_at ?? "") === "" &&
+    (t.outcome ?? "") === "" &&
+    (t.reminded_at ?? "") === "" &&
+    activeTurnOf(db, id)?.isReminding !== true
   );
 };
 
@@ -166,7 +170,7 @@ export async function steerRunningTurns(agentService: AgentService) {
       "select id, agent_id, assignment_id from turn where begun_at is not null and ended_at is null"
     )
     .all()
-    .filter((t) => activeTurnOf(db, t.id)?.isWatched);
+    .filter((t) => activeTurnOf(db, t.id)?.isWatched === true);
   if (running.length === 0) {
     return;
   }
@@ -198,7 +202,13 @@ async function steerTurn(
   const runtime = a && runtimeFor(agentService, a.runtime);
   const active = activeTurnOf(db, t.id);
   if (
-    !(targetSession && a?.status === "active" && runtime && active) ||
+    !(
+      typeof targetSession === "string" &&
+      targetSession !== "" &&
+      a?.status === "active" &&
+      runtime &&
+      active
+    ) ||
     // A reminder's turn judges what it was handed; what comes meanwhile has its own.
     a.role !== null ||
     !isSteerableTurn(db, t.id)
@@ -260,7 +270,7 @@ async function steerTurn(
   // Taken, its own events are this turn's even if it acted meanwhile (`set_assignment_wake_conditions`, `finish_assignment`, a reminder: its run saw
   // them), so its settlement consumes them and no wake hands them again; a turn already ended leaves them queued.
   const isHanded = db.transaction(() => {
-    if (turnOf(db, t.id)?.ended_at) {
+    if ((turnOf(db, t.id)?.ended_at ?? "") !== "") {
       return false;
     }
     handSteeredEventsTo(db, t.id, events);

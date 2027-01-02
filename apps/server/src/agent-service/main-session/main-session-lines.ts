@@ -51,7 +51,7 @@ async function readVisibleRequestsForOwner() {
   const held = "items" in t ? t.items : [];
   const refs = new Set<string>();
   for (const i of held) {
-    if (i.kind === "ask" && i.isOpen && !i.later) {
+    if (i.kind === "ask" && i.isOpen && (i.later ?? "") === "") {
       refs.add(i.ref);
       const req: unknown = i.requestForOwner;
       if (
@@ -81,7 +81,7 @@ export function logBlockCheck(
       block: kind,
       entry,
       ok: false,
-      ...(traceId ? { traceId } : {}),
+      ...(typeof traceId === "string" && traceId !== "" ? { traceId } : {}),
       what: "block.miss",
       why: c.why,
     });
@@ -91,7 +91,7 @@ export function logBlockCheck(
       dropped: c.dropped,
       entry,
       ok: true,
-      ...(traceId ? { traceId } : {}),
+      ...(typeof traceId === "string" && traceId !== "" ? { traceId } : {}),
       what: "block.trim",
     });
   }
@@ -194,7 +194,7 @@ async function readBlockCheck(
   catalog: number | undefined,
   reads: SharedReads
 ): Promise<BlockCheck> {
-  const b = isOpen ? { error: "open" } : parseBlock(f, catalog);
+  const b = isOpen === true ? { error: "open" } : parseBlock(f, catalog);
   if ("error" in b) {
     return { why: b.error };
   }
@@ -259,12 +259,12 @@ async function readBlockCheck(
   if (isList && bad.every(Boolean)) {
     return { why: "refs" };
   }
-  const dropped = all.filter((_, i) => bad[i]);
+  const dropped = all.filter((_, i) => bad[i] === true);
   const visual = visualOf(b);
   const contact = contactOf(b);
   let block: AnswerBlock = b;
   if (isList) {
-    const kept = (b.body as string[]).filter((_, i) => !bad[i]);
+    const kept = (b.body as string[]).filter((_, i) => bad[i] !== true);
     const isPictures = b.kind === "pictures";
     block = {
       ...b,
@@ -611,8 +611,11 @@ export function hearAnswer(
         // A later message starts with a blank line: none over the first words of an answer.
         let t = isSaid ? text : text.trimStart();
         isSaid ||= t !== "";
-        const r = parts.length === 0 && !reaction && LIFE_REACTION.exec(t);
-        if (r) {
+        const r =
+          parts.length === 0 && (reaction ?? "") === ""
+            ? LIFE_REACTION.exec(t)
+            : null;
+        if (r !== null) {
           const [all, emoji = ""] = r;
           reaction = emoji;
           t = t.slice(all.length);
@@ -685,13 +688,13 @@ export async function checkedTextOf(
   const reads = readsOnce(undefined, (entryId, index) =>
     readThreadVisual(db, entryId, index)
   );
-  const parts: (string | Promise<string>)[] = [];
+  const parts: Promise<string>[] = [];
   const refs: string[] = [];
   const splitter = blockSplitter({
     block: (f, isOpen) => {
       const list = isMainSession ? matterListAnswer(f, isOpen) : undefined;
       if (list) {
-        parts.push(list);
+        parts.push(Promise.resolve(list));
         return;
       }
       parts.push(
@@ -704,7 +707,9 @@ export async function checkedTextOf(
         })
       );
     },
-    words: (t) => parts.push(t),
+    words: (t) => {
+      parts.push(Promise.resolve(t));
+    },
   });
   splitter.push(text);
   splitter.end();

@@ -36,22 +36,27 @@ const UNSURE = "Life may not have got this. Send it again if it still matters.";
 export const NOTHING = { refs: [], text: "" };
 
 /** Resolves when `before` settles, or at once with `"aborted"` if `signal` aborts while it waits. */
-function waitForTurn(
+async function waitForTurn(
   before: Promise<unknown>,
   signal: AbortSignal
 ): Promise<"ready" | "aborted"> {
   if (signal.aborted) {
-    return Promise.resolve("aborted");
+    return "aborted";
   }
-  return new Promise((resolve) => {
-    const onAbort = () => resolve("aborted");
-    signal.addEventListener("abort", onAbort, { once: true });
-    const done = () => {
-      signal.removeEventListener("abort", onAbort);
-      resolve(signal.aborted ? "aborted" : "ready");
-    };
-    before.then(done, done);
-  });
+  const abort = Promise.withResolvers<"aborted">();
+  const onAbort = () => abort.resolve("aborted");
+  signal.addEventListener("abort", onAbort, { once: true });
+  try {
+    return await Promise.race([
+      abort.promise,
+      (async (): Promise<"ready" | "aborted"> => {
+        await Promise.allSettled([before]);
+        return signal.aborted ? "aborted" : "ready";
+      })(),
+    ]);
+  } finally {
+    signal.removeEventListener("abort", onAbort);
+  }
 }
 
 const markHandleOpening = (handle: ActiveAsk): void => {
@@ -263,7 +268,7 @@ export const steerOf =
   ) =>
   async (next: Ask, nextEntry: number, say: (l: MainSessionLine) => void) => {
     if (accessMode !== (isIsolatedAccess() ? "isolated" : "full")) {
-      return;
+      return undefined;
     }
     linkThreadEntryTurn(db, nextEntry, turn);
     const words = askWordsOf(db, next, nextEntry);
@@ -298,7 +303,7 @@ export const steerOf =
       unlinkThreadEntryTurn(db, nextEntry);
       state.words.splice(state.words.indexOf(words), 1);
       state.followUps.delete(nextEntry);
-      return;
+      return undefined;
     }
     followUp.isUndecided = false;
     const { settled } = state;

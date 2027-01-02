@@ -103,7 +103,7 @@ const resolveMatterCardAssignment = (
 ): string | undefined => {
   const matterId =
     matterHint ??
-    (ownerAssignmentId
+    (typeof ownerAssignmentId === "string" && ownerAssignmentId !== ""
       ? (assignmentOf(agentService.db, ownerAssignmentId)?.matter_id ??
         undefined)
       : undefined);
@@ -196,7 +196,7 @@ export async function pollAnswers(agentService: AgentService) {
   // A keep is heard even when its card settled before this poll.
   const kept = [...cards.values()].filter(
     (d) =>
-      d.kept &&
+      d.kept !== undefined &&
       (start === undefined || Date.parse(d.kept.at) >= Date.parse(start))
   );
   const mergedByCard = new Map<
@@ -213,7 +213,7 @@ export async function pollAnswers(agentService: AgentService) {
   };
   const needed = new Map<string, (typeof all)[number]>();
   const need = (id: string | undefined) => {
-    const card = id ? cards.get(id) : undefined;
+    const card = id !== undefined && id !== "" ? cards.get(id) : undefined;
     if (card) {
       needed.set(card.id, card);
     }
@@ -255,9 +255,15 @@ export async function pollAnswers(agentService: AgentService) {
     canClaim = false
   ) =>
     ids.flatMap((id) => {
-      const card = id ? cards.get(id) : undefined;
-      const assignment = id ? owners.get(id) : undefined;
-      if (assignment && open.has(assignment)) {
+      const card =
+        typeof id === "string" && id !== "" ? cards.get(id) : undefined;
+      const assignment =
+        typeof id === "string" && id !== "" ? owners.get(id) : undefined;
+      if (
+        assignment !== undefined &&
+        assignment !== "" &&
+        open.has(assignment)
+      ) {
         return [{ assignment, eventId, payload }];
       }
       const target = resolveMatterCardAssignment(
@@ -272,7 +278,9 @@ export async function pollAnswers(agentService: AgentService) {
           open,
         }
       );
-      return target ? [{ assignment: target, eventId, payload }] : [];
+      return typeof target === "string" && target !== ""
+        ? [{ assignment: target, eventId, payload }]
+        : [];
     });
   for (const { name, read } of reads) {
     pendingWorkers.clear();

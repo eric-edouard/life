@@ -314,7 +314,7 @@ it("a matter's card takes its matter as subject (stored as its newest step), ref
     push: "none" as const,
     recommended: "yes",
     title: "a test",
-    ...(subject ? { subject } : {}),
+    ...(typeof subject === "string" && subject !== "" ? { subject } : {}),
   });
   await pastFirstRequest(agentService, row);
   await withMatters(MATTERS, async () => {
@@ -386,7 +386,7 @@ const yesNo = (subject?: string) => ({
   push: "none" as const,
   recommended: "yes",
   title: "a test",
-  ...(subject ? { subject } : {}),
+  ...(typeof subject === "string" && subject !== "" ? { subject } : {}),
 });
 
 async function twoAssignments() {

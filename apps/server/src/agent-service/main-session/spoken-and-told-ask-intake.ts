@@ -217,7 +217,7 @@ const isScreeningBatch = (db: AgentService["db"], id: string) =>
 /** Whether ask `a` needs nothing more here: told and received, or spoken and its entry answered or deleted, or dropped. */
 function isSettled(db: AgentService["db"], a: LedgerEntry) {
   const to = toldToOf(a);
-  if (to) {
+  if (typeof to === "string" && to !== "") {
     return isSuperseded(db, to, a) || Boolean(forwardedAskReceiptOf(db, a.id));
   }
   if (isScreeningBatch(db, a.id)) {
@@ -227,7 +227,7 @@ function isSettled(db: AgentService["db"], a: LedgerEntry) {
   if (!e) {
     return droppedOf(db, a) !== undefined;
   }
-  return Boolean(e.deleted_at || e.answered_at);
+  return (e.deleted_at ?? "") !== "" || (e.answered_at ?? "") !== "";
 }
 
 /**
@@ -546,7 +546,7 @@ export async function receiveSpokenAndForwardedOwnerAsks(
   // Keep the order of the wakes. Only a voice refusal needs the check, at most once per batch.
   let checked: Awaited<ReturnType<typeof readOwnerVoiceState>> | undefined;
   for (const a of all) {
-    if (toldToOf(a)) continue;
+    if ((toldToOf(a) ?? "") !== "") continue;
     let why = spokenRejectionOf(a);
     if (checked === undefined && why === CHECK_VOICE) {
       checked = await readOwnerVoiceState(1);
@@ -571,12 +571,14 @@ export async function receiveSpokenAndForwardedOwnerAsks(
   const matterNow = (id: string) => (resolvedMerges ??= readMergedInto())(id);
   const told = all.flatMap((a) => {
     const to = toldToOf(a);
-    return to ? [{ a, place: toldPlaceOf(db, to, matterNow), to }] : [];
+    return typeof to === "string" && to !== ""
+      ? [{ a, place: toldPlaceOf(db, to, matterNow), to }]
+      : [];
   });
   db.transaction(() => {
     for (const { a, place } of told) {
       recordToldWork(db, a);
-      if (place) {
+      if (typeof place === "string" && place !== "") {
         // Told to one that closed unread: its result is owed by the one that takes it.
         moveHandedWork(db, a.id, place);
       }
@@ -585,7 +587,7 @@ export async function receiveSpokenAndForwardedOwnerAsks(
       db,
       ASK_TOLD,
       told.flatMap(({ a, place, to }) =>
-        place
+        typeof place === "string" && place !== ""
           ? [
               {
                 assignment: place,
@@ -600,7 +602,7 @@ export async function receiveSpokenAndForwardedOwnerAsks(
   const since = ownerWorkSince();
   const orphans = told.filter(
     ({ place, a }) =>
-      !place &&
+      (place ?? "") === "" &&
       (since === undefined ||
         Date.parse(a.instruction?.at ?? a.at) >= Date.parse(since))
   );

@@ -442,7 +442,7 @@ test("a handoff on an existing matter lands on its assignment, beside his other 
   const replyTo = (words: string) => {
     const asking = entries.find((e) => e.words === words)?.id;
     return entries
-      .filter((e) => e.follows === asking && asking !== undefined)
+      .filter((e) => asking !== undefined && e.follows === asking)
       .map((e) => e.answer);
   };
   expect(replyTo(BIKE_ASK)).toEqual(["Spoke Shop opens Sunday."]);

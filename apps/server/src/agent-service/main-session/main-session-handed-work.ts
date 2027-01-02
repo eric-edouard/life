@@ -291,7 +291,7 @@ export async function forwardOwnerAskToAgent(
       error: `Not done: ${reportsTo} is not another open assignment that can take the result.`,
     };
   }
-  const told = await handOn(agentService, destination, said, kind, {
+  const told = handOn(agentService, destination, said, kind, {
     context,
     entry:
       entryOfTurn(agentService, turn) === undefined
