@@ -9,7 +9,6 @@ import {
   currentAssignmentOf,
   isFull,
   MAX_ACTIVE,
-  openAssignmentsOf,
   readCursor,
 } from "../../agent-service-reads/agent-service-read";
 import { holderOfMatter } from "../../agent-service-reads/move-read";
