@@ -32,7 +32,7 @@ import { agentToolCapabilitiesOf } from "./registered-agent-tool";
 const steeredRefusal = () =>
   Object.assign(
     notDone(
-      "he spoke while you worked. Read what came in and take it up before you finish or ask."
+      "he spoke while you worked. Read what came in and take it up before you finish, wait or ask."
     ),
     { isSteered: true as const }
   );
@@ -74,7 +74,9 @@ export function refusalOf(
   }
   const words = rules.isActOf?.(args)
     ? hisWordsRefusalOf(agentService, turn, s)
-    : null;
+    : rules.waitsForSteeredWords
+      ? steeredWordsRefusalOf(db, turn)
+      : null;
   return (
     words ??
     (rules.waitsForNews && isHoldingNews(db, s)
@@ -93,6 +95,21 @@ const mainOffTurnRefusalOf = (
   agentToolCapabilitiesOf(a).actsOnHisTurnOnly && turn?.cause !== MAIN_ASK
     ? notDone("the main session acts only on a turn of his words.")
     : null;
+
+/** His words steered into `turn` that have not yet been applied in an earlier model step. */
+function steeredWordsRefusalOf(
+  db: AgentService["db"],
+  turn: TurnRow
+): TurnRefusal | null {
+  const isSteered =
+    refusedStepAt(drivenTurnOf(db, turn.id), clock().getTime()) !== null ||
+    db
+      .query(
+        "select 1 from turn_input where turn_id = ? and source = 'event' and applied_at is null"
+      )
+      .get(turn.id) !== null;
+  return isSteered ? steeredRefusal() : null;
+}
 
 /** An act of turn `turn` waits on his words: unread or hand-edited since it began, or steered in and not yet applied. */
 function hisWordsRefusalOf(
@@ -113,14 +130,7 @@ function hisWordsRefusalOf(
       "he said more since this turn began. End this turn with `set_assignment_wake_conditions`: his words wake your next one at once."
     );
   }
-  const isSteered =
-    refusedStepAt(drivenTurnOf(db, turn.id), clock().getTime()) !== null ||
-    db
-      .query(
-        "select 1 from turn_input where turn_id = ? and source = 'event' and applied_at is null"
-      )
-      .get(turn.id) !== null;
-  return isSteered ? steeredRefusal() : null;
+  return steeredWordsRefusalOf(db, turn);
 }
 
 /**

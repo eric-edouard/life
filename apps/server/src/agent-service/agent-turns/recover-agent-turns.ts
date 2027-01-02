@@ -93,7 +93,7 @@ export async function cancelOpenTurn(
 export async function stopAndSettleOpenTurn(
   agentService: AgentService,
   agentId: string,
-  end: RunEnd,
+  end: RunEnd | "cut",
   turn = openTurn(agentService.db, agentId)
 ) {
   if (!turn) {
@@ -101,7 +101,17 @@ export async function stopAndSettleOpenTurn(
   }
   closeTurnToolAccess(agentService.db, turn.id);
   await activeTurnOf(agentService.db, turn.id)?.cancel?.();
-  await settleAgentTurn(agentService, turn.id, end);
+  if (end === "cut") {
+    if (
+      runAgentServiceTransaction(agentService.db, () =>
+        closeTurnInTx(agentService.db, turn, "cut", {})
+      )
+    ) {
+      logTurnEnded(turn, "cut", undefined);
+    }
+  } else {
+    await settleAgentTurn(agentService, turn.id, end);
+  }
   await stopOpenRun(agentService, agentId, turn);
 }
 

@@ -1,10 +1,22 @@
-import { afterEach, expect, setSystemTime, test } from "bun:test";
+import { afterEach, expect, setSystemTime, spyOn, test } from "bun:test";
+import { rmSync } from "node:fs";
+
+import { z } from "zod";
 
 import {
   agentOf,
+  assignmentOf,
   openTurn,
+  turnOf,
 } from "../../agent-service-reads/agent-service-read";
 import { clock } from "../../core/clock";
+import { appendOwnerInstruction } from "../../memory/matters/apply-instruction";
+import { INSTRUCTIONS } from "../../memory/matters/instructions";
+import * as draftAsk from "../../memory/owner-requests/draft-ask";
+import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
+import * as readPeopleMod from "../../memory/people/read-people";
+import { MATTER_LOG } from "../../memory/store/memory-paths";
+import { seedMatterEvents } from "../../test-data/test-matters";
 import { trackActiveTurn } from "../agent-turns/active-turns";
 import { watchTurnRun } from "../agent-turns/settle-agent-turn";
 import {
@@ -13,18 +25,25 @@ import {
   tellAssignment,
   setAssignmentWakeConditions,
 } from "../assignments/assignment-writes";
+import { forwardOwnerAskToAgent } from "../main-session/main-session-handed-work";
 import { receiveSpokenAndForwardedOwnerAsks } from "../main-session/spoken-and-told-ask-intake";
 import { openEntry } from "../main-session/thread-entries";
+import { agentToolCallerOf } from "../registered-agent-tools/agent-tool-caller";
+import { activeTurnCredentialOf } from "../runtimes/session-tool-credentials";
 import {
   ANA,
   ahead,
+  callAgentToolOf,
   finishAssignmentViaTool,
   flush,
   on,
+  ownerRequestFields,
+  resultOf,
+  seedOwnerTurn,
   seeding,
   setup,
 } from "../test-support/test-agent-service";
-import { steerRunningTurns } from "./steer-running-turns";
+import { steeredEventsOf, steerRunningTurns } from "./steer-running-turns";
 import { wakeDue } from "./wake-due";
 
 // A wake for a busy worker steers its running turn; it never queues (his ruling of 4 Dec 2026): what came for its own
@@ -387,4 +406,432 @@ test("steered-words-same-step-end: finish_assignment refused and set_assignment_
     await end(id);
     expect(eventRow(id, "react_1")?.consumed_at).toBeNull();
   }
+});
+
+test("steeredEventsOf leads with the owner's own words and says they win over work in progress, keeping today's wording for other events", () => {
+  const receivedAt = "2026-11-18T09:05:00.000Z";
+  const otherEvent = {
+    assignmentId: "asg_1",
+    eventId: "whatsapp:m1",
+    name: "message.received",
+    payload: "{}",
+    receivedAt,
+    rowid: 1,
+  };
+  const ownerEvent = {
+    assignmentId: "asg_1",
+    eventId: "ask_1",
+    name: "ask.told",
+    payload: '{"ask":"ask_1"}',
+    receivedAt,
+    rowid: 2,
+  };
+  const onlyOther = steeredEventsOf([otherEvent]);
+  expect(onlyOther).toStartWith("This came while you were working.");
+  expect(onlyOther).not.toContain("contradict");
+
+  const onlyOwner = steeredEventsOf([ownerEvent]);
+  expect(onlyOwner).toContain("win over the work in progress");
+  expect(onlyOwner).toContain("stop or change what they contradict");
+  expect(onlyOwner).toContain("carry on with the rest");
+  expect(onlyOwner).not.toContain("This came while you were working.");
+
+  const mixed = steeredEventsOf([otherEvent, ownerEvent]);
+  expect(mixed.indexOf("ask.told")).toBeLessThan(
+    mixed.indexOf("message.received")
+  );
+  expect(mixed).toContain("win over the work in progress");
+  expect(mixed).toContain("This came while you were working.");
+});
+
+test("steered owner words followed by set_assignment_wake_conditions via tool are refused once, then consumed once so no second turn repeats them", async () => {
+  const t = await running();
+  const { agentService, end, eventRow, fake, id } = t;
+  const own = on(agentService, id).id;
+  const entry = openEntry(agentService.db, { words: "don't print the labels" });
+  const askId = tellAssignment(agentService, own, "don't print the labels", {
+    entry,
+    ref: "tell-wait-once-1",
+  });
+  await receiveSpokenAndForwardedOwnerAsks(agentService);
+  await steerRunningTurns(agentService);
+  expect(fake.steered).toHaveLength(1);
+  expect(fake.steered[0]?.text).toContain("don't print the labels");
+
+  const waitArgs = {
+    events: [ANA],
+    reason: "Waiting for Ana's reply",
+    until: ahead(60_000 * 60),
+  };
+  const ToolCallResult = z.object({
+    content: z.array(z.object({ text: z.string() })),
+    isError: z.boolean().optional(),
+  });
+  const firstCall = ToolCallResult.parse(
+    resultOf(
+      await callAgentToolOf(t, id, "set_assignment_wake_conditions", waitArgs)
+    )
+  );
+  expect(firstCall.isError).toBe(true);
+  expect(firstCall.content[0]?.text).toContain("he spoke while you worked");
+
+  // Next model step: the worker saw the steered words and now parks the turn.
+  setSystemTime(clock().getTime() + 2500);
+  const secondCall = ToolCallResult.parse(
+    resultOf(
+      await callAgentToolOf(t, id, "set_assignment_wake_conditions", waitArgs)
+    )
+  );
+  expect(secondCall.isError).not.toBe(true);
+  await end(id);
+  expect(eventRow(id, askId)?.consumed_at).not.toBeNull();
+
+  // No second turn runs the same words again.
+  await wakeDue(agentService);
+  await flush();
+  expect(fake.said).toHaveLength(1);
+});
+
+test("owner words arriving as the turn ends are not consumed and are delivered once by the next turn", async () => {
+  const t = await running();
+  const { agentService, end, eventRow, fake, id } = t;
+  const own = on(agentService, id).id;
+  const entry = openEntry(agentService.db, { words: "skip the appendix" });
+  const askId = tellAssignment(agentService, own, "skip the appendix", {
+    entry,
+    ref: "tell-late-1",
+  });
+  await receiveSpokenAndForwardedOwnerAsks(agentService);
+  // Turn commits its wait right as steer is in flight (words arrive too late for this turn).
+  fake.duringSteer = async () => {
+    fake.duringSteer = undefined;
+    await setAssignmentWakeConditions(agentService, on(agentService, id), {
+      events: [ANA],
+      reason: "Ana's reply",
+      until: ahead(60_000 * 60),
+    });
+  };
+  await steerRunningTurns(agentService);
+  await end(id);
+  expect(eventRow(id, askId)?.consumed_at).toBeNull();
+
+  // Next turn receives the words once and consumes them.
+  await wakeDue(agentService);
+  await flush();
+  expect(fake.said).toHaveLength(2);
+  expect(fake.said[1]?.message).toContain("skip the appendix");
+  await setAssignmentWakeConditions(agentService, on(agentService, id), {
+    events: [ANA],
+    reason: "Done with appendix note",
+    until: ahead(60_000 * 60),
+  });
+  await end(id);
+  expect(eventRow(id, askId)?.consumed_at).not.toBeNull();
+});
+
+test("forwardOwnerAskToAgent with interrupt stores words first, stops only that assignment's running turn, and starts the next turn with the words", async () => {
+  const { agentService, fake, id, ref } = await running();
+  const own = on(agentService, id).id;
+  const runningTurnId = openTurn(agentService.db, id)?.id ?? 0;
+  expect(runningTurnId).toBeGreaterThan(0);
+
+  const mainTurn = seedOwnerTurn(agentService, "don't print the labels");
+  const withoutTo = await forwardOwnerAskToAgent(
+    agentService,
+    id,
+    "don't print the labels",
+    mainTurn,
+    undefined,
+    "other",
+    undefined,
+    undefined,
+    undefined,
+    true
+  );
+  expect("error" in withoutTo).toBe(true);
+  expect(openTurn(agentService.db, id)?.id).toBe(runningTurnId);
+
+  const res = await forwardOwnerAskToAgent(
+    agentService,
+    id,
+    "don't print the labels",
+    mainTurn,
+    own,
+    "other",
+    undefined,
+    undefined,
+    undefined,
+    true
+  );
+  expect("error" in res).toBe(false);
+  expect(fake.stopped).toContain(ref);
+  expect(turnOf(agentService.db, runningTurnId)?.outcome).toBe("cut");
+  expect(openTurn(agentService.db, id)).toBeNull();
+  expect(assignmentOf(agentService.db, own)?.closed_at).toBeNull();
+
+  await receiveSpokenAndForwardedOwnerAsks(agentService);
+  await wakeDue(agentService);
+  await flush();
+  expect(fake.said).toHaveLength(2);
+  expect(fake.said[1]?.message).toContain("don't print the labels");
+});
+
+test("interrupt targeting one assignment leaves a sibling assignment's running turn untouched", async () => {
+  const { agentService, fake, id } = await running();
+  const own = on(agentService, id).id;
+  const sibling = openAssignment(agentService, id, {
+    matter: "matter_b1",
+    openedBy: "owner",
+  });
+  const runningTurnId = openTurn(agentService.db, id)?.id ?? 0;
+  expect(openTurn(agentService.db, id)?.assignment_id).toBe(own);
+
+  const mainTurn = seedOwnerTurn(agentService, "stop the other task");
+  const res = await forwardOwnerAskToAgent(
+    agentService,
+    id,
+    "stop the other task",
+    mainTurn,
+    sibling,
+    "other",
+    undefined,
+    undefined,
+    undefined,
+    true
+  );
+  expect("error" in res).toBe(false);
+  expect(fake.stopped).toHaveLength(0);
+  expect(openTurn(agentService.db, id)?.id).toBe(runningTurnId);
+});
+
+test("interrupt on an idle worker stops nothing and delivers the words once", async () => {
+  const { agentService, end, fake, id } = await running();
+  const own = on(agentService, id).id;
+  await setAssignmentWakeConditions(agentService, on(agentService, id), {
+    events: [ANA],
+    reason: "Waiting",
+    until: ahead(60_000 * 60),
+  });
+  await end(id);
+  expect(openTurn(agentService.db, id)).toBeNull();
+
+  const mainTurn = seedOwnerTurn(agentService, "change the subject line");
+  const res = await forwardOwnerAskToAgent(
+    agentService,
+    id,
+    "change the subject line",
+    mainTurn,
+    own,
+    "other",
+    undefined,
+    undefined,
+    undefined,
+    true
+  );
+  expect("error" in res).toBe(false);
+  expect(fake.stopped).toHaveLength(0);
+
+  await receiveSpokenAndForwardedOwnerAsks(agentService);
+  await wakeDue(agentService);
+  await flush();
+  expect(fake.said).toHaveLength(2);
+  expect(fake.said[1]?.message).toContain("change the subject line");
+});
+
+test("sendNow is refused on a scheduled deadline wake after a steer and after an interrupt", async () => {
+  const { agentService, fake, id } = await running();
+  const own = on(agentService, id).id;
+  const matterId = "matter_00000000aa99";
+  const at = clock().toISOString();
+  seedMatterEvents([
+    {
+      at,
+      delivery: "offer",
+      evidence: "strong",
+      goal: "Send weekly hello",
+      id: matterId,
+      impact: "medium",
+      matterKey: "weekly-hello",
+      nextStep: { kind: "do", text: "Send hello" },
+      primary: { at, ref: "msg:whatsapp|ana" },
+      projects: [],
+      steps: [],
+      title: "Weekly hello",
+    },
+  ]);
+  seeding(agentService.db).run(
+    "update assignment set matter_id = ? where id = ?",
+    [matterId, own]
+  );
+  appendOwnerInstruction(
+    {
+      about: `matter:${matterId}`,
+      effect: "send-on-schedule",
+      into: { channel: "whatsapp", chat: "1550001@s.whatsapp.net" },
+      said: "Send hello on schedule without asking",
+      scope: `matter:${matterId}`,
+      text: "Send hello on schedule without asking",
+      until: ahead(60_000 * 60 * 24),
+    },
+    {
+      resolvedInto: {
+        channel: "whatsapp",
+        chat: "1550001@s.whatsapp.net",
+        name: "Test Ana",
+      },
+    }
+  );
+  const turn = openTurn(agentService.db, id);
+  if (!turn) throw new Error("expected open turn");
+  // Simulate a clean scheduled deadline wake turn on that matter.
+  seeding(agentService.db).run(
+    "update turn set cause = 'deadline', matter_id = ? where id = ?",
+    [matterId, turn.id]
+  );
+
+  // Steer an owner ask into the deadline turn.
+  const entry = openEntry(agentService.db, { words: "hold off on sending" });
+  tellAssignment(agentService, own, "hold off on sending", {
+    entry,
+    ref: "tell-sendnow-steer",
+  });
+  await receiveSpokenAndForwardedOwnerAsks(agentService);
+  await steerRunningTurns(agentService);
+
+  const caller = agentToolCallerOf(
+    agentService,
+    agentOf(agentService.db, id),
+    on(agentService, id),
+    openTurn(agentService.db, id),
+    {
+      agent: id,
+      isHisPhone: false,
+      isHisSession: false,
+      isOwnerApp: false,
+      isTrusted: false,
+      token: "",
+    },
+    "full"
+  );
+  const resolveDraftSpy = spyOn(draftAsk, "resolveDraft").mockResolvedValue({
+    channel: "whatsapp",
+    chat: "1550001@s.whatsapp.net",
+    text: "Hello",
+    to: "Test Ana",
+  });
+  const origReadPeople = readPeopleMod.readPeople;
+  const readPeopleSpy = spyOn(readPeopleMod, "readPeople").mockImplementation(
+    async (...args) => ({
+      ...(await origReadPeople(...args)),
+      isGuess: () => false,
+      resolve: () => "person:test_ana",
+    })
+  );
+  try {
+    const card = {
+      ...ownerRequestFields("send"),
+      context: "Scheduled message",
+      deadline: ahead(60_000 * 60),
+      draft: { channel: "whatsapp" as const, text: "Hello", to: "Test Ana" },
+      onSilence: null,
+      options: [
+        { id: "send", label: "Send", outgoing: true as const },
+        { id: "skip", label: "Skip" },
+      ],
+      question: "Send?",
+      title: "Send hello",
+    };
+    const afterSteer = await caller.sendOnHisAsk?.(card, undefined);
+    expect(afterSteer?.sent).not.toBe(true);
+    expect(typeof afterSteer?.why === "string" ? afterSteer.why : "").toContain(
+      "another event arrived"
+    );
+    rmSync(OWNER_REQUESTS, { force: true });
+
+    // Interrupt and start a new turn: the restarted turn's cause is "answer", so sendNow is also refused.
+    const mainTurn = seedOwnerTurn(agentService, "stop and change the text");
+    await forwardOwnerAskToAgent(
+      agentService,
+      id,
+      "stop and change the text",
+      mainTurn,
+      own,
+      "other",
+      undefined,
+      undefined,
+      undefined,
+      true
+    );
+    await receiveSpokenAndForwardedOwnerAsks(agentService);
+    await wakeDue(agentService);
+    await flush();
+    expect(fake.said).toHaveLength(2);
+    const restartedTurn = openTurn(agentService.db, id);
+    expect(restartedTurn?.cause).toBe("answer");
+    const restartedCaller = agentToolCallerOf(
+      agentService,
+      agentOf(agentService.db, id),
+      on(agentService, id),
+      restartedTurn,
+      {
+        agent: id,
+        isHisPhone: false,
+        isHisSession: false,
+        isOwnerApp: false,
+        isTrusted: false,
+        token: "",
+      },
+      "full"
+    );
+    const afterInterrupt = await restartedCaller.sendOnHisAsk?.(
+      card,
+      undefined
+    );
+    expect(afterInterrupt?.sent).not.toBe(true);
+    expect(
+      typeof afterInterrupt?.why === "string" ? afterInterrupt.why : ""
+    ).toContain("only a scheduled deadline wake");
+  } finally {
+    resolveDraftSpy.mockRestore();
+    readPeopleSpy.mockRestore();
+    rmSync(MATTER_LOG, { force: true });
+    rmSync(INSTRUCTIONS, { force: true });
+    rmSync(OWNER_REQUESTS, { force: true });
+  }
+});
+
+test("a stranger's message cannot interrupt or steer a full-power turn, and a reads turn never gains power from a steer", async () => {
+  const { agentService, dir, fake } = setup();
+  const id = register(agentService, {
+    brief: "Test brief",
+    folder: dir,
+    runtime: "fake",
+  });
+  const readsAssignment = openAssignment(agentService, id, {
+    matter: "matter_stranger",
+    openedBy: "agent_service",
+  });
+  // Close the owner-opened initial assignment so the worker runs on the stranger-opened assignment at reads power.
+  seeding(agentService.db).run(
+    "update assignment set closed_at = ? where agent_id = ? and id != ?",
+    [clock().toISOString(), id, readsAssignment]
+  );
+  await wakeDue(agentService);
+  await flush();
+  const readsTurn = openTurn(agentService.db, id);
+  if (!readsTurn) throw new Error("expected reads turn");
+  expect(activeTurnCredentialOf(agentService.db, readsTurn.id)?.power).toBe(
+    "reads"
+  );
+  seeding(agentService.db).run(
+    "insert into event (assignment_id, event_id, name, payload, received_at) values (?, 'whatsapp:stranger1', 'message.received', '{}', ?)",
+    [readsAssignment, clock().toISOString()]
+  );
+  await steerRunningTurns(agentService);
+  expect(fake.steered).toHaveLength(1);
+  // Power remains strictly reads after steer.
+  expect(activeTurnCredentialOf(agentService.db, readsTurn.id)?.power).toBe(
+    "reads"
+  );
+  expect(fake.stopped).toHaveLength(0);
 });

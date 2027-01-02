@@ -19,7 +19,7 @@ import {
   requestedWakeOf,
   wakingEventsOf,
 } from "../../agent-service-reads/requested-work";
-import { isHisOwn } from "../../agent-service-reads/wake-policy";
+import { HIS_WORDS, isHisOwn } from "../../agent-service-reads/wake-policy";
 import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { requestedWorkSince } from "../../core/settings";
@@ -38,14 +38,36 @@ import type { AgentService } from "../store/agent-service-writes";
 // assignment (`assignmentWakeOf`, the one wake rule) goes into its agent's running turn.
 
 /**
- * What came for a worker's assignment while its turn ran, given to that turn mid-run (`Runtime.steer`), with Nod's
- * wrapper sentence: the events' facts, as a wake hands them (`eventsDataOf`), never their words.
+ * What came for a worker's assignment while its turn ran, given to that turn mid-run (`Runtime.steer`): when the
+ * owner's own words arrived, lead with them and say they win over the work in progress; other events keep Nod's
+ * wrapper sentence with their facts (`eventsDataOf`), never their words.
  */
-export const steeredEventsOf = (events: readonly SelectedEvent[]) =>
-  [
-    "This came while you were working. If it changes the work in progress, apply it and continue; else carry on and take it up before you end your turn.",
-    ...eventsDataOf(events),
-  ].join("\n");
+export const steeredEventsOf = (
+  events: readonly SelectedEvent[],
+  forwardedWords: readonly string[] = []
+) => {
+  const hisWords = events.filter((e) => HIS_WORDS.includes(e.name));
+  const others = events.filter((e) => !HIS_WORDS.includes(e.name));
+  const parts: string[] = [];
+  if (hisWords.length > 0) {
+    parts.push(
+      [
+        "The owner spoke while you were working. The owner's words win over the work in progress: stop or change what they contradict, and carry on with the rest.",
+        ...forwardedWords,
+        ...eventsDataOf(hisWords),
+      ].join("\n")
+    );
+  }
+  if (others.length > 0) {
+    parts.push(
+      [
+        "This came while you were working. If it changes the work in progress, apply it and continue; else carry on and take it up before you end your turn.",
+        ...eventsDataOf(others),
+      ].join("\n")
+    );
+  }
+  return parts.join("\n\n");
+};
 
 /** What woke another assignment of a busy agent, told to its running turn: facts, never handed (that one's turn acts on them). */
 const siblingLinesOf = (
@@ -244,10 +266,7 @@ async function steerTurn(
   }
   const text = [
     ...(events.length > 0
-      ? [
-          steeredEventsOf(events),
-          ...forwardedWordsOf(agentService, own, events),
-        ]
+      ? [steeredEventsOf(events, forwardedWordsOf(agentService, own, events))]
       : []),
     ...(siblings.length > 0 ? [siblingLinesOf(siblings)] : []),
   ].join("\n\n");

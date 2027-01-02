@@ -2,6 +2,9 @@ import type { runFollowerOf } from "./t3-run-events";
 import type { T3Run, T3StreamItem } from "./t3-wire";
 import { IS_RUN_END } from "./t3-wire";
 
+/** Bounded window to keep a turn open while waiting for T3 to materialize a follow-up run after a steer or native claim. */
+export const STEER_ADOPTION_TIMEOUT_MS = 15_000;
+
 /**
  * Tracks steered messages dispatched into an active T3 turn, pending steer-adoption timers, queued follow-up runs
  * created by T3 for steered messages, and buffered stream items replayed when a queued steer run activates.

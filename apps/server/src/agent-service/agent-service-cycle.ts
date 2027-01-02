@@ -252,6 +252,14 @@ export async function runPhases(
   }
 }
 
+/** One steer pass at a time: the tick's own phases and the mid-tick intake (`intakeIfOn`) never overlap. */
+let steerDone: Promise<unknown> = Promise.resolve();
+const steerTurns = (agentService: AgentService) => {
+  const run = steerDone.then(() => steerRunningTurns(agentService));
+  steerDone = Promise.allSettled([run]);
+  return run;
+};
+
 /** One intake at a time: the tick's own phase and the one a ledger write heard mid-tick runs (`tickOnWrites`). */
 let intakeDone: Promise<unknown> = Promise.resolve();
 const receiveAsks = (agentService: AgentService) => {
@@ -370,7 +378,7 @@ export const TICK_PHASES: readonly TickPhase[] = [
   },
   { after: ["withdrawn"], name: "unbegun_turns", run: endUnbegunTurns },
   // What came for a running worker turn reaches it now, not at its next wake.
-  { after: ["answers", "hand_backs"], name: "steer", run: steerRunningTurns },
+  { after: ["answers", "hand_backs"], name: "steer", run: steerTurns },
   {
     after: ["moves", "stand_up", "spoken_asks", "unbegun_turns", "steer"],
     name: "wake_due",
@@ -447,7 +455,7 @@ export const TICK_PHASES: readonly TickPhase[] = [
     after: ["messages", "calls", "channels", "lost_turns"],
     isPoll: true,
     name: "steer_after_polls",
-    run: steerRunningTurns,
+    run: steerTurns,
   },
 ];
 
@@ -460,9 +468,11 @@ export function tick(agentService: AgentService, isPollDue = true) {
   });
 }
 
-const INTAKE = TICK_PHASES.filter((p) => p.name === "spoken_asks");
+const INTAKE = TICK_PHASES.filter(
+  (p) => p.name === "spoken_asks" || p.name === "steer"
+);
 
-/** His asks taken in alone, while a tick runs (`tickOnWrites`); off while the agent service is paused or taken over. */
+/** His asks taken in and steered into running turns while a tick runs (`tickOnWrites`); off while the agent service is paused or taken over. */
 export const intakeIfOn = (agentService: AgentService) =>
   isOn("agentService") && !checkHostTakeover().stopped
     ? runPhases(INTAKE, agentService, {
