@@ -883,6 +883,7 @@ test("list and calendar access are checked independently on both hosts, only on 
     });
     expect(await caption("todoList", true)).toContain("unavailable on Windows");
     expect(await access("todoList", true)).toEqual({ state: "unsupported" });
+    expect(await row("todoList", true)).not.toHaveProperty("reminderZone");
     expect(apple).not.toHaveBeenCalled();
     expect(await access("todoList")).toEqual({ state: "unknown" });
     expect(apple).toHaveBeenCalledWith(2000);
@@ -911,12 +912,17 @@ test("list and calendar access are checked independently on both hosts, only on 
     expect(await access("todoList")).toEqual({ state: "reminders_restricted" });
     permission.mockResolvedValue("done");
     expect(await access("todoList")).toEqual({ state: "readable" });
+    expect(await row("todoList", false)).toHaveProperty(
+      "reminderZone",
+      Intl.DateTimeFormat().resolvedOptions().timeZone
+    );
     permission.mockRejectedValue(new Error("helper unavailable"));
     expect(await access("todoList")).toEqual({ state: "unknown" });
     setSettings({
       todoList: { backend: "google", account: "test@example.test" },
     });
     google.mockResolvedValue({ tasklists: [{ id: "work" }] });
+    expect(await row("todoList", false)).not.toHaveProperty("reminderZone");
     expect(await caption("todoList", true)).toContain(
       "dates only, without alarms. Lists readable"
     );
@@ -957,7 +963,7 @@ test("list and calendar access are checked independently on both hosts, only on 
     expect(await access("appointmentsCalendar", true)).toEqual({
       state: "off",
     });
-    expect(google).toHaveBeenCalledTimes(5);
+    expect(google).toHaveBeenCalledTimes(6);
   } finally {
     disk.mockRestore();
     permission.mockRestore();

@@ -1362,6 +1362,7 @@
       "isChanged": true,
       "key": "todoList",
       "label": "To-do list",
+      "reminderZone": "UTC",
       "rules": ["leaves", "disable"],
       "section": "todosAndCalendar",
       "value": {

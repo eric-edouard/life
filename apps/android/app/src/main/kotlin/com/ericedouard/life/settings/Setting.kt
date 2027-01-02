@@ -123,6 +123,8 @@ import com.ericedouard.life.settings.agents.AISelection
     val sounds: List<Sound> = emptyList(),
     /** Only on a read of `todoList` or `appointmentsCalendar` alone, from a computer that checks it. */
     val destinationAccess: DestinationAccess? = null,
+    /** The time zone its timed alarms ring in, on `todoList` alone when its app has them. */
+    val reminderZone: String? = null,
 ) {
     /** What its "i" says. */
     @Serializable data class Info(

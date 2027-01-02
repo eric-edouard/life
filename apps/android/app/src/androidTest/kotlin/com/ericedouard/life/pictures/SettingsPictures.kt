@@ -172,7 +172,7 @@ class SettingsPictures : Pictures() {
 
     @Test fun todoDenied() = at("settings-todo-denied", "Settings, To-do list, Reminders not allowed", "What the computer refused and the step that allows it.", "todoList", Light, life = {
         withAccess("todoList", """{"backend":"reminders"}""", """{"state":"reminders_denied","openStep":"permission:reminders"}""")
-    }) { seeAccess("Reminders isn’t allowed") }
+    }) { see("Timed alarms ring in UTC time."); seeAccess("Reminders isn’t allowed") }
 
     @Test fun todoUnknown() = at("settings-todo-unknown", "Settings, To-do list, an older computer", "Access is unknown, with no setup to guess.", "todoList", Light, life = {
         withAccess("todoList", """{"backend":"reminders"}""", null)
@@ -203,7 +203,7 @@ class SettingsPictures : Pictures() {
         val rows = settings.getValue("settings").jsonArray.map { it.jsonObject }.map { row ->
             if (row["key"] != JsonPrimitive(key)) return@map row
             val checked = access?.let { mapOf("destinationAccess" to Json.parseToJsonElement(it)) }.orEmpty()
-            JsonObject(row + ("value" to Json.parseToJsonElement(value)) + ("caption" to JsonPrimitive("$caption Access unverified.")) + checked)
+            JsonObject(row - (if ("google" in value) setOf("reminderZone") else emptySet()) + ("value" to Json.parseToJsonElement(value)) + ("caption" to JsonPrimitive("$caption Access unverified.")) + checked)
         }
         val changed = JsonObject(settings + ("settings" to JsonArray(rows)))
         return MadeUpLife(mapOf("read_life_conversation" to MadeUpDay.thread, "read_settings" to changed.toString()))

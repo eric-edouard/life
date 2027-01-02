@@ -40,12 +40,13 @@ struct DestinationAccessRow: View {
     private func check() async {
         let value = setting.value
         // Unread, changed elsewhere since, or an older computer: not known, never a missing permission.
-        var access = DestinationAccess(.unknown)
-        if let held = try? await settingsActions.readSetting(setting.key), held.value == value {
-            access = held.destinationAccess ?? access
-        }
+        let access: DestinationAccess?
+        do {
+            let held = try await settingsActions.readSetting(setting.key)
+            access = held?.value == value ? held?.destinationAccess : nil
+        } catch { access = nil }
         guard !Task.isCancelled else { return }
-        checked = (value, access)
+        checked = (value, access ?? DestinationAccess(.unknown))
     }
 
     private func repair(_ fix: DestinationAccessLine.Fix, from source: String) {

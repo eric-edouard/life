@@ -379,6 +379,7 @@ as documented in [SCHEMA.md](SCHEMA.md).
 | ledger entry | One line of the ledger (`LedgerEntry`, id `entry_…`). Its `via` says through what it came: a session, the connector, the watcher, the to-do list. | |
 | to-do list | Where Life acts: the owner's Apple Reminders or Google Tasks, one per install (the `todoList` setting, `TodoListBackend`, `todo-list/`). | |
 | destination access | What a fresh read of one selected to-do list or appointments calendar proves about access (`destinationAccess` on a targeted `read_settings`). | Only a verified refusal identifies a sign-in or permission to repair. A successful read cannot prove that a later write will work. |
+| reminder zone | The time zone the to-do list's timed alarms ring in, the computer's own (`reminderZone`, on `todoList` in `read_settings`). | Absent when the chosen app keeps dates only. |
 | to-do item | One entry in the to-do list (`TodoItem`). | |
 | change-todo-item | The one command (`bun life change-todo-item`, `changeTodoItem`) that decides and makes a change to a to-do item, and logs it in the ledger. | |
 
