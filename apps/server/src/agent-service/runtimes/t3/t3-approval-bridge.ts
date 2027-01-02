@@ -76,21 +76,16 @@ export interface T3ApprovalBridge {
   usedSessionApproval: () => ReadonlySet<string>;
 }
 
-const titleForKind = (kind?: RuntimeApproval["requestKind"]): string => {
-  switch (kind) {
-    case "command":
-      return "Allow command?";
-    case "file-change":
-      return "Allow file change?";
-    case "file-read":
-      return "Allow file access?";
-    case "mcp-elicitation":
-    case "permission":
-      return "Allow app action?";
-    case undefined:
-      return "Allow action?";
-  }
+const TITLES: Record<NonNullable<RuntimeApproval["requestKind"]>, string> = {
+  command: "Allow command?",
+  "file-change": "Allow file change?",
+  "file-read": "Allow file access?",
+  "mcp-elicitation": "Allow app action?",
+  permission: "Allow app action?",
 };
+
+const titleForKind = (kind?: RuntimeApproval["requestKind"]): string =>
+  kind === undefined ? "Allow action?" : TITLES[kind];
 
 const contextOf = (detail: ApprovalDetail): string => {
   const parts: string[] = [];
