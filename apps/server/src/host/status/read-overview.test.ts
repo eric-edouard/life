@@ -1144,3 +1144,34 @@ test("PR 2B: satelliteOverviewOf derives awake, sleeping, offline, paused, and u
   );
   expect(macPhotos.choices.map((c) => c.id)).toEqual(["local", "satellite"]);
 });
+
+test("Remember the screen node reports missing Windows OCR language as broken and failed access probes as unknown", async () => {
+  const prev = readSettings().screen;
+  try {
+    setSettings({ screen: { remembersWords: true } });
+    const missingOcr = await read({ unreadLanguage: () => "French" }, true);
+    const ocrNode = missingOcr.sources.find((n) => n.id === "screen-words");
+    expect(ocrNode).toMatchObject({
+      health: "broken",
+      line: "No text reading",
+      status: "Needs text reading for French.",
+    });
+
+    const unchecked = await read(
+      {
+        screenAccess: () => Promise.resolve(undefined),
+        unreadLanguage: () => undefined,
+      },
+      true
+    );
+    const uncheckedNode = unchecked.sources.find(
+      (n) => n.id === "screen-words"
+    );
+    expect(uncheckedNode).toMatchObject({
+      health: "unknown",
+      line: "Not checked",
+    });
+  } finally {
+    setSettings({ screen: prev ?? null });
+  }
+});

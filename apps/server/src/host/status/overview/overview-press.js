@@ -100,7 +100,7 @@ export function createOverviewPress(ctx) {
       if (typeof value !== "string" || value === "") {
         if (!isAppLink) {
           problem =
-            "Turn on outside access first so your other Mac can reach this one.";
+            "Turn on outside access first so your other computer can reach this one.";
         }
         throw new Error(problem);
       }

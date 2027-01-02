@@ -549,7 +549,7 @@ export async function resumeMove(
     if (repo === undefined || repo.length === 0) {
       throw new MoveError(
         "parked_damaged",
-        "This Mac’s move file is damaged. Use Move Life back here to restore from your backup."
+        "This computer’s move file is damaged. Use Move Life back here to restore from your backup."
       );
     }
     parked = {

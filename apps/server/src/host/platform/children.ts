@@ -40,26 +40,76 @@ export interface Child {
 
 export type { SetupRunner } from "./host-platform-contract";
 
+const OPEN_BROWSER_TIMEOUT_MS = 15_000;
+let openPageSource: string | undefined;
 // Use the registered URL handler. Keep the fragment key out of PowerShell source, argv and diagnostics.
-const OPEN_PAGE = readFileSync(openPageScript, "utf8");
+const openPageScriptText = () =>
+  (openPageSource ??= readFileSync(openPageScript, "utf8"));
+
+const spawnBounded = async (
+  args: string[],
+  input: string | undefined,
+  timeoutMs: number
+): Promise<number> => {
+  const child = Bun.spawn(args, {
+    ...(input !== undefined && { stdin: Buffer.from(input) }),
+    stderr: "ignore",
+    stdout: "ignore",
+    windowsHide: true,
+  });
+  const state = { timedOut: false };
+  const timer = setTimeout(() => {
+    state.timedOut = true;
+    stopRunningChild(child);
+  }, timeoutMs);
+  try {
+    const code = await child.exited;
+    return state.timedOut ? 124 : code;
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
+const waitBounded = async <T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  onTimeout: () => T
+): Promise<T> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<T>((resolve) => {
+        timer = setTimeout(() => resolve(onTimeout()), timeoutMs);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+};
 
 export async function openInBrowser(
   url: string,
-  launch = (args: string[], input: string) =>
-    Bun.spawn(args, {
-      stdin: Buffer.from(input),
-      stderr: "ignore",
-      stdout: "ignore",
-      windowsHide: true,
-    }).exited,
-  fallbackLaunch = (target: string) =>
-    Bun.spawn(["explorer.exe", target], { windowsHide: true }).exited
+  launch?: (args: string[], input: string) => Promise<number>,
+  fallbackLaunch?: (target: string) => Promise<number>,
+  timeoutMs = OPEN_BROWSER_TIMEOUT_MS
 ): Promise<boolean> {
   if (!/^https:\/\/|^http:\/\/127\.0\.0\.1:\d+\//u.test(url)) {
     return false;
   }
+  const runLaunch =
+    launch ??
+    ((args: string[], input: string) => spawnBounded(args, input, timeoutMs));
+  const runFallback =
+    fallbackLaunch ??
+    ((target: string) =>
+      spawnBounded(["explorer.exe", target], undefined, timeoutMs));
   try {
-    const code = await launch(powershellCommandOf(OPEN_PAGE), url);
+    const code = await waitBounded(
+      runLaunch(powershellCommandOf(openPageScriptText()), url),
+      timeoutMs,
+      () => 124
+    );
     if (code === 0) {
       return true;
     }
@@ -72,8 +122,14 @@ export async function openInBrowser(
     // No interpreter on this PC. Never log the exception, which can include the URL.
     // `explorer.exe` commonly exits 1 even after opening the URL, so any non-throwing completion counts as opened.
     try {
-      await fallbackLaunch(url);
-      return true;
+      const fallbackCode = await waitBounded(
+        runFallback(url),
+        timeoutMs,
+        () => 124
+      );
+      if (fallbackCode !== 124) {
+        return true;
+      }
     } catch {
       // Fall through to structured error below.
     }

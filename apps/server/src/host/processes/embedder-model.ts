@@ -152,7 +152,11 @@ export function cancelEmbedderModelDownload(
   mkdirSync(modelsDir, { recursive: true });
   writeFileSync(embedderCancelMarkerPath(modelsDir, file), "cancelled\n");
   activeAborts.get(finalPath)?.abort(new Error("embedder download cancelled"));
-  rmSync(embedderPartPath(modelsDir, file), { force: true });
+  try {
+    rmSync(embedderPartPath(modelsDir, file), { force: true });
+  } catch {
+    // On Windows an active downloader still holds the `.part` handle; the cancel marker makes it stop and unlink after closing.
+  }
 }
 
 /** Clears the persistent cancel marker so future ticks or an explicit retry can download the model. */

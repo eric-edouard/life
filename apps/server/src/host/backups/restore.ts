@@ -13,7 +13,7 @@ import {
 import { dirname, join } from "node:path";
 
 import { rehomeRestoredAgentServiceNotes } from "../../agent-service-reads/store-copies";
-import { readJson, stageBeside } from "../../core/files";
+import { readJson, stageBeside, whileBusy } from "../../core/files";
 import { sha256Hasher, sha256Of } from "../../core/hash";
 import {
   AGENT_SERVICE_STORE,
@@ -490,7 +490,7 @@ async function putState(m: Manifest, staged: string, state: string) {
       continue;
     }
     mkdirSync(dirname(f.to), { recursive: true });
-    renameSync(f.from, f.to);
+    whileBusy(() => renameSync(f.from, f.to));
   }
 }
 
@@ -582,7 +582,7 @@ export async function restore(
     if (existsSync(to[p])) {
       rmdirSync(to[p]);
     }
-    renameSync(side[p], to[p]);
+    whileBusy(() => renameSync(side[p], to[p]));
   }
   encryptPathsIfWindowsEncrypted([to.data, to.state, to.archive], {
     machineDir: to === HERE ? undefined : dirname(to.data),

@@ -268,7 +268,7 @@ export function requestHostUpdate(
   ) {
     return { error: "An update is already in progress." };
   }
-  writeJson(join(dir, "check.json"), now);
+  whileBusy(() => writeJson(join(dir, "check.json"), now));
   // A Mac offers a version it put back only at the computer (`isSuppressed`).
   const isAtComputer =
     current.phase === "desktop" ||
@@ -300,7 +300,15 @@ export function takeHostUpdateCheck(dir = folder, now = realTime()) {
     return false;
   }
   const at = stat.size <= 32 ? readJson(file) : undefined;
-  unlinkSync(file);
+  try {
+    whileBusy(() => unlinkSync(file));
+  } catch (error) {
+    if (
+      !(error instanceof Error && "code" in error && error.code === "ENOENT")
+    ) {
+      throw error;
+    }
+  }
   return (
     typeof at === "number" &&
     Number.isSafeInteger(at) &&

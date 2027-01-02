@@ -504,31 +504,44 @@ export function createOverview(
           const onSat =
             satellite !== null && saved.screen?.source === "satellite";
           const missingLocal = isOn && !onSat && isScreenAllowed === false;
+          const missingOcr = isOn && !onSat && unreadLanguage !== undefined;
           const missingSat =
             isOn &&
             onSat &&
             satellite.missingPermissions.includes("screen_recording");
+          const uncheckedLocal =
+            isOn && !onSat && isScreenAllowed === undefined;
           const health = !isOn
             ? ("off" as const)
-            : missingLocal || missingSat
+            : missingLocal || missingSat || missingOcr
               ? ("broken" as const)
-              : ("ok" as const);
+              : uncheckedLocal
+                ? ("unknown" as const)
+                : ("ok" as const);
           const line = !isOn
             ? "Off"
             : missingLocal || missingSat
               ? "No access"
-              : screenWindows !== undefined && screenWindows > 0
-                ? `${screenWindows.toLocaleString("en-US")} windows`
-                : "Nothing yet";
+              : missingOcr
+                ? "No text reading"
+                : uncheckedLocal
+                  ? "Not checked"
+                  : screenWindows !== undefined && screenWindows > 0
+                    ? `${screenWindows.toLocaleString("en-US")} windows`
+                    : "Nothing yet";
           const status = !isOn
             ? "Off."
             : missingSat
               ? `Allow Screen Recording on ${satellite.name}.`
               : missingLocal
                 ? "Needs Screen Recording on this computer."
-                : onSat
-                  ? `Reading words on ${satellite.name}.`
-                  : "Reading words on this computer.";
+                : missingOcr
+                  ? `Needs text reading for ${unreadLanguage}.`
+                  : uncheckedLocal
+                    ? "Couldn’t check screen access right now."
+                    : onSat
+                      ? `Reading words on ${satellite.name}.`
+                      : "Reading words on this computer.";
           const swControls = [
             screenWordsControlOf(controls),
             ...(satellite !== null
