@@ -47,7 +47,13 @@ public final class Setup {
     /// remain available afterward.
     public static func needsSetup(_ info: Info, in defaults: UserDefaults = .standard) -> Bool {
         !info.started || info.moveParked == true || info.backupKeyUnsaved == true
+            || isKeyLeftBehind(info, in: defaults)
             || !(info.phonePaired || defaults.bool(forKey: reachedEnd))
+    }
+
+    /// A backup landed after he left pairing for later, Life quit in between or not: no phone is coming for its key.
+    static func isKeyLeftBehind(_ info: Info, in defaults: UserDefaults) -> Bool {
+        info.backupKeyWaitsForPhone == true && !info.phonePaired && defaults.bool(forKey: reachedEnd)
     }
 
     /// Backup, while his key was made and not saved: what a launch opens before anything else.
@@ -165,6 +171,10 @@ public final class Setup {
     internal var backupCancelled = false
     /// He said he saved the key shown: a read under way must not bring it back.
     internal var saidKeySaved = false
+    /// This setup's backup made its key for the phone paired next (`backup start --until-paired`).
+    internal var madeKeyForPhone = false
+    /// Setup ends once the key shown after "Pair later" is saved.
+    internal var endsAfterKey = false
     internal var readingUnsavedKey = false
     /// The last read of a key he hasn't saved failed: the page says so, and every refresh asks again.
     public internal(set) var isKeyReadFailed = false
@@ -720,6 +730,9 @@ public final class Setup {
         resolvePage()
         reconcileFirstRunCursorAfterRead()
         settleFailedAI()
+        if let info = supervisor.info, Self.isKeyLeftBehind(info, in: host.defaults), !isBackupInFlight {
+            await showWaitingKey()
+        }
         await readUnsavedKey()
         reconcilePendingKey()
         holdUpdates()

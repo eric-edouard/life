@@ -17,6 +17,7 @@
     }
   },
   "backupKeyUnsaved": false,
+  "backupKeyWaitsForPhone": false,
   "connectorAddress": "https://life.example.test/mcp",
   "fullDiskAccess": true,
   "gatewayCommand": ["gateway"],

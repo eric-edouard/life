@@ -53,6 +53,11 @@ import { hasPhoneLink } from "../platform/phone-link";
 import { isValidBcp47Tag } from "../platform/screen-windows";
 import { hasSpeechBundle, isSpeechModel } from "../platform/speech-windows";
 import { SETUP_SETTINGS } from "../settings/setup-settings";
+import {
+  isSetupCursor,
+  readSetupCursor,
+  writeSetupCursor,
+} from "../setup/setup-cursor";
 import { parseSetupLanguages } from "../setup/setup-languages";
 import type { SetupReporter } from "../setup/setup-reporting";
 import { createSetupReporter } from "../setup/setup-reporting";
@@ -63,11 +68,6 @@ import {
 } from "../status/overview/overview-page";
 import type { OverviewPageHost } from "../status/overview/overview-page";
 import pageClockJs from "./page-clock.js" with { type: "file" };
-import {
-  isSetupCursor,
-  readSetupCursor,
-  writeSetupCursor,
-} from "./setup-cursor";
 import type { NetworkSignInHost } from "./setup-network-sign-in";
 import {
   NETWORK_SIGN_IN_HOST,
@@ -443,6 +443,9 @@ export function isSetupCommand(
   }
   if (args.length === 5 && isSetupSetting(args)) {
     return true;
+  }
+  if (args.length === 4 && args[3] === "--until-paired") {
+    return command === "backup" && args[1] === "start" && args[2] !== "";
   }
   const one = ONE_ARG[args.slice(0, -1).join(" ")];
   return one?.(args.at(-1) ?? "") === true;

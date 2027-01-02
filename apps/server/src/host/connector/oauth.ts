@@ -16,6 +16,7 @@ import dmSans from "../../../../../assets/fonts/DMSans.ttf" with { type: "file" 
 import { clock, MIN } from "../../core/clock";
 import { digest, sha256Hasher } from "../../core/hash";
 import { same } from "../../core/secret";
+import { stopWaitingForPairing } from "../platform/backup-target";
 import { HEADERS, TOKENS, text } from "./connector-http";
 import type { Stored } from "./oauth-store";
 import {
@@ -202,6 +203,7 @@ function spendPairing(
         ...(macApp ? { macApp: true, macAppIds: ids } : {}),
         ...(satellite ? { satellite: true } : {}),
       };
+    if (phone) stopWaitingForPairing();
     if (phone && ids.length)
       state.phoneIds = [...new Set([...(state.phoneIds ?? []), ...ids])];
     return {

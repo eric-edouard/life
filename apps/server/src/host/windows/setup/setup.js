@@ -85,7 +85,7 @@ import { olderChatsPart, whatsappSetup } from "./setup-whatsapp.js";
  * @typedef {{ path: string, name?: string }} SetupFolder
  * @typedef {{ abort: AbortController | null, label: string, since: number }} SetupBusy
  * @typedef {{ running?: boolean, at?: number, lines?: { controller?: AbortController }[], cancellable?: boolean, done?: boolean, why?: string }} SetupFlow
- * @typedef {{ diagnosticsSince?: number | null, speechJob?: {id:string, model:string, state:string, since:number, line:string}, backupKeyUnsaved?: boolean, moveParked?: boolean, owner?: { name?: string, email?: string, languages?: string[], phone?: string }, phonePaired?: boolean, phonePairProblem?: string, started?: boolean, transcriptionStatus?: string, setup?: { aiPicks?: { id: string }[] } }} SetupApp
+ * @typedef {{ diagnosticsSince?: number | null, speechJob?: {id:string, model:string, state:string, since:number, line:string}, backupKeyUnsaved?: boolean, backupKeyWaitsForPhone?: boolean, moveParked?: boolean, owner?: { name?: string, email?: string, languages?: string[], phone?: string }, phonePaired?: boolean, phonePairProblem?: string, started?: boolean, transcriptionStatus?: string, setup?: { aiPicks?: { id: string }[] } }} SetupApp
  * @typedef {{ speech?: boolean | { model?: string, recheck?: string }, model?: string, recheck?: string, suggestedName?: string }} SetupComputer
  * @typedef {{ id: string, state?: string, group?: string, isHiddenInSetup?: boolean }} SetupIntegration
  * @typedef {{ aiDeferred?: boolean, engine?: string, sources?: string[], backup?: { repository: string } | null, voice?: { transcriber?: string }, connector?: { origin?: string } }} SetupSettings
@@ -120,6 +120,7 @@ import { olderChatsPart, whatsappSetup } from "./setup-whatsapp.js";
  * @property {boolean} done
  * @property {boolean} started
  * @property {string} drawn
+ * @property {boolean} endsAfterKey
  * @property {string} email
  * @property {string} explicitStep
  * @property {string} extraGoogle
@@ -299,6 +300,10 @@ async function readState(quick = false) {
       }),
   ]);
   settleFailedAi();
+  // A backup that landed after he left pairing for later: no phone is coming for its key.
+  if (S.done === true && S.app?.backupKeyWaitsForPhone === true) {
+    await actions.stopWaitingForPhone();
+  }
   await actions.readUnsavedKey();
   if (
     S.app?.started === true &&
@@ -995,6 +1000,12 @@ function leaveKey() {
       : (sessionStorage.getItem("afterKey") ?? "");
   S.recoveryReturn = "";
   sessionStorage.removeItem("afterKey");
+  if (S.endsAfterKey) {
+    S.endsAfterKey = false;
+    S.explicitStep = "";
+    finish();
+    return;
+  }
   if (!wasRecovering && S.explicitStep === "backup") {
     finish();
     return;
@@ -1253,7 +1264,7 @@ document.addEventListener("click", (event) => {
       go(-1);
     }
   } else if (button.dataset.pairLater !== undefined) {
-    finish();
+    void leavePairing();
   } else if (button.id === "skip") {
     if (shownStep() === "computer_screen") {
       void computerScreen.notNow();
@@ -1279,6 +1290,25 @@ function watchPhone() {
     // His phone asks for the rest, his voice too: this page never asks for the same thing beside it.
     finish();
   }
+}
+
+/** "Pair later": a backup made in this setup has its key shown first, since no phone keeps it now. */
+async function leavePairing() {
+  if (S.app?.backupKeyWaitsForPhone !== true) {
+    finish();
+    return;
+  }
+  await busy("Getting your recovery key…", actions.stopWaitingForPhone);
+  // Paired meanwhile: that phone keeps the key, and the next look ends setup.
+  if (S.app.phonePaired === true) return;
+  if (S.app.backupKeyUnsaved !== true) {
+    S.pairCheckNote = "Life couldn’t show your recovery key. Try again.";
+    draw();
+    return;
+  }
+  S.endsAfterKey = true;
+  await readState(true);
+  draw();
 }
 
 /** Setup is over (his phone paired, or he chose to pair later): the closing screen, reported as the `done` step. */

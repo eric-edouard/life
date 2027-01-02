@@ -786,9 +786,7 @@ describe("Windows onboarding V2 surfaces", () => {
     expect(html).toContain("/marks/networks/onedrive.svg");
     expect(html).toContain("/marks/networks/google-drive.svg");
     expect(html).toContain("data-refresh-folders");
-    expect(html).toContain(
-      "You’ll save a recovery key before the first backup."
-    );
+    expect(html).toContain("Only a locked copy goes there, never its key.");
     expect(stepAnswerOf("backup", { S, sources: () => [] })).toBeNull();
 
     // Once a folder exists, the primary action returns.
