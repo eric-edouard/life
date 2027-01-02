@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
+import { createComputerScreen } from "@life/server/src/host/windows/setup/setup-computer-screen.js";
+import { S } from "@life/server/src/host/windows/setup/setup-state.js";
 
 import { swiftCodeOf } from "./gate-source.test";
 
@@ -83,23 +85,38 @@ test("the page the phone draws for Windows has its setup page's own words", () =
 });
 
 test("the page the phone draws for text reading is the one Windows shows while his language is missing", () => {
-  const page = readFileSync(
-    join(
-      LIFE_CODE_DIR,
-      "apps/server/src/host/windows/setup/setup-computer-screen.js"
-    ),
-    "utf8"
-  );
   const drawn = [
     ...onWindows.matchAll(/title: "([^"]+)", button: "([^"]+)"/g),
   ].find((window) => window[2] === ADD_LANGUAGE);
-  const find = /^ {2}find: \{[\s\S]*?^ {2}\},/m.exec(page)?.[0] ?? "";
-  expect(find).toContain(`title: "${drawn?.[1]}"`);
-  const unread =
-    /if \(isUnread\(\)\) \{\s*return \{[\s\S]*?\}\[S\.screenAdding\]/.exec(
-      page
-    )?.[0] ?? "";
-  expect(unread).toMatch(/go: `Add \$\{languageName\(\)\}`/);
+  const unexpected = (): never => {
+    throw new Error("Drawing the Windows page must not act");
+  };
+  const screen = createComputerScreen({
+    busy: unexpected,
+    command: unexpected,
+    draw: unexpected,
+    finish: unexpected,
+    go: unexpected,
+    json: unexpected,
+    refresh: unexpected,
+    writeSetting: unexpected,
+  });
+  const before = { ...S };
+  try {
+    Object.assign(S, {
+      screenAdding: "",
+      screenAt: 0,
+      screenUnread: "fr-FR",
+      screenUses: ["find"],
+      settings: {},
+    });
+    expect(screen.page()).toContain(`<h2 class="q reach-title">${drawn?.[1]}</h2>`);
+    expect(screen.answers()).toEqual({ go: "Add French", skip: "Not now" });
+    S.screenUnread = "";
+    expect(screen.answers().go).toBe("Turn it on");
+  } finally {
+    Object.assign(S, before);
+  }
 });
 
 test("Windows opens none of the steps the phone draws no window for", () => {
