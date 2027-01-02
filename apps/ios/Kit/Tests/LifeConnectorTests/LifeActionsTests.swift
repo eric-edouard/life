@@ -586,6 +586,26 @@ private let request = AnswerRequest(ref: "dec_000000000001", options: ["send"])
     #expect(!failure.mayHaveHappened)
 }
 
+/// Google's refusal carries the account Life named; an unconfirmed send never does, whatever it holds.
+@Test func aNotSentGoogleRefusedCarriesItsAccount() async throws {
+    func failure(_ state: String) async throws -> ActionFailure? {
+        let life = FakeLife()
+        let text = try wireText("life/answer_request_for_owner_not_sent.json")
+            .replacingOccurrences(of: #""wrote": null"#, with: #""wrote": null, "googleAddress": "ana@example.test""#)
+            .replacingOccurrences(of: #""state": "not_sent""#, with: #""state": "\#(state)""#)
+        life.answers = [{ _ in text }]
+        let ended = await run {
+            await LifeActions(api: life).answer(
+                request, key: "tap-1", for: PairedLife(origin: lifeA, generation: 0), emit: $0)
+        }
+        if case .failed(let failure, _) = ended { return failure }
+        return nil
+    }
+    #expect(try await failure("not_sent")?.googleAddress == "ana@example.test")
+    let unsure = try #require(try await failure("may_have_gone"))
+    #expect(unsure.googleAddress == nil && !unsure.canTryAgain)
+}
+
 @Test func aNotSentBecauseSomeoneWroteCarriesTheMessageLifeNamed() async throws {
     let life = FakeLife()
     let text = try wireText("life/answer_request_for_owner_not_sent.json").replacingOccurrences(

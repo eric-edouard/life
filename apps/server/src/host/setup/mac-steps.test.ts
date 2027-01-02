@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { HOUR } from "../../core/clock";
 import { LIFE_STATE_DIR } from "../../core/paths";
-import { HOME } from "../../core/platform";
+import { HOME, isMac } from "../../core/platform";
 import {
   readSettings,
   SETTINGS,
@@ -60,6 +60,27 @@ test("every Mac step has its words and a pane to open, and each network has an i
     "open",
     "life-setup://permissions?row=accessibility",
   ]);
+});
+
+test("send recovery opens only the Automation pane on a Mac, with no global grant status", async () => {
+  const id = "permission:automation";
+  const opened: string[] = [];
+  expect(macStepsOf().some((s) => s.id === id)).toBe(false);
+  const result = openMacSetupStep(
+    id,
+    undefined,
+    () => Promise.reject(new Error("unexpected setup prompt")),
+    (check) => {
+      opened.push(check);
+      return Promise.resolve();
+    }
+  );
+  const outcome = await result.catch((e: unknown) => {
+    if (e instanceof Error && e.message.includes("no Mac step")) return null;
+    throw e;
+  });
+  expect(outcome).toEqual(isMac ? { id, status: "unknown" } : null);
+  expect(opened).toEqual(isMac ? ["automation"] : []);
 });
 
 test("agent accounts is a step only while agents are on: before, there is nothing to set up", () => {
