@@ -43,8 +43,8 @@ export function hisAnswerMailOf(
   mails: readonly Pick<HisMail, "at" | "subject">[],
   since: Date
 ) {
-  if (!d?.subject) {
-    return;
+  if (d === undefined || typeof d.subject !== "string" || d.subject === "") {
+    return undefined;
   }
   const asked = since.getTime();
   const theirs = (d.recent ?? [])
@@ -85,7 +85,10 @@ export async function withdrawDraftsAnsweredInChat(
     (d) => d.state === "open" || d.state === "held"
   );
   const inChats = candidates.flatMap((d) =>
-    d.draft?.chat && d.draft.replacesMessage === undefined
+    d.draft !== undefined &&
+    typeof d.draft.chat === "string" &&
+    d.draft.chat !== "" &&
+    d.draft.replacesMessage === undefined
       ? [{ d, draft: d.draft }]
       : []
   );
@@ -159,7 +162,7 @@ export function takeMattersHeAnswered(
 ): void {
   for (const m of new Set(matters)) {
     try {
-      if (m) {
+      if (typeof m === "string" && m !== "") {
         recordMatterControl(m, { kind: "take" }, { now });
       }
     } catch (error) {

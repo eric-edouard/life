@@ -34,4 +34,6 @@ export function readVerdicts(d: Deletions = deletionsNow()): Verdicts {
  * (not judged yet, judged on older content, or dropped by a code rule). Filtering for deletions happens once in `readVerdicts`.
  */
 export const verdictOf = (verdicts: Verdicts, u: Unit) =>
-  u.drop ? undefined : verdicts.get(verdictKey(u.id, u.hash));
+  typeof u.drop === "string" && u.drop !== ""
+    ? undefined
+    : verdicts.get(verdictKey(u.id, u.hash));

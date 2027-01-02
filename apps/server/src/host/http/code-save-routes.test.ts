@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { sha256Hex } from "../../core/hash";
 import { MACHINE_DIR } from "../../core/platform";
 import {
   beforeCodeRestore,
@@ -226,6 +227,59 @@ test("parked and interrupted restores never union a pre-deletion Vault with a co
     }
     expect(() => mergeCodeSaves(local, first, "items")).toThrow();
     expect(readCodeSaves(local, "items")).toEqual(compacted);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("parked return skips unchanged local Vault items matching parkedItemsSha256 while failing closed on divergence, corruption, or .importing leftovers", () => {
+  const root = mkdtempSync(join(tmpdir(), "vault-parked-hash-"));
+  try {
+    const local = join(root, "state");
+    const incoming = join(root, "incoming");
+    const v1 = first;
+    const v2 = {
+      ...first,
+      records: [save, { ...save, id: "d".repeat(32) }],
+    };
+    replaceVaultItems({ expected: null, replacement: v1 }, local);
+    replaceVaultItems(
+      { expected: null, replacement: v2 },
+      join(incoming, "state")
+    );
+    const v1Sha = sha256Hex(readFileSync(codeSavesPath(local, "items")));
+
+    // Parked return with unchanged local V1 allows incoming V2 (or absent snapshot) to replace it atomically.
+    expect(beforeCodeRestore(local, incoming, true, "items", v1Sha)).toBeNull();
+    // Fresh/non-parked restore still fails closed even if hash is provided.
+    expect(() =>
+      beforeCodeRestore(local, incoming, false, "items", v1Sha)
+    ).toThrow("Keep this folder");
+    // Unbacked-up local divergence (hash mismatch) fails closed.
+    expect(() =>
+      beforeCodeRestore(local, incoming, true, "items", "0".repeat(64))
+    ).toThrow("Keep this folder");
+    // Corrupt local items.json fails closed even if its raw bytes hash matches.
+    const corrupt = join(root, "corrupt-state");
+    replaceVaultItems({ expected: null, replacement: v1 }, corrupt);
+    writeFileSync(codeSavesPath(corrupt, "items"), "broken");
+    expect(() =>
+      beforeCodeRestore(
+        corrupt,
+        incoming,
+        true,
+        "items",
+        sha256Hex(Buffer.from("broken"))
+      )
+    ).toThrow("Keep this folder");
+    // Crash leftover in .importing-* is NEVER skipped even when its bytes match parkedItemsSha256.
+    replaceVaultItems(
+      { expected: null, replacement: v1 },
+      join(root, ".importing-crash")
+    );
+    expect(() =>
+      beforeCodeRestore(local, incoming, true, "items", v1Sha)
+    ).toThrow("Keep this folder");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

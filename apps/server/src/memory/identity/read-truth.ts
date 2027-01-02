@@ -99,12 +99,16 @@ export const readOwnerEntry = (data = OWNER_DATA_DIR) =>
 export function readOwner(data = OWNER_DATA_DIR) {
   const me = readOwnerEntry(data);
   if (!me) {
-    return;
+    return undefined;
   }
   return {
-    ...(me.handles.email[0] ? { email: me.handles.email[0] } : {}),
+    ...((me.handles.email[0] ?? "") !== ""
+      ? { email: me.handles.email[0] }
+      : {}),
     name: me.name,
-    ...(me.handles.phone[0] ? { phone: me.handles.phone[0] } : {}),
+    ...((me.handles.phone[0] ?? "") !== ""
+      ? { phone: me.handles.phone[0] }
+      : {}),
   };
 }
 
@@ -250,9 +254,11 @@ export function handlesOf(p: Pick<DirectoryParty, "handles">): string[] {
   const { github, telegram, voice } = p.handles;
   return [
     ...phonesAndEmailsOf(p),
-    ...(github ? [github.toLowerCase()] : []),
-    ...(voice ? [voice] : []),
-    ...(telegram ? [telegram] : []),
+    ...(typeof github === "string" && github !== ""
+      ? [github.toLowerCase()]
+      : []),
+    ...(typeof voice === "string" && voice !== "" ? [voice] : []),
+    ...(typeof telegram === "string" && telegram !== "" ? [telegram] : []),
   ];
 }
 
@@ -283,7 +289,9 @@ export function projectPeopleAndChatsOf(
       return c
         ? [
             {
-              isSure: !!c.whatsapp || !c.id.startsWith("!"),
+              isSure:
+                (typeof c.whatsapp === "string" && c.whatsapp !== "") ||
+                !c.id.startsWith("!"),
               key: c.whatsapp ?? c.id,
               name: c.name,
             },
@@ -297,7 +305,7 @@ export function projectPeopleAndChatsOf(
             {
               aliases: x.aliases,
               handles: Object.entries(x.handles).flatMap(([platform, v]) => {
-                const values = ([] as string[]).concat(v ?? []);
+                const values = ([] as string[]).concat(v);
                 return values.length ? [{ platform, values }] : [];
               }),
               id: x.id,
@@ -330,7 +338,7 @@ function checkParties(truth: Truth, issues: string[]): Set<string> {
     }
     for (const h of new Set(handlesOf(p))) {
       const other = owner.get(h);
-      if (other && other !== p.id) {
+      if (typeof other === "string" && other !== "" && other !== p.id) {
         issues.push(`${h} belongs to both ${other} and ${p.id}`);
       }
       owner.set(h, p.id);
@@ -364,7 +372,7 @@ function checkRepos(projects: Truth["projects"], issues: string[]) {
   for (const p of projects) {
     for (const r of p.repos) {
       const other = owner.get(r);
-      if (other && other !== p.id) {
+      if (typeof other === "string" && other !== "" && other !== p.id) {
         issues.push(`repo ${r} belongs to both ${other} and ${p.id}`);
       }
       owner.set(r, p.id);

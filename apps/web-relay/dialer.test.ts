@@ -1,5 +1,6 @@
 import { describe, expect, it, test } from "bun:test";
 
+import type { DialEndpoint, DialIroh, RelayBiStream } from "./relay";
 import { macDialer, WEB_ALPN } from "./relay";
 
 /** A Mac's iroh id: 32 bytes as hex. */
@@ -16,10 +17,33 @@ const settle = (): Promise<unknown> =>
     setImmediate(resolve);
   });
 
+class StubEndpointAddr {
+  readonly id: string;
+  readonly relayUrl?: string | null | undefined;
+
+  constructor(id: string, relayUrl?: string | null) {
+    this.id = id;
+    this.relayUrl = relayUrl;
+  }
+}
+
 /** Iroh's address types as the dialer uses them: a Mac's id is its own address. */
-const irohStub = {
-  EndpointAddr: function EndpointAddr() {} as never,
-  EndpointId: { fromString: (id: string) => id } as never,
+const irohStub: DialIroh<string, StubEndpointAddr> = {
+  EndpointAddr: StubEndpointAddr,
+  EndpointId: { fromString: (id: string) => id },
+};
+
+const emptyStream: RelayBiStream = {
+  recv: {
+    read: () => Promise.resolve([]),
+    readToEnd: () => Promise.resolve([]),
+    stop: () => Promise.resolve(),
+  },
+  send: {
+    finish: () => Promise.resolve(),
+    reset: () => Promise.resolve(),
+    writeAll: () => Promise.resolve(),
+  },
 };
 
 test("relay-dialer-total-cap: past its ceiling a new Mac is refused before any connection is made", async () => {
@@ -30,7 +54,7 @@ test("relay-dialer-total-cap: past its ceiling a new Mac is refused before any c
         connects += 1;
         return never();
       },
-    } as never,
+    },
     irohStub,
     1
   );
@@ -45,7 +69,7 @@ test("relay-dialer-total-cap: past its ceiling a new Mac is refused before any c
 const retryingEndpoint = (
   closes: string[],
   failedClosed: Promise<void>
-): never => {
+): DialEndpoint<StubEndpointAddr> => {
   let connects = 0;
   return {
     connect: () => {
@@ -57,10 +81,12 @@ const retryingEndpoint = (
         },
         closed: () => (n === 1 ? failedClosed : never()),
         openBi: () =>
-          n === 1 ? Promise.reject(new Error("gone")) : Promise.resolve({}),
+          n === 1
+            ? Promise.reject(new Error("gone"))
+            : Promise.resolve(emptyStream),
       });
     },
-  } as never;
+  };
 };
 
 describe("relay-dialer-retry-tracked", () => {

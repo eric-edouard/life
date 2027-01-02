@@ -54,7 +54,7 @@ export async function askLocalPhoto({
   const text = Reply.parse(
     await res.json()
   ).choices[0]?.message.content?.trim();
-  if (!text) {
+  if (typeof text !== "string" || text === "") {
     throw new Error("the describer gave no words");
   }
   return text;

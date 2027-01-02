@@ -1,5 +1,7 @@
 import { resolveTxt as resolveTxtByDns } from "node:dns/promises";
 
+import { z } from "zod";
+
 import { DOMAIN, isNameShape } from "./names";
 
 // The relay's DNS: one CAA record per name, so only the Mac's own ACME account can get a certificate for it, over
@@ -30,6 +32,19 @@ const PORKBUN = "https://api.porkbun.com/api/json/v3/dns";
 /** A domain's TXT lookup gives up after this: a slow DNS server only ever holds its own Mac's ask. */
 const TXT_WAIT_MS = 5000;
 
+const PorkbunResponse = z.object({
+  id: z.union([z.number(), z.string()]).optional(),
+  records: z
+    .array(
+      z.object({
+        content: z.string().optional(),
+        id: z.union([z.number(), z.string()]),
+      })
+    )
+    .optional(),
+  status: z.string().optional(),
+});
+
 /** Porkbun's DNS API v3 for `DOMAIN`, with the relay's key pair. */
 export function porkbunDns(
   apikey: string,
@@ -42,11 +57,9 @@ export function porkbunDns(
       headers: { "content-type": "application/json" },
       method: "POST",
     });
-    const json = (await answer.json().catch(() => ({}))) as {
-      id?: number | string;
-      records?: { content?: string; id: number | string }[];
-      status?: string;
-    };
+    const raw: unknown = await answer.json().catch(() => ({}));
+    const parsed = PorkbunResponse.safeParse(raw);
+    const json = parsed.success ? parsed.data : {};
     if (json.status !== "SUCCESS") {
       throw new Error(`Porkbun ${path.split("/")[0]}: ${answer.status}`);
     }
@@ -81,7 +94,7 @@ export function porkbunDns(
       for (const type of ["A", "AAAA"]) {
         const zone = (await call(`retrieveByNameType/${DOMAIN}/${type}/*`))
           .records;
-        if (!zone?.length) {
+        if (zone === undefined || zone.length === 0) {
           throw new Error(`Porkbun: no wildcard ${type} record to copy`);
         }
         const own =
@@ -107,9 +120,11 @@ export function porkbunDns(
       (
         await Promise.race([
           resolveTxt(host),
-          new Promise<never>((_, reject) =>
-            setTimeout(reject, txtWaitMs).unref()
-          ),
+          new Promise<never>((_, reject) => {
+            setTimeout(() => {
+              reject(new Error("TXT lookup timed out"));
+            }, txtWaitMs).unref();
+          }),
         ]).catch(() => [])
       ).map((parts) => parts.join("")),
   };

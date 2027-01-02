@@ -144,7 +144,7 @@ test("runs page back through the log days, newest first, none lost or repeated, 
       );
     }
     ({ cursor } = r);
-    if (!cursor) {
+    if (typeof cursor !== "string" || cursor === "") {
       break;
     }
   }

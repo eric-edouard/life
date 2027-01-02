@@ -77,10 +77,10 @@ export function directChats(
   resolve: (s: string) => string | null
 ) {
   const persons = new Map<string, string>();
-  const one = events.filter((e) => !e.bulk);
+  const one = events.filter((e) => e.bulk !== true);
   for (const [key, list] of chatGroups(one)) {
     const who = chatPerson(list, resolve);
-    if (who && who !== OWNER) {
+    if (typeof who === "string" && who !== "" && who !== OWNER) {
       persons.set(key, who);
     }
   }
@@ -124,7 +124,7 @@ export function heardTurnsOf(
 ) {
   return speakerTurns(store, since).flatMap((t) => {
     const ref = heardPersonOf(resolve, t.id, t.name);
-    return ref ? [{ ...t, ref }] : [];
+    return typeof ref === "string" && ref !== "" ? [{ ...t, ref }] : [];
   });
 }
 
@@ -408,7 +408,7 @@ export async function readWithPeople(since = yearsAgo()) {
     )
   )
     .flat()
-    .filter((e) => !(e.bulk || isLifeOutput(e)));
+    .filter((e) => e.bulk !== true && !isLifeOutput(e));
   return { events, failed, since };
 }
 export type WithPeople = Awaited<ReturnType<typeof readWithPeople>>;

@@ -127,7 +127,10 @@ const episodesOnDay = (
         }
       }
       const start =
-        ranges[0]?.from ?? (span.from ? Date.parse(span.from) : undefined);
+        ranges[0]?.from ??
+        (typeof span.from === "string" && span.from !== ""
+          ? Date.parse(span.from)
+          : undefined);
       return [{ episode, start }];
     })
     .sort((a, b) => {

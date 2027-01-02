@@ -64,7 +64,7 @@ test("model output metadata has one constructor and a caller never chooses a lit
     sources
       .filter(
         ({ file, source }) =>
-          file !== "apps/server/src/models/llm.ts" && manualStampsOf(source)
+          file !== "apps/server/src/models/llm.ts" && manualStampsOf(source) > 0
       )
       .map(({ file }) => file)
   ).toEqual([]);
@@ -74,7 +74,7 @@ test("model output metadata has one constructor and a caller never chooses a lit
         ({ file, source }) =>
           !file.startsWith("apps/server/src/models/providers/") &&
           file !== "apps/server/src/core/embedder.ts" &&
-          literalModelsOf(source)
+          literalModelsOf(source) > 0
       )
       .map(({ file }) => file)
   ).toEqual([]);

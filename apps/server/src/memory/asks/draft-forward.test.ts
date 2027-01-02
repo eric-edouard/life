@@ -56,7 +56,7 @@ const TAKES = {
 const chatSource = (
   name: string,
   events: () => SourceEvent[],
-  refusal: SendPath["refusal"] = async () => undefined
+  refusal: SendPath["refusal"] = () => Promise.resolve(undefined)
 ): Descriptor => ({
   kind: "chat",
   label: name,
@@ -67,11 +67,11 @@ const chatSource = (
   name,
   read: () => events(),
   send: {
-    block: async () => undefined,
+    block: () => Promise.resolve(undefined),
     holds: (chats) => chats.filter((c) => c.startsWith("!")),
     limitMs: () => 1000,
     refusal,
-    send: async () => ["$ev"],
+    send: () => Promise.resolve(["$ev"]),
     takes: () => TAKES,
   },
   onMap: false,
@@ -204,7 +204,7 @@ test("a forward with files into a chat that takes none is refused with words; a 
   const noFiles = chatSource(
     "line",
     () => [room],
-    async (o) => takesProblemOf(o, { ...TAKES, file: false })
+    (o) => Promise.resolve(takesProblemOf(o, { ...TAKES, file: false }))
   );
   await expect(
     resolveDraft(forward(shown), NOW, [whatsapp, noFiles])
@@ -222,7 +222,10 @@ test("a forward or an edit into a chat whose bridge is off is refused, never sto
   const off = chatSource("line", () => [room]);
   const blocked = {
     ...off,
-    send: { ...off.send, block: async () => "line's bridge isn't on this Mac" },
+    send: {
+      ...off.send,
+      block: () => Promise.resolve("line's bridge isn't on this Mac"),
+    },
   } as Descriptor;
   source = message({ files: undefined, text: "Boat leaves at 8" });
   await expect(

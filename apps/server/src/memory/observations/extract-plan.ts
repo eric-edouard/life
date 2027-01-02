@@ -67,7 +67,10 @@ export function groupsOf(
     const b = byId.get(id);
     return b &&
       !isActivity(kindOf(b.unit.source)) &&
-      !(b.unit.drop || copied.has(id)) &&
+      !(
+        (typeof b.unit.drop === "string" && b.unit.drop !== "") ||
+        copied.has(id)
+      ) &&
       (verdictOf(verdicts, b.unit)?.importance ?? 0) >= SEARCHABLE_AT
       ? [b]
       : [];

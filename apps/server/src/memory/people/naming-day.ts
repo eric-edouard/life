@@ -47,7 +47,15 @@ async function readCalendarDay(
   const cal = settings().appointmentsCalendar;
   const sorted = [...dates].sort();
   const [first, last] = [sorted[0], sorted.at(-1)];
-  if (!(cal && first && last)) {
+  if (
+    !(
+      cal &&
+      typeof first === "string" &&
+      first !== "" &&
+      typeof last === "string" &&
+      last !== ""
+    )
+  ) {
     return [];
   }
   const days = dates.map(
@@ -65,25 +73,31 @@ async function readCalendarDay(
       dayStart(first).toISOString(),
       dayStart(daysBefore(last, -1)).toISOString()
     );
-    return listed.flatMap((e) =>
-      e.start?.dateTime &&
-      e.end?.dateTime &&
-      isOnADay(e.start.dateTime, e.end.dateTime) &&
-      e.extendedProperties?.private?.lifeOutput === undefined
+    return listed.flatMap((e) => {
+      const start = e.start?.dateTime;
+      const end = e.end?.dateTime;
+      return typeof start === "string" &&
+        start !== "" &&
+        typeof end === "string" &&
+        end !== "" &&
+        isOnADay(start, end) &&
+        e.extendedProperties?.private?.lifeOutput === undefined
         ? [
             {
-              at: iso(Date.parse(e.start.dateTime)),
+              at: iso(Date.parse(start)),
               guests: (e.attendees ?? []).flatMap((a) =>
-                a.self || a.resource || a.responseStatus === "declined"
+                a.self === true ||
+                a.resource === true ||
+                a.responseStatus === "declined"
                   ? []
                   : [{ email: a.email, name: a.displayName }]
               ),
               title: e.summary ?? "",
-              until: iso(Date.parse(e.end.dateTime)),
+              until: iso(Date.parse(end)),
             },
           ]
-        : []
-    );
+        : [];
+    });
   } catch (e) {
     log("run.error", { ...errorOf(e), step: "voice-naming.calendar" });
     return undefined;

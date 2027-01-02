@@ -46,13 +46,21 @@ export async function styleTargetOfChat(
     }) ?? [];
   const [handle] = summary?.members ?? [];
   if (
-    !(summary && !summary.isGroup && summary.members.length === 1 && handle)
+    !(
+      summary &&
+      !summary.isGroup &&
+      summary.members.length === 1 &&
+      typeof handle === "string" &&
+      handle !== ""
+    )
   ) {
     return ref;
   }
   const known = await people();
   const person = known.resolve(handle, source);
-  return person && known.paged.has(person) ? person : ref;
+  return typeof person === "string" && person !== "" && known.paged.has(person)
+    ? person
+    : ref;
 }
 
 /** `read` once, on its first call: people read for a pass, only when a 1:1 needs them. */
@@ -71,5 +79,7 @@ export function styleTargetOfMail(
   people: StylePeople
 ): StyleRef {
   const person = people.resolve(address, source);
-  return person && people.paged.has(person) ? person : mailStyleRefOf(address);
+  return typeof person === "string" && person !== "" && people.paged.has(person)
+    ? person
+    : mailStyleRefOf(address);
 }

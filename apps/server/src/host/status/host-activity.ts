@@ -102,6 +102,7 @@ const LAYER_OF_KIND: Record<LogKind, Layer | "run"> = {
   "live-voice.news-error": "host",
   "live-voice.people-unread": "host",
   "live-voice.plugins-converted": "host",
+  "live-voice.provider-lost": "host",
   "live-voice.session-error": "host",
   "live-voice.spent": "host",
   "live-voice.start-failed": "host",

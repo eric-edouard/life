@@ -11,7 +11,10 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import { DAY, HOUR } from "../../core/clock";
+import { parseJsonWith } from "../../core/json";
 import { proto, whatsappFixture } from "../../test-data/store-fixtures";
 import { openWhatsapp } from "../archive/archive-store";
 import {
@@ -221,8 +224,8 @@ test("hangup recovery reads one archived call and bounded participant context in
     readEndedWhatsappCalls(new Date(now - 7 * DAY), new Date(now), dir, source);
   expect(
     read()
-      .map((e) => [e.id, e.text])
-      .sort()
+      .map((e) => [e.id, e.text] as const)
+      .sort(([a], [b]) => a.localeCompare(b))
   ).toEqual([
     ["whatsapp:120@g.us/call", ""],
     ["whatsapp:120@g.us/incoming-call", ""],
@@ -788,7 +791,11 @@ test("a pre-checkpoint WhatsApp archive persists its baseline before inserts so 
     expect(() => copyWhatsapp(source, dir, now)).toThrow();
     // The pre-upgrade anchor was kept before inserts, not advanced to `now` or `recent-photo`.
     expect(
-      JSON.parse(readFileSync(checkpoint, "utf8")) as { completedAt: number }
+      parseJsonWith(
+        readFileSync(checkpoint, "utf8"),
+        z.object({ completedAt: z.number() }),
+        "checkpoint"
+      )
     ).toEqual({ completedAt: now - 20 * DAY - 60_000 });
     expect(existsSync(join(dir, "media/Media/gap.jpg"))).toBe(false);
 

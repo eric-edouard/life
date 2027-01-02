@@ -101,10 +101,13 @@ export async function makeReplies(
             reply,
             schemaVersion: 1,
             starts: call.starts,
-            ...(call.unit && { unit: call.unit }),
+            ...(typeof call.unit === "string" &&
+              call.unit !== "" && { unit: call.unit }),
             ...(call.people && { people: call.people }),
-            ...(call.day && { day: call.day }),
-            ...(call.inputs && { inputs: call.inputs }),
+            ...(typeof call.day === "string" &&
+              call.day !== "" && { day: call.day }),
+            ...(typeof call.inputs === "string" &&
+              call.inputs !== "" && { inputs: call.inputs }),
           } as ModelAnalysisResult,
           call.firstAt,
           where
@@ -114,7 +117,7 @@ export async function makeReplies(
       },
       { read }
     );
-    if (!ok) {
+    if (ok !== true) {
       failed.push(one);
     }
   });

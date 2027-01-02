@@ -145,8 +145,10 @@ def _default_loaders(runtime: str):
 
         _ensure_torch_threads()
         return (
-            AutoProcessor.from_pretrained(model_path("nemotron")),
-            AutoModelForAudioFrameClassification.from_pretrained(model_path("nemotron")).eval(),
+            AutoProcessor.from_pretrained(model_path("nemotron"), local_files_only=True),
+            AutoModelForAudioFrameClassification.from_pretrained(
+                model_path("nemotron"), local_files_only=True
+            ).eval(),
         )
 
     def load_parakeet():

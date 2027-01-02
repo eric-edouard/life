@@ -271,11 +271,13 @@ export const whatsappIdOf = (chat: string, event: string, bridges = BRIDGES) =>
           "select id from message where mxid=? and room_id=? and room_receiver=? limit 2"
         )
         .all(event, portal.id, portal.receiver);
-      const stanza =
-        rows.length === 1 &&
-        rows[0] &&
-        sendStanza(db, chat, rows[0].id, portal.login);
-      return stanza ? `whatsapp:${portal.id}/${stanza}` : undefined;
+      const first = rows.length === 1 ? rows[0] : undefined;
+      const stanza = first
+        ? sendStanza(db, chat, first.id, portal.login)
+        : undefined;
+      return stanza !== undefined && stanza !== ""
+        ? `whatsapp:${portal.id}/${stanza}`
+        : undefined;
     },
     WHATSAPP_BRIDGE_MESSAGE_SHAPE,
     bridges
@@ -285,6 +287,10 @@ export const whatsappIdOf = (chat: string, event: string, bridges = BRIDGES) =>
 export function whatsappGhostOf(sender: string) {
   const id = sender.startsWith("+")
     ? sender.slice(1)
-    : sender.endsWith("@lid") && `lid-${sender.slice(0, -4)}`;
-  return id ? ghostOf("whatsapp", localpartOf(id)) : undefined;
+    : sender.endsWith("@lid")
+      ? `lid-${sender.slice(0, -4)}`
+      : undefined;
+  return id !== undefined && id !== ""
+    ? ghostOf("whatsapp", localpartOf(id))
+    : undefined;
 }

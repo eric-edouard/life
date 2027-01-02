@@ -69,7 +69,9 @@ export function deliveryOf(
       : { state: "pending", visibleInLife: true };
   }
   if (l.verdict === "hold") {
-    return l.until && Date.parse(l.until) > now.getTime()
+    return typeof l.until === "string" &&
+      l.until !== "" &&
+      Date.parse(l.until) > now.getTime()
       ? {
           state: "held",
           until: l.until,
@@ -78,7 +80,10 @@ export function deliveryOf(
       : { state: "pending", visibleInLife: true };
   }
   if (l.verdict === "send_back") {
-    return { state: "sent_back", ...(l.note ? { note: l.note } : {}) };
+    return {
+      state: "sent_back",
+      ...(typeof l.note === "string" && l.note !== "" ? { note: l.note } : {}),
+    };
   }
   return { state: "delivered", ...(l.silent ? { silent: true } : {}) };
 }
@@ -130,14 +135,17 @@ export function deliveredAtOf(d: Gated, now = clock()) {
   } else if (d.revises !== undefined && d.shownAt !== undefined) {
     value = d.shownAt;
   } else {
-    const shown = d.shownAt ? Date.parse(d.shownAt) : Number.POSITIVE_INFINITY;
+    const shown =
+      typeof d.shownAt === "string" && d.shownAt !== ""
+        ? Date.parse(d.shownAt)
+        : Number.POSITIVE_INFINITY;
     value = iso(Math.min(ungatedShowsAt(d), shown));
   }
   const after =
     !isGated(d) || d.delivered?.verdict === "deliver"
       ? Number.NEGATIVE_INFINITY
       : d.delivered?.verdict === "hold"
-        ? d.delivered.until
+        ? typeof d.delivered.until === "string" && d.delivered.until !== ""
           ? Date.parse(d.delivered.until)
           : Number.NEGATIVE_INFINITY
         : ungatedShowsAt(d);

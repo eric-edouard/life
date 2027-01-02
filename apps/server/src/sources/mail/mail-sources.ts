@@ -103,7 +103,7 @@ export const mailSource: Descriptor = {
     }),
   readFileBytes: {
     read: ({ path, ref }) =>
-      path?.endsWith(".emlx") ? emlxPart(path, ref) : undefined,
+      path?.endsWith(".emlx") === true ? emlxPart(path, ref) : undefined,
   },
   readSentTo: (addresses, since) => readMailSentTo(addresses, since),
   send: eitherMailSend(gmailSend(), mailAppSend()),
@@ -158,9 +158,12 @@ export const gmailSource: Descriptor = {
   },
   read: readGmail,
   readFileBytes: {
-    canRead: ({ path, ref }) => !path && isGmailFileRef(ref),
+    canRead: ({ path, ref }) =>
+      (path === undefined || path === "") && isGmailFileRef(ref),
     read: ({ path, ref }) =>
-      !path && isGmailFileRef(ref) ? readGmailFileBytes(ref) : undefined,
+      (path === undefined || path === "") && isGmailFileRef(ref)
+        ? readGmailFileBytes(ref)
+        : undefined,
   },
   readSentTo: (addresses, since) => readGmailSentTo(addresses, since),
   send: gmailSend(),

@@ -48,7 +48,10 @@ function appendHis(
   }
 ) {
   const words = o.said?.trim();
-  const said = words && words.length <= 2000 ? { said: words } : {};
+  const said =
+    typeof words === "string" && words !== "" && words.length <= 2000
+      ? { said: words }
+      : {};
   const { events, matters, refused } = appendMatterEvents(
     drafts.map(
       (draft) =>
@@ -56,7 +59,7 @@ function appendHis(
           at: o.at,
           by: "owner",
           matterId,
-          ...(draft.by ? {} : said),
+          ...(typeof draft.by === "string" && draft.by !== "" ? {} : said),
           ...draft,
         }) as MatterEventDraft
     ),
@@ -87,7 +90,10 @@ function eventsOfControl(
         {
           ending: "dropped",
           kind: "closed",
-          refs: control.by ? [{ at, ref: control.by }] : [],
+          refs:
+            typeof control.by === "string" && control.by !== ""
+              ? [{ at, ref: control.by }]
+              : [],
         },
       ];
     case "snooze":
@@ -158,7 +164,7 @@ export function recordMatterControl(
 ): MatterControlResult | undefined {
   const file = opts.file ?? MATTER_LOG;
   const now = readMatterById(matterId, deletionsNow(), file);
-  if (!now || now.mergedInto) {
+  if (!now || (typeof now.mergedInto === "string" && now.mergedInto !== "")) {
     return undefined;
   }
   const at = (opts.now ?? clock()).toISOString();
@@ -204,13 +210,24 @@ const stepEndingsOf = (
   const seen = new Set<string>();
   return ended.flatMap((r): Draft[] => {
     const step = stepOfRef(m, r.ref)?.id;
-    const isEnded = m.steps.some((s) => s.id === step && s.ending);
-    if (!step || seen.has(step) || (by === "code" && isEnded)) {
+    const isEnded = m.steps.some(
+      (s) => s.id === step && s.ending !== undefined
+    );
+    if (
+      typeof step !== "string" ||
+      step === "" ||
+      seen.has(step) ||
+      (by === "code" && isEnded)
+    ) {
       return [];
     }
     seen.add(step);
     const proof =
-      r.proofRef && !isDerivedRefOf(r.proofRef) ? r.proofRef : r.ref;
+      typeof r.proofRef === "string" &&
+      r.proofRef !== "" &&
+      !isDerivedRefOf(r.proofRef)
+        ? r.proofRef
+        : r.ref;
     return [
       {
         ending: r.dropped ? "dropped" : "done",
@@ -319,7 +336,11 @@ export function endMatterSteps(
 ): MatterControlResult | undefined {
   const file = opts.file ?? MATTER_LOG;
   const now = readMatterById(matterId, deletionsNow(), file);
-  if (!now || now.mergedInto || stepRefs.length === 0) {
+  if (
+    !now ||
+    (typeof now.mergedInto === "string" && now.mergedInto !== "") ||
+    stepRefs.length === 0
+  ) {
     return undefined;
   }
   const at = (opts.now ?? clock()).toISOString();
@@ -348,7 +369,7 @@ export function reopenMatter(
   opts: { file?: string; now?: Date } = {}
 ) {
   const done = recordMatterControl(matterId, { kind: "reopen" }, opts);
-  return done?.isWritten ? done.now : undefined;
+  return done?.isWritten === true ? done.now : undefined;
 }
 
 /** Reopen exactly the tap's steps; every written event cites the accepted end it takes back. */
@@ -361,7 +382,7 @@ export function restoreMatter(
   const file = opts.file ?? MATTER_LOG;
   const current = logBackOf(matterId, anchor, stepRefs, file);
   if (!current) {
-    return;
+    return undefined;
   }
   const { now } = current;
   const steps = [

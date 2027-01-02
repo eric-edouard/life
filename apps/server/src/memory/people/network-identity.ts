@@ -86,9 +86,11 @@ export function networkIdentityOf(
   const handles = [
     source.handleOf?.(unit.key),
     messages.findLast((m) => !m.fromMe)?.sender,
-  ].filter((h): h is string => !!h);
+  ].filter((h): h is string => typeof h === "string" && h !== "");
   const handle =
-    handles.find((h) => source.chatLinkOf?.(h)) ?? handles[0] ?? null;
+    handles.find((h) => (source.chatLinkOf?.(h) ?? "") !== "") ??
+    handles[0] ??
+    null;
   // A chat-day's title is its chat's name, else its key: a key is no name; then the name the network shows the sender by.
   const shownName = unit.title === unit.key ? null : unit.title;
   const last = messages.at(-1);
@@ -103,7 +105,9 @@ export function networkIdentityOf(
           text: oneLineOf(redact(last.text), LINE_CHARS),
         }
       : null,
-    openUrl: (handle && source.chatLinkOf?.(handle)) || null,
+    openUrl:
+      (handle !== null && handle !== "" ? source.chatLinkOf?.(handle) : null) ??
+      null,
     shownName,
   };
 }
@@ -132,7 +136,7 @@ export function groupIdentityOf(
       by: last.sender,
       text: oneLineOf(redact(last.text), LINE_CHARS),
     },
-    openUrl: source.chatLinkOf?.(last.sender) || null,
+    openUrl: source.chatLinkOf?.(last.sender) ?? null,
     shownName: null,
   };
 }
@@ -150,54 +154,54 @@ const refsOf = (c: PersonCheck, refOf: People["refOf"]) =>
  * the index for each check's chat-days, the unit files of at most three of them each (`chatUnitsFor`), and the chosen chat-day
  * again from its source (`unitLines`) once: never a whole source. A check with no 1:1 chat Life holds has none.
  */
-export async function readNetworkIdentities(
+export function readNetworkIdentities(
   checks: readonly PersonCheck[],
   people: People
 ): Promise<Map<string, NetworkIdentity>> {
-  const asked = [
-    ...new Map(
-      checks
-        .flatMap((c) => [c, ...c.confirm])
-        .filter((c) => c.kind === "person")
-        .map((c) => [c.ref, c])
-    ).values(),
-  ];
-  if (asked.length === 0) {
-    return new Map();
-  }
-  const wanted = asked.map((c) => ({
-    check: c,
-    refs: refsOf(c, people.refOf),
-  }));
-  const tried = wanted.map((w) => {
-    const listed = readPersonUnits([...w.refs], {
-      count: READ,
-      kinds: ["chat"],
+  return Promise.try(() => {
+    const asked = [
+      ...new Map(
+        checks
+          .flatMap((c) => [c, ...c.confirm])
+          .filter((c) => c.kind === "person")
+          .map((c) => [c.ref, c])
+      ).values(),
+    ];
+    if (asked.length === 0) {
+      return new Map<string, NetworkIdentity>();
+    }
+    const wanted = asked.map((c) => ({
+      check: c,
+      refs: refsOf(c, people.refOf),
+    }));
+    const tried = wanted.map((w) => {
+      const listed = readPersonUnits([...w.refs], {
+        count: READ,
+        kinds: ["chat"],
+      });
+      return {
+        ...w,
+        groupIds: groupChatUnitsFor(listed, w.refs).map((u) => u.id),
+        ids: chatUnitsFor(listed, w.refs).map((u) => u.id),
+      };
     });
-    return {
-      ...w,
-      groupIds: groupChatUnitsFor(listed, w.refs).map((u) => u.id),
-      ids: chatUnitsFor(listed, w.refs).map((u) => u.id),
-    };
-  });
-  const units = new Map(
-    readUnitsFor([
-      ...new Set(tried.flatMap((t) => [...t.ids, ...t.groupIds])),
-    ]).map((u) => [u.id, u])
-  );
-  const owner = people.nameOf(OWNER);
-  const found = await Promise.all(
-    tried.map(async (t) => {
+    const units = new Map(
+      readUnitsFor([
+        ...new Set(tried.flatMap((t) => [...t.ids, ...t.groupIds])),
+      ]).map((u) => [u.id, u])
+    );
+    const owner = people.nameOf(OWNER);
+    const found = tried.map((t) => {
       const unit = t.ids
         .map((id) => units.get(id))
-        .find((u) => u && isDirect(u.source, u.key, 1));
-      const read = unit && (await unitLines(unit, people));
+        .find((u) => u !== undefined && isDirect(u.source, u.key, 1));
+      const read = unit && unitLines(unit, people);
       const identity = read
         ? withShownName(
             networkIdentityOf(read.built.unit, read.built.messages, owner),
             read.built.unit.source
           )
-        : await groupIdentityIn(t.groupIds, units, t.refs, people);
+        : groupIdentityIn(t.groupIds, units, t.refs, people);
       return identity
         ? ([
             t.check.ref,
@@ -209,16 +213,16 @@ export async function readNetworkIdentities(
             },
           ] as const)
         : null;
-    })
-  );
-  return new Map(found.flatMap((f) => (f ? [f] : [])));
+    });
+    return new Map(found.flatMap((f) => (f ? [f] : [])));
+  });
 }
 
 /**
  * The network identity from the group chat-days `ids` (a day the index files with them alone may still be a group's: its
  * key tells), by the newest message `refs` wrote across all of them (`groupIdentityOf`); null when they wrote in none.
  */
-async function groupIdentityIn(
+function groupIdentityIn(
   ids: readonly string[],
   units: ReadonlyMap<string, Unit>,
   refs: ReadonlySet<string>,
@@ -227,24 +231,22 @@ async function groupIdentityIn(
   const groups = ids
     .map((id) => units.get(id))
     .filter((u): u is Unit => !!u && !isDirect(u.source, u.key, 1));
-  const found = await Promise.all(
-    groups.map(async (unit) => {
-      const read = await unitLines(unit, people);
-      if (!read) {
-        return null;
-      }
-      const { messages, unit: built } = read.built;
-      const identity = groupIdentityOf(built, messages, (sender) => {
-        const ref = people.resolve(
-          sender,
-          built.source,
-          conversationKeyOf(built)
-        );
-        return refs.has(ref ?? `${UNKNOWN}${sender}`);
-      });
-      return identity && withShownName(identity, built.source);
-    })
-  );
+  const found = groups.map((unit) => {
+    const read = unitLines(unit, people);
+    if (!read) {
+      return null;
+    }
+    const { messages, unit: built } = read.built;
+    const identity = groupIdentityOf(built, messages, (sender) => {
+      const ref = people.resolve(
+        sender,
+        built.source,
+        conversationKeyOf(built)
+      );
+      return refs.has(ref ?? `${UNKNOWN}${sender}`);
+    });
+    return identity && withShownName(identity, built.source);
+  });
   return (
     found
       .filter((f): f is NetworkIdentity => !!f)
@@ -257,10 +259,12 @@ async function groupIdentityIn(
 /** An identity read live with the name the network shows its handle by (`shownNameOf`) when its chat names none; a stored draft's never reads it. */
 function withShownName(identity: NetworkIdentity, source: SourceName) {
   const name =
-    !identity.shownName && identity.handle
+    (typeof identity.shownName !== "string" || identity.shownName === "") &&
+    typeof identity.handle === "string" &&
+    identity.handle !== ""
       ? sourceOf(source).shownNameOf?.(identity.handle)
       : undefined;
-  if (!name) {
+  if (typeof name !== "string" || name === "") {
     return identity;
   }
   const { newest } = identity;
@@ -331,7 +335,10 @@ export function withNetworkIdentity<
 
 /** An identity as he is shown it: a handle only he can read (a WhatsApp `@lid` is an id no one knows them by). */
 const shownOf = (identity: NetworkIdentity | null) =>
-  identity?.handle && !isReadableHandle(identity.handle)
+  identity !== null &&
+  identity.handle !== null &&
+  identity.handle !== "" &&
+  !isReadableHandle(identity.handle)
     ? { ...identity, handle: null }
     : identity;
 
@@ -340,7 +347,17 @@ const shownOf = (identity: NetworkIdentity | null) =>
  * nothing), with the party its handle resolves to; null for mail and a draft with no chat.
  */
 function draftChatOf(d: DraftChat | null | undefined, people: IdentityPeople) {
-  if (!(d?.chat && d.channel && SOURCES.some((s) => s.name === d.channel))) {
+  if (
+    !(
+      d !== null &&
+      d !== undefined &&
+      typeof d.chat === "string" &&
+      d.chat !== "" &&
+      typeof d.channel === "string" &&
+      d.channel !== "" &&
+      SOURCES.some((s) => s.name === d.channel)
+    )
+  ) {
     return null;
   }
   const source = d.channel;
@@ -351,9 +368,11 @@ function draftChatOf(d: DraftChat | null | undefined, people: IdentityPeople) {
     people.nameOf(OWNER)
   );
   const ref =
-    (shown.handle && people.resolve(shown.handle, source)) ||
+    (shown.handle !== null && shown.handle !== ""
+      ? people.resolve(shown.handle, source)
+      : null) ??
     (isPhoneNumber(recipient) ? people.resolve(recipient, source) : null);
-  return ref
+  return typeof ref === "string" && ref !== ""
     ? {
         ...shown,
         ...(people.isGuess(ref) ? { isPartyGuessed: true as const } : {}),
@@ -385,7 +404,11 @@ export function draftHeadOf(
     shown === d.chat ||
     (typeof chat?.handle === "string" &&
       shown.toLowerCase() === chat.handle.toLowerCase());
-  return { name: known && isHandleLike ? known : shown, network: source.label };
+  return {
+    name:
+      typeof known === "string" && known !== "" && isHandleLike ? known : shown,
+    network: source.label,
+  };
 }
 
 /** The checks as the open requests show them: each with its network identity (`readNetworkIdentities`), null where none. */

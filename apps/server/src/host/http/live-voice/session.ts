@@ -257,7 +257,7 @@ export abstract class LiveVoiceSession {
       socket.addEventListener("error", () => {
         if (!isSetUp) fail(`${this.providerName} socket error`);
       });
-      socket.addEventListener("close", () => {
+      socket.addEventListener("close", (event) => {
         if (!isSetUp) {
           fail(`${this.providerName} socket closed before setup`);
           return;
@@ -265,7 +265,14 @@ export abstract class LiveVoiceSession {
         this.guarded(() => {
           if (this.closed || this.socket !== socket) return;
           if (this.pendingGoodbye) this.finish("goodbye");
-          else if (!this.renews()) this.finish("provider");
+          else if (!this.renews()) {
+            // Its number only: a close reason is the provider's words.
+            log("live-voice.provider-lost", {
+              code: event.code,
+              how: "closed",
+            });
+            this.finish("provider");
+          }
         });
       });
     });
@@ -344,6 +351,7 @@ export abstract class LiveVoiceSession {
     const { socket } = this;
     if (this.closed || socket?.readyState !== WebSocket.OPEN) return;
     if (socket.bufferedAmount > MAX_UNSENT_BYTES) {
+      log("live-voice.provider-lost", { how: "stalled" });
       this.finish("provider");
       return;
     }

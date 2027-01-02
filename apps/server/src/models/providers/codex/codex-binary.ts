@@ -114,7 +114,6 @@ const PE = {
   sigZero3: 3,
 };
 const BINARY_LIMITS = {
-  decimalRadix: 10,
   headerReadBytes: 4096,
   hexRadix: 16,
   minHeaderBytes: 64,
@@ -177,7 +176,7 @@ const targetTripleOf = (
 };
 
 const parseVersionPart = (raw: string | undefined): number => {
-  const num = Number.parseInt(raw ?? "", BINARY_LIMITS.decimalRadix);
+  const num = Number.parseInt(raw ?? "", 10);
   return Number.isNaN(num) ? 0 : num;
 };
 

@@ -359,7 +359,8 @@ export async function screenChunk(
   const keepIds = new Set(
     res.applied
       .filter(
-        (m) => !before.has(m.id) || m.sources?.some((s) => fresh.has(s.ref))
+        (m) =>
+          !before.has(m.id) || m.sources?.some((s) => fresh.has(s.ref)) === true
       )
       .map((m) => m.id)
   );
@@ -599,11 +600,11 @@ export async function runMatterArrival(
     ((c: AppointmentCandidate[]) =>
       runAppointmentReads(c, evidence.at, opts.where ?? READ_REPLIES));
   const { failed, stored: appointmentReads } =
-    readCandidates && settled.length > 0
+    typeof readCandidates === "function" && settled.length > 0
       ? await readCandidates(settled)
       : { failed: [], stored: 0 };
   for (const c of settled) {
-    if (!readCandidates || failed.includes(c)) {
+    if (typeof readCandidates !== "function" || failed.includes(c)) {
       continue;
     }
     for (const k of c.keys) {

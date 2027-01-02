@@ -324,9 +324,7 @@ test("a 1:1 chat's title names its unknown member; a group or a mail thread name
 
 test("a date range is whole local days, the last one included; instants stay as given", () => {
   const { from, to } = dayRange("2026-10-14", "2026-10-14");
-  expect(new Date(to ?? "").getTime() - new Date(from ?? "").getTime()).toBe(
-    DAY
-  );
+  expect(new Date(to).getTime() - new Date(from ?? "").getTime()).toBe(DAY);
   // He was in Berlin (memory/zones.jsonl).
   expect(from).toBe("2026-10-13T22:00:00.000Z");
   expect(dayRange("2026-10-14T08:00:00Z").from).toBe(
@@ -335,7 +333,7 @@ test("a date range is whole local days, the last one included; instants stay as 
   // The end never passes now.
   const now = Date.now();
   expect(dayRange().from).toBeUndefined();
-  expect(Date.parse(dayRange(undefined, "2999-01-01").to ?? "")).toBeLessThan(
+  expect(Date.parse(dayRange(undefined, "2999-01-01").to)).toBeLessThan(
     now + MIN
   );
 });
@@ -486,7 +484,7 @@ const storedVoice = (id: string, key: string, summary?: string): Unit => ({
   source: "voice",
   start: "2026-10-20T10:00:00.000Z",
   stats: { chars: 9, fromMe: 0, items: 2 },
-  ...(summary ? { summary } : {}),
+  ...(typeof summary === "string" && summary !== "" ? { summary } : {}),
   title: "Shop",
 });
 
@@ -728,7 +726,7 @@ test("a processing run reads a stored chapter unit as stored, a marked one still
 
 test("a source turned on that can't be read now is skipped, by name, never a failure", async () => {
   const before = readSettings().sources;
-  const unreadable = SOURCES.find((s) => s.missing?.());
+  const unreadable = SOURCES.find((s) => (s.missing?.() ?? "") !== "");
   if (!unreadable) {
     throw new Error("the test data has no source that can't be read");
   }

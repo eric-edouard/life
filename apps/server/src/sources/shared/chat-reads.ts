@@ -28,7 +28,10 @@ export const parseChatJson = <T>(
   json: string | null | undefined,
   schema: z.ZodType<T>,
   fallback: NoInfer<T>
-): T => (json ? schema.parse(JSON.parse(json)) : fallback);
+): T =>
+  json !== null && json !== undefined && json !== ""
+    ? schema.parse(JSON.parse(json))
+    : fallback;
 
 /** How many rows of one table a `changed` call reads past its cursor: the next call reads on from there. */
 export const CHANGED_SLICE = 5000;
@@ -184,13 +187,13 @@ export function chatFileKindOf(
   mime: string,
   is: { gif?: boolean; sticker?: boolean; voice?: boolean } = {}
 ): ChatFile["kind"] {
-  if (is.sticker) {
+  if (is.sticker === true) {
     return "sticker";
   }
-  if (is.gif || mime === "image/gif") {
+  if (is.gif === true || mime === "image/gif") {
     return "gif";
   }
-  if (is.voice || mime.startsWith("audio/")) {
+  if (is.voice === true || mime.startsWith("audio/")) {
     return "voice";
   }
   if (mime.startsWith("image/")) {

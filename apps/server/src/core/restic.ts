@@ -140,7 +140,7 @@ export function parseResticSummary(stdout: string): ResticSummary | undefined {
   const lines = stdout.trim().split("\n");
   for (let i = lines.length - 1; i >= 0; i -= 1) {
     const line = lines[i]?.trim();
-    if (!line) {
+    if (typeof line !== "string" || line === "") {
       continue;
     }
     try {

@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 
+import * as logs from "../../../core/log";
 import type {
   LiveVoiceReport,
   LiveVoiceSessionParams,
@@ -751,10 +752,20 @@ describe.each(PROVIDERS)("a %s conversation", (provider) => {
   test("a socket that closes ends it once, and one closed while opening never starts", async () => {
     const live = opened(provider);
     await live.session.start();
-    live.sockets.at(-1)?.close();
-    await Bun.sleep(30);
-    live.session.end();
-    expect(live.ended()).toEqual([{ kind: "ended", reason: "provider" }]);
+    const lines = spyOn(logs, "log");
+    const lost = () =>
+      lines.mock.calls.filter(([kind]) => kind === "live-voice.provider-lost");
+    try {
+      live.sockets.at(-1)?.close(4001, "private words");
+      await Bun.sleep(30);
+      live.session.end();
+      expect(live.ended()).toEqual([{ kind: "ended", reason: "provider" }]);
+      expect(lost()).toEqual([
+        ["live-voice.provider-lost", { code: 4001, how: "closed" }],
+      ]);
+    } finally {
+      lines.mockRestore();
+    }
 
     const slow = opened(provider, { answers: false });
     const starting = slow.session.start().then(
@@ -766,4 +777,23 @@ describe.each(PROVIDERS)("a %s conversation", (provider) => {
     expect(await starting).toBe("refused");
     expect(slow.ended()).toEqual([]);
   });
+});
+
+test("the log keeps a provider error's code, never its words", async () => {
+  const lines = spyOn(logs, "log");
+  try {
+    const live = opened("openai");
+    await live.session.start();
+    await live.says({
+      error: { code: "session_expired", message: "private words" },
+      type: "error",
+    });
+    expect(
+      lines.mock.calls.filter(([kind]) => kind === "live-voice.provider-lost")
+    ).toEqual([
+      ["live-voice.provider-lost", { code: "session_expired", how: "error" }],
+    ]);
+  } finally {
+    lines.mockRestore();
+  }
 });

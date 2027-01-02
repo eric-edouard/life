@@ -28,7 +28,7 @@ export async function locked<T>(run: () => Promise<T>) {
   mkdirSync(OUT, { recursive: true });
   const owner = takeOwned(LOCK);
   if (owner === null) {
-    console.error("another run is still going");
+    process.stderr.write("another run is still going\n");
     return null;
   }
   return await holding(owner, run);
@@ -50,8 +50,8 @@ async function holding<T>(owner: string, run: () => Promise<T>) {
 export async function nightLocked<T>(run: () => Promise<T>) {
   mkdirSync(dirname(NIGHT_LOCK), { recursive: true });
   const night = takeOwned(NIGHT_LOCK);
-  if (!night) {
-    console.error("another night is still going");
+  if (typeof night !== "string" || night === "") {
+    process.stderr.write("another night is still going\n");
     return null;
   }
   try {
@@ -85,7 +85,7 @@ const RETAKE = { everyMs: 5000, waitMs: 10 * 60_000 };
  */
 export async function unlockedFor<T>(run: () => Promise<T>, retake = RETAKE) {
   const mine = hold.getStore();
-  if (!mine?.owner) {
+  if (mine === undefined || mine.owner === null || mine.owner === "") {
     return await run();
   }
   releasePath(LOCK, mine.owner);
@@ -94,7 +94,7 @@ export async function unlockedFor<T>(run: () => Promise<T>, retake = RETAKE) {
     (value) => ({ value }),
     (error: unknown) => ({ error })
   );
-  for (let waited = 0; !mine.owner; waited += retake.everyMs) {
+  for (let waited = 0; ; waited += retake.everyMs) {
     mine.owner = takeOwned(LOCK);
     if (mine.owner !== null) {
       break;

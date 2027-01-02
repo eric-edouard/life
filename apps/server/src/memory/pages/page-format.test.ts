@@ -242,7 +242,11 @@ test("kept lines stay word for word; one that lost an observation keeps the live
   // Both rest on live observations only now, and the model is asked about them once.
   expect(r.sections.now.map((l) => l.cites)).toEqual([[B], [B], [B]]);
   expect(r.changed.size).toBe(2);
-  expect(r.sections.earlier.map((l) => [l.date, l.text]).sort()).toEqual([
+  expect(
+    r.sections.earlier
+      .map((l) => [l.date, l.text] as const)
+      .toSorted((a, b) => (a[0] ?? "").localeCompare(b[0] ?? ""))
+  ).toEqual([
     ["2026-10-01", "Old."],
     ["2026-10-18", "Replaced."],
   ]);
@@ -386,7 +390,13 @@ test("the word budget: Earlier goes first, oldest line first, then Now's oldest"
   const total = (s: Sections) =>
     s.now
       .concat(s.earlier)
-      .reduce((n, l) => n + l.text.split(" ").length + (l.date ? 1 : 0), 0);
+      .reduce(
+        (n, l) =>
+          n +
+          l.text.split(" ").length +
+          (typeof l.date === "string" && l.date !== "" ? 1 : 0),
+        0
+      );
   expect(400 + total(fitted)).toBeLessThanOrEqual(800);
   expect(fitted.now.map((l) => l.cites[0])).toEqual([D, C]);
   // Now's oldest line moved to Earlier to leave room, and Earlier lost its oldest first.
@@ -530,8 +540,8 @@ test("his views never age, his health ages after 60 days, Now after 21; his page
     OWN,
     { fixed: 10, layout: OWNED, today: TODAY }
   );
-  expect(next.views?.map((l) => l.text)).toEqual(["Values honesty."]);
-  expect(next.health?.map((l) => l.text)).toEqual(["Sleeps badly."]);
+  expect(next.views.map((l) => l.text)).toEqual(["Values honesty."]);
+  expect(next.health.map((l) => l.text)).toEqual(["Sleeps badly."]);
   expect(next.now).toEqual([]);
   expect(next.earlier.map((l) => `${l.date} ${l.text}`)).toEqual([
     "2026-08-01 A trip in August.",
@@ -543,8 +553,8 @@ test("his views never age, his health ages after 60 days, Now after 21; his page
     ...OWNED,
     words: 300,
   });
-  expect(tight.views?.map((l) => l.text)).toEqual(["Values honesty."]);
-  expect(tight.health?.map((l) => l.text)).toEqual(["Sleeps badly."]);
+  expect(tight.views.map((l) => l.text)).toEqual(["Values honesty."]);
+  expect(tight.health.map((l) => l.text)).toEqual(["Sleeps badly."]);
   expect(tight.earlier.map((l) => l.text)).toEqual(["Old fever."]);
 });
 

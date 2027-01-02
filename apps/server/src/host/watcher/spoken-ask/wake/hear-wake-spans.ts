@@ -189,7 +189,7 @@ export const speechIn = (store: Store, conversation: string, from: string) => {
     return "complete";
   }
   if (isSettledAfter(store, { conversation, jobId: last.jobId })) {
-    return "complete";
+    return wakeRangeOf(store, last.jobId) !== null ? "accelerated" : "complete";
   }
   return isAcceleratedCut(store, last.jobId) ? "accelerated" : "open";
 };

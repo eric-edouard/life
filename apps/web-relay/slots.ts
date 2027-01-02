@@ -41,7 +41,9 @@ export function slotsOf(
     }
   };
   const closeIdlest = () => {
-    const closable = [...held].filter(([, h]) => h.close && h.busy === 0);
+    const closable = [...held].filter(
+      ([, h]) => h.close !== undefined && h.busy === 0
+    );
     const sizes = new Map<string, number>();
     for (const [, h] of closable) {
       const group = groupOf(h.key);

@@ -105,11 +105,11 @@ export const keptStores = (on = settings().sources) =>
  * so it never fails a night (`gather` logs why); one that can be read and then throws still does (`safely`).
  */
 export const readySources = (all = enabledSources()) =>
-  all.filter((s) => !s.missing?.());
+  all.filter((s) => (s.missing?.() ?? "") === "");
 
 /** A source's earliest stored instant: null when it is missing, has nothing, or its read fails. */
 export function earliestOf(source: Descriptor): string | null {
-  if (source.missing?.()) {
+  if ((source.missing?.() ?? "") !== "") {
     return null;
   }
   try {
@@ -217,7 +217,7 @@ export const chatOpenUrlOf = (
   const linkOf = BY_NAME.get(name)?.chatLinkOf;
   return linkOf
     ? handles
-        .map((h) => h && linkOf(h))
+        .map((h) => (typeof h === "string" && h !== "" ? linkOf(h) : undefined))
         .find((url): url is string => Boolean(url))
     : undefined;
 };

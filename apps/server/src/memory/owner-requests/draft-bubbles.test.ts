@@ -49,18 +49,18 @@ function maiChat(): Descriptor {
     name: "whatsapp",
     read: () => archived,
     send: {
-      block: async () => undefined,
+      block: () => Promise.resolve(undefined),
       holds: (chats: string[]) => chats,
       limitMs: () => LIMIT_MS,
       messageIdOf: (_chat: string, id: string) => id,
-      refusal: async () => undefined,
+      refusal: () => Promise.resolve(undefined),
       send: (d: Outgoing, txn: string) => {
         if (failing) {
           return Promise.reject(failing);
         }
         txns.push(txn);
         const known = byTxn.get(txn);
-        if (known) {
+        if (typeof known === "string" && known !== "") {
           return Promise.resolve([known]);
         }
         const id = `whatsapp:166/${byTxn.size + 10}`;
@@ -171,17 +171,19 @@ const flush = async () => {
 
 /** His Send, its gaps between bubbles run on the fake clock (each step a freshen's longest wait), not real seconds. */
 const send = async (id: string, steps: unknown[] = [], sentFrom?: SentFrom) => {
-  let isDone = false;
+  const status = { done: false };
   const sending = answerSubmittedRequest(id, ["send"], undefined, {
     deliver: sendDraft,
     freshen,
-    onStep: (step, detail) => steps.push({ step, ...detail }),
+    onStep: (step, detail) => {
+      steps.push({ step, ...detail });
+    },
     sentFrom,
     via: "connector",
   }).finally(() => {
-    isDone = true;
+    status.done = true;
   });
-  while (!isDone) {
+  while (!status.done) {
     await flush();
     jest.advanceTimersByTime(FRESHEN_MS);
   }

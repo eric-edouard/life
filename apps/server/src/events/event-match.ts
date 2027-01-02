@@ -36,9 +36,14 @@ export interface Matchable {
   until?: string;
 }
 
+const hasText = (s: string | null | undefined): s is string =>
+  typeof s === "string" && s !== "";
+
 /** Who `filter.person` means, as a person id: none when it names no one (or no people are given). */
 const wantedOf = (filter: EventFilter, people?: People) =>
-  filter.person && people ? meant(filter.person, people).known : undefined;
+  hasText(filter.person) && people
+    ? meant(filter.person, people).known
+    : undefined;
 
 /** Why a filter can match nothing: it names someone Life doesn't know, or an address that is no account of his (his listed); null when it can. */
 export function unknownInFilterOf(
@@ -46,14 +51,14 @@ export function unknownInFilterOf(
   people: People,
   accounts = ownMailAccountsNow
 ) {
-  if (filter.person && !wantedOf(filter, people)) {
+  if (hasText(filter.person) && !hasText(wantedOf(filter, people))) {
     return nameRefusalOf(filter.person, people);
   }
   if (filter.account === undefined) {
     return null;
   }
   const his = accounts();
-  return accountOf(filter.account, his)
+  return hasText(accountOf(filter.account, his))
     ? null
     : `${filter.account} is no account of his; his accounts: ${accountsLineOf(his)}`;
 }
@@ -75,8 +80,8 @@ export function matcherOf(
       ? undefined
       : accountOf(filter.account, accounts());
   if (
-    (filter.person && !wanted) ||
-    (filter.account !== undefined && !account)
+    (hasText(filter.person) && !hasText(wanted)) ||
+    (filter.account !== undefined && !hasText(account))
   ) {
     return null;
   }
@@ -84,26 +89,26 @@ export function matcherOf(
   if (filter.meaning !== undefined) {
     return () => false;
   }
-  const text = filter.text_matches
+  const text = hasText(filter.text_matches)
     ? new RegExp(filter.text_matches, "i")
     : undefined;
   const { above, below, quantity } = filter;
   return (x: Matchable) =>
     (filter.from_me === undefined || (x.fromMe ?? false) === filter.from_me) &&
     isWhere(x, filter, account) &&
-    (!wanted || (x.people ?? []).includes(`person:${wanted}`)) &&
+    (!hasText(wanted) || (x.people ?? []).includes(`person:${wanted}`)) &&
     // ponytail: a backtracking pattern stalls the agent service's message poll for every agent (200 characters and a compile check bound its size, not its match time; the author is his own agent or paired app). A linear-time engine at this one call if it ever bites.
     (!text || (x.text !== undefined && text.test(x.text))) &&
-    (!quantity || isInRange(x.quantities?.[quantity], above, below)) &&
+    (!hasText(quantity) || isInRange(x.quantities?.[quantity], above, below)) &&
     isInWindow(x, filter) &&
     isNear(x.point, filter);
 }
 
 /** Whether an event is where `f` looks: its app or channel, its chat, the account of his it reached (`account`), group or 1:1. */
 const isWhere = (x: Matchable, f: EventFilter, account?: string) =>
-  (f.channels ? f.channels.includes(x.channel) : !x.isNamedOnly) &&
-  (!f.chat || x.chat === f.chat) &&
-  (!account || x.account === account) &&
+  (f.channels ? f.channels.includes(x.channel) : x.isNamedOnly !== true) &&
+  (!hasText(f.chat) || x.chat === f.chat) &&
+  (!hasText(account) || x.account === account) &&
   (f.is_group === undefined || x.isGroup === f.is_group);
 
 /** Whether an event overlaps the filter's window: still going at `after`, begun before `before`; true when it names none, false when the event has no instant. */

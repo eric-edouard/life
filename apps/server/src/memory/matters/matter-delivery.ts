@@ -64,7 +64,11 @@ export function sourceVersionsOfMatter(
 /** Baseline mark when the marks file is missing: treats open matters as delivered now while preserving Later and future snooze. */
 export function baselineMarkOf(m: MatterNow, now: Date): DeliveryMark {
   const at =
-    m.deferredAt && (!m.reopenedAt || m.deferredAt >= m.reopenedAt)
+    typeof m.deferredAt === "string" &&
+    m.deferredAt !== "" &&
+    (typeof m.reopenedAt !== "string" ||
+      m.reopenedAt === "" ||
+      m.deferredAt >= m.reopenedAt)
       ? m.deferredAt
       : now.toISOString();
   return {
@@ -133,13 +137,24 @@ export function deliveredHoldsOf(
   const at = mark ? Date.parse(mark.at) : Number.NEGATIVE_INFINITY;
   return {
     deferredAt:
-      m.deferredAt && at <= Date.parse(m.deferredAt) ? m.deferredAt : undefined,
+      typeof m.deferredAt === "string" &&
+      m.deferredAt !== "" &&
+      at <= Date.parse(m.deferredAt)
+        ? m.deferredAt
+        : undefined,
     shown:
-      mark && !(m.reopenedAt && at < Date.parse(m.reopenedAt))
+      mark &&
+      !(
+        typeof m.reopenedAt === "string" &&
+        m.reopenedAt !== "" &&
+        at < Date.parse(m.reopenedAt)
+      )
         ? mark
         : undefined,
     snoozedUntil:
-      m.snoozedUntil && at < Date.parse(m.snoozedUntil)
+      typeof m.snoozedUntil === "string" &&
+      m.snoozedUntil !== "" &&
+      at < Date.parse(m.snoozedUntil)
         ? m.snoozedUntil
         : undefined,
   };
@@ -195,7 +210,12 @@ export const askLookOf = (
 ): number | undefined =>
   askLookAtOf(
     m.steps.flatMap((s) =>
-      s.due && isOwedByHim(s.kind ?? "to_do") && !s.ending ? [s.due] : []
+      typeof s.due === "string" &&
+      s.due !== "" &&
+      isOwedByHim(s.kind ?? "to_do") &&
+      !s.ending
+        ? [s.due]
+        : []
     ),
     // The look before this one counts, though its mark is no activity.
     m.lookedAt !== undefined &&
@@ -258,7 +278,8 @@ export function readGateMatters(
       (m.evidence ?? (m.origin === "inferred" ? "uncertain" : "strong")) ===
         "strong" &&
       m.impact === "high" &&
-      !!m.deadline;
+      typeof m.deadline === "string" &&
+      m.deadline !== "";
     const echo =
       !urgent &&
       closures.some(
@@ -269,7 +290,10 @@ export function readGateMatters(
           m.people.length === c.people.length &&
           m.people.every((p) => c.people.includes(p)) &&
           sourcesOfMatter(m).some(
-            (s) => s.channel && c.channels.includes(s.channel)
+            (s) =>
+              typeof s.channel === "string" &&
+              s.channel !== "" &&
+              c.channels.includes(s.channel)
           )
       );
     return echo ? { ...m, delivery: "private" as const } : m;

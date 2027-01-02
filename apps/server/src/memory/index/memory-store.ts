@@ -79,7 +79,10 @@ export function openMemoryStore(path = INDEX, busyMs = DEFAULT_BUSY_MS) {
     }
   }
   try {
-    if (opened.rebuilt || !readProjectionStamp(opened.db, "db_id")) {
+    if (
+      opened.rebuilt ||
+      (readProjectionStamp(opened.db, "db_id") ?? "") === ""
+    ) {
       writeProjectionStamp(opened.db, "db_id", crypto.randomUUID());
     }
   } catch (error) {
@@ -371,7 +374,13 @@ function insertUnitRow(
   },
   rawJson = JSON.stringify(u)
 ) {
-  stmts.insUnit.run(u.id, u.date, u.source, u.drop ? 1 : 0, rawJson);
+  stmts.insUnit.run(
+    u.id,
+    u.date,
+    u.source,
+    typeof u.drop === "string" && u.drop !== "" ? 1 : 0,
+    rawJson
+  );
   for (const p of u.people) {
     stmts.insPerson.run(u.id, p);
   }
@@ -528,7 +537,7 @@ export function syncObservationsInDb(
             for (const subject of o.subjects) {
               insSubj.run(o.id, subject);
             }
-            if (o.about) {
+            if (typeof o.about === "string" && o.about !== "") {
               insSubj.run(o.id, o.about);
             }
             if (o.speaker && o.speaker !== "me") {

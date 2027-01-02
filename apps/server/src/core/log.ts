@@ -93,6 +93,7 @@ export type LogKind =
   | "live-voice.news-error"
   | "live-voice.people-unread"
   | "live-voice.plugins-converted"
+  | "live-voice.provider-lost"
   | "live-voice.session-error"
   | "live-voice.spent"
   | "live-voice.start-failed"
@@ -187,7 +188,7 @@ const lifeLine = logWriter("life", (line, time) => {
     appendFileSync(join(activeLogDir, logFileOf(time)), `${line}\n`);
   } catch {
     // Logging must never take the system down; stderr still has it.
-    console.error(line);
+    process.stderr.write(`${line}\n`);
   }
 });
 
@@ -334,4 +335,4 @@ const isAgent = (agent: unknown) =>
   typeof agent === "string" && !ROLE_ASKERS.includes(agent);
 /** A call of his agent's daily review: `read_day` read by the agent, with no error (`shownDays`, read-open-items.ts). */
 export const isReviewCall = (e: Call) =>
-  e.tool === "read_day" && !e.error && isAgent(e.agent);
+  e.tool === "read_day" && e.error !== true && isAgent(e.agent);

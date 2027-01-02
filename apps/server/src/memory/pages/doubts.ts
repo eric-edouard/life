@@ -30,10 +30,18 @@ export const plain = (t: string) =>
 
 /** An episode in plain words: "Dinner, 7 Sep 20:00–22:30, at Chez Paul; with Zoé; told Dad." */
 export function episodeText(m: Episode, name: (ref: string) => string) {
-  const end = m.end?.startsWith(m.start?.slice(0, 10) ?? "-")
-    ? m.end.slice(11)
-    : m.end && plain(m.end);
-  const time = [m.start && plain(m.start), end].filter(Boolean).join("–");
+  const end =
+    m.end?.startsWith(m.start?.slice(0, 10) ?? "-") === true
+      ? m.end.slice(11)
+      : typeof m.end === "string" && m.end !== ""
+        ? plain(m.end)
+        : undefined;
+  const time = [
+    typeof m.start === "string" && m.start !== "" ? plain(m.start) : undefined,
+    end,
+  ]
+    .filter(Boolean)
+    .join("–");
   const roles = (["with", "organizer", "told"] as const)
     .map((role) => {
       const them = m.people
@@ -42,7 +50,7 @@ export function episodeText(m: Episode, name: (ref: string) => string) {
       return them.length > 0 ? `; ${role} ${them.join(", ")}` : "";
     })
     .join("");
-  return `${m.title}${time && `, ${time}`}${m.place ? `, at ${m.place}` : ""}${roles}.`;
+  return `${m.title}${time && `, ${time}`}${typeof m.place === "string" && m.place !== "" ? `, at ${m.place}` : ""}${roles}.`;
 }
 
 /** Where an episode is checked: the one person with a page it was with (as who.ts says today), else `episodes`. */
@@ -65,7 +73,9 @@ export const guessedOf = (
 ) => [
   ...new Set(
     [o.about, ...o.subjects].flatMap((ref) =>
-      ref && people.isGuess(ref) ? [people.refOf(ref)] : []
+      typeof ref === "string" && ref !== "" && people.isGuess(ref)
+        ? [people.refOf(ref)]
+        : []
     )
   ),
 ];
@@ -125,12 +135,18 @@ export async function memoryLinesNow(
     return [
       {
         date: o.date,
-        group: page && shows(s, page) ? page : null,
+        group:
+          typeof page === "string" && page !== "" && shows(s, page)
+            ? page
+            : null,
         importance: o.importance,
         kind: factCheckKindOf(o),
         ref: o.id,
         source: o.source.channel,
-        text: o.when ? `${o.text} (for ${plain(o.when)})` : o.text,
+        text:
+          typeof o.when === "string" && o.when !== ""
+            ? `${o.text} (for ${plain(o.when)})`
+            : o.text,
         units: [o.unit],
       },
     ];

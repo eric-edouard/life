@@ -65,13 +65,19 @@ if (args[0] === "check" && there("fail-check")) {
   process.exit(1);
 }
 if (args[0] === "tag") {
-  process.stdout.write(
-    `${JSON.stringify({
-      message_type: "changed",
-      new_snapshot_id: "9a8b7c6d5e",
-      old_snapshot_id: "5f2d0e1c9a",
-    })}\n${JSON.stringify({ changed_snapshots: 1, message_type: "summary" })}\n`
-  );
+  if (there("tag-no-change")) {
+    process.stdout.write(
+      `${JSON.stringify({ changed_snapshots: 0, message_type: "summary" })}\n`
+    );
+  } else {
+    process.stdout.write(
+      `${JSON.stringify({
+        message_type: "changed",
+        new_snapshot_id: "9a8b7c6d5e",
+        old_snapshot_id: "5f2d0e1c9a",
+      })}\n${JSON.stringify({ changed_snapshots: 1, message_type: "summary" })}\n`
+    );
+  }
 }
 if (args[0] === "snapshots") {
   const requested = args[1] ?? "";

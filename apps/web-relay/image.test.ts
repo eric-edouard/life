@@ -2,6 +2,8 @@ import { describe, expect, it, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 // The relay's image installs from its own lockfile (`image/bun.lock`), outside the workspace: one version per package
 // still, so the image runs what the tests ran.
 
@@ -19,11 +21,20 @@ test("the image's lockfile resolves each package to the workspace's version", ()
   }
 });
 
+const DepsManifest = z.object({
+  dependencies: z.record(z.string(), z.string()),
+});
+const WorkspaceManifest = z.object({
+  workspaces: z.object({ catalog: z.record(z.string(), z.string()) }),
+});
+
 describe("hygiene regressions", () => {
   it("relay-image-catalog-parity: standalone pins equal the catalog's installed resolution", () => {
-    const workspace = JSON.parse(read("../../package.json"));
-    const image = JSON.parse(read("image/package.json"));
-    const relay = JSON.parse(read("package.json"));
+    const workspace = WorkspaceManifest.parse(
+      JSON.parse(read("../../package.json"))
+    );
+    const image = DepsManifest.parse(JSON.parse(read("image/package.json")));
+    const relay = DepsManifest.parse(JSON.parse(read("package.json")));
     expect(
       Object.keys(image.dependencies).toSorted((a, b) => a.localeCompare(b))
     ).toStrictEqual(
@@ -31,10 +42,9 @@ describe("hygiene regressions", () => {
     );
     for (const [name, pin] of Object.entries(image.dependencies)) {
       expect(relay.dependencies[name]).toBe("catalog:");
-      expect(
-        Bun.semver.satisfies(String(pin), workspace.workspaces.catalog[name])
-      ).toBe(true);
-      expect(pin).toBe(resolved(read("../../bun.lock"), name));
+      const catalogRange = workspace.workspaces.catalog[name] ?? "";
+      expect(Bun.semver.satisfies(pin, catalogRange)).toBe(true);
+      expect(pin).toBe(resolved(read("../../bun.lock"), name) ?? "");
     }
   });
 });

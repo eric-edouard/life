@@ -17,11 +17,13 @@ afterEach(() => {
 
 /** A provider that answers `status`, and what it was asked. */
 const answering = (status: number) => {
-  const asked: { headers: Headers; url: string }[] = [];
+  const asked: { headers: Headers; redirect?: RequestRedirect; url: string }[] =
+    [];
   const ask = Object.assign(
     (url: string | URL | Request, init?: RequestInit) => {
       asked.push({
         headers: new Headers(init?.headers),
+        redirect: init?.redirect,
         url: new Request(url).url,
       });
       return Promise.resolve(new Response(null, { status }));
@@ -45,11 +47,13 @@ test("a key is kept once its provider takes it, and never shown; it is the voice
     },
     provider: "gemini",
   });
-  // Never in the address, which proxies and logs keep.
+  // Never in the address, which proxies and logs keep; never follow redirects with key headers.
   expect(asked[0]?.url).not.toContain("made-up-gemini");
   expect(asked[0]?.headers.get("x-goog-api-key")).toBe("made-up-gemini");
+  expect(asked[0]?.redirect).toBe("error");
 
   await addLiveVoiceKey("openai", "made-up-openai", ask);
+  expect(asked[1]?.redirect).toBe("error");
   setSettings({
     liveVoice: { openai: { voice: "cedar" }, provider: "openai" },
   });

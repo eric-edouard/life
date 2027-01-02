@@ -129,8 +129,8 @@ const NEEDS: [Can, (c: Change) => unknown][] = [
   [
     "alarms",
     (c) =>
-      [c.due, ...(c.subtasks ?? []).map((s) => s.due)].some((d) =>
-        d?.includes(":")
+      [c.due, ...(c.subtasks ?? []).map((s) => s.due)].some(
+        (d) => d?.includes(":") === true
       ),
   ],
   ["links", (c) => c.prompt],
@@ -148,7 +148,7 @@ export const lacks = (
   c: Change,
   b: Pick<TodoListBackend, "can" | "restore">
 ) => [
-  ...NEEDS.filter(([cap, needs]) => !b.can.has(cap) && needs(c)).map(
+  ...NEEDS.filter(([cap, needs]) => !b.can.has(cap) && Boolean(needs(c))).map(
     ([cap]) => cap
   ),
   ...(c.kind === "restore" && !b.restore ? ["restore"] : []),
@@ -157,10 +157,11 @@ export const lacks = (
 /** An open item as `read_open_todo_items` promises it: `due` as a change takes it, notes whole (an edit replaces them). */
 export const openOf = (r: TodoItem) => ({
   due:
-    r.dueDate &&
-    (r.allDay
-      ? r.dueDate.slice(0, 10)
-      : r.dueDate.slice(0, 16).replace("T", " ")),
+    r.dueDate !== undefined && r.dueDate !== ""
+      ? r.allDay === true
+        ? r.dueDate.slice(0, 10)
+        : r.dueDate.slice(0, 16).replace("T", " ")
+      : r.dueDate,
   id: r.id,
   list: r.list,
   notes: r.notes,
@@ -222,7 +223,9 @@ export async function pull(b = backend()): Promise<Snapshot> {
   const mine = await b.lists();
   const shared = await Promise.all(mine.map((l) => b.shared(l.title)));
   const rows = await Promise.all(
-    mine.map((l, i) => (shared[i] ? [] : b.items(l, true)))
+    mine.map((l, i) =>
+      shared[i] === true ? Promise.resolve<TodoItem[]>([]) : b.items(l, true)
+    )
   );
   // After the lists: an item he removes meanwhile is live or deleted, never neither.
   const deleted = (await b.deleted?.()) ?? [];
@@ -234,7 +237,7 @@ export async function pull(b = backend()): Promise<Snapshot> {
     deleted,
     live,
     prefix: b.prefix,
-    shared: mine.filter((_, i) => shared[i]).map((l) => l.title),
+    shared: mine.filter((_, i) => shared[i] === true).map((l) => l.title),
   };
 }
 

@@ -120,7 +120,9 @@ export function trackProcessingSteps(
     },
     failed(e: unknown) {
       rec.error(e, { failedAt: p.at });
-      console.error(`${rec.step} failed at ${p.at}: ${(e as Error).message}`);
+      process.stderr.write(
+        `${rec.step} failed at ${p.at}: ${(e as Error).message}\n`
+      );
       return { ...errorOf(e), failedAt: p.at, outcome: "failed" as const };
     },
     async step<T extends { failed: number }>(
@@ -210,7 +212,8 @@ export async function begin(
     dir,
     end: <C extends Record<string, unknown>>(counts: C) =>
       rec.end({ ...stats, model, ...counts }),
-    error: rec.error,
+    error: (error: unknown, what?: Record<string, unknown>) =>
+      rec.error(error, what),
     /** Whether a call of `prompt` is given his words on what Life may keep (and shown its sentence). */
     keeps,
     llm,

@@ -45,7 +45,11 @@ function reactionOf(entry: Uint8Array, fromMe: boolean) {
   const at = row.get(fromMe ? 3 : 4);
   const id = textOf(row.get(1));
   const valid =
-    sender && key && id && typeof at === "number" && Number.isFinite(at);
+    sender !== "" &&
+    key !== "" &&
+    id !== "" &&
+    typeof at === "number" &&
+    Number.isFinite(at);
   const reaction: WhatsappReaction | undefined = valid
     ? {
         at: new Date(at).toISOString(),
@@ -174,9 +178,11 @@ export function readWhatsappReactions(
     join(whatsapp, "ChatStorage.sqlite"),
     (db) => {
       if (
-        !db
-          .query("select 1 from sqlite_master where name = 'ZWAMESSAGEINFO'")
-          .get()
+        db
+          .query<unknown, []>(
+            "select 1 from sqlite_master where name = 'ZWAMESSAGEINFO'"
+          )
+          .get() === null
       ) {
         return [];
       }
@@ -274,9 +280,12 @@ export function parseWhatsappReactionId(
     !(
       parts &&
       kind === "reaction" &&
-      target &&
-      reaction &&
-      instant &&
+      target !== undefined &&
+      target !== "" &&
+      reaction !== undefined &&
+      reaction !== "" &&
+      instant !== undefined &&
+      instant !== "" &&
       rest.length === 0
     )
   ) {

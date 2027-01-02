@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { clock, DAY } from "../../core/clock";
 import { readChangeStamp } from "../../core/file-stamp";
+import { log } from "../../core/log";
 import { CONVERSATION_ENDS_AFTER } from "../../core/quiet";
 import { redactVoiceMemoryTurns } from "../../core/redact";
 import { isPromptFamily } from "../../models/prompt-parts";
@@ -100,7 +101,10 @@ function heldOf(
   const ref = turnRefOf(keys[0] as string);
   const named = keys.flatMap((k) => {
     const t = turnOf(k);
-    return t && !t.owner && (t.personId || t.name)
+    return t &&
+      !t.owner &&
+      ((typeof t.personId === "string" && t.personId !== "") ||
+        (typeof t.name === "string" && t.name !== ""))
       ? [{ id: t.personId, name: t.name }]
       : [];
   });
@@ -399,7 +403,13 @@ async function heldSummaries(
       ? await withCaughtUpStore(
           (store) => readSpokenTurns(store, new Map()),
           open
-        ).catch(() => undefined)
+        ).catch((error: unknown) => {
+          log("source.read", {
+            error: error instanceof Error ? error.message : String(error),
+            source: "voice",
+          });
+          return undefined;
+        })
       : undefined);
   if (!turns) {
     return { current: storedSummariesOf(lines), stale: new Set<string>() };
@@ -444,7 +454,7 @@ function storedSummariesOf(lines: SummaryLine[]) {
       const authors = new Set(
         line.messages
           .map((k) => k.slice(k.indexOf(" ") + 1))
-          .filter((author) => author && author !== OWNER)
+          .filter((author) => author !== "" && author !== OWNER)
       );
       held.speakers = [...authors].map((name) => ({ id: null, name }));
       return [held];
@@ -571,14 +581,15 @@ export async function readConversationSummaryWork(
     open
   );
   const { current, stale } = await heldSummaries(open, where, turns);
-  const since = o.from
-    ? dayStart(o.from).toISOString()
-    : new Date(now.getTime() - SEEN_WITHIN).toISOString();
+  const since =
+    typeof o.from === "string" && o.from !== ""
+      ? dayStart(o.from).toISOString()
+      : new Date(now.getTime() - SEEN_WITHIN).toISOString();
   const examined = (await readSpokenConversations(turns, now)).filter((c) =>
     c.some(
       (t) =>
-        (o.from ? t.at : (t.seen ?? "")) >= since ||
-        stale.has(turnRef(t.jobId, t.turnIndex, t.at))
+        (typeof o.from === "string" && o.from !== "" ? t.at : (t.seen ?? "")) >=
+          since || stale.has(turnRef(t.jobId, t.turnIndex, t.at))
     )
   );
   const parts: SpokenPart[][] = [];
@@ -649,7 +660,7 @@ export async function conversationSummaryPart(
     ...(held.doubts.length > 0
       ? ["", "Doubts about who spoke:", ...held.doubts.map((d) => `- ${d}`)]
       : []),
-    ...(held.next
+    ...(typeof held.next === "string" && held.next !== ""
       ? [
           "",
           "Next reads (`fetch <ref>`):",

@@ -54,7 +54,13 @@ const Picked = z
 /** What a call is shown of `item`, as `id`. Pure. */
 const shownOf = (item: IconItem, id: string) =>
   item.kind === "matter"
-    ? { id, matter: item.name, ...(item.goal ? { goal: item.goal } : {}) }
+    ? {
+        id,
+        matter: item.name,
+        ...(typeof item.goal === "string" && item.goal !== ""
+          ? { goal: item.goal }
+          : {}),
+      }
     : { ask: item.words, id, ...(item.isStep ? { wantsLine: true } : {}) };
 
 /**
@@ -107,7 +113,9 @@ export async function pickIcons(
               at,
               icon: e.icon,
               inputs: iconInputsOf(item),
-              ...(isStep && e.line ? { line: e.line } : {}),
+              ...(isStep && typeof e.line === "string" && e.line !== ""
+                ? { line: e.line }
+                : {}),
               madeBy,
               schemaVersion: 1 as const,
             },

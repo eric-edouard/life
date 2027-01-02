@@ -25,11 +25,13 @@ export function pastedValues(pasted: string) {
   const text = pasted.trim();
   if (text.startsWith("{")) {
     try {
-      const json = JSON.parse(text) as Record<string, unknown>;
-      return {
-        cookies: new Map(Object.entries(json).map(([k, v]) => [k, String(v)])),
-        headers: new Map<string, string>(),
-      };
+      const raw: unknown = JSON.parse(text);
+      if (typeof raw === "object" && raw !== null && !Array.isArray(raw)) {
+        return {
+          cookies: new Map(Object.entries(raw).map(([k, v]) => [k, String(v)])),
+          headers: new Map<string, string>(),
+        };
+      }
     } catch {
       // Not JSON after all: read it as a request.
     }
@@ -57,7 +59,7 @@ export function pastedValues(pasted: string) {
     .join(";")
     .split(";")
     .map((c) => c.trim().split("="))
-    .filter(([name]) => name);
+    .filter(([name]) => name !== undefined && name !== "");
   const cookies = new Map(
     jar.map(([name, ...value]) => [`${name}`, value.join("=")])
   );

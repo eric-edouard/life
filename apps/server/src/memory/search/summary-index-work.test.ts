@@ -24,7 +24,7 @@ const SUMMARY = {
   reply: { summary: "A meeting." },
 };
 const HISTORY = 100;
-const read = async (): Promise<[]> => [];
+const read = (): Promise<[]> => Promise.resolve([]);
 
 const seedSummaries = async (db: Database): Promise<void> => {
   for (let i = 0; i < HISTORY; i += 1) {

@@ -37,7 +37,10 @@ function augment(
   seen: Set<CallStart>
 ): boolean {
   for (let i = starts.length - 1; i >= 0; i -= 1) {
-    const start = starts[i] as CallStart;
+    const start = starts[i];
+    if (!start) {
+      continue;
+    }
     if (outcome.at - start.at >= CALL_CONTEXT) {
       break;
     }
@@ -67,11 +70,12 @@ function applyOutcome(
   if (eligible.length === 0) {
     return false;
   }
+  const [sole] = eligible;
   if (
     eligible.length === 1 &&
-    !pool.outcomes.some((o) => matchesStart(eligible[0] as CallStart, o))
+    sole !== undefined &&
+    !pool.outcomes.some((o) => matchesStart(sole, o))
   ) {
-    const [sole] = eligible as [CallStart];
     sole.call.seconds = outcome.ended
       ? Math.max(1, Math.round((outcome.at - sole.at) / SECOND))
       : 0;
@@ -127,18 +131,18 @@ export function withCalls(
     const key = callKey(e, c);
     const at = Date.parse(e.at);
     let pool = open.get(key);
-    if (pool?.starts.every((start) => at - start.at >= CALL_CONTEXT)) {
+    if (pool?.starts.every((start) => at - start.at >= CALL_CONTEXT) === true) {
       open.delete(key);
       pool = undefined;
     }
     if (
-      (c.ends || c.missed) &&
+      (c.ends === true || c.missed === true) &&
       (applyOutcome(open, key, pool, {
         at,
         atIso: e.at,
-        ended: Boolean(c.ends),
+        ended: c.ends === true,
       }) ||
-        c.ends)
+        c.ends === true)
     ) {
       return [];
     }

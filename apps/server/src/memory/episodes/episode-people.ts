@@ -86,17 +86,25 @@ export function checkPeople(
     const evidence = r.data.evidence.flatMap((e) => {
       const b = (seen ?? ctx.units).find((x) => x.unit.id === e.unit);
       const hit = b && locate(e.quote, [b.text]);
-      return hit && b && (seen || holdsName(hit.verbatim, [r.data.key]))
+      return hit && (seen || holdsName(hit.verbatim, [r.data.key]))
         ? [{ quote: hit.verbatim, unit: b.unit.id }]
         : [];
     });
     const person =
-      r.data.person &&
+      typeof r.data.person === "string" &&
+      r.data.person !== "" &&
       ctx.people.has(r.data.person) &&
       r.data.person !== ctx.resolve(r.data.key)
         ? r.data.person
         : null;
-    if (!(evidence.length > 0 && (seen || person || isSettledGuess(r.data)))) {
+    if (
+      !(
+        evidence.length > 0 &&
+        (seen ||
+          (typeof person === "string" && person !== "") ||
+          isSettledGuess(r.data))
+      )
+    ) {
       continue;
     }
     records.push({
@@ -111,7 +119,9 @@ export function checkPeople(
       namesAndHandles: [...new Set(forms)],
       person,
       project:
-        r.data.project && ctx.projects.has(r.data.project)
+        typeof r.data.project === "string" &&
+        r.data.project !== "" &&
+        ctx.projects.has(r.data.project)
           ? r.data.project
           : null,
       relation: r.data.relation,
@@ -131,7 +141,7 @@ const judgedKeysOf = (inferred: InferredPerson[]) =>
 
 /** The ref of Life's earlier guess a name or handle reads as, else undefined: shown to the call as `earlier`, never an answer. */
 export const earlierGuessOf = (ref: string | null) =>
-  ref?.startsWith(`person:${INFERRED_PREFIX}`) ? ref : undefined;
+  ref?.startsWith(`person:${INFERRED_PREFIX}`) === true ? ref : undefined;
 
 /**
  * What `unknownIn` no longer asks and a v9 call should still judge: the older guesses (no `isOrganization`, no later
@@ -151,13 +161,16 @@ export function oldGuessesIn(
     const seen = units.filter((b) =>
       p.evidence.some((e) => e.unit === b.unit.id)
     );
-    const now = key ? resolve(key) : null;
+    const now = typeof key === "string" && key !== "" ? resolve(key) : null;
     if (
-      key &&
+      typeof key === "string" &&
+      key !== "" &&
       p.isOrganization === undefined &&
       seen.length > 0 &&
       !keysOf(key).some((k) => judged.has(k)) &&
-      (!now || earlierGuessOf(now))
+      (typeof now !== "string" ||
+        now === "" ||
+        (earlierGuessOf(now) ?? "") !== "")
     ) {
       out.set(key, [...new Set([...(out.get(key) ?? []), ...seen])]);
     }

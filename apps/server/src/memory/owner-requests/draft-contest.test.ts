@@ -253,11 +253,13 @@ test("three askers in turn: his Send withdraws every other open card into the ch
     logFileOf(clock().toISOString()),
     "requestForOwner.withdrawn"
   ).filter((l) => l.id === a.id || l.id === b.id);
-  expect(logged.map((l) => [l.id, l.by]).sort()).toEqual(
+  const byKey = (a: readonly unknown[], b: readonly unknown[]) =>
+    String(a[0]).localeCompare(String(b[0]));
+  expect(logged.map((l) => [l.id, l.by]).toSorted(byKey)).toEqual(
     [
       [a.id, "send"],
       [b.id, "send"],
-    ].sort()
+    ].toSorted(byKey)
   );
 });
 
