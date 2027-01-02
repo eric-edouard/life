@@ -1,5 +1,7 @@
 package com.ericedouard.life.settings
 
+import com.ericedouard.life.settings.SettingsFind
+
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.settings.SettingsMap.Place
 import com.ericedouard.life.settings.SettingsPath.Ai
@@ -25,8 +27,6 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.ericedouard.life.settings.phone.PhoneSettings
-import com.ericedouard.life.settings.privacy.listed
 
 /** Where each setting is found, by the cases of the iPhone's `SettingsMapTests`, on the server's own list of settings. */
 class SettingsMapTest {

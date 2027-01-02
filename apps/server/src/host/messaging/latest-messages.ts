@@ -38,9 +38,7 @@ import { chatRowsOf } from "./chat-list";
 // is clipped before redaction and skips hidden messages.
 
 export {
-  LatestCall,
   LatestChat,
-  LatestMessage,
   LatestMessages,
   LatestMessagesQuery,
 } from "../../wire/latest-messages-wire";

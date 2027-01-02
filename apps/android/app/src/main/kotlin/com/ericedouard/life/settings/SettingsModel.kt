@@ -7,7 +7,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.messaging.changeNotificationSound
+import com.ericedouard.life.connector.changeNotificationSound
+import com.ericedouard.life.pendant.SyncSettingBridge
+import com.ericedouard.life.pendant.SyncSettingRefresh
 import java.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -15,6 +17,7 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 
 /** "Are you sure?" before a change that needs it, in words: `yes` sends the change, as confirmed. */
 class SettingQuestion(
@@ -39,7 +42,22 @@ class SettingsModel(
     private val onTranscriptionOff: () -> Unit = {},
     private val beforeRead: () -> Any? = { null },
     private val afterRead: (SettingsView, Any?) -> Unit = { _, _ -> },
-) {
+) : SyncSettingBridge {
+    override fun carryOutAndroidSync(onChange: (Boolean) -> Unit): () -> Unit =
+        carryOut(PhoneSettings.ANDROID_SYNC_ON) { onChange(it.isOn) }
+
+    override fun isAndroidSyncBusy(): Boolean = isBusy(PhoneSettings.ANDROID_SYNC_ON)
+
+    override suspend fun refreshAndroidSync(): SyncSettingRefresh {
+        val v = refresh() ?: return SyncSettingRefresh.Failed
+        return SyncSettingRefresh.Loaded((v.setting(PhoneSettings.ANDROID_SYNC_ON)?.value as? JsonPrimitive)?.booleanOrNull)
+    }
+
+    override fun shownAndroidSyncOn(): Boolean? =
+        view?.setting(PhoneSettings.ANDROID_SYNC_ON)?.let(::shown)?.isOn
+
+    override suspend fun saveAndroidSyncOn(on: Boolean): Boolean =
+        save(PhoneSettings.ANDROID_SYNC_ON, JsonPrimitive(on)) == SettingSave.Saved
     var view by mutableStateOf<SettingsView?>(null)
         private set
     /** Why the last read failed; `view` may then be old. */

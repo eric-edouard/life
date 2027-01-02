@@ -7,6 +7,7 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { allowlistEnv, exec } from "../../core/proc";
 import { powershellCommandOf } from "../../core/windows-powershell";
+import { isValidBcp47Tag } from "./bcp47";
 import type { ComputerClipboardRead } from "./screen-clipboard";
 import {
   CLIPBOARD_MAX_BYTES,
@@ -169,10 +170,6 @@ export const readIsLockedOnWindows = async () => {
     ? null
     : isWindowsLockedOf(await exec([helper, "lock"], { timeout: 5000 }));
 };
-
-/** Validates a BCP-47 language tag before passing it to Windows capability install (pure). */
-export const isValidBcp47Tag = (tag: string) =>
-  /^[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8})*$/u.test(tag);
 
 // The helper sends a language (possibly null) only for a missing pack. A bare false is an engine error.
 const OcrStatusOutput = z.discriminatedUnion("ok", [

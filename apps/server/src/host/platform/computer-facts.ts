@@ -1,7 +1,7 @@
 import { LOCAL_SPEECH_LANGUAGES } from "../../core/local-speech-languages";
 import type { ComputerShape, HostComputer } from "../../wire/host-computer";
 
-export type { ComputerShape, HostComputer } from "../../wire/host-computer";
+export type { HostComputer } from "../../wire/host-computer";
 
 const GB = 1e9;
 const GB_PER_TB = 1000;

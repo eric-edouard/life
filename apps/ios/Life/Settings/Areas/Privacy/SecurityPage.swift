@@ -1,0 +1,191 @@
+import LifeSettingsMeta
+import LifeActions
+import LifeNavigation
+import LifeReadState
+import LifeUI
+import LifeWire
+import SwiftUI
+
+/// Security: who can use Life, and what opens with his face.
+struct SecurityPage: View {
+    @Environment(LifeStore.self) private var life
+    @Environment(CaptureStore.self) private var capture
+    @Environment(OnboardingStore.self) private var onboarding: OnboardingStore?
+    @Environment(ReadStore<SettingsView>.self) private var settingsRead
+    @Environment(OutsideThreadDoor.self) private var door
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var pending: String?
+    @State private var picks = 0
+    @State private var failure: String?
+
+    var body: some View {
+        SettingsPageScaffold(
+            title: SettingsArea.security.title,
+            question: "Who can use Life, and what opens with your face.",
+            ask: .security
+        ) {
+            if let view = settingsRead.value {
+                let place = onboarding?.pendantPlace ?? (capture.hasKnownPendant ? .here : .none)
+                if capture.hasKnownPendant, let setting = view.setting(SettingsMap.heyLifeCheck),
+                    isVisibleSetting(setting, view: view, place: place)
+                {
+                    heyLifeCard(setting)
+                }
+                VStack(spacing: Metrics.Spacing.zero) {
+                    rows(view)
+                }
+                .padding(.top, Metrics.Spacing.l)
+            } else {
+                ReadWait(state: settingsRead[""])
+            }
+        }
+        .task { await life.refreshSettings() }
+    }
+
+    @ViewBuilder private func heyLifeCard(_ setting: Setting) -> some View {
+        let current = pending ?? (setting.isUnavailable ? nil : setting.value.text)
+        let layout =
+            dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: Metrics.Spacing.s))
+            : AnyLayout(HStackLayout(spacing: Metrics.Spacing.s))
+        VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+            Text("Hey Life listens to").font(.rowTitle).foregroundStyle(Palette.fg)
+            layout {
+                choice(
+                    title: "Me saying\n“Hey Life”", litBars: 4, isOn: current == "wake",
+                    isDisabled: setting.isUnavailable || life.isOutOfReach
+                ) { pick(setting, value: "wake") }
+                choice(
+                    title: "Only my voice,\nevery word", litBars: 12, isOn: current == "everything",
+                    isDisabled: setting.isUnavailable || life.isOutOfReach
+                ) { pick(setting, value: "everything") }
+            }
+            .fixedSize(horizontal: false, vertical: !dynamicTypeSize.isAccessibilitySize)
+            if setting.isUnavailable {
+                SettingsNoteLine(text: "Unknown right now.")
+            }
+            SettingsFailure(text: failure)
+        }
+        .padding(Metrics.Spacing.l)
+        .background(Palette.tile, in: .rect(cornerRadius: Metrics.Settings.tileRadius))
+    }
+
+    private func choice(
+        title: String, litBars: Int, isOn: Bool, isDisabled: Bool, action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            VStack(spacing: Metrics.Spacing.s) {
+                VoiceBars(lit: litBars)
+                Text(title).font(isOn ? .lineStrong : .line).multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .foregroundStyle(isOn ? Palette.bg : Palette.muted)
+            .frame(maxWidth: .infinity, minHeight: Metrics.tapTarget, maxHeight: .infinity)
+            .padding(.horizontal, Metrics.Spacing.s)
+            .padding(.vertical, Metrics.Spacing.m)
+            .background(isOn ? Palette.fg : Palette.wash, in: .rect(cornerRadius: Metrics.Radius.pill))
+            .contentShape(.rect)
+        }
+        .buttonStyle(SpringPressStyle(pressedScale: 0.97))
+        .disabled(isDisabled)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+
+    private func pick(_ setting: Setting, value: String) {
+        guard (pending ?? setting.value.text) != value else { return }
+        Optional(door).change(setting, to: .string(value)) { confirmed in
+            picks += 1
+            let thisPick = picks
+            (pending, failure) = (value, nil)
+            Task {
+                let refusal = await life.changeSetting(setting, to: .string(value), confirmed: confirmed).refusal
+                guard picks == thisPick else { return }
+                failure = refusal
+                pending = nil
+            }
+        }
+    }
+
+    /// Nil: this device couldn't read them, which is not "None yet".
+    private func vaultDetail(_ logins: Int?, _ cards: Int?) -> String {
+        guard let logins, let cards else { return "Couldn’t read what’s saved" }
+        if logins + cards == 0 {
+            return PhoneServices.keepsPaymentCards ? "Logins and cards. None yet" : "Logins. None yet"
+        }
+        return "\(loginsAndCards(logins, cards)) on this \(DestinationCopy.device)"
+    }
+
+    @ViewBuilder private func rows(_ view: SettingsView) -> some View {
+        let unlockState = life.unlock.state(view)
+        let unlockDetail = unlockState.isReady ? "On, with \(PhoneBiometry.current.name)" : unlockState.summary
+        SettingsRowButton(
+            title: "Unlock from iPhone", detail: unlockDetail,
+            mark: PhoneBiometry.current.sensor == .touch ? .touchID : .faceID,
+            id: AID.settingsRow(SettingsMap.unlockFromPhone),
+            zooming: { door.open(.computerUnlock, zoom: .from($0)) }
+        )
+        SettingsRowButton(
+            title: "Codes and passwords", detail: "From your messages",
+            mark: .key, id: AID.settingsRow("codes"),
+            zooming: { door.openSettings(.codes, zoom: .from($0)) }
+        )
+        let logins = life.savedLogins.available().map { $0.count + (life.isMacPasswordKept ? 1 : 0) }
+        let cards = life.savedCards.available()?.count
+        SettingsRowButton(
+            title: "Your Vault",
+            detail: vaultDetail(logins, cards),
+            mark: .key, id: AID.vault,
+            zooming: { door.openSettings(.vault, zoom: .from($0)) }
+        )
+        let apps = ConnectedAppsPage.grouped(view.pairedApps).count
+        SettingsRowButton(
+            title: "Connected apps",
+            detail: apps == 0 ? "None" : apps == 1 ? "1 app can reach Life" : "\(apps) apps can reach Life",
+            mark: .apps, id: AID.settingsSection("privacy.connectedApps"),
+            zooming: { door.openSettings(.privacy(.connectedApps), zoom: .from($0)) }
+        )
+        let plugins = view.plugins
+        let pendingCount = plugins.filter { $0.needsApproval == true || $0.isPendingApproval }.count
+        let brokenCount = plugins.filter { $0.error != nil }.count
+        let onCount = plugins.filter(\.isEnabled).count
+        let pluginsDetail: String =
+            if plugins.isEmpty {
+                "None"
+            } else if pendingCount > 0 {
+                pendingCount == 1 ? "1 needs review" : "\(pendingCount) need review"
+            } else if brokenCount > 0 {
+                brokenCount == 1 ? "1 can’t run" : "\(brokenCount) can’t run"
+            } else if onCount == 0 {
+                "\(plugins.count) off"
+            } else {
+                "\(onCount) of \(plugins.count) on"
+            }
+        SettingsRowButton(
+            title: "Plugins",
+            detail: pluginsDetail,
+            mark: .sparkle, id: AID.settingsSection("plugins"),
+            zooming: { door.openSettings(.plugins, zoom: .from($0)) }
+        )
+        changedByYouRow { ChangedByYouRow(area: .security) }
+    }
+}
+
+/// Twelve vertical bars: the first `lit` at full ink, the rest quiet, showing wake-only vs every-word check.
+private struct VoiceBars: View {
+    let lit: Int
+    private static let heights: [CGFloat] = [10, 18, 24, 14, 20, 9, 16, 22, 12, 17, 8, 13]
+    private static let fieldHeight: CGFloat = 26
+
+    var body: some View {
+        HStack(spacing: 3) {
+            ForEach(Array(Self.heights.enumerated()), id: \.offset) { index, height in
+                RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                    .fill(.primary)
+                    .opacity(index < lit ? 1 : 0.22)
+                    .frame(width: 3, height: height)
+            }
+        }
+        .frame(height: Self.fieldHeight)
+        .accessibilityHidden(true)
+    }
+}

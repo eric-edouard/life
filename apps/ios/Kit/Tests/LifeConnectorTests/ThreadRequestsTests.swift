@@ -1,5 +1,6 @@
 @testable import LifeCache
 import LifeNavigation
+import LifeSettingsMeta
 import LifeReadState
 @testable import LifeThreadState
 @testable import LifeTransport

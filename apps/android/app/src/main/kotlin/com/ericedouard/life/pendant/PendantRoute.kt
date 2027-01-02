@@ -31,14 +31,10 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.ericedouard.life.App
-import com.ericedouard.life.settings.SettingsOpening
-import com.ericedouard.life.settings.SettingsPath
-import com.ericedouard.life.settings.openSettings
-import com.ericedouard.life.settings.phone.LatestTurns
-import com.ericedouard.life.settings.phone.PendantSettingsRows
-import com.ericedouard.life.settings.phone.isLifeReached
-import com.ericedouard.life.settings.phone.isMyConversationsChosen
-import com.ericedouard.life.settings.TryAgain
+import com.ericedouard.life.PendantSettingsSection
+import com.ericedouard.life.hasUnheardVoiceAlertsForDay
+import com.ericedouard.life.isPendantLifeReached
+import com.ericedouard.life.openNewVoicesSettings
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn
@@ -50,6 +46,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 val LocalSyncSwitch = staticCompositionLocalOf<SyncSwitch> { error("MainActivity provides it") }
 
 data object PendantPage : Page {
+    override val openedNoteName: String = "pendant"
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable override fun Content(app: App) {
         val store = app.store.pendant
@@ -117,7 +114,7 @@ data object PendantPage : Page {
             if (reportedSync.add(syncState)) {
                 val seconds = (android.os.SystemClock.elapsedRealtime() - openedAtMs) / 1000.0
                 app.store.reportProgress(
-                    com.ericedouard.life.settings.phone.PhoneReport.pendantSyncState(
+                    com.ericedouard.life.connector.PhoneReport.pendantSyncState(
                         state = syncState,
                         words = "unavailable",
                         audioClock = "unknown",
@@ -149,16 +146,7 @@ data object PendantPage : Page {
                 },
             ) {
                 ScrollingColumn(padding) {
-                    val settings: @Composable () -> Unit = {
-                        val view = settingsModel.view
-                        val problem = settingsModel.problem
-                        if (view != null) {
-                            PendantSettingsRows(app, view)
-                        } else if (problem != null) {
-                            Said(problem)
-                            TryAgain(app, "Try again")
-                        }
-                    }
+                    val settings: @Composable () -> Unit = { app.PendantSettingsSection() }
                     if (place is ReportedPendant.Place.Elsewhere) {
                         val awayReason = app.thread.outOfReachReason ?: reportedState.outOfReachReason.takeIf { reportedState.isHostAway }
                         ReportedPendantSheet(
@@ -192,7 +180,7 @@ data object PendantPage : Page {
                                 SyncService.start(context)
                                 app.store.omiUpdater.ask(it)
                             },
-                            latest = latestTurns?.let { if (app.isLifeReached == false) it.withoutProgress() else it },
+                            latest = latestTurns?.let { if (app.isPendantLifeReached == false) it.withoutProgress() else it },
                             settings = settings,
                         )
                     }
@@ -233,9 +221,7 @@ internal fun pendantReading(app: App, now: Long): PendantReading {
     val chosen by store.chosen.collectAsStateWithLifecycle()
     val isSyncOn by store.syncOn.collectAsStateWithLifecycle()
     val settings by app.store.settings.phone.collectAsStateWithLifecycle()
-    val settingsModel = app.store.settingsModel
-    val hasUnheardForADay = isMyConversationsChosen(settingsModel.view, settingsModel::shown) &&
-        app.newVoices.hasUnheardForADay(java.time.Instant.ofEpochMilli(now))
+    val hasUnheardForADay = app.hasUnheardVoiceAlertsForDay(now)
     return PendantReading.of(
         status, hasPendant = chosen != null, isSyncOn, LocalSyncSwitch.current.access, settings, now,
         hasUnheardForADay = hasUnheardForADay,
@@ -303,7 +289,7 @@ internal fun fix(app: App, context: Context, fix: PendantFix, syncNow: () -> Uni
             return
         }
         PendantFix.OpenNewVoices -> {
-            app.openSettings(SettingsOpening(listOf(SettingsPath.NewVoices)))
+            app.openNewVoicesSettings()
             return
         }
         PendantFix.OpenSettings -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri())

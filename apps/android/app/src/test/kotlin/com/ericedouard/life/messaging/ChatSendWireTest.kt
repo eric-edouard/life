@@ -1,5 +1,6 @@
 package com.ericedouard.life.messaging
 
+import com.ericedouard.life.answers.OwnerMessageSubmission
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.LifeAPI

@@ -1,5 +1,7 @@
 package com.ericedouard.life
 
+import com.ericedouard.life.maclink.Pairing
+
 import com.ericedouard.life.connector.LifeCredentials
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.MCPClient

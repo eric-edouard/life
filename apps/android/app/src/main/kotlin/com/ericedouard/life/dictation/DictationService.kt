@@ -13,7 +13,6 @@ import android.os.IBinder
 import androidx.core.net.toUri
 import com.ericedouard.life.MainActivity
 import com.ericedouard.life.R
-import com.ericedouard.life.shell.ScreenLink
 
 /** What the notification of a dictation for Life's chat says; null: there is none. */
 internal sealed interface DictationOutside {
@@ -55,6 +54,8 @@ class DictationService : Service() {
 
     companion object {
         private const val CHANNEL_ID = "dictation"
+        /** Matches `ScreenLink.THREAD_LINK` without coupling `dictation` back to `shell`. */
+        private const val THREAD_LINK = "life://open?screen=thread"
         private const val NOTIFICATION_ID = 42_101
         private const val SINCE = "since"
         private const val ACTION_STOP = "com.ericedouard.life.dictation.STOP"
@@ -90,7 +91,7 @@ class DictationService : Service() {
                     setShowBadge(false)
                 },
             )
-            val open = Intent(Intent.ACTION_VIEW, ScreenLink.THREAD_LINK.toUri(), context, MainActivity::class.java)
+            val open = Intent(Intent.ACTION_VIEW, THREAD_LINK.toUri(), context, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             val builder = Notification.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_wave)

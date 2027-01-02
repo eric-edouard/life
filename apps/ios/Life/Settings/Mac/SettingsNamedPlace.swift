@@ -2,6 +2,7 @@ import CaptureTypes
 import LifeActions
 import LifeMessaging
 import LifeNavigation
+import LifeSettingsMeta
 import LifeOnboarding
 import LifeReadState
 import LifeUI

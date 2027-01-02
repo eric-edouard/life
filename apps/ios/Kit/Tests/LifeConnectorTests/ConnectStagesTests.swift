@@ -4,6 +4,7 @@ import Testing
 import Wire
 
 @testable import LifeNavigation
+@testable import LifeSettingsMeta
 
 private let made = Date(timeIntervalSince1970: 1_800_000_000)
 private let ends = made.addingTimeInterval(ConnectAppStage.codeSeconds)

@@ -45,7 +45,7 @@ import com.ericedouard.life.settings.inset
 import com.ericedouard.life.settings.isOn
 import com.ericedouard.life.settings.items
 import com.ericedouard.life.settings.networks.estimateHistory
-import com.ericedouard.life.settings.phone.ComputerStepSheet
+import com.ericedouard.life.settings.ComputerStepSheet
 import com.ericedouard.life.settings.phone.PhoneSignInSheet
 import com.ericedouard.life.settings.phone.isLifeReached
 import com.ericedouard.life.settings.text

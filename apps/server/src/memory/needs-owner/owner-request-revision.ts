@@ -3,7 +3,10 @@ import { appendJsonl } from "../../core/jsonl";
 import { LIFE_ASKER, OWNER_ASKER } from "../../core/life-names";
 import { cardMoved, notDone } from "../../core/refused";
 import type { RequestVersionClosure } from "../owner-requests/owner-request-version";
-import { isStaleVersion, STALE_WORDS } from "../owner-requests/owner-request-version";
+import {
+  isStaleVersion,
+  STALE_WORDS,
+} from "../owner-requests/owner-request-version";
 import { inOwnerRequestsTurn } from "../owner-requests/owner-requests-lock";
 import type { SubmittedRequestForOwner } from "../owner-requests/submitted-request-events";
 import {

@@ -1,6 +1,5 @@
 package com.ericedouard.life.maclink
 
-import com.ericedouard.life.MacLinkAddress
 import computer.iroh.BiStream
 import computer.iroh.Connection
 import computer.iroh.Endpoint

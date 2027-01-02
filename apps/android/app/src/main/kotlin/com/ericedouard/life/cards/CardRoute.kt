@@ -46,9 +46,13 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.R
+import com.ericedouard.life.draftLandingPageOrNull
+import com.ericedouard.life.heldSendLineOf
+import com.ericedouard.life.rememberCardChatBridge
 import com.ericedouard.life.answers.ActionState
 import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.Answers
+import com.ericedouard.life.connector.AskedFrom
 import com.ericedouard.life.answers.CardNotification
 import com.ericedouard.life.answers.Draft
 import com.ericedouard.life.answers.DraftDelivery
@@ -64,38 +68,22 @@ import com.ericedouard.life.blocks.AnswerParts
 import com.ericedouard.life.connector.OutOfReachReason
 import com.ericedouard.life.evidence.Evidence
 import com.ericedouard.life.matters.MatterPage
-import com.ericedouard.life.messaging.ChatComposer
-import com.ericedouard.life.messaging.ChatPage
-import com.ericedouard.life.messaging.ChatTarget
-import com.ericedouard.life.messaging.Chats
-import com.ericedouard.life.messaging.DraftLandingPage
-import com.ericedouard.life.messaging.NotifiedDraft
-import com.ericedouard.life.messaging.SendRecovery
-import com.ericedouard.life.messaging.heldSendOf
-import com.ericedouard.life.messaging.isRemovedByHisOwn
-import com.ericedouard.life.messaging.openRecovery
-import com.ericedouard.life.messaging.ownInPlaceOf
-import com.ericedouard.life.messaging.replacing
-import com.ericedouard.life.messaging.target
-import com.ericedouard.life.messaging.toPageTarget
 import com.ericedouard.life.people.NetworkIdentityRow
 import com.ericedouard.life.screen.ComputerScreenPage
+import com.ericedouard.life.settings.ComputerStepSheet
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPath
-import com.ericedouard.life.settings.openSettings
 import com.ericedouard.life.settings.phone.AUTOMATION_STEP
-import com.ericedouard.life.settings.phone.ComputerStepSheet
 import com.ericedouard.life.settings.privacy.GoogleSignIn
+import com.ericedouard.life.shell.LocalAskField
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn
-import com.ericedouard.life.thread.AskField
-import com.ericedouard.life.thread.AskedFrom
-import com.ericedouard.life.thread.ThreadRequestPresentation
-import com.ericedouard.life.thread.ThreadRequestVerbPill
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
+import com.ericedouard.life.ui.RequestVerb
+import com.ericedouard.life.ui.ThreadRequestVerbPill
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.small
@@ -211,28 +199,19 @@ class CardPage(
         // A chat draft's own page has that chat's composer: what he writes there goes to them, and its pencil and sparkle open
         // in it. An answer to the card that needs his words is still said to Life.
         val draftCard = ask?.let { it.card ?: it.asked }
-        val chatOfDraft = draftCard?.let(NotifiedDraft::chatOf)?.let { ChatTarget(chat = it.ref) }?.takeIf { it.toPageTarget() != null }
-        val chatPage = remember(chatOfDraft) { chatOfDraft?.let { app.chats.page(it) } }
-        if (chatOfDraft != null) LaunchedEffect(chatOfDraft, isOutOfReach) {
-            while (!isOutOfReach) {
-                app.chats.prepareToSend(chatOfDraft)
-                if (chatPage?.chat != null && app.chats.list.newest != null) break
-                delay(Chats.RETRY_MILLIS)
-            }
-        }
-        // His own message takes its place, on its way or gone.
-        val replacing = app.replacing(activeRef)
-        val isDraftFaded = ask?.isAnswerable == true && states[activeRef]?.isRunning != true && confirmedTick == null && (
-            replacing != null || chatPage != null && app.draftEdits.activeEdit() == null && app.draftEdits.changingRef == null &&
-                app.isRemovedByHisOwn(draftCard?.draft, chatPage.effectiveTarget)
-            )
-        PageFrame(app, "From Life", field = { if (chatPage != null && app.draftEdits.answer?.ref != activeRef) ChatComposer(
-            app, chatPage, app.chats.run { list.rows + archived.rows }.firstOrNull { it.target == chatPage.effectiveTarget }, ask,
-        ) else AskField(
+        val chatBridge = app.rememberCardChatBridge(
+            ask = ask,
+            activeRef = activeRef,
+            isOutOfReach = isOutOfReach,
+            isRunning = states[activeRef]?.isRunning == true,
+            hasConfirmedTick = confirmedTick != null,
+        )
+        PageFrame(app, "From Life", field = { chatBridge.composer?.invoke() ?: LocalAskField.current(
             app, AskedFrom(open = activeRef, title = ask?.title?.take(500)),
-            prompt = if (ask?.card?.draft != null) "Ask Life to change this draft…" else "Ask Life about this…",
-            isSendBlocked = phase == CardLoadPhase.Loading,
-            onAnswerSubmitted = onSubmitted,
+            if (ask?.card?.draft != null) "Ask Life to change this draft…" else "Ask Life about this…",
+            phase == CardLoadPhase.Loading,
+            onSubmitted,
+            {},
         )
     }) { padding ->
             ScrollingColumn(padding) {
@@ -269,8 +248,8 @@ class CardPage(
                                     draftCard.copy(replaces = null), hisClock(),
                                     if (own.isSent) DraftDelivery.Sent else DraftDelivery.MayHaveGone(),
                                 )
-                            } else if (chatOfDraft != null) {
-                                Pill("See full chat", primary = false) { app.pages.open(ChatPage(chatOfDraft, draftCard?.head?.name)) }
+                            } else if (chatBridge.openFullChat != null) {
+                                Pill("See full chat", primary = false) { chatBridge.openFullChat.invoke() }
                             }
                         } else if (autoReturnTick != null) {
                             if (matterLine != null) {
@@ -339,7 +318,7 @@ class CardPage(
                     is CardLoadPhase.Ask -> {
                         androidx.compose.runtime.LaunchedEffect(activeRef) { app.store.uiFailures.clear("card_action") }
                         val shown = ask ?: return@ScrollingColumn
-                        shown.card?.let { RechecksCalendar(it, app.pages, app.store.settingsModel, app.thread, app.matters, app::refresh) }
+                        shown.card?.let { RechecksCalendar(it, app.pages, app.store.settingsModel, { ref -> app.thread.page?.card(ref) != null }, app.matters, app::refresh) }
                         shown.card?.networkIdentity?.let { NetworkIdentityRow(app, it) }
                         RequestCard(
                             shown, app.store.answers,
@@ -365,23 +344,17 @@ class CardPage(
                             },
                             draftEdits = app.draftEdits,
                             onCommitEdit = { app.commitDraftEdit() },
-                            editsInComposer = chatPage != null,
-                            isFaded = isDraftFaded,
-                            replacing = replacing,
-                            own = app.ownInPlaceOf(activeRef),
+                            editsInComposer = chatBridge.editsInComposer,
+                            isFaded = chatBridge.isDraftFaded,
+                            replacing = chatBridge.replacing,
+                            own = chatBridge.own,
                             onCheckWho = { app.pages.open(CardPage(it)) },
-                            held = app.heldSendOf(shown.card)
-                                // His chat's composer stands on this page, with its own Pair again.
-                                ?.let { if (chatPage != null && it.recovery == SendRecovery.Pair) it.copy(recovery = null) else it },
-                            onRecover = app::openRecovery,
+                            // His chat's composer stands on this page, with its own Pair again.
+                            heldSendLine = app.heldSendLineOf(shown.card, hidePair = chatBridge.editsInComposer),
                             googleSignIn = { address, close -> GoogleSignIn(app, address, isForDraft = true, close = close) },
                             allowAutomation = { target, close -> ComputerStepSheet(app, AUTOMATION_STEP, automationTarget = target, close = close) },
                             dictationHost = app.dictationHost,
-                            partyPicture = { party ->
-                                val id = party.picture?.id
-                                if (id != null) LaunchedEffect(id) { app.chats.pictures.want(listOf(id)) }
-                                id?.let(app.chats.pictures::get)
-                            },
+                            partyPicture = chatBridge.partyPicture,
                             matterLine = matterLine,
                         )
                         if (shouldRenderUndoSection(shown)) {
@@ -421,8 +394,8 @@ internal fun App.cardPage(ref: String): Page {
     val isOutOfReach = thread.outOfReachSince != null || answers.isOutOfReach.value
     ask.directComputerLaunch(isOutOfReach).takeIf { !isAnswered }?.let { return ComputerScreenPage(it) }
     val card = ask.card
-    if (!isAnswered && ask.isAnswerable && card != null && CardNotification.isDraftReady(card) && NotifiedDraft.of(card) is NotifiedDraft.Chat) {
-        return DraftLandingPage(ask.ref, card.draft?.to)
+    if (!isAnswered && ask.isAnswerable && card != null) {
+        draftLandingPageOrNull(card)?.let { return it }
     }
     return CardPage(ref)
 }
@@ -462,7 +435,7 @@ fun CardRow(
     onLater: (() -> Unit)? = null,
     onCopyTitle: ((String) -> Unit)? = null,
     onHide: (() -> Unit)? = null,
-    verb: ThreadRequestPresentation.Verb? = null,
+    verb: RequestVerb? = null,
     isSoloOpen: Boolean = false,
     onClick: () -> Unit,
 ) {

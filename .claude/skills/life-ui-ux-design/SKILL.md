@@ -70,4 +70,4 @@ The owner picks a design before it is built, each new element included; variants
 |---|---|
 | Decision history | `docs/design/philosophy.md` |
 | Answer blocks | `apps/server/src/wire/answer-blocks.ts` → `BLOCKS`, `Life/Blocks/`, `Life/DesignSystem/`, `Thread/BlockViews.swift` |
-| Cards, drafts & rules | `apps/server/src/memory/owner-requests/request-submission.ts` → `Ask`, `LifeUI/DraftView.swift` (+ `Items/DraftCard.swift`, `Items/DraftAnswerBar.swift`), `.claude/rules/acts-and-sends.md` |
+| Cards, drafts & rules | `apps/server/src/memory/owner-requests/request-submission.ts` → `Ask`, `LifeUI/Draft/DraftView.swift` (+ `Items/DraftCard.swift`, `Items/DraftAnswerBar.swift`), `.claude/rules/acts-and-sends.md` |

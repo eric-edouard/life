@@ -1,5 +1,9 @@
 package com.ericedouard.life.settings.privacy
 
+import com.ericedouard.life.settings.Profile
+import com.ericedouard.life.settings.ProfileChange
+import com.ericedouard.life.settings.ProfileChanges
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row

@@ -8,8 +8,8 @@ const readIOS = (rel: string) =>
   readFileSync(join(LIFE_CODE_DIR, "apps/ios", rel), "utf8");
 
 test("outgoing chat drafts share one chat-native stack across chat, card, matter and notification", () => {
-  const draftView = readIOS("LifeUI/DraftView.swift");
-  const draftBubble = readIOS("LifeUI/DraftBubble.swift");
+  const draftView = readIOS("LifeUI/Draft/DraftView.swift");
+  const draftBubble = readIOS("LifeUI/Draft/DraftBubble.swift");
 
   // One shared outgoing container: trailing-aligned, chat run rhythm (2 pt optical), full trailing width.
   expect(draftBubble).toContain(
@@ -34,9 +34,9 @@ test("outgoing chat drafts share one chat-native stack across chat, card, matter
 });
 
 test("quoted, reaction and multi-part outgoing drafts obey chat-native width, hugging and run-corner rules", () => {
-  const draftView = readIOS("LifeUI/DraftView.swift");
-  const draftBubble = readIOS("LifeUI/DraftBubble.swift");
-  const messageBubble = readIOS("LifeUI/MessageBubble.swift");
+  const draftView = readIOS("LifeUI/Draft/DraftView.swift");
+  const draftBubble = readIOS("LifeUI/Draft/DraftBubble.swift");
+  const messageBubble = readIOS("LifeUI/Chat/MessageBubble.swift");
 
   expect(messageBubble).toContain("public struct BubbleHuggingColumn: Layout");
   expect(messageBubble).toContain("min(width, cap) * 0.72");
@@ -59,7 +59,7 @@ test("quoted, reaction and multi-part outgoing drafts obey chat-native width, hu
 });
 
 test("request header uses progressive disclosure without duplicating See full chat, and preserves Duo, mail, notification and checks", () => {
-  const draftView = readIOS("LifeUI/DraftView.swift");
+  const draftView = readIOS("LifeUI/Draft/DraftView.swift");
 
   expect(draftView).toContain(
     "Button(PhoneCopy.seeFullChat) { openChat(opening?.namespace != nil ? fullID : nil) }"

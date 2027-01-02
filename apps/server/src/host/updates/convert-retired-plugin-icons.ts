@@ -20,7 +20,6 @@ const RETIRED = "microphone";
 
 const fileOf = (dataDir: string) =>
   join(dataDir, "memory", basename(OWNER_REQUESTS));
-
 /** `line` with the icon replaced; the same string when it holds none, or can't be read. */
 function convertedLineOf(line: string): string {
   if (!line.includes(RETIRED)) return line;
