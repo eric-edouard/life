@@ -63,13 +63,12 @@ class OwnerPrompt : OwnerCheck {
 
     companion object {
         val stopped = Outcome.NotPassed("The check was closed. Nothing was sent from this phone.")
-        val noScreenLock = Outcome.NotPassed("Set a screen lock on this phone to confirm it’s you. Nothing was sent from this phone.")
 
         /** Why the prompt ended without him, by Android's `BiometricPrompt.BIOMETRIC_ERROR_…`. */
         fun failed(code: Int): Outcome.NotPassed = when (code) {
-            BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED -> Outcome.NotPassed("You cancelled. Nothing was sent from this phone.")
+            BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED -> Outcome.NotPassed.cancelled
             BiometricPrompt.BIOMETRIC_ERROR_CANCELED -> stopped
-            BiometricPrompt.BIOMETRIC_ERROR_NO_DEVICE_CREDENTIAL -> noScreenLock
+            BiometricPrompt.BIOMETRIC_ERROR_NO_DEVICE_CREDENTIAL -> Outcome.NotPassed.noScreenLock
             BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT, BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT_PERMANENT ->
                 Outcome.NotPassed(
                     "Too many tries. Lock this phone, open it with your screen lock, then try again. Nothing was sent.",
@@ -84,7 +83,7 @@ class OwnerPrompt : OwnerCheck {
 class SystemOwnerPrompt(private val activity: Activity) : OwnerPrompt.Screen {
     override fun ask(reason: String, cipher: Cipher?, ended: (Outcome) -> Unit): () -> Unit {
         if (!activity.getSystemService(KeyguardManager::class.java).isDeviceSecure) {
-            ended(OwnerPrompt.noScreenLock)
+            ended(Outcome.NotPassed.noScreenLock)
             return {}
         }
         val prompt = BiometricPrompt.Builder(activity).setTitle(reason)

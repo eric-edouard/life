@@ -269,7 +269,8 @@ struct BrowserTurnPage: View {
         .padding(.bottom, Metrics.Spacing.s)
         .motion(Motion.standard, value: failure ?? cardWords)
         .task(id: cardWords) {
-            guard cardWords != nil, (try? await Task.sleep(for: Self.cardWordsStay)) != nil else { return }
+            guard cardWords != nil else { return }
+            do { try await Task.sleep(for: Self.cardWordsStay) } catch { return }
             cardWords = nil
         }
     }

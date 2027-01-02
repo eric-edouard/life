@@ -42,15 +42,52 @@ public struct ImportParseResult: Sendable {
     }
 }
 
+/// Why this device's Vault opened or kept nothing, when the system itself says. Any other failure proves no cause.
+public enum VaultRefusal: Sendable { case cancelled, noPasscode }
+
 /// Exact per-item counts returned by `SavedLogins.importBatch`.
 public struct ImportBatchResult: Equatable, Sendable {
     public let saved: Int
     public let updated: Int
     public let skipped: Int
     public let failed: Int
+    /// What stopped it, if known.
+    public let refusal: VaultRefusal?
 
-    public init(saved: Int, updated: Int, skipped: Int, failed: Int) {
+    public init(saved: Int, updated: Int, skipped: Int, failed: Int, refusal: VaultRefusal? = nil) {
         (self.saved, self.updated, self.skipped, self.failed) = (saved, updated, skipped, failed)
+        self.refusal = refusal
+    }
+}
+
+/// What one tap on Save did with his picks, and which of them are still to save.
+public struct ImportSaveOutcome: Sendable {
+    public let logins: ImportBatchResult
+    public let cards: ImportBatchResult
+    public let unsavedLogins: Set<String>
+    public let unsavedCards: Set<Int>
+
+    public var isComplete: Bool { unsavedLogins.isEmpty && unsavedCards.isEmpty }
+}
+
+extension ImportParseResult {
+    /// Saves the picked logins (by id), then the picked cards (by place).
+    @preconcurrency @MainActor public func save(
+        logins pickedLogins: Set<String>, cards pickedCards: Set<Int>, into savedLogins: SavedLogins,
+        _ savedCards: SavedCards, reason: String
+    ) async -> ImportSaveOutcome {
+        var (unsavedLogins, unsavedCards) = (pickedLogins, pickedCards)
+        let logins = await savedLogins.importBatch(
+            candidates.filter { pickedLogins.contains($0.id) }, reason: reason,
+            settled: { unsavedLogins.remove($0.id) })
+        let places = cards.indices.filter { pickedCards.contains($0) }
+        // Adding a card asks no Face ID of its own: his Cancel on the logins' stops the cards too.
+        let added =
+            logins.failed == 0
+            ? await savedCards.add(places.map { cards[$0] }, settled: { unsavedCards.remove(places[$0]) })
+            : ImportBatchResult(saved: 0, updated: 0, skipped: 0, failed: places.count)
+        return ImportSaveOutcome(
+            logins: logins, cards: added, unsavedLogins: unsavedLogins, unsavedCards: unsavedCards)
     }
 }
 

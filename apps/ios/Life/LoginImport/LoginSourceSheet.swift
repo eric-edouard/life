@@ -71,19 +71,10 @@ struct LoginSourceSheet: View {
             Text("Anyone who opens that file can read your passwords. Delete it once your logins are here.")
                 .font(.body15).foregroundStyle(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
-            Button("Choose file", action: choose)
+            Button("Choose file", action: door.chooseLoginFile)
                 .buttonStyle(.pill(.filled))
                 .frame(maxWidth: .infinity)
                 .accessibilityIdentifier("logins.chooseFile")
         }
-    }
-
-    private func choose() {
-        door.open(
-            .filesPicker(types: [.commaSeparatedText]) { [door] result in
-                guard case .success(let urls) = result, let url = urls.first else { return }
-                // After the picker has closed itself.
-                Task { door.openLoginImport(.file(url)) }
-            }, zoom: .system)
     }
 }

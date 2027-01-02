@@ -1,6 +1,8 @@
 import Foundation
 @testable import LifeTransport
 import LifeWire
+import MacLink
+import Security
 import Synchronization
 import Testing
 import Wire
@@ -658,6 +660,21 @@ private func picture(_ seq: UInt32, isKey: Bool = false) -> ComputerScreen.Heard
         #expect(await look.view.copyFromComputer() == .needsUpdate)
         await look.view.close()
         #expect(look.view.updateNeeded == nil)
+    }
+    @Test func onlyOneNoteStandsAndItGoesWithTheScreen() async throws {
+        let look = Look()
+        try await look.live()
+        look.view.say("iPhone clipboard is empty")
+        look.computer.setClipboardRead(.failure(.needsUpdate("old clipboard")))
+        #expect(await look.view.copyFromComputer() == .needsUpdate)
+        #expect(look.view.problem == nil && look.view.updateNeeded == "old clipboard")
+        look.view.say("iPhone clipboard is empty")
+        #expect(look.view.problem?.message == "iPhone clipboard is empty" && look.view.updateNeeded == nil)
+        await look.view.close()
+        #expect(look.view.problem == nil)
+        // An answer that lands after he left says nothing over the next screen.
+        look.view.say("Your computer is locked.")
+        #expect(look.view.problem == nil)
     }
     @Test func readComputerClipboardSendsViewAsQueryItemOnActualURLRequest() async throws {
         let host = newHost()

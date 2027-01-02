@@ -74,7 +74,7 @@ export const SUBMIT_REQUEST_FOR_OWNER = sharedWrite({
   isLoadedAtStart: ["main", "reader", "worker"],
   input: OwnerRequestSubmission.extend({
     options: OwnerRequestSubmission.shape.options.describe(
-      `2 or 3 \`{id, label, icon?}\` (up to 4 with \`multiSelect\`). Recommended \`label\`: at most 5 words; other options' \`label\`: at most 14 chars (they share the row below it); \`multiSelect\`: at most 5 words each. Never use reserved ids (${[...RESERVED_LIFE_OPTION_IDS].map((id) => `\`${id}\``).join(", ")}: Life adds Discard / No reply needed on draft cards). \`icon\`: ${ANSWER_ICONS.filter((i) => !isLifeActIcon(i)).join(", ")}; never Life's icons (${LIFE_ACT_ICONS.join(", ")}) and none on an option Life acts on. At most one mark each: \`outgoing: true\` (sends the draft, or you act outside Life), \`ends: "step"\` or \`"matter"\`, \`looks: true\`, \`adds: true\`, \`takes: "note"\`, \`showsComputer: true\`.`
+      `2 or 3 \`{id, label, icon?}\` (up to 4 with \`multiSelect\`). Recommended \`label\`: at most 5 words; other options' \`label\`: at most 14 chars (they share the row below it); \`multiSelect\`: at most 5 words each. Never use reserved ids (${[...RESERVED_LIFE_OPTION_IDS].map((id) => `\`${id}\``).join(", ")}: Life adds Discard / No reply needed on draft cards). \`icon\`: ${ANSWER_ICONS.filter((i) => !isLifeActIcon(i)).join(", ")}; never Life's icons (${LIFE_ACT_ICONS.join(", ")}) and none on an option Life acts on. At most one mark each: \`outgoing: true\` (sends the draft, or the agent acts outside Life), \`ends: "step"\` or \`"matter"\`, \`looks: true\`, \`adds: true\`, \`takes: "note"\`, \`showsComputer: true\`.`
     ),
     acknowledgeRecentMail: z
       .boolean()

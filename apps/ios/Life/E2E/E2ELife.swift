@@ -707,7 +707,7 @@ import SwiftUI
             let file = held.dir.appending(path: "checkout")
             if let kind = action?["kind"] as? String {
                 log(["checkout": kind])
-                try? Data(kind.utf8).write(to: file)
+                do { try Data(kind.utf8).write(to: file) } catch {}
             }
             let did = contents(of: file).flatMap { String(bytes: $0, encoding: .utf8) }
             if did == "drag" { return json(["outcome": "timedOut", "why": "Checkout timed out."]) }

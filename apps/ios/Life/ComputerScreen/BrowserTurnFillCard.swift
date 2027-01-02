@@ -36,7 +36,7 @@ struct BrowserTurnFillCard: View {
                 .menuStyle(.button)
             } else {
                 Button {
-                    if let card = cards.first { use(card) } else { door.open(.addCard, zoom: .system) }
+                    if let card = cards.first { use(card) } else { addFirst() }
                 } label: {
                     label
                 }
@@ -45,10 +45,20 @@ struct BrowserTurnFillCard: View {
         .buttonStyle(
             .pill(isReady && fill.step != .filled ? .filled : .quiet, size: .row, isBusy: fill.step == .filling)
         )
-        .disabled(!isReady)
+        .disabled(!isReady || fill.step == .filling)
         .accessibilityLabel(fill.step == .filled ? "Filled" : fill.step == .filling ? "Filling card" : "Fill card")
         .accessibilityIdentifier(AID.browserTurnFillCard)
-        .onChange(of: savedCards.additions(), initial: true) { cards = savedCards.saved.list() }
+        .onChange(of: savedCards.additions(), initial: true) { cards = savedCards.saved.available() ?? cards }
+    }
+
+    /// None known: read again, since cards that couldn't be read are not none.
+    private func addFirst() {
+        guard let read = savedCards.saved.available() else {
+            say("Couldn’t read your saved cards. Try again.")
+            return
+        }
+        cards = read
+        if read.isEmpty { door.open(.addCard, zoom: .system) } else if read.count == 1 { use(read[0]) }
     }
 
     private var label: some View {
@@ -60,13 +70,18 @@ struct BrowserTurnFillCard: View {
 
     private func use(_ saved: SavedCard) {
         Task {
+            var isCancelled = false
             let words = await fill.fill {
                 await savedCards.saved.card(
-                    saved, reason: "Fill \(saved.displayName) on this page", now: savedCards.now())
+                    saved, reason: "Fill \(saved.displayName) on this page", now: savedCards.now(),
+                    refused: { isCancelled = $0 == .cancelled })
             } with: { parts, isTapped in
                 await sendFill(parts, isTapped)
             }
-            if let words { say(words) }
+            // His own Cancel says nothing. Any other failure reads the cards again: this one may be gone.
+            guard let words, !isCancelled else { return }
+            say(words)
+            cards = savedCards.saved.available() ?? cards
         }
     }
 }
