@@ -1,4 +1,7 @@
 import { afterAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { readFileSync, rmSync } from "node:fs";
+
+import { z } from "zod";
 
 import {
   agentInRole,
@@ -6,6 +9,7 @@ import {
 } from "../../agent-service-reads/agent-service-read";
 import { questionAskKeyOf } from "../../agent-service-reads/open-questions";
 import { threadEntriesAskedIn } from "../../agent-service-reads/thread-reads";
+import { AGENT_SERVICE_MAIN_TOLD } from "../../core/paths";
 import { setSettings } from "../../core/settings";
 import * as corrections from "../../memory/corrections/corrections";
 import type { MainSessionLine } from "../../wire/main-session-wire";
@@ -1062,4 +1066,111 @@ test("clean mid-turn steers emit open-items deltas only without forcing full res
   t.fake.hear(ref, { kind: "words", text: "All good." });
   t.fake.exit(ref);
   await fifth;
+});
+
+test("in-flight steer clears open items on disk pre-await, and overlapping steers fall back to full restate without overwriting with stale deltas", async () => {
+  rmSync(AGENT_SERVICE_MAIN_TOLD, { force: true, recursive: true });
+  const { db } = t.agentService;
+  const readToldJson = () =>
+    z
+      .object({ open: z.unknown().optional() })
+      .parse(JSON.parse(readFileSync(AGENT_SERVICE_MAIN_TOLD, "utf8")));
+  seeding(db).run(
+    `insert into thread_entry (asked_at, words, answer) values ('2026-12-24T08:00:00.000Z', 'Plan Saturday', 'Train or car?\n\n\`\`\`life:question\n{"answers":["Train","Car"]}\n\`\`\`\n')`
+  );
+
+  // (a) Pre-await hold: while Steer A is in flight, `open` is cleared on disk so a new turn started before it resolves restates open items whole.
+  const turn1 = askLife(
+    t.agentService,
+    { words: "Check plans" },
+    () => undefined
+  );
+  await flush();
+  const ref = t.fake.said[0]?.ref ?? "";
+  expect(readToldJson().open).toBeDefined();
+
+  const gateA = Promise.withResolvers<void>();
+  t.fake.duringSteer = () => gateA.promise;
+  const steerA = askLife(
+    t.agentService,
+    { words: "Also check weather" },
+    () => undefined
+  );
+  await flush();
+  expect(readToldJson().open).toBeUndefined();
+
+  // Turn 1 settles and Turn 2 starts while Steer A is still in flight: Turn 2 must restate open items whole.
+  t.fake.duringSteer = undefined;
+  t.fake.hear(ref, { kind: "words", text: "Checked." });
+  t.fake.exit(ref);
+  await turn1;
+
+  const turn2 = askLife(
+    t.agentService,
+    { words: "Next step?" },
+    () => undefined
+  );
+  await flush();
+  expect(t.fake.said.at(-1)?.message).toContain("Train or car?");
+  expect(readToldJson().open).toBeDefined();
+
+  // Late Steer A now finishes after settlement; Turn 2 still holds its open items until a steer hits Turn 2.
+  gateA.resolve();
+  await steerA;
+
+  // (b) Overlapping concurrent steers on Turn 2: Steer B holds in flight while Steer C arrives, forcing full restate
+  // and preventing either steer's clean completion (even out-of-order stale B) from restoring `open` on disk.
+  const gateB = Promise.withResolvers<void>();
+  const gateC = Promise.withResolvers<void>();
+  let overlapCalls = 0;
+  t.fake.duringSteer = () => {
+    overlapCalls += 1;
+    return overlapCalls === 1 ? gateB.promise : gateC.promise;
+  };
+  const steerB = askLife(
+    t.agentService,
+    { words: "Check flights" },
+    () => undefined
+  );
+  await flush();
+  expect(readToldJson().open).toBeUndefined();
+
+  // New question arrives while Steer B is still in flight; Steer C must fall back to full restate (both questions).
+  seeding(db).run(
+    `insert into thread_entry (asked_at, words, answer) values ('2026-12-24T08:05:00.000Z', 'Seat choice', 'Window or aisle?\n\n\`\`\`life:question\n{"answers":["Window","Aisle"]}\n\`\`\`\n')`
+  );
+  const steerC = askLife(
+    t.agentService,
+    { words: "And seat choice" },
+    () => undefined
+  );
+  await flush();
+
+  // Both overlapping steers resolve cleanly (C first while B is still in flight, then stale B):
+  // Steer C must have fallen back to full restate (both questions), and disk `open` stays cleared.
+  t.fake.duringSteer = undefined;
+  gateC.resolve();
+  await flush();
+  const steerCText =
+    t.fake.steered.find((s) => s.text.includes("And seat choice"))?.text ?? "";
+  expect(steerCText).toContain("Train or car?");
+  expect(steerCText).toContain("Window or aisle?");
+  expect(readToldJson().open).toBeUndefined();
+  gateB.resolve();
+  await flush();
+  expect(readToldJson().open).toBeUndefined();
+
+  t.fake.hear(ref, { kind: "words", text: "Handled both." });
+  t.fake.exit(ref);
+  await Promise.all([turn2, steerB, steerC]);
+
+  // Turn 3 must restate both open questions whole because Turn 2 had overlapping steers.
+  const turn3 = askLife(t.agentService, { words: "Summary?" }, () => undefined);
+  await flush();
+  const turn3Msg = t.fake.said.at(-1)?.message ?? "";
+  expect(turn3Msg).toContain("Train or car?");
+  expect(turn3Msg).toContain("Window or aisle?");
+  t.fake.hear(ref, { kind: "words", text: "All clear." });
+  t.fake.exit(ref);
+  await turn3;
 });

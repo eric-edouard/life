@@ -256,6 +256,7 @@ export const openTurnEntriesOf = (
 };
 
 export interface SteerOpenItems {
+  beginSteer: () => void;
   openItems: () => ToldOpenItems | undefined;
   recordOpenItems: (
     holds: ReturnType<typeof openItemsDigestOf>["holds"]
@@ -304,11 +305,15 @@ export const steerOf =
       openState.openItems()
     );
     recordTold(db, nextEntry, steered.told);
+    openState.beginSteer();
     // A steer that threw may have reached the model: kept as taken, never given twice. It ends with the turn.
-    const isTaken = await runtime.steer(ref, steered.text).catch(() => {
+    let isTaken: boolean;
+    try {
+      isTaken = await runtime.steer(ref, steered.text);
+    } catch {
       followUp.isUnsure = true;
-      return true;
-    });
+      isTaken = true;
+    }
     if (!isTaken) {
       openState.restateOpenItems();
       // Untold too: an ask the turn never took told no card (`postedSinceOf`).

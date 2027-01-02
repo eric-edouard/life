@@ -312,6 +312,7 @@ export async function mainSessionDigest(
   const before = toldTo(session, compaction);
   let isForgotten = false;
   let isSteered = false;
+  let inFlight = 0;
   const forget = () => {
     isForgotten = true;
     forgetTold();
@@ -336,6 +337,20 @@ export async function mainSessionDigest(
     before?.open ?? (session === null ? undefined : "restated")
   );
   let currentOpen: typeof open.holds | undefined = open.holds;
+  const clearOpenOnDisk = (ref: string) => {
+    if (isForgotten) {
+      return;
+    }
+    const kept = readTold(ref);
+    if (kept) {
+      keepTold({ ...kept, open: undefined });
+    }
+  };
+  const invalidateOpenItems = (ref: string) => {
+    isSteered = true;
+    currentOpen = undefined;
+    clearOpenOnDisk(ref);
+  };
   const missing = notConnectedDigestOf(notConnected(), before?.notConnected);
   const page = situation && situationDigestOf(situation, before?.situation);
   const agentByMatter = rows
@@ -359,6 +374,15 @@ export async function mainSessionDigest(
       latestCallsTextOf(latest.calls, before?.chats !== undefined)
     : "";
   return {
+    /** Holds open-items restatement on disk while a steer is in flight; overlapping steers invalidate delta tracking. */
+    beginSteer: (ref: string) => {
+      inFlight += 1;
+      if (inFlight > 1) {
+        isSteered = true;
+        currentOpen = undefined;
+      }
+      clearOpenOnDisk(ref);
+    },
     /** Never rejects: the turn itself reports a run that never began or broke (`main-turn-end.ts`). */
     follow: async (run: Pick<Run, "begun" | "ended"> & { ref: string }) => {
       const [begun] = await Promise.allSettled([run.begun]);
@@ -369,7 +393,7 @@ export async function mainSessionDigest(
           compaction: compaction ?? undefined,
           lines: lines && [...lines],
           notConnected: missing.holds,
-          open: isSteered ? undefined : currentOpen,
+          open: isSteered || inFlight > 0 ? undefined : currentOpen,
           ref: run.ref,
           situation: page ? page.holds : before?.situation,
         });
@@ -383,32 +407,32 @@ export async function mainSessionDigest(
     /** Running matter `id`'s name, from the rows this digest read: current, his hidden sources and deletions out; none for another ref. */
     matterNameOf: (id: string | undefined) =>
       rows?.matters.find((m) => m.id === id)?.name,
-    /** The running turn's current open-items fingerprints, or undefined once an unsure/failed steer invalidated them. */
+    /** The running turn's current open-items fingerprints, or undefined while a steer is in flight or after invalidation. */
     openItems: (): ToldOpenItems | undefined =>
-      currentOpen && {
-        questions: new Map(currentOpen.questions),
-        reminders: new Map(currentOpen.reminders),
-        skills: new Map(currentOpen.skills),
-      },
+      inFlight > 0 || isSteered || currentOpen === undefined
+        ? undefined
+        : {
+            questions: new Map(currentOpen.questions),
+            reminders: new Map(currentOpen.reminders),
+            skills: new Map(currentOpen.skills),
+          },
     /** Advances the open-items fingerprints after a clean mid-turn steer delivered their delta. */
     recordOpenItems: (ref: string, holds: typeof open.holds) => {
-      if (isForgotten || isSteered) {
+      inFlight = Math.max(0, inFlight - 1);
+      if (!isForgotten && !isSteered && inFlight === 0) {
+        currentOpen = holds;
+        const kept = readTold(ref);
+        if (kept) {
+          keepTold({ ...kept, open: holds });
+        }
         return;
       }
-      currentOpen = holds;
-      const kept = readTold(ref);
-      if (kept) {
-        keepTold({ ...kept, open: holds });
-      }
+      invalidateOpenItems(ref);
     },
     /** A steer failed or landed unsure: what the session holds is no longer known, so the next steer or digest gives open items whole. */
     restateOpenItems: (ref: string) => {
-      isSteered = true;
-      currentOpen = undefined;
-      const kept = readTold(ref);
-      if (kept) {
-        keepTold({ ...kept, open: undefined });
-      }
+      inFlight = Math.max(0, inFlight - 1);
+      invalidateOpenItems(ref);
     },
     text: `${page?.text ?? ""}${digest?.text ?? ""}${latestText}${open.text}${missing.text}`,
   };
