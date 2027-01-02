@@ -82,4 +82,4 @@ Use a fresh guest checkout on a full-power worker assignment (works on Mac and W
 - **Task-wide sign-in declines:** if the owner declined a `signin` card or said no to signing in on a task, respect it across every browser and route.
 - **No cloud browsers by default:** keep all browsing local unless the owner explicitly asks for a cloud browser.
 - **Read-only turns:** install nothing, sign in nowhere, and run no browser commands.
-- **Outward acts:** follow the owner's Approvals preference for when to act and when to ask on a card (`submit_request_for_owner`). Messages, payments, sign-ins and CAPTCHAs keep their own rules above.
+- **Outward acts:** follow the owner's Approvals preference for when to act and when to ask on a card (`submit_request_for_owner`). Messages keep the rules in your brief; payments, sign-ins and CAPTCHAs keep the ones above.

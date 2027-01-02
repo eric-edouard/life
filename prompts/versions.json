@@ -134,8 +134,8 @@
   },
   "main-session.v48.md": {
     "receipt": "prompts/rechecks/main-session.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session: 88/88 passed (live claude/sonnet, fabricated inputs, 2 Jan 2027). v48: v47 whole, plus a project's owner, when no card is needed, checking where a state is decided, and staffing kept out of sight. A shorter rewrite was measured and dropped: on 22 disputed cases it was worse than v47, and \"anything to make is a worker's\" had to stay",
-    "sha256": "026ee663c55b9b108c1fa87e1614bd980de35abda623dc0b305b8418f07fa0e7"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session: 88/88 passed (live claude/sonnet, fabricated inputs, 2 Jan 2027). v48: v47 whole, plus a project's owner, checking where a state is decided, and staffing kept out of sight. A shorter rewrite was measured and dropped: on 22 disputed cases it was worse than v47, and \"anything to make is a worker's\" had to stay",
+    "sha256": "7b1561f1e618db544e90c2bedd252bc6d3680060e18346a0693c51edb4f4b09d"
   },
   "matter-briefing.v2.md": {
     "receipt": "prompts/rechecks/matter-briefing.json",

@@ -356,6 +356,10 @@ it("main-session.v48 settles what is quick, hands on what takes digging or is to
     recipientRule: "",
   });
   expect(brief).toContain("settle what you can settle quickly");
+  // No "unless": only `sendNow`, which code checks, sends at once for the main session.
+  expect(brief).toContain(
+    "A message to someone always goes on a card, and Life sends its draft on Test's Send. Report"
+  );
   expect(brief).toContain("check current state before acting");
   expect(brief).toContain("otherwise say it is unchecked");
   expect(brief).toContain("hand on what takes digging");
