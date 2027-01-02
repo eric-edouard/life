@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test";
 
+import { isValidBcp47Tag } from "./bcp47";
 import { clipboardTextOf } from "./host-platform-windows";
 import {
   CLIPBOARD_MAX_BYTES,
   clipboardPreviewOf,
-  isValidBcp47Tag,
   isWindowsLockedOf,
   letGoOfScreenOnWindows,
   parseClipboardReadOutput,
@@ -148,5 +148,21 @@ test("Windows OCR status parsing and BCP-47 tag validation accept valid tags and
       stdout: '{"ok":false,"language":"bad;tag"}\n',
     })
   ).toEqual({ language: undefined, ok: false });
-  expect(parseWindowsOcrStatus({ code: 1, stdout: "" })).toEqual({ ok: true });
+  expect(
+    parseWindowsOcrStatus({ code: 0, stdout: '{"ok":false,"language":null}' })
+  ).toEqual({ language: undefined, ok: false });
+});
+
+test("Windows OCR probe failure is neither readiness nor a missing pack", () => {
+  for (const result of [
+    { code: 1, stdout: "" },
+    { code: 1, stdout: '{"ok":true}' },
+    { code: 0, stdout: '{"ok":true}', timedOut: true },
+    { code: 0, stdout: "not JSON" },
+    { code: 0, stdout: "{}" },
+    { code: 0, stdout: '{"ok":"false","language":"en-US"}' },
+    { code: 0, stdout: '{"ok":false}' },
+  ]) {
+    expect(parseWindowsOcrStatus(result)).toBeUndefined();
+  }
 });

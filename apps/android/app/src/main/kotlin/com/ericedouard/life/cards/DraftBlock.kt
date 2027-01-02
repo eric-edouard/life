@@ -20,10 +20,12 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -31,12 +33,14 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.R
+import com.ericedouard.life.answers.CHECK_WHO_FIRST
 import com.ericedouard.life.answers.ChatLine
 import com.ericedouard.life.answers.Draft
 import com.ericedouard.life.answers.DraftDelivery
@@ -49,11 +53,10 @@ import com.ericedouard.life.answers.draftNote
 import com.ericedouard.life.answers.isRecipientGuessed
 import com.ericedouard.life.answers.mailSheet
 import com.ericedouard.life.answers.recipientName
-import com.ericedouard.life.messaging.ChatFormattedText
-import com.ericedouard.life.messaging.ChatMessage
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.CopyButton
 import com.ericedouard.life.ui.Face
+import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.dashedOutline
 import com.ericedouard.life.ui.heading
@@ -61,6 +64,22 @@ import com.ericedouard.life.ui.isLargeText
 import com.ericedouard.life.ui.isReducedMotion
 import com.ericedouard.life.ui.small
 import com.ericedouard.life.ui.title
+
+/** Provided by `MainActivity` so `cards/DraftBlock.kt` renders formatted chat text without importing `messaging/`. */
+val LocalChatFormattedText = staticCompositionLocalOf<@Composable (
+    text: String,
+    formatting: List<String>,
+    channel: String?,
+    style: TextStyle,
+    ink: Color,
+    linkColour: Color,
+    mentionColour: Color,
+    mentionNames: List<String>,
+    showLinkDestinations: Boolean,
+    modifier: Modifier,
+) -> Unit> {
+    { text, _, _, style, _, _, _, _, _, modifier -> BasicText(text, modifier = modifier, style = style) }
+}
 
 /** The draft's fields `DraftBlock` (and its photo gallery) draws, verbatim. A draft holding any other that goes out
  * (a field added later) offers no send here (`RequestForOwner.canSend`): add one only with its drawing.
@@ -91,7 +110,8 @@ fun DraftBlock(
     own: OwnInPlace? = null,
 ) {
     val brand = Brand.current
-    val isGuessed = card?.isRecipientGuessed == true
+    // A guess nobody is asked about still shows as one.
+    val isGuessed = card?.isRecipientGuessed == true || card?.networkIdentity?.isPartyGuessed == true
     val shownDraft = if (editedWords != null && editedWords != draft.bubbleWords) {
         draft.copy(text = editedWords.singleOrNull(), bubbles = editedWords.takeIf { it.size > 1 })
     } else draft
@@ -106,6 +126,24 @@ fun DraftBlock(
         if (shownDraft.isMail) MailDraft(shownDraft, isGuessed, card?.draftNote, clock, delivery, editingBubble, onTapBubble)
         else ChatDraft(shownDraft, card?.draftNote, clock, delivery, landed, priorBubbles, editingBubble, onTapBubble, own)
         shownDraft.sendBlocked?.let { BasicText(it, style = small(brand.flag)) }
+    }
+}
+
+/** Why Send waits for who it goes to, and the way to that question. */
+@Composable
+internal fun CheckWhoLine(textAlign: TextAlign = TextAlign.Start, onCheck: () -> Unit) {
+    val words = @Composable { width: Modifier ->
+        BasicText(CHECK_WHO_FIRST, width, style = small(Brand.current.muted).copy(textAlign = textAlign))
+    }
+    if (isLargeText) Column(
+        Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalAlignment = if (textAlign == TextAlign.End) Alignment.End else Alignment.Start,
+    ) {
+        words(Modifier.fillMaxWidth())
+        Pill("Check who", primary = false, onClick = onCheck)
+    } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        words(Modifier.weight(1f))
+        Pill("Check who", primary = false, onClick = onCheck)
     }
 }
 
@@ -133,9 +171,9 @@ private fun ChatDraft(
             own.words.forEachIndexed { i, words ->
                 val spoken = (if (own.isGoing) "Sending" else "Yours") + if (own.words.size > 1) ", message ${i + 1} of ${own.words.size}" else ""
                 Bubble(isMine = true, spoken, look(isDrafted = false).alpha(if (own.isGoing) 0.6f else 1f)) {
-                    ChatFormattedText(
-                        text = words, formatting = draft.formatting, channel = draft.channel, style = body(brand.ink), ink = brand.ink,
-                        linkColour = brand.ai, mentionColour = brand.ai, mentions = emptyList(), showLinkDestinations = true,
+                    LocalChatFormattedText.current(
+                        words, draft.formatting, draft.channel, body(brand.ink), brand.ink,
+                        brand.ai, brand.ai, emptyList(), true, Modifier,
                     )
                 }
             }
@@ -169,16 +207,17 @@ private fun OutgoingDraft(
             spoken = "Sent" + if (totalCount > 1) ", message ${p + 1} of $totalCount" else "",
             look(isDrafted = false),
         ) {
-            ChatFormattedText(
-                text = priorBubbles[p],
-                formatting = draft.formatting,
-                channel = draft.channel,
-                style = body(brand.ink),
-                ink = brand.ink,
-                linkColour = brand.ai,
-                mentionColour = brand.ai,
-                mentions = emptyList(),
-                showLinkDestinations = true,
+            LocalChatFormattedText.current(
+                priorBubbles[p],
+                draft.formatting,
+                draft.channel,
+                body(brand.ink),
+                brand.ink,
+                brand.ai,
+                brand.ai,
+                emptyList(),
+                true,
+                Modifier,
             )
         }
     }
@@ -199,17 +238,18 @@ private fun OutgoingDraft(
                 draft.files.filterNot { it.isPhoto }.forEach { DraftFileChip(it.name, it.size) }
             }
             words.getOrNull(i)?.let { text ->
-                val mentions = if (i == 0) draft.mentions.map { ChatMessage.Mention(it.name) } else emptyList()
-                ChatFormattedText(
-                    text = text,
-                    formatting = draft.formatting,
-                    channel = draft.channel,
-                    style = body(brand.ink),
-                    ink = brand.ink,
-                    linkColour = brand.ai,
-                    mentionColour = brand.ai,
-                    mentions = mentions,
-                    showLinkDestinations = true,
+                val mentionNames = if (i == 0) draft.mentions.map { it.name } else emptyList()
+                LocalChatFormattedText.current(
+                    text,
+                    draft.formatting,
+                    draft.channel,
+                    body(brand.ink),
+                    brand.ink,
+                    brand.ai,
+                    brand.ai,
+                    mentionNames,
+                    true,
+                    Modifier,
                 )
             }
             draft.bubbleTranslations.getOrNull(i)?.let { Translation(it) }
@@ -252,18 +292,18 @@ private fun MailDraft(
             val isDimmed = editingBubble != null && editingBubble != i
             val tapModifier = if (onTapBubble != null) Modifier.clickable { onTapBubble(i) } else Modifier
             Row(tapModifier.alpha(if (isDimmed) 0.45f else 1f)) {
-                val mentions = if (i == 0) draft.mentions.map { ChatMessage.Mention(it.name) } else emptyList()
-                ChatFormattedText(
-                    text = words,
-                    formatting = draft.formatting,
-                    channel = draft.channel,
-                    style = body(brand.ink),
-                    ink = brand.ink,
-                    linkColour = brand.ai,
-                    mentionColour = brand.ai,
-                    mentions = mentions,
-                    showLinkDestinations = true,
-                    modifier = Modifier.weight(1f),
+                val mentionNames = if (i == 0) draft.mentions.map { it.name } else emptyList()
+                LocalChatFormattedText.current(
+                    words,
+                    draft.formatting,
+                    draft.channel,
+                    body(brand.ink),
+                    brand.ink,
+                    brand.ai,
+                    brand.ai,
+                    mentionNames,
+                    true,
+                    Modifier.weight(1f),
                 )
                 if (draft.sendBlocked != null) CopyButton(words, "Copy the message")
             }
@@ -292,14 +332,17 @@ private fun Received(line: ChatLine, clock: HisClock, formatting: List<String>, 
     ) {
         line.file?.let { DraftFileChip(it.name, it.size) }
         line.text?.let {
-            ChatFormattedText(
-                text = it,
-                formatting = formatting,
-                channel = channel,
-                style = body(brand.ink),
-                ink = brand.ink,
-                linkColour = brand.ai,
-                mentionColour = brand.ai,
+            LocalChatFormattedText.current(
+                it,
+                formatting,
+                channel,
+                body(brand.ink),
+                brand.ink,
+                brand.ai,
+                brand.ai,
+                emptyList(),
+                false,
+                Modifier,
             )
         }
         BasicText(there.time(line.at), style = small(brand.muted))

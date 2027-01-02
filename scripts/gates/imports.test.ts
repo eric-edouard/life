@@ -426,8 +426,8 @@ test("his settings have one writer: setSettings is imported by the gate and the 
   expect(
     importers(["changeSetting", "changeSettingOf"], "settings-gate").toSorted()
   ).toEqual([
-    "apps/server/src/host/cli.ts",
     "apps/server/src/host/commands/memory-command.ts",
+    "apps/server/src/host/commands/root-commands.ts",
     "apps/server/src/host/commands/settings-command.ts",
     "apps/server/src/host/http/live-voice-routes.ts",
     "apps/server/src/host/http/mac-overview-routes.ts",
@@ -969,7 +969,6 @@ const SLICE_DAY_CEILING: Record<string, number> = {
   "apps/server/src/memory/reads/read-person-page.ts": 1,
   "apps/server/src/memory/runs/run-log.ts": 2,
   "apps/server/src/memory/runs/spends.ts": 3,
-  "apps/server/src/memory/search/chat-hits.ts": 1,
   "apps/server/src/memory/search/screen-words-read.ts": 1,
   "apps/server/src/memory/search/search.ts": 1,
   "apps/server/src/memory/time/zone-time.ts": 3,

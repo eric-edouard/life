@@ -1,5 +1,7 @@
 package com.ericedouard.life.messaging
 
+import com.ericedouard.life.connector.ReadTo
+
 import androidx.compose.runtime.mutableStateMapOf
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError

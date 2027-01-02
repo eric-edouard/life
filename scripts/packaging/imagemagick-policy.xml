@@ -1,0 +1,18 @@
+<!-- What `magick` may do in Life: everyday picture formats, files only. Compiled into the Mac's (picture-pdf-tools.ts), beside the program on
+     Windows. Everything is refused first: no web address, no other program, no `@file`, no PDF, SVG, video or script. -->
+<policymap>
+  <policy domain="resource" name="memory" value="1GiB"/>
+  <policy domain="resource" name="map" value="2GiB"/>
+  <policy domain="resource" name="area" value="256MP"/>
+  <policy domain="resource" name="disk" value="8GiB"/>
+  <policy domain="resource" name="width" value="32KP"/>
+  <policy domain="resource" name="height" value="32KP"/>
+  <policy domain="resource" name="time" value="300"/>
+  <policy domain="delegate" rights="none" pattern="*"/>
+  <policy domain="filter" rights="none" pattern="*"/>
+  <policy domain="path" rights="none" pattern="@*"/>
+  <policy domain="path" rights="none" pattern="|*"/>
+  <policy domain="coder" rights="none" pattern="*"/>
+  <policy domain="coder" rights="read|write" pattern="{JPEG,JPG,JPE,PJPEG,PNG,PNG8,PNG24,PNG32,PNG48,PNG64,GIF,GIF87,WEBP,BMP,BMP2,BMP3,ICO,ICON,PNM,PPM,PGM,PBM,PAM,RGB,RGBA,GRAY,INFO,JSON,TXT,HISTOGRAM,NULL,INLINE,MPR,MPRI}"/>
+  <policy domain="coder" rights="read" pattern="{XC,CANVAS,GRADIENT,RADIAL-GRADIENT,PLASMA,LABEL,CAPTION,PATTERN,TILE,ROSE,LOGO,WIZARD}"/>
+</policymap>

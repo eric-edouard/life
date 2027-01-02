@@ -27,7 +27,15 @@ const SHARED_SOURCE_FILES: Record<string, string> = {
   "archive-checkpoints":
     "Persisted copier checkpoints every copier reads and writes.",
   "archive-store":
-    "The one writer of every archive database, for every source.",
+    "The one writer facade of every archive database, for every source.",
+  "archive-store-bridged":
+    "Bridged chat archive schema and version-deduped writes behind archive-store.",
+  "archive-store-gmail":
+    "Gmail archive schema, cursor and message writes behind archive-store.",
+  "archive-store-schema":
+    "Shared archive SQLite opener, named-binding inserts, and cross-store schema builders behind archive-store.",
+  "archive-store-whatsapp":
+    "WhatsApp archive schema and version-deduped writes behind archive-store.",
   "activity-text":
     "How website stints, photo words and photo addresses read as text, for their sources and the day's summary.",
   "chat-contract":
@@ -51,6 +59,8 @@ const SHARED_SOURCE_FILES: Record<string, string> = {
   networks: "Static messaging network metadata shared by host and memory.",
   normalize:
     "Canonical parsers every adapter composes (Apple time, phone digits, mail ids, MIME, accounts).",
+  "source-windows":
+    "Shared time-window constants across capture sources (dedup tolerances, bounded call scans).",
 };
 
 const TS_EXTENSION = /\.ts$/;

@@ -386,7 +386,7 @@ const readFacts = async (
       asksFullDiskAccess,
       hasWorked: worked.includes("computer_screen"),
       host,
-      ocrStatus: needsWindowsOcrCheck ? ocrStatus : { ok: true },
+      ocrStatus,
       screen: current.screen,
       screenRecording: screenAccess?.screen_recording,
     }),

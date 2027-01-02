@@ -1,12 +1,15 @@
 package com.ericedouard.life.cards
 
 import com.ericedouard.life.answers.captchaSite
+import com.ericedouard.life.answers.ActionFailure
 import com.ericedouard.life.answers.ActionState
 import com.ericedouard.life.answers.AdminCommand
 import com.ericedouard.life.answers.AnswerIcon
 import com.ericedouard.life.answers.AnswerOutcome
 import com.ericedouard.life.answers.AnswerRequest
+import com.ericedouard.life.answers.AnswerResult
 import com.ericedouard.life.answers.CardNotification
+import com.ericedouard.life.answers.CardsSnapshot
 import com.ericedouard.life.answers.DraftAnswers
 import com.ericedouard.life.answers.DraftChange
 import com.ericedouard.life.answers.DraftDelivery
@@ -39,7 +42,6 @@ import com.ericedouard.life.answers.sendOutcome
 import com.ericedouard.life.answers.showsInMainRow
 import com.ericedouard.life.blocks.LifeBlock
 import com.ericedouard.life.screen.ComputerScreenLaunch
-import com.ericedouard.life.thread.ThreadPage
 import java.time.Instant
 
 /** Distinct full-page states for a card opened by ref (A110): never conflate handled, discarded, not found, and out of reach. */
@@ -176,7 +178,7 @@ internal const val MULTI_SELECT_DONE_ID = "__multi_select_done__"
 data class CardLine(val words: String, val isProblem: Boolean = false)
 
 /** The card `ref` as he could answer it now, by the thread read last; null once it closed, went, or waits for later. */
-fun ThreadPage?.cardToAnswer(ref: String): RequestForOwner? = this?.card(ref)?.takeIf { it.isAnswerable }?.card
+fun CardsSnapshot?.cardToAnswer(ref: String): RequestForOwner? = this?.card(ref)?.takeIf { it.isAnswerable }?.card
 
 /** Whether the card draws all this option needs: an answer that takes more (a person, words, several ticks), or one
  * this phone cannot carry out yet, waits for the iPhone or the Mac. Life sends only a draft exactly as he saw it. */
@@ -282,13 +284,26 @@ fun RequestForOwner.notSentLine(state: ActionState?, given: AnswerRequest?, unsu
         state?.isRunning == true || state is ActionState.Succeeded || isSentInPart(state, given) || isUnsure(state, given, unsureSends)
     }
 
-/** The Google account to sign in to before Try again, as Life named it: his send here as it just failed, else Life's record of his
- * last one. None while an answer runs, once one went or may have gone, or where the same send can't be tried again. */
-fun RequestForOwner.googleAddressToSignIn(state: ActionState?, given: AnswerRequest?, unsureSends: Map<String, UnsureSend>): String? = when {
+/** The Google account to sign in to before Try again, as Life named it. */
+fun RequestForOwner.googleAddressToSignIn(state: ActionState?, given: AnswerRequest?, unsureSends: Map<String, UnsureSend>): String? =
+    ofLastRefusal(state, given, unsureSends, { it.googleAddress }, { it.googleAddress })
+
+/** The Mac app to allow before Try again, as Life named it; none for one this version has no words for. */
+fun RequestForOwner.automationToAllow(
+    state: ActionState?, given: AnswerRequest?, unsureSends: Map<String, UnsureSend>,
+): AnswerResult.AutomationTarget? =
+    ofLastRefusal(state, given, unsureSends, { it.automationTarget }, { it.automationTarget })?.known
+
+/** What lifts his last refused send: that send here as it just failed, else Life's record of it. None while an answer runs, once one
+ * went or may have gone, or where the same send can't be tried again. */
+private fun <T> RequestForOwner.ofLastRefusal(
+    state: ActionState?, given: AnswerRequest?, unsureSends: Map<String, UnsureSend>,
+    kept: (RequestForOwner.NotSent) -> T?, failed: (ActionFailure) -> T?,
+): T? = when {
     isUnsure(state, given, unsureSends) -> null
-    state == null || state == ActionState.Idle -> notSent?.takeIf { it.canRetry && it.wrote == null }?.googleAddress
+    state == null || state == ActionState.Idle -> notSent?.takeIf { it.canRetry && it.wrote == null }?.let(kept)
     state is ActionState.Failed && given != null && given.cardVersion == cardVersion && isSend(given) ->
-        state.failure.takeIf { it.canTryAgain && it.wrote == null && it.stopped == null }?.googleAddress
+        state.failure.takeIf { it.canTryAgain && it.wrote == null && it.stopped == null }?.let(failed)
     else -> null
 }
 

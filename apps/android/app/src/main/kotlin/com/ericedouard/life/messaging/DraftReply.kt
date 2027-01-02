@@ -3,6 +3,7 @@ package com.ericedouard.life.messaging
 import com.ericedouard.life.connector.OutOfReachReason
 import com.ericedouard.life.answers.ActionState
 import com.ericedouard.life.answers.AnswerRequest
+import com.ericedouard.life.answers.CHECK_WHO_FIRST
 import com.ericedouard.life.answers.Draft
 import com.ericedouard.life.answers.DraftBarState
 import com.ericedouard.life.answers.DraftDelivery
@@ -12,6 +13,7 @@ import com.ericedouard.life.answers.RequestForOwnerGroup
 import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.answers.UnsureSend
 import com.ericedouard.life.answers.isProofBlocked
+import com.ericedouard.life.answers.isRecipientGuessed
 import com.ericedouard.life.answers.unavailableProofReason
 import com.ericedouard.life.thread.LiveAnswer
 import com.ericedouard.life.thread.ThreadEntry
@@ -153,6 +155,10 @@ fun ChatPageDraft.isDiscarded(gone: Map<String, AnswerRequest>): Boolean {
         options.any { it.isDiscard && request.options == listOf(it.id) }
 }
 
+/** Whether Life asks who this draft goes to. A guess on no open matter, or one he said he doesn't care about, is asked by
+ * nobody: his Send names it instead. Until its card is read, it counts as asked. */
+val RequestThreadItem?.asksWho: Boolean get() = this?.card?.isRecipientGuessed ?: true
+
 /** Projects a chat-page draft card into `RequestForOwner` so `DraftBlock` and `Discards` reuse the exact same model. */
 fun ChatPageDraft.toRequestForOwner(chatName: String): RequestForOwner = RequestForOwner(
     ref = requestForOwner,
@@ -232,7 +238,7 @@ fun draftFootSlots(
 
 /**
  * Whether a chat-page draft's Send may go right now, or why it waits (`DraftCard.whyNotSend` + `RequestForOwner.whyNotSend`).
- * Mail checks Life reach only; chats check both Life and their own network.
+ * Mail checks Life reach only; chats check both Life and their own network. `isWhoAsked`: Life asks who a guess is (`asksWho`).
  */
 fun ChatPageDraft.whyNotSend(
     drawnFields: Set<String>,
@@ -242,6 +248,7 @@ fun ChatPageDraft.whyNotSend(
     failedReviewFileIDs: Set<String> = emptySet(),
     loadedReviewFileIDs: Set<String>? = null,
     outOfReachReason: OutOfReachReason? = null,
+    isWhoAsked: Boolean = true,
 ): String? {
     val stored = draft ?: return "Review and send on your computer"
     if (reviewFiles.isNotEmpty()) {
@@ -257,7 +264,7 @@ fun ChatPageDraft.whyNotSend(
     if (stored.sendBlocked != null) return null
     if (isLifeOutOfReach) return (outOfReachReason ?: OutOfReachReason.NotAnswering).draftBlockedLine
     if (revision?.state == RequestForOwner.Revision.State.REDOING) return "Life is changing it. Send waits for the new words."
-    if (isRecipientGuessed) return "Life isn’t sure who this goes to. Say who on your computer, then send."
+    if (isRecipientGuessed && isWhoAsked) return CHECK_WHO_FIRST
     if (!stored.isShownWhole(drawnFields)) return "Review and send on your computer"
     val channel = if (stored.isMail) null else stored.channel
     if (!MessagingReach.canSendDraft(isLifeOutOfReach, sendsFromHere, networks, channel)) {

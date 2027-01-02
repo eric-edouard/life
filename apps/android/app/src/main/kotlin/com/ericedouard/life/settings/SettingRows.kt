@@ -23,6 +23,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,9 +44,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
 import com.ericedouard.life.App
 import com.ericedouard.life.connector.LifeError
+import com.ericedouard.life.toasts.Toast
+import com.ericedouard.life.toasts.Toasts
 import com.ericedouard.life.ui.Brand
+import java.time.ZoneId
 import com.ericedouard.life.ui.MIN_TOUCH_TARGET_DP
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body
@@ -56,7 +62,6 @@ import com.ericedouard.life.ui.small
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
-import com.ericedouard.life.settings.phone.ComputerStepSheet
 
 /** A row that opens something: its name, and what it is now. */
 @Composable
@@ -288,7 +293,7 @@ fun SettingGroups(app: App, view: SettingsView, groups: List<SettingsMap.Group>)
             val settings = entry.keys.mapNotNull(view::setting)
             if (entry.title == null) settings.forEach { SettingLine(app, view, it) }
             else SettingsRow(entry.title, lineOf(settings.associateWith(model::shown))) {
-                app.pages.open(SettingDetailPage(entry.title, entry.keys))
+                app.openSettings(SettingsOpening(sheet = SettingsSheet.Detail(entry.title, entry.keys)))
             }
         }
     }
@@ -348,5 +353,120 @@ fun StepRow(app: App, view: SettingsView, step: MacStep) {
     }
     if (isOpen) {
         ComputerStepSheet(app, step.id, opensAtOnce = false, isRepair = step.status == MacStep.Status.Broken) { isOpen = false }
+    }
+}
+
+private const val BACKUP_SETUP_ID = "backup"
+private const val UNDO_MILLIS = 8_000L
+
+/** On an item's own page, while its reminder is off: the way to have it back on the first screen. */
+@Composable
+internal fun RemindAgain(app: App, about: String, vararg ids: String) {
+    val reminders by app.store.settings.reminders.collectAsStateWithLifecycle()
+    val now = System.currentTimeMillis()
+    // The soonest of them: this row stands for them all.
+    val back = ids.mapNotNull { reminders.back(it, now) }.minOrNull() ?: return
+    PlainRow(SettingsReminders.words(back, now, ZoneId.systemDefault()), about, trailing = {
+        RowButton("Remind me", about) { app.store.settings.changeReminders { ids.fold(it, SettingsReminders::remindAgain) } }
+    })
+}
+
+/** Asks first, then turns the setting off; its toast's Undo puts it back. `changed` once Life took either. */
+internal fun SettingsModel.leave(out: WayOut, view: SettingsView, toasts: Toasts, changed: () -> Unit) {
+    val setting = view.setting(out.key) ?: return
+    fun put(isOn: Boolean, kept: () -> Unit = {}, lost: (String) -> Unit = {}) = changePart(
+        setting, isConfirmed = true, lost = lost,
+        kept = {
+            kept()
+            changed()
+        },
+    ) { out.put(setting, it, isOn) }
+    val undo = Toast.Action("Undo") {
+        put(isOn = true, lost = { why -> toasts.post(Toast("Undo didn’t work", detail = why, tone = Toast.Tone.Problem)) })
+    }
+    ask(view, out.question, out.message, out.action, isDestructive = true) {
+        put(isOn = false, kept = { toasts.post(Toast(out.said, action = undo), about = "settings-${out.key}", millis = UNDO_MILLIS) })
+    }
+}
+
+/** "I don’t need this", where a setup step is solved: stops offering it on every phone, with Undo (the iPhone's `SkipSetupStep`). */
+@Composable
+internal fun SkipSetupStep(app: App, place: Landing, onSkip: () -> Unit = {}) {
+    val model = app.store.settingsModel
+    val view = model.view
+    val phone = mapOf(NotificationsStep.id to NotificationsStep.isDone(app))
+    val steps = ListedSetupStep.skippable(place, view, phone)
+    if (steps.isEmpty()) return
+    var leaving by remember { mutableStateOf<String?>(null) }
+    var failure by remember { mutableStateOf<String?>(null) }
+
+    fun skip(step: ListedSetupStep) {
+        val originPairing = view?.readFrom?.takeIf { it.isNotEmpty() } ?: app.store.api()?.pairingId ?: return
+        leaving = step.id
+        failure = null
+        app.viewModelScope.launch {
+            val result = model.skipSetupStep(step.id, isSkipped = true, expectedPairingId = originPairing)
+            leaving = null
+            when (result) {
+                SettingsModel.SkipResult.PairingChanged -> return@launch
+                is SettingsModel.SkipResult.Failed -> {
+                    failure = result.reason
+                    return@launch
+                }
+                SettingsModel.SkipResult.Skipped -> {}
+            }
+            val undo = Toast.Action("Undo") {
+                app.viewModelScope.launch {
+                    val undoResult = model.skipSetupStep(step.id, isSkipped = false, expectedPairingId = originPairing)
+                    if (undoResult is SettingsModel.SkipResult.Failed) {
+                        app.toasts.post(Toast("Undo didn’t work", detail = undoResult.reason, tone = Toast.Tone.Problem))
+                    }
+                }
+            }
+            app.toasts.post(Toast("Skipped: ${step.label}", action = undo), about = "setup-${step.id}", millis = UNDO_MILLIS)
+            onSkip()
+        }
+    }
+
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (step in steps) {
+            if (steps.size > 1 || place == Landing.Page(SettingsPath.ComputerSetup)) {
+                PlainRow(step.label, step.gain)
+            }
+            Pill(if (leaving == step.id) "Skipping…" else "I don’t need this", primary = false, Modifier.inset) {
+                if (leaving != null || app.thread.outOfReachSince != null) return@Pill
+                if (step.id == BACKUP_SETUP_ID && view != null) {
+                    model.ask(
+                        view, "Go without a backup?", "If your computer breaks, everything in Life is lost.",
+                        "Go without", isDestructive = true,
+                    ) { skip(step) }
+                } else skip(step)
+            }
+        }
+        failure?.let { Said(it, isProblem = true) }
+    }
+}
+
+/** Shared Hide/Show row that refreshes `settingsModel` if `hiddenInLife` hasn't loaded yet (#5468). */
+@Composable
+internal fun HiddenInLifeToggleRow(
+    app: App,
+    target: HiddenInLifeTarget,
+    isHidden: Boolean,
+    isEnabled: Boolean,
+    title: String? = null,
+    subtitle: String? = null,
+    onToggled: (() -> Unit)? = null,
+) {
+    LaunchedEffect(app.hiddenInLife == null) {
+        if (app.hiddenInLife == null) app.store.settingsModel.refresh()
+    }
+    SettingsRow(
+        title ?: if (isHidden) "Show in Life" else "Hide in Life",
+        subtitle ?: if (isHidden) "Bring back to lists, widgets, and alerts" else "Keep out of lists, widgets, and alerts",
+        isEnabled = isEnabled,
+    ) {
+        if (isHidden) app.showInLife(target) else app.hideInLife(target)
+        onToggled?.invoke()
     }
 }

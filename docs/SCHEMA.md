@@ -1010,7 +1010,9 @@ gateway its one writer): `{<chat ref>: <until ms>}`, the chats his phone has ope
 
 ## Codes and passwords
 
-`LIFE_STATE_DIR/vault/items.json` holds optional encrypted login and card revisions, separate from message saves. Each vault ID uses HMAC-SHA256 of `life-items-id-v1` with an independent 32-byte recovery key. AES-256-GCM binds `life-items-v1/{id}` to each revision. Only the first write sets `create: true`. The host checks file presence under the write lock so a missing collection cannot silently restart. A replacement retires the previous ID atomically. Removing a computer copy replaces it with an encrypted deletion record. Existing installations have no file until first sync. No local credential conversion is required. Move and restore preserve deletion history separately for each file.
+`LIFE_STATE_DIR/vault/items.json` stores encrypted logins and payment cards separately from message saves. A paired owner app sends the entire expected snapshot (null for first enrollment) and the desired snapshot to `POST /vault/items/replace`. The host compares under the Move lock and publishes atomically up to 8 MiB. It never unions divergent snapshots during restore. Clients authenticate all records before dropping historical deletion markers. An explicit reset can replace the computer copy without the old key.
+
+V1 uses HMAC-SHA256 with `life-items-id-v1` for identification and AES-256-GCM with `life-items-v1/{id}` as associated data. It stays readable and writable until the owner rotates. V2 uses HKDF-SHA256 with salt `life-items-v2` and separate `id` and `encryption` labels. The associated data is `life-items-v2/{id}`. The recovery text includes a four-byte checksum. See `fixtures/vault-sync-v2.json` for the synthetic bytes 0 through 31.
 
 `LIFE_STATE_DIR/vault/saves.json` holds the Vault ID, encrypted copies and deleted copy IDs. The first explicit save creates it. The ID is HMAC-SHA256 of `life-vault-id-v1` with the separate Vault key and remains after the last deletion. Each record binds a random ID to at most 64 KiB of AES-GCM data. The file limit is 8 MiB. See `host/backups/code-save-schema.ts`.
 

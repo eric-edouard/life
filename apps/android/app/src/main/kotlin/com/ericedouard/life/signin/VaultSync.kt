@@ -2,6 +2,7 @@ package com.ericedouard.life.signin
 
 import com.ericedouard.life.messaging.CodeSaves
 import java.time.Instant
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -20,21 +21,43 @@ internal class VaultRow(
     val isNew = !unavailable && !duplicate && (phone == null || computer == null)
 }
 
-/** One foreground comparison. The encrypted local entries and remote revisions are the action preconditions. */
+/** One foreground comparison and atomic snapshot writer. Every write replaces the full remote snapshot with live records only. */
 internal class VaultSync(
     private val saved: SavedLogins,
-    private val key: VaultItemsKey,
+    private var key: VaultItemsKey,
     enrolling: Boolean,
     private val isPaired: () -> Boolean,
     private val read: suspend () -> CodeSaves?,
-    private val change: suspend (CodeSaves.Change) -> Unit,
+    private val replace: suspend (expected: CodeSaves?, replacement: CodeSaves) -> Unit,
 ) {
     private var hasComputerCopy = !enrolling
+
+    val activeKey: VaultItemsKey get() = key
+
+    /** Tracks an unresolved write so a lost reply can be reconciled or safely retried while both keys remain accessible. */
+    class PendingWrite(
+        val expected: CodeSaves?,
+        val replacement: CodeSaves,
+        val previousKey: VaultItemsKey,
+        val nextKey: VaultItemsKey,
+        val kind: Kind,
+    ) {
+        enum class Kind { Change, Rotate, Reset }
+    }
+
+    sealed interface PendingResolution {
+        class Committed(val comparison: Comparison) : PendingResolution
+        class CanRetry(val pending: PendingWrite) : PendingResolution
+    }
+
+    var pending: PendingWrite? = null
+        private set
 
     class Comparison(
         val local: SavedLogins.Snapshot,
         val opened: List<VaultItem>,
         val remote: CodeSaves?,
+        val remoteRecords: List<OpenedRecord>,
         val rows: List<VaultRow>,
     )
 
@@ -54,7 +77,7 @@ internal class VaultSync(
     private suspend fun verify(shown: Comparison) {
         guard()
         val latest = read()
-        if (latest?.vault != shown.remote?.vault || latest?.records != shown.remote?.records || latest?.deleted != shown.remote?.deleted) changed()
+        if (!sameSnapshot(latest, shown.remote)) changed()
         verifyPhone(shown.local)
     }
 
@@ -65,26 +88,29 @@ internal class VaultSync(
         val remote = read()
         if (remote == null && hasComputerCopy) throw VaultProblem("The computer copy is missing. Lock Vault and check your pairing.")
         if (remote != null) hasComputerCopy = true
-        val computer = withContext(Dispatchers.Default) { key.open(remote) }
+        val remoteRecords = withContext(Dispatchers.Default) { key.openRecords(remote) }
         guard()
         val local = withContext(Dispatchers.IO) { saved.snapshot() }
         val opened = if (prior == local && cached != null) cached else saved.openForSync(local)
         verifyPhone(local)
         val phone = opened.associateBy { it.identity }
         require(phone.size == opened.size)
-        val groups = computer.entries.groupBy { it.value.identity }
+        val groups = remoteRecords.groupBy { it.item.identity }
         val rows = buildList {
             for ((identity, copies) in groups) {
-                for ((id, item) in copies) add(VaultRow(phone[identity], item, id, copies.size > 1))
+                for (openedRecord in copies) {
+                    add(VaultRow(phone[identity], openedRecord.item, openedRecord.record.id, copies.size > 1))
+                }
             }
             for (item in opened) if (item.identity !in groups) add(VaultRow(item, null, null, false))
         }
-        return Comparison(local, opened, remote, rows)
+        return Comparison(local, opened, remote, remoteRecords, rows)
     }
 
     enum class Action { SyncNew, Upload, Import, Delete }
 
     suspend fun apply(shown: Comparison, action: Action, row: VaultRow? = null): Comparison {
+        check(pending == null) { "Resolve the pending update before making another change." }
         val selected = if (action == Action.SyncNew) shown.rows.filter { it.isNew } else listOf(requireNotNull(row))
         require(selected.isNotEmpty() && if (action == Action.SyncNew) row == null else row != null && row in shown.rows)
         require(action == Action.Delete || selected.none { it.unavailable })
@@ -105,18 +131,114 @@ internal class VaultSync(
             opened = local.logins.map { logins.getValue(it.site to it.account) } +
                 shown.opened.filterIsInstance<VaultItem.Card>().filterNot { it === card } + imports.filterIsInstance<VaultItem.Card>()
         }
-        val uploads = when (action) {
-            Action.SyncNew -> selected.filter { it.phone != null }
-            Action.Import -> emptyList()
-            else -> selected
+        val removeIds = mutableSetOf<String>()
+        val addItems = mutableListOf<VaultItem>()
+        when (action) {
+            Action.SyncNew -> for (entry in selected) {
+                if (entry.phone != null) addItems += entry.phone
+            }
+            Action.Upload -> {
+                val entry = selected.single()
+                entry.revision?.let(removeIds::add)
+                addItems += requireNotNull(entry.phone)
+            }
+            Action.Delete -> removeIds += requireNotNull(selected.single().revision)
+            Action.Import -> Unit
         }
-        for (entry in uploads) {
-            val item = if (action == Action.Delete) VaultItem.Deleted(requireNotNull(entry.revision)) else requireNotNull(entry.phone)
-            val record = key.seal(item)
-            verifyPhone(local)
-            change(CodeSaves.Change(key.vault, record, entry.revision, create = true.takeUnless { hasComputerCopy }))
-            hasComputerCopy = true
+        if (removeIds.isEmpty() && addItems.isEmpty()) return compare(local, opened)
+
+        // Preserve every untouched authenticated live record (id + ciphertext + order), including duplicates and unsupported cards.
+        val nextRecords = buildList {
+            for (existing in shown.remoteRecords) {
+                if (existing.record.id !in removeIds) add(existing.record)
+            }
+            for (item in addItems) add(key.seal(item))
         }
+        val replacement = CodeSaves(key.vault, nextRecords, emptyList())
+        verifyPhone(local)
+        val write = PendingWrite(shown.remote, replacement, key, key, PendingWrite.Kind.Change)
+        sendPending(write)
         return compare(local, opened)
+    }
+
+    /** Re-seals all live authenticated records (including duplicates and unsupported/expired cards) under `newKey`. */
+    suspend fun rotate(shown: Comparison, newKey: VaultItemsKey): Comparison {
+        check(pending == null) { "Resolve the pending update before rotating your key." }
+        require(shown.remote != null) { "No computer Vault exists yet to rotate." }
+        verify(shown)
+        val reSealed = withContext(Dispatchers.Default) {
+            shown.remoteRecords.map { newKey.seal(it.item) }
+        }
+        val replacement = CodeSaves(newKey.vault, reSealed, emptyList())
+        val write = PendingWrite(shown.remote, replacement, key, newKey, PendingWrite.Kind.Rotate)
+        sendPending(write)
+        return compare(shown.local, shown.opened)
+    }
+
+    /** Destructive reset of the computer copy bound to the exact snapshot shown; never touches local phone items. */
+    suspend fun resetComputer(expectedRemote: CodeSaves, newKey: VaultItemsKey): Comparison {
+        check(pending == null) { "Resolve the pending update before resetting." }
+        guard()
+        val replacement = CodeSaves(newKey.vault, emptyList(), emptyList())
+        val write = PendingWrite(expectedRemote, replacement, key, newKey, PendingWrite.Kind.Reset)
+        sendPending(write)
+        return compare()
+    }
+
+    private suspend fun sendPending(write: PendingWrite) {
+        pending = write
+        try {
+            replace(write.expected, write.replacement)
+            key = write.nextKey
+            hasComputerCopy = true
+            pending = null
+        } catch (e: CancellationException) {
+            throw e
+        }
+    }
+
+    /** Resolves a lost reply: exact replacement commits, exact old state permits retry, anything else requires reload. */
+    suspend fun resolvePending(previous: Comparison? = null): PendingResolution {
+        val write = checkNotNull(pending) { "No pending update to resolve." }
+        guard()
+        val latest = read()
+        return when {
+            sameSnapshot(latest, write.replacement) -> {
+                withContext(Dispatchers.Default) { write.nextKey.openRecords(latest) }
+                key = write.nextKey
+                hasComputerCopy = true
+                pending = null
+                PendingResolution.Committed(compare(previous))
+            }
+            sameSnapshot(latest, write.expected) -> PendingResolution.CanRetry(write)
+            else -> {
+                pending = null
+                throw VaultProblem("Your Vault changed elsewhere. Reload and compare again.")
+            }
+        }
+    }
+
+    /** Retries a pending write only when the remote still matches its exact expected snapshot. */
+    suspend fun retryPending(previous: Comparison? = null): Comparison {
+        val write = checkNotNull(pending) { "No pending update to retry." }
+        guard()
+        val latest = read()
+        if (sameSnapshot(latest, write.replacement)) {
+            withContext(Dispatchers.Default) { write.nextKey.openRecords(latest) }
+            key = write.nextKey
+            hasComputerCopy = true
+            pending = null
+            return compare(previous)
+        }
+        if (!sameSnapshot(latest, write.expected)) {
+            pending = null
+            throw VaultProblem("Your Vault changed elsewhere. Reload and compare again.")
+        }
+        sendPending(write)
+        return compare(previous)
+    }
+
+    fun clearPending() {
+        pending = null
     }
 }

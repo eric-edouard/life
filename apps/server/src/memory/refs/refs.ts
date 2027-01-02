@@ -128,7 +128,7 @@ const SLIP = "payment-slip:";
 /** A previously drawn thread visual (`visual:<entryId>` or zero-based `visual:<entryId>:<index>`). */
 const VISUAL = /^visual:([1-9]\d*)(?::(0|[1-9]\d*))?$/;
 /** An open question in his Ask Life thread (`question:<entryId>`). */
-const QUESTION = /^question:([1-9]\d*)$/;
+const QUESTION_REF = /^question:([1-9]\d*)$/;
 /** A day that is on the calendar (`2026-02-30` is not). */
 const isRealDay = (d: string) => {
   const at = Date.parse(`${d}T00:00:00Z`);
@@ -221,7 +221,7 @@ export function parseRef(id: string): Ref | { error: string } {
     };
   }
   if (id.startsWith("question:")) {
-    const m = QUESTION.exec(id);
+    const m = QUESTION_REF.exec(id);
     if (!m) {
       return {
         error: `"${id}" is not a question ref (question:<entryId>)`,
@@ -323,14 +323,18 @@ export const shownCardOf = <
 
 /**
  * Full `life://open?kind=…&ref=…` deep link that opens `ref` in the Life app, deriving `kind` from `SubjectRef` /
- * `parseRef` alone. Returns `null` for malformed refs and for `ask/<page>` docs pages (which are not app items). Pure.
+ * `parseRef` alone. Returns `null` for malformed refs, `ask/<page>` docs pages, and `question:<entryId>` refs (which are not app items). Pure.
  */
 export function deepLinkOf(ref: string): string | null {
   if (SubjectRef.safeParse(ref).success) {
     return `life://open?${new URLSearchParams({ kind: "person", ref }).toString()}`;
   }
   const parsed = parseRef(ref);
-  if ("error" in parsed || parsed.kind === "ask") {
+  if (
+    "error" in parsed ||
+    parsed.kind === "ask" ||
+    parsed.kind === "question"
+  ) {
     return null;
   }
   return `life://open?${new URLSearchParams({ kind: parsed.kind, ref }).toString()}`;

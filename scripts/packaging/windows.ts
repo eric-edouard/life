@@ -38,6 +38,11 @@ import { copyReleaseNotes } from "./bundle-release-notes";
 import { checkConverts } from "./bundled-tools";
 import { copyGoogleClient } from "./google-client";
 import { buildResources, COMPILE_FLAGS, NATIVE_COMPILE_FLAGS } from "./helper";
+import {
+  checkPicturesAndPdfs,
+  stageWindowsImageMagick,
+  stageWindowsPoppler,
+} from "./picture-pdf-tools";
 import { smokeProjectTools, stageProjectTools } from "./project-tools";
 import { REPORTING_FLAGS } from "./reporting-flags";
 import { writeRollbackShape } from "./rollback-shape";
@@ -115,6 +120,13 @@ export function vpkArgs({
 
 /** The zips' downloads, kept between builds outside `dist/windows` so each build's clean slate never wipes them. */
 const CACHE = join(ROOT, "dist", "windows-cache", "downloads");
+/** The PDF reader as built, minutes of compiling that `release-cache.yml` keeps between releases. */
+const BUILT_PDF_TOOLS = join(
+  ROOT,
+  "dist",
+  "windows-cache",
+  "picture-pdf-tools"
+);
 
 /** Finds the single `lib/<tfm>` directory inside a Velopack `.nupkg` archive listing that carries `life.exe`. */
 export function nupkgAppPrefix(listing: string): string {
@@ -141,7 +153,7 @@ const TAR = WINDOWS
   ? join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe")
   : "tar";
 
-/** `pin`'s archive (`.zip` or `.tar.bz2`), checked against its sha256, unpacked into `dest` (`TAR`, which reads both on the Mac, Linux and Windows). */
+/** `pin`'s archive (`.zip`, `.7z` or `.tar.bz2`), checked against its sha256, unpacked into `dest` (`TAR`, which reads them on the Mac, Linux and Windows). */
 async function unpackArchive(
   pin: Pin,
   dest: string,
@@ -184,6 +196,8 @@ const PRUNED_BUNDLED_GIT_PATHS = [
   "cmd/gitk.exe",
   "dev",
   "etc/mtab",
+  // Git Bash puts this folder first on the PATH, so Git's own PDF reader would hide Life's.
+  "ucrt64/bin/pdftotext.exe",
   "ucrt64/bin/tcl86.dll",
   "ucrt64/bin/tclsh.exe",
   "ucrt64/bin/tk86.dll",
@@ -360,6 +374,13 @@ export async function stageLocalSpeech(app: string, root = ROOT) {
   const runtime = sha256Hasher();
   for (const name of [
     "app.py",
+    "audio.py",
+    "check.py",
+    "dictation.py",
+    "models.py",
+    "scheduler.py",
+    "server.py",
+    "state.py",
     "pyproject.toml",
     "uv.lock",
     "fixtures/two-voices.ogg",
@@ -452,7 +473,7 @@ async function compileLifeExe(version: string) {
   );
   if (!isWindows) {
     console.log(
-      "windows: built off Windows, so this life.exe gets no icon or version metadata (Setup.exe's icon comes from vpk), no life-screen.exe and no messaging server: a phone can't see this computer's screen and no messaging network can be added"
+      "windows: built off Windows, so this life.exe gets no icon or version metadata (Setup.exe's icon comes from vpk), no life-screen.exe, no PDF reader and no messaging server: a phone can't see this computer's screen and no messaging network can be added"
     );
   }
   if (feed === undefined) {
@@ -624,10 +645,18 @@ async function build(version: string) {
       await unpackArchive(GIT_WINDOWS, gitDir, EXCLUDED_BUNDLED_GIT_TAR_PATHS);
       await pruneAndVerifyBundledGit(gitDir);
     })(),
-    // It installs the messaging server, and local speech where that is packaged.
+    stageWindowsImageMagick(APP, unpackArchive),
+    // It installs the messaging server, and local speech where that is packaged, and brings what builds the PDF reader.
     (async () => {
       const uv = await cachedDownload(UV_WINDOWS, CACHE);
       await execOk([TAR, "-xf", uv, "-C", APP, "uv.exe"], { timeout: 300_000 });
+      if (isWindows) {
+        await stageWindowsPoppler(APP, BUILT_PDF_TOOLS, {
+          downloads: CACHE,
+          tar: TAR,
+          uv: join(APP, "uv.exe"),
+        });
+      }
     })(),
     ...(isWindows
       ? [
@@ -642,6 +671,10 @@ async function build(version: string) {
 
   if (isWindows) {
     await checkConverts(join(bin, "ffmpeg.exe"));
+    await checkPicturesAndPdfs(
+      bin,
+      join(APP, "tools", "ImageMagick", "magick.exe")
+    );
     await provePageLoads({
       executablePath: join(resources, "browser", "chrome.exe"),
       // Its files were checked against their pinned digests as they were staged.

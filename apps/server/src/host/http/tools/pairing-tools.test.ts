@@ -142,12 +142,17 @@ test('his tap revokes a paired app only after his "Are you sure?"; an agent\'s t
   });
 });
 
-test("a Mac step off the list is refused naming the steps; a design basic is set by his tap", async () => {
+test("an unavailable step points to computer setup without listing internal IDs; a design basic is set by his tap", async () => {
   const off = await call(await his(), "open_mac_setup_step", {
     step: "password",
   });
   expect(off.isError).toBe(true);
-  expect(off.text).toContain("no Mac step `password`");
+  expect(off.text).toContain(
+    "this setup step isn't available on this computer"
+  );
+  expect(off.text).toContain("Set up Life…");
+  expect(off.text).not.toContain("password");
+  expect(off.text).not.toContain("permission:");
   const [name, basic] = Object.entries(designBasics)[0] ?? [];
   const set = await call(await his(), "change_design", {
     change: { kind: "set", name, value: basic?.default },

@@ -429,6 +429,11 @@ Every Monday `bridge-pins-weekly.yml` compares each pin with its bridge's newest
 behind (`scripts/packaging/check-bridge-pins.ts`). It raises nothing: read the release's changes and database migrations
 before raising a pin. It can't see a network's change that no release answers yet.
 
+The same check fails for the PDF reader, the picture tool and the libraries inside them (`PICTURE_PDF_SOURCES`), which
+open files from strangers, once two newer versions are out. Raise them together: version, address and sha256, and
+`IMAGEMAGICK_WINDOWS` with ImageMagick. `poppler.patch` must still apply; packaging tests the result on each system.
+A security fix for one can't wait for the second version.
+
 ## Backups and exports
 
 `apps/server/src/host/backups/backup.ts` snapshots with restic once a day (3 tries) when the `backup` setting is set; without it the report

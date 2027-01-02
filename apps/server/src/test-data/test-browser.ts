@@ -22,16 +22,8 @@ import {
 } from "./test-browser-network";
 import { TestPage } from "./test-browser-page";
 
-export type {
-  TestElementHandle,
-  TestFilePayload,
-} from "./test-browser-locator";
 export { TestLocator } from "./test-browser-locator";
-export type {
-  TestRequest,
-  TestResponse,
-  TestRoute,
-} from "./test-browser-network";
+export type { TestResponse, TestRoute } from "./test-browser-network";
 export { TestPage } from "./test-browser-page";
 
 // Test-only headless Chromium driver over Life's private `--remote-debugging-pipe` (`browser-pipe.ts`).

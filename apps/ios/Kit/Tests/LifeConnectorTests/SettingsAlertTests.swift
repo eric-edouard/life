@@ -4,6 +4,7 @@ import Testing
 import Wire
 
 @testable import LifeNavigation
+@testable import LifeSettingsMeta
 
 private let now = Date(timeIntervalSince1970: 1_790_000_000)
 
@@ -262,6 +263,41 @@ private func setup(
     // Settings keeps its own rule, its one button and no way back.
     let settings = ComputerStepStage("google", view: healthy, isOutOfReach: false)
     #expect(settings.state == .done && settings.back == nil && settings.button(isOpening: false) == "Done")
+}
+
+/// From a draft macOS refused to send: the app and where to allow it, the way back in every state, and never done, for
+/// no read says whether Life may use it.
+@Test func aDraftsAutomationNamesItsAppAndNeverSaysDone() throws {
+    func stage(
+        _ target: AnswerResult.AutomationTarget = .messages, isLocked: Bool = false, hasOpened: Bool = true,
+        isOutOfReach: Bool = false
+    ) throws -> ComputerStepStage {
+        let view = try JSONDecoder.json().decode(
+            SettingsView.self,
+            from: Data(#"{"sections":[],"settings":[],"macSteps":[],"hostUnlock":{"isLocked":\#(isLocked)}}"#.utf8))
+        return .allowing(target, view: view, hasOpened: hasOpened, isOutOfReach: isOutOfReach)
+    }
+    let asked = try stage(hasOpened: false)
+    #expect(asked.state == .ask && asked.title == "Allow Life to use Messages")
+    #expect(asked.button(isOpening: false) == "Open it on my computer")
+    let open = try stage()
+    #expect(open.state == .open)
+    #expect(
+        open.lines.map(\.words) == [
+            "This iPhone asked your computer", "In Automation, turn on Messages under Life",
+            "Tap Try again on your message",
+        ])
+    #expect(open.lines[1].note == "Life can’t tell from here when it’s done")
+    let mail = try stage(.mail, hasOpened: false)
+    #expect(mail.title == "Allow Life to use Mail" && mail.lines[1].words == "In Automation, turn on Mail under Life")
+    let locked = try stage(isLocked: true)
+    let gone = try stage(isOutOfReach: true)
+    #expect(locked.state == .locked && gone.state == .noAnswer)
+    // Settings never read: still a way to open it, never a dead end.
+    let unread = ComputerStepStage.allowing(.messages, view: nil, hasOpened: false, isOutOfReach: false)
+    for stage in [asked, open, mail, locked, gone, unread] {
+        #expect(stage.back == "Back to your message" && stage.button(isOpening: false) != nil && stage.lines.count == 3)
+    }
 }
 
 @Test func allGoodNeedsEveryAnswer() throws {

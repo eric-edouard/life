@@ -13,7 +13,7 @@ import java.io.File
 class SealedPolicyTest {
     /** `sealed-pages.md`: "The iPhone's `brandCSS` and CSP copied, a unit test comparing them to the Swift file". */
     @Test fun brandCssAndBaseCspMatchSwiftByteForByte() {
-        val swift = File("../../ios/Kit/Sources/LifeNavigation/Navigation/RichVisualWebKit.swift").readText()
+        val swift = File("../../ios/Kit/Sources/LifeWebPreview/RichVisualWebKit.swift").readText()
 
         val cspRegex = Regex("public static let contentSecurityPolicy\\s*=\\s*\"([^\"]+)\"")
         val swiftCsp = requireNotNull(cspRegex.find(swift)?.groupValues?.get(1)) {

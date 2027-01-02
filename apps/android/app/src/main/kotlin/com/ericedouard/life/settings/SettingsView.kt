@@ -1,7 +1,6 @@
 package com.ericedouard.life.settings
 
 import com.ericedouard.life.connector.LifeAPI
-import com.ericedouard.life.settings.agents.AISelection
 import java.time.Instant
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
@@ -18,12 +17,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.longOrNull
-import com.ericedouard.life.settings.ai.AiOverview
-import com.ericedouard.life.settings.phone.MyConversationsNeeds
-import com.ericedouard.life.settings.phone.NightlyReport
-import com.ericedouard.life.settings.phone.PhoneSettings
-import com.ericedouard.life.settings.privacy.Profile
-import com.ericedouard.life.settings.privacy.listed
 
 /**
  * Life's answer to `read_settings`: the sections in its order, every setting, and what the home and the rows read beside

@@ -7,7 +7,7 @@ const SUPPRESSION = /swiftlint:disable|swift-format-ignore/gu;
 
 /** Each file's switched-off Swift lint or format checks, counted exactly: the list only shrinks (baselines.ts). */
 const SWIFT_SUPPRESSIONS: Record<string, number> = {
-  "apps/ios/LifeUI/LifeIcons.swift": 1,
+  "apps/ios/LifeUI/Design/LifeIcons.swift": 1,
 };
 
 const suppressionsOf = (

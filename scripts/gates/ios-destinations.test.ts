@@ -23,9 +23,8 @@ const allowed = [
   "Life/E2E/E2EComposer.swift targetEnvironment(simulator)", // The simulator's input source.
   "Life/Siri/LifePersonEntity.swift canImport(AppIntents, _version: 301.2.12.2)", // SDK version for Siri entities.
   "Life/Siri/SiriIntents.swift canImport(AppIntents, _version: 301.2.12.2)", // Matching Siri intents.
-  "LifeUI/Typography.swift targetEnvironment(macCatalyst)", // LifeUI is also linked by extensions. Catalyst lacks withMatrix.
+  "LifeUI/Design/Typography.swift targetEnvironment(macCatalyst)", // LifeUI is also linked by extensions. Catalyst lacks withMatrix.
   "Shared/AppGroup.swift isMacCatalystApp", // Also in extensions. The Mac app has no group.
-  "Shared/GlanceCopy.swift os(iOS)", // Shared with Watch.
   "Shared/Palette.swift os(watchOS)", // Watch color values.
 ];
 

@@ -59,18 +59,37 @@ export const TCC_DB = "/Library/Application Support/com.apple.TCC/TCC.db";
 export const fullDiskErrorOf = (what: string): Error =>
   new Error(`${what} is not readable: Life needs Full Disk Access`);
 
-/**
- * Whether Life may touch `path`: no only for a guarded folder (`guarded`), or a path under one, while Full Disk Access
- * is off (`probe` does not open). Asked before the touch, so a store Life may not read is absent, never an error or a
- * prompt.
- */
-// ponytail: one open of the probe per ask; keep a yes for the process if a hot read ever shows it.
-export const hasFullDiskAccessFor = (
+/** False means permission denied. A failed check gives no advice and never opens a guarded store. */
+export function readFullDiskGrant(
+  probe: () => void = () => closeSync(openSync(TCC_DB, "r"))
+): boolean | null {
+  try {
+    probe();
+    return true;
+  } catch (error) {
+    // Only permission errors establish a refusal. A missing probe or an I/O failure proves nothing.
+    return typeof error === "object" &&
+      error !== null &&
+      "code" in error &&
+      (error.code === "EACCES" || error.code === "EPERM")
+      ? false
+      : null;
+  }
+}
+
+/** Only protected folders require this grant. */
+export function readFullDiskAccessFor(
   path: string,
   guarded: readonly string[] = GUARDED_FOLDERS,
   probe = TCC_DB
-): boolean =>
-  !(
-    guarded.some((g) => path === g || path.startsWith(`${g}/`)) &&
-    typeof unreadable(probe, FULL_DISK) === "string"
-  );
+): boolean | null {
+  if (!guarded.some((g) => path === g || path.startsWith(`${g}/`))) return true;
+  return readFullDiskGrant(() => closeSync(openSync(probe, "r")));
+}
+
+/** A store can be touched only after a positive check. */
+export const hasFullDiskAccessFor = (
+  path: string,
+  guarded?: readonly string[],
+  probe?: string
+): boolean => readFullDiskAccessFor(path, guarded, probe) === true;

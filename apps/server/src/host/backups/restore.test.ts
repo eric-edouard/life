@@ -972,9 +972,12 @@ test(
         "utf8"
       )
     ).toBe("# Keep this owner project note\n");
-    // Settings migrated cleanly before publication.
+    // Settings migrated cleanly before publication, and an old backup without `phone.siri` restores with Siri on.
     expect(readSettings(join(to.state, "settings.json")).openrouter).toEqual({
       speed: "balanced",
+    });
+    expect(readSettings(join(to.state, "settings.json")).phone).toEqual({
+      siri: true,
     });
     // Agent-service DB migrated from v8 -> STORE_VERSION AND rehomed its agent folder!
     const restoredDbPath = join(

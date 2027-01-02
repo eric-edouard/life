@@ -9,11 +9,48 @@ import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.phoneOnly
 import com.ericedouard.life.connector.readable
 
+/** What explicit one-attempt approval the sign-in pauses for. */
+@Serializable
+enum class ApprovalKind {
+    @SerialName("redirect") Redirect,
+    @SerialName("uncertainAccount") UncertainAccount,
+    Unknown,
+}
+
+/** Pending one-attempt approval metadata returned with `Outcome.ApprovalNeeded`. */
+@Serializable
+data class SignInApproval(
+    val kind: ApprovalKind = ApprovalKind.Unknown,
+    val targetOrigin: String = "",
+    val targetHost: String = "",
+)
+
+/** Non-secret 1Password binding metadata enabling an owner-confirmed OTP on the active code challenge. */
+@Serializable
+data class OnePasswordOtp(
+    val vaultId: String,
+    val itemId: String,
+    val itemVersion: String,
+    val challengeOrigin: String,
+)
+
 /** What the site showed after a sign-in or code step, and why, in Life's words with no secret in them (`SiteSignIn.Answer`). */
 @Serializable
-data class SiteSignInAnswer(val outcome: Outcome = Outcome.Unknown, val why: String = "") {
+data class SiteSignInAnswer(
+    val outcome: Outcome = Outcome.Unknown,
+    val why: String = "",
+    val approval: SignInApproval? = null,
+    val onePasswordOtp: OnePasswordOtp? = null,
+) {
     @Serializable
-    enum class Outcome { @SerialName("signedIn") SignedIn, @SerialName("captchaNeeded") CaptchaNeeded, @SerialName("codeNeeded") CodeNeeded, @SerialName("failed") Failed, @SerialName("unknown") Unknown }
+    enum class Outcome {
+        @SerialName("signedIn") SignedIn,
+        @SerialName("approvalNeeded") ApprovalNeeded,
+        @SerialName("captchaNeeded") CaptchaNeeded,
+        @SerialName("codeNeeded") CodeNeeded,
+        @SerialName("failed") Failed,
+        @SerialName("unknown") Unknown,
+    }
 }
 
 /** His card's sign-in form, to his computer alone, which signs in on the card's site and keeps nothing. `account`: only
@@ -36,6 +73,38 @@ suspend fun LifeAPI.signIn(
 /** The one-use code a sign-in waits on. */
 suspend fun LifeAPI.enterSignInCode(ref: String, code: String): SiteSignInAnswer =
     signInStep("/sign-in/code", buildJsonObject { put("ref", ref); put("code", code) })
+
+/** Owner-confirmed bound 1Password OTP on the active challenge only. */
+suspend fun LifeAPI.enterOnePasswordCode(
+    ref: String,
+    cardVersion: String,
+    otp: OnePasswordOtp,
+): SiteSignInAnswer =
+    signInStep("/sign-in/code/1password", buildJsonObject {
+        put("ref", ref)
+        put("cardVersion", cardVersion)
+        put("vaultId", otp.vaultId)
+        put("itemId", otp.itemId)
+        put("itemVersion", otp.itemVersion)
+        put("challengeOrigin", otp.challengeOrigin)
+    })
+
+/** One-attempt owner approval for a post-submit HTTPS GET redirect or uncertain account handoff. */
+suspend fun LifeAPI.approveSignIn(
+    ref: String,
+    cardVersion: String,
+    approval: SignInApproval,
+): SiteSignInAnswer =
+    signInStep("/sign-in/approve", buildJsonObject {
+        put("ref", ref)
+        put("cardVersion", cardVersion)
+        put("approvalKind", when (approval.kind) {
+            ApprovalKind.Redirect -> "redirect"
+            ApprovalKind.UncertainAccount -> "uncertainAccount"
+            ApprovalKind.Unknown -> "unknown"
+        })
+        put("targetOrigin", approval.targetOrigin)
+    })
 
 /** Sent once. A refusal comes back in Life's own words (`sign-in-routes.ts`). */
 private suspend fun LifeAPI.signInStep(path: String, body: JsonObject): SiteSignInAnswer =

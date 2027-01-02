@@ -1,6 +1,5 @@
 package com.ericedouard.life.maclink
 
-import com.ericedouard.life.MacLinkAddress
 import computer.iroh.IrohException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.SupervisorJob

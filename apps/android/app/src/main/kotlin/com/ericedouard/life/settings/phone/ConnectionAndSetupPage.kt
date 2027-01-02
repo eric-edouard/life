@@ -51,8 +51,7 @@ import com.ericedouard.life.settings.SettingsRow
 import com.ericedouard.life.settings.SettingsView
 import com.ericedouard.life.settings.inset
 import com.ericedouard.life.settings.isOn
-import com.ericedouard.life.settings.privacy.listed
-import com.ericedouard.life.settings.openSettings
+import com.ericedouard.life.settings.listed
 import com.ericedouard.life.signin.PhoneBiometry
 
 private val TILE_DRAWN_KEYS = listOf(SettingsMap.UNLOCK_FROM_PHONE, SettingsMap.SCREEN_ON_PHONE, "openAtLogin")

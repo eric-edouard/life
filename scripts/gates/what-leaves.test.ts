@@ -93,6 +93,8 @@ const NOT_CALLED: Record<string, string> = {
   "elevenlabs.io": "the source for historical transcription rates",
   "ffmpeg.org":
     "ffmpeg's source, downloaded by a pinned SHA-256 while building Life.app (scripts/packaging/bundled-tools.ts), never by the installed app",
+  "gitlab.freedesktop.org":
+    "fontconfig's source, downloaded by a pinned SHA-256 while building Life.app (scripts/packaging/picture-pdf-tools.ts), never by the installed app",
   "go.dev":
     "Go for Windows, downloaded by a pinned SHA-256 while building the Windows package (scripts/packaging/windows-bridges.ts), never by the installed app",
   "hostedbyme.app":
@@ -116,6 +118,10 @@ const NOT_CALLED: Record<string, string> = {
   "platform.openai.com":
     "where he makes an OpenAI key for live voice, linked from Settings → Live voice and opened by his tap; Life sends nothing to it",
   "play.google.com": "a bank app's Google Play page, opened by his tap",
+  "poppler.freedesktop.org":
+    "the PDF reader's source, downloaded by a pinned SHA-256 while building Life (scripts/packaging/picture-pdf-tools.ts), never by the installed app",
+  "release-monitoring.org":
+    "the newest version of each library in the PDF and picture tools, read every Monday on GitHub's runner (scripts/packaging/check-bridge-pins.ts), never by the installed app",
   "schemas.android.com":
     "the Android XML namespace in a vector drawable, written by scripts/gen/draw-life-l.ts; never fetched",
   "synapse.app.homeserver":

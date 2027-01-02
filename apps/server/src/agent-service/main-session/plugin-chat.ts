@@ -20,7 +20,6 @@ import {
   deleteChatPendingUpload,
   deleteChatThread,
   prepareChat,
-  readChatAttachment,
   readChatThread,
   startChatRuntime,
   uploadChatAttachment,
@@ -31,6 +30,11 @@ import {
   purgeT3PendingUploads,
   purgeT3ThreadFiles,
 } from "../store/t3-purge";
+import {
+  parsePluginChatSendBody,
+  readChatFileResponse,
+  streamPluginChat,
+} from "./plugin-chat-http";
 import {
   chatText,
   MAX_PLUGIN_CHAT_MESSAGE_CHARS,
@@ -285,61 +289,6 @@ async function state(plugins: ChatPluginReader, isOpen = false) {
   };
 }
 
-function stream(
-  plugins: ChatPluginReader,
-  signal: AbortSignal,
-  initial: NonNullable<Awaited<ReturnType<typeof state>>>
-) {
-  let closed = false;
-  const body = new ReadableStream<Uint8Array>({
-    cancel() {
-      closed = true;
-    },
-    async start(controller) {
-      const enc = new TextEncoder();
-      let seen = revision;
-      let last = JSON.stringify({ chat: initial });
-      let reply = "";
-      let heartbeat = clock().getTime();
-      let refresh = clock().getTime() + 3000;
-      try {
-        controller.enqueue(enc.encode(`${last}\n`));
-        while (!signal.aborted) {
-          if (closed) break;
-          const force = seen !== revision;
-          if (force || clock().getTime() >= refresh) {
-            seen = revision;
-            const chat = await state(plugins, true);
-            if (!chat) break;
-            const line = JSON.stringify({ chat });
-            if (force || line !== last) {
-              controller.enqueue(enc.encode(`${line}\n`));
-              last = line;
-            }
-            refresh = clock().getTime() + 3000;
-          }
-          const current = active?.reply ?? "";
-          if (current !== reply) {
-            reply = current;
-            if (current && !deleting)
-              controller.enqueue(enc.encode(`${JSON.stringify({ reply })}\n`));
-          }
-          if (clock().getTime() - heartbeat >= 15000) {
-            heartbeat = clock().getTime();
-            controller.enqueue(enc.encode("\n"));
-          }
-          await Bun.sleep(100);
-        }
-      } finally {
-        if (!closed) controller.close();
-      }
-    },
-  });
-  return new Response(body, {
-    headers: { ...HEADERS, "content-type": "application/x-ndjson" },
-  });
-}
-
 async function erase() {
   await active?.done;
   const record = readChat();
@@ -386,73 +335,6 @@ function resumeDelete() {
       deleting = undefined;
       changed();
     });
-}
-
-async function readFile(id: string, signal?: AbortSignal) {
-  const record = readChat();
-  if (!record || record.deletion || deleting || !id)
-    return text("not found", 404);
-  try {
-    const thread = await readChatThread(record.threadId);
-    let found: { id: string; mimeType: string; name: string } | undefined;
-    for (const m of thread.messages) {
-      if (!record.ids.includes(m.id)) continue;
-      const match = m.attachments?.find((a) => a.id === id);
-      if (match) {
-        found = match;
-        break;
-      }
-    }
-    if (!found) return text("not found", 404);
-    const res = await readChatAttachment(found, signal);
-    if (!res) return text("not found", 404);
-    return new Response(res.body, {
-      headers: {
-        "cache-control": "no-store",
-        "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(found.name)}`,
-        "content-type": found.mimeType,
-        "x-content-type-options": "nosniff",
-      },
-    });
-  } catch {
-    return text("not found", 404);
-  }
-}
-
-async function parseSendBody(
-  req: Request
-): Promise<{ files: IncomingChatFile[]; raw: unknown }> {
-  const contentType = (req.headers.get("content-type") ?? "").toLowerCase();
-  if (!contentType.startsWith("multipart/form-data")) {
-    return { files: [], raw: await req.json().catch(() => null) };
-  }
-  const form = await req.formData().catch(() => null);
-  if (!form) return { files: [], raw: null };
-  const messagePart = form.get("message");
-  let raw: unknown = null;
-  if (typeof messagePart === "string" || messagePart instanceof Blob) {
-    try {
-      const textPart =
-        typeof messagePart === "string"
-          ? messagePart
-          : await messagePart.text();
-      raw = JSON.parse(textPart);
-    } catch {
-      raw = null;
-    }
-  }
-  const files: IncomingChatFile[] = [];
-  for (const entry of form.getAll("files")) {
-    if (!(entry instanceof Blob)) {
-      return { files: [], raw: null };
-    }
-    files.push({
-      bytes: new Uint8Array(await entry.arrayBuffer()),
-      mimeType: entry.type || "application/octet-stream",
-      name: entry instanceof File ? entry.name : "file",
-    });
-  }
-  return { files, raw };
 }
 
 async function send(
@@ -772,10 +654,21 @@ export async function pluginChatFetch(service: AgentService, req: Request) {
     if (op === "stream") {
       const initial = await state(plugins, true);
       if (!initial) return new Response(null, { status: 204 });
-      return stream(plugins, req.signal, initial);
+      return streamPluginChat({
+        getActiveReply: () => active?.reply ?? "",
+        getRevision: () => revision,
+        initial,
+        isDeleting: () => Boolean(deleting),
+        readState: () => state(plugins, true),
+        signal: req.signal,
+      });
     }
     if (op === "file") {
-      return await readFile(url.searchParams.get("id") ?? "", req.signal);
+      return await readChatFileResponse(
+        url.searchParams.get("id") ?? "",
+        Boolean(deleting),
+        req.signal
+      );
     }
     if (op === "stop") {
       active?.abort.abort();
@@ -794,7 +687,7 @@ export async function pluginChatFetch(service: AgentService, req: Request) {
     try {
       const parsed =
         op === "send"
-          ? await parseSendBody(req)
+          ? await parsePluginChatSendBody(req)
           : {
               files: [] as IncomingChatFile[],
               raw: (await req.json().catch(() => null)) as unknown,

@@ -1,4 +1,4 @@
-# Stored plugin cards lose the retired microphone icon [IN PROGRESS]
+# Stored plugin cards lose the retired microphone icon [DONE]
 
 Owner's yes of 2 Jan 2027: remove the microphone icon from the stored cards, with a backup.
 
@@ -43,5 +43,5 @@ gate, a held lock and unrelated bad lines), all folded in above.
 
 ## Milestones
 
-- [ ] Conversion, review, merge · M1
-- [ ] Installed and counted on the live log · M2
+- [x] Conversion, review, merge · M1 (2027-01-02)
+- [x] Installed and counted on the live log · M2 (2027-01-02)

@@ -67,11 +67,26 @@ import CaptureTypes
 
     #Preview("Parts: battery") {
         HStack(spacing: Metrics.Spacing.l) {
-            BatteryGlyph(percent: 82)
-            BatteryGlyph(percent: 18, tone: Palette.flag)
-            BatteryGlyph(percent: 46, tone: Palette.ok, charging: true)
-            BatteryGlyph(percent: 81, isCurrent: false)
-            BatteryGlyph(percent: nil, isCurrent: false)
+            BatteryGlyph(
+                percent: 82, tone: Palette.fg, trackColor: Palette.tint,
+                dimColor: Palette.faint.opacity(Metrics.Opacity.dim), boltColor: Palette.fg,
+                boltShadowColor: Palette.bg, terminalSpacing: Metrics.Spacing.xs / 4)
+            BatteryGlyph(
+                percent: 18, tone: Palette.flag, trackColor: Palette.tint,
+                dimColor: Palette.faint.opacity(Metrics.Opacity.dim), boltColor: Palette.fg,
+                boltShadowColor: Palette.bg, terminalSpacing: Metrics.Spacing.xs / 4)
+            BatteryGlyph(
+                percent: 46, tone: Palette.ok, charging: true, trackColor: Palette.tint,
+                dimColor: Palette.faint.opacity(Metrics.Opacity.dim), boltColor: Palette.fg,
+                boltShadowColor: Palette.bg, terminalSpacing: Metrics.Spacing.xs / 4)
+            BatteryGlyph(
+                percent: 81, tone: Palette.fg, isCurrent: false, trackColor: Palette.tint,
+                dimColor: Palette.faint.opacity(Metrics.Opacity.dim), boltColor: Palette.fg,
+                boltShadowColor: Palette.bg, terminalSpacing: Metrics.Spacing.xs / 4)
+            BatteryGlyph(
+                percent: nil, tone: Palette.fg, isCurrent: false, trackColor: Palette.tint,
+                dimColor: Palette.faint.opacity(Metrics.Opacity.dim), boltColor: Palette.fg,
+                boltShadowColor: Palette.bg, terminalSpacing: Metrics.Spacing.xs / 4)
         }
         .padding(Metrics.Spacing.l)
         .background(Palette.bg)

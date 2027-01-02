@@ -3,12 +3,12 @@ package com.ericedouard.life.cards
 import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.Answers
 import com.ericedouard.life.answers.CardNotification
+import com.ericedouard.life.answers.CardsSnapshot
 import com.ericedouard.life.answers.DraftReadyNotification
 import com.ericedouard.life.answers.HisClock
 import com.ericedouard.life.answers.SaidOutcome
 import com.ericedouard.life.answers.notificationOutcome
 import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.thread.ThreadPage
 import com.ericedouard.life.pendant.attempt
 import kotlinx.coroutines.delay
 
@@ -36,7 +36,7 @@ internal suspend fun isUnlockedSoon(isLocked: () -> Boolean, pause: suspend (Lon
 class CardTaps(
     private val answers: Answers,
     private val pairing: () -> String?,
-    private val read: suspend () -> ThreadPage,
+    private val read: suspend () -> CardsSnapshot,
     private val notices: CardNotices,
     private val clock: () -> HisClock,
     private val isLocked: () -> Boolean,

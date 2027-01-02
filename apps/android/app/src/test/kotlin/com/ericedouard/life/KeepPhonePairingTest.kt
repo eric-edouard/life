@@ -19,7 +19,7 @@ import com.ericedouard.life.settings.SettingsFacts
 import com.ericedouard.life.settings.phone.ComputerStepStage
 import com.ericedouard.life.settings.phone.FinishStage
 import com.ericedouard.life.settings.phone.FinishStep
-import com.ericedouard.life.settings.phone.SettingsReminders
+import com.ericedouard.life.settings.SettingsReminders
 import com.ericedouard.life.shell.tellConnection
 import com.ericedouard.life.toasts.Toasts
 import java.io.IOException

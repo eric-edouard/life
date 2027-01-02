@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import { realpathSync } from "node:fs";
 
 import { HOUR, MIN } from "../../core/clock";
 import { OWNER_ASKER } from "../../core/life-names";
+import { WINDOWS } from "../../core/platform";
 import { submitOwnerRequest } from "../needs-owner/submit-owner-request";
 import { askFieldsProblemOf } from "./owner-request-problems";
 
@@ -279,20 +281,29 @@ describe("actionable form errors and kept protections", () => {
       title: "Hand edit guard",
     });
     expect(handWhy).toContain("`edit:hand` is his own edit");
-
-    const adminWhy = await refusalOf({
-      context: "Run a privileged command.",
-      deadline: IN_TIME,
-      needs: [
-        { affects: "Test file", command: ["/bin/echo", "ok"], kind: "admin" },
-      ],
-      options: [
-        { id: "run", label: "Run", runsAdmin: true },
-        { id: "no", label: "No" },
-      ],
-      question: "Run it?",
-      title: "Admin check",
-    });
-    expect(adminWhy).toContain("an `admin` card is a worker's");
   });
+
+  test.skipIf(WINDOWS)(
+    "protections still refuse worker-only admin",
+    async () => {
+      const adminWhy = await refusalOf({
+        context: "Run a privileged command.",
+        deadline: IN_TIME,
+        needs: [
+          {
+            affects: "Test file",
+            command: [realpathSync("/usr/bin/true"), "ok"],
+            kind: "admin",
+          },
+        ],
+        options: [
+          { id: "run", label: "Run", runsAdmin: true },
+          { id: "no", label: "No" },
+        ],
+        question: "Run it?",
+        title: "Admin check",
+      });
+      expect(adminWhy).toContain("an `admin` card is a worker's");
+    }
+  );
 });

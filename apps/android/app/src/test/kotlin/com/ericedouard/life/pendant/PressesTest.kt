@@ -4,7 +4,7 @@ import com.ericedouard.life.press.Presses
 import com.ericedouard.life.press.Press
 
 import com.ericedouard.life.FakePreferences
-import com.ericedouard.life.Pairing
+import com.ericedouard.life.maclink.Pairing
 import com.ericedouard.life.connector.LifeOAuth
 import com.sun.net.httpserver.HttpServer
 import java.net.InetSocketAddress

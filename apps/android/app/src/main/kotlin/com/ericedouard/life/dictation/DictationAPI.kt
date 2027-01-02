@@ -1,6 +1,6 @@
 package com.ericedouard.life.dictation
 
-import com.ericedouard.life.Pairing
+import com.ericedouard.life.maclink.Pairing
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import java.io.IOException

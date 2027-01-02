@@ -1,6 +1,7 @@
 import Foundation
 import LifeMessaging
 import LifeTransport
+import LifeUI
 import LifeWire
 import MacLink
 import UserNotifications
@@ -86,7 +87,9 @@ extension LifeStore {
             let sounds = AppGroup.notificationSounds
             let sound = sounds.sound(own: payload.sound, kind: "chat.message", for: paired.target)
             async let isFetched = sounds.fetch(sound, from: api, for: paired.target)
-            let found = await ChatNotificationPicture.find(for: payload, from: api, target: paired.target)
+            let found = await ChatNotificationPicture.find(
+                for: payload, from: api, target: paired.target,
+                fallbackColor: Palette.faceHues[Palette.faceHueIndex(of: payload.name)].color)
             _ = await isFetched
             let (faced, outcome) = ChatNotificationPicture.adding(
                 found, to: sounds.applying(sound, to: content), from: payload)
@@ -159,6 +162,7 @@ extension LifeStore {
         let client = userInfo[OwnerRequestNotification.pairingKey] as? String
         let pushId = userInfo["pushId"] as? String ?? ""
         guard let paired = pairedLife, !PairingStamp(life: origin, client: client).isMismatched(paired) else {
+            await sayRefused(actionID, typed: userText, pushId: pushId)
             return
         }
         let payload = ChatMessageNotification.payload(in: userInfo)
@@ -179,12 +183,24 @@ extension LifeStore {
                 seenUpTo: newestRef)
             do {
                 let submitted = try await api.submitOwnerComposedMessage(card, for: paired.target)
+                // Only the answer below sends: a pairing that changed before it proves nothing went.
+                guard pairedLife?.generation == paired.generation else {
+                    await sayRefused(actionID, typed: trimmed, pushId: pushId)
+                    return
+                }
                 let request = AnswerRequest(
                     ref: submitted.ref, options: [OwnerComposedMessage.send], cardVersion: submitted.cardVersion)
                 let ended = await answer(request, for: paired, delivery: .sendNow)
-                let delivery = DraftDelivery(ended)
+                // `.idle`: what `answer` returns when another pairing began during the send.
+                let isSamePairing = ended != .idle && pairedLife?.generation == paired.generation
                 await Self.removeChatNotifications(named: [pushId])
-                switch delivery {
+                guard isSamePairing else {
+                    await postWithoutChat(
+                        ChatMessageNotification.endedElsewhere(ended, typed: trimmed, isPaired: pairedLife != nil),
+                        pushId: pushId)
+                    return
+                }
+                switch DraftDelivery(ended) {
                 case .sent:
                     await postChatActionResult(
                         pushId: pushId, chatRef: chatRef, title: "Sent", subtitle: chatName,
@@ -203,6 +219,10 @@ extension LifeStore {
                         body: "\(why)\nYou wrote: “\(trimmed)”", passive: false, category: "", userInfo: userInfo)
                 }
             } catch {
+                guard pairedLife?.generation == paired.generation else {
+                    await sayRefused(actionID, typed: trimmed, pushId: pushId)
+                    return
+                }
                 let why = MCPError.of(error).reason
                 await postChatActionResult(
                     pushId: pushId, chatRef: chatRef, title: "Not sent", subtitle: chatName,
@@ -243,21 +263,45 @@ extension LifeStore {
                     body: "No notifications or reply drafts until then.", passive: true,
                     category: IncidentNotifier.mutedChatResultCategoryID, userInfo: userInfo)
             } catch {
-                // Mute write failed; keep existing banner.
+                await postChatActionResult(
+                    pushId: pushId, chatRef: chatRef, title: "Couldn’t mute", subtitle: chatName,
+                    body: "Open Life to try again.", passive: false, category: "", userInfo: userInfo)
             }
 
         case ChatMessageNotification.unmuteActionID:
             let change = ChatMarksChange(.chats([.init(chatRef)]), mutedUntil: .clear)
             do {
                 _ = try await api.changeLocalChatState(change)
+                center.removeDeliveredNotifications(
+                    withIdentifiers: [ChatMessageNotification.resultIdentifier(for: pushId)])
             } catch {
-                // Best-effort unmute.
+                await postChatActionResult(
+                    pushId: pushId, chatRef: chatRef, title: "Couldn’t unmute", subtitle: chatName,
+                    body: "Open Life to try again.", passive: false, category: "", userInfo: userInfo)
             }
-            center.removeDeliveredNotifications(withIdentifiers: [ChatMessageNotification.resultIdentifier(for: pushId)]
-            )
 
         default:
             break
+        }
+    }
+
+    private func sayRefused(_ actionID: String, typed: String?, pushId: String) async {
+        await postWithoutChat(
+            ChatMessageNotification.refused(actionID, typed: typed, isPaired: pairedLife != nil), pushId: pushId)
+    }
+
+    /// Names no chat and carries no pairing, so a tap opens Life alone: that chat's address may be another's here.
+    private func postWithoutChat(_ words: (title: String, body: String)?, pushId: String) async {
+        guard let words else { return }
+        let content = UNMutableNotificationContent()
+        (content.title, content.body) = words
+        content.sound = .default
+        do {
+            try await UNUserNotificationCenter.current().add(
+                UNNotificationRequest(
+                    identifier: ChatMessageNotification.resultIdentifier(for: pushId), content: content, trigger: nil))
+        } catch {
+            // Best-effort, as every result.
         }
     }
 

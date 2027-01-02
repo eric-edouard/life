@@ -1,9 +1,9 @@
 package com.ericedouard.life.share
 
 import androidx.compose.foundation.text.input.TextFieldState
-import com.ericedouard.life.LifePairing
-import com.ericedouard.life.PairLink
-import com.ericedouard.life.Pairing
+import com.ericedouard.life.maclink.LifePairing
+import com.ericedouard.life.maclink.PairLink
+import com.ericedouard.life.maclink.Pairing
 import com.ericedouard.life.answers.AnswerRecords
 import com.ericedouard.life.answers.MemoryRecords
 import com.ericedouard.life.files.FileAbout

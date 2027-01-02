@@ -22,6 +22,9 @@ import java.time.Instant
 /** Its draft goes to someone Life only guesses: the guess is asked beside it. */
 val RequestForOwner.isRecipientGuessed: Boolean get() = confirm.isNotEmpty()
 
+/** Why Send waits while Life only guesses who it goes to. His answer on who it is sends nothing: Send needs its own tap after. */
+const val CHECK_WHO_FIRST = "Life isn’t sure who this goes to. Check who it is, then send."
+
 /** While its draft is redone, Send waits (Life refuses it too). */
 val RequestForOwner.isRedoing: Boolean get() = revision?.state == RequestForOwner.Revision.State.REDOING
 
@@ -112,7 +115,7 @@ fun RequestForOwner.whyNotSend(
     if (canSend(drawn, failedReviewFileIDs, loadedReviewFileIDs)) return null
     if (draft?.sendBlocked != null) return null
     if (isRedoing) return "Life is changing it. Send waits for the new words."
-    if (isRecipientGuessed) return "Life isn’t sure who this goes to. Say who on your computer, then send."
+    if (isRecipientGuessed) return CHECK_WHO_FIRST
     options.firstOrNull { it.outgoing && requiresProofReview(it) }?.let { sendOption ->
         unavailableProofReason(sendOption.id, failedReviewFileIDs)?.let { return it }
         if (loadedReviewFileIDs == null || isProofBlocked(sendOption, failedReviewFileIDs, loadedReviewFileIDs)) {

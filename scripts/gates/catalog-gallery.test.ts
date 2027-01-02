@@ -16,6 +16,7 @@ const read = (file: string, from = directory) =>
 const catalogs = [
   "Catalog/Catalog.swift",
   "Catalog/CatalogAdditionalSamples.swift",
+  "Catalog/CatalogAnswerAndAskSamples.swift",
   "Catalog/CatalogMessagingSamples.swift",
 ].map((file) => read(file));
 const entries = catalogs.flatMap((source) => [

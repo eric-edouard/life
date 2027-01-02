@@ -3,6 +3,7 @@ package com.ericedouard.life.answers
 import com.ericedouard.life.cards.DRAWN_DRAFT_FIELDS
 import com.ericedouard.life.cards.CardLine
 import com.ericedouard.life.cards.SendBlock
+import com.ericedouard.life.cards.automationToAllow
 import com.ericedouard.life.cards.buttonLabel
 import com.ericedouard.life.cards.sendBlock
 import com.ericedouard.life.cards.deliveryOf
@@ -29,7 +30,6 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import org.junit.Test
 
 /** The one door his answers leave by: what it refuses, what it keeps, and what it never does twice. */
@@ -628,6 +628,36 @@ class AnswersTest {
         assertNull(address(card, unsure = mapOf(card.ref to UnsureSend(card.cardVersion, false))))
     }
 
+    /** A draft macOS refused to send names the app to allow, by Life's own word alone: never from the reason's words, for an app this
+     * version doesn't know, or while the same Send is not there to try again (the iPhone's cases). */
+    @Test fun aDraftMacOSRefusedNamesTheAppToAllow() {
+        fun draft(target: String? = "messages", canRetry: Boolean = true) = card(
+            options,
+            """"draft":{"to":"Kit","channel":"imessage","text":"Hi"},"notSent":{"at":"2027-01-02T09:00:00Z",
+            "canRetry":$canRetry,"reason":"Life isn’t allowed to use Messages (-1743)","wrote":null,"automationTarget":${target?.let { "\"$it\"" }}}""",
+        )
+        val card = draft()
+        val send = card.answer(card.option("send"))!!
+        fun target(card: RequestForOwner, state: ActionState? = null, given: AnswerRequest? = null, unsure: Map<String, UnsureSend> = emptyMap()) =
+            card.automationToAllow(state, given, unsure)
+        assertEquals(AnswerResult.AutomationTarget.MESSAGES, target(card))
+        assertEquals(AnswerResult.AutomationTarget.MAIL, target(draft("mail")))
+        assertEquals("Try again", card.buttonLabel(card.option("send"), null, null))
+        assertNull("the same words, no app", target(draft(null)))
+        assertNull("an app this version has no words for", target(draft("calendar")))
+        assertNull("past its deadline", target(draft(canRetry = false)))
+
+        val refused = ActionFailure("Not sent", isRetryAllowed = true, automationTarget = AnswerResult.AutomationTarget.MAIL)
+        assertEquals(AnswerResult.AutomationTarget.MAIL, target(card, ActionState.Failed(refused), send))
+        assertNull("the newest failure is another", target(card, ActionState.Failed(refused.copy(automationTarget = null)), send))
+        assertNull("another answer failed", target(card, ActionState.Failed(refused), card.answer(card.option("wait"))))
+        assertNull(target(card, ActionState.Failed(refused.copy(isRetryAllowed = false)), send))
+        assertNull(target(card, ActionState.Running(), send))
+        assertNull(target(card, succeeded(decoded(sent)), send))
+        assertNull(target(card, ActionState.Failed(refused.copy(mayHaveHappened = true)), send))
+        assertNull(target(card, unsure = mapOf(card.ref to UnsureSend(card.cardVersion, false))))
+    }
+
     @Test fun aSendStoppedByAMessageSaysWhoAndGoesAnywayOnTheCardThatShowsIt() {
         val card = drafted()
         val send = card.answer(card.option("send"))!!
@@ -769,22 +799,22 @@ class AnswersTest {
         val called = CardAnswer("dec_call", "v1", "called", "I called", "Call the bike shop", null)
         val other = called.copy(option = null, label = "Something else")
         store.openAnswer(called)
-        store.field(called.target).setTextAndPlaceCursorAtEnd("Left a voicemail")
+        store.setAnswerWords(called.target, "Left a voicemail")
         store.closeAnswer()
         store.openAnswer(other)
-        assertEquals("", store.field(other.target).text.toString())
-        store.field(other.target).setTextAndPlaceCursorAtEnd("Friday")
+        assertEquals("", store.answerWords(other.target))
+        store.setAnswerWords(other.target, "Friday")
         store.cardVersionChanged(called.ref, "v2")
         assertNull(store.answer)
         val revised = other.copy(cardVersion = "v2")
         store.openAnswer(revised)
-        assertEquals("", store.field(revised.target).text.toString())
-        assertEquals("", store.field(other.copy(ref = "dec_other").target).text.toString())
+        assertEquals("", store.answerWords(revised.target))
+        assertEquals("", store.answerWords(other.copy(ref = "dec_other").target))
         store.openAnswer(other)
-        assertEquals("Friday", store.field(other.target).text.toString())
+        assertEquals("Friday", store.answerWords(other.target))
         store.closeAnswer(sent = true)
-        assertEquals("", store.field(other.target).text.toString())
-        assertEquals("Left a voicemail", store.field(called.target).text.toString())
+        assertEquals("", store.answerWords(other.target))
+        assertEquals("Left a voicemail", store.answerWords(called.target))
 
         // 5. "Something else" eligibility: true on agent question with no draft; false on excluded kinds.
         val agentQ = card("""[{"id":"called","label":"I called","takes":"note"}]""")

@@ -54,6 +54,7 @@ import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.answers.isAboutWho
 import com.ericedouard.life.blocks.AnswerPart
 import com.ericedouard.life.blocks.AnswerParts
+import com.ericedouard.life.cards.CardPage
 import com.ericedouard.life.cards.CardRowMenu
 import com.ericedouard.life.cards.RequestCard
 import com.ericedouard.life.cards.RequestMediaPagerPage
@@ -63,18 +64,19 @@ import com.ericedouard.life.cards.copyCardTitle
 import com.ericedouard.life.cards.hisClock
 import com.ericedouard.life.cards.holdsStill
 import com.ericedouard.life.cards.notSentLine
-import com.ericedouard.life.messaging.AsideLine
+import com.ericedouard.life.cards.AsideLine
 import com.ericedouard.life.messaging.ClippedWords
-import com.ericedouard.life.messaging.heldSendOf
-import com.ericedouard.life.messaging.openRecovery
+import com.ericedouard.life.heldSendLineOf
 import com.ericedouard.life.messaging.ownInPlaceOf
 import com.ericedouard.life.messaging.replacing
 import com.ericedouard.life.screen.ComputerScreenPage
+import com.ericedouard.life.settings.ComputerStepSheet
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPath
-import com.ericedouard.life.settings.openSettings
+import com.ericedouard.life.settings.phone.AUTOMATION_STEP
 import com.ericedouard.life.settings.privacy.GoogleSignIn
 import com.ericedouard.life.ui.Brand
+import com.ericedouard.life.ui.ThreadRequestVerbPill
 import com.ericedouard.life.ui.Motion
 import com.ericedouard.life.ui.NetworkMarkIcon
 import com.ericedouard.life.ui.Pill
@@ -99,31 +101,6 @@ internal fun ThreadRequestGroupHeader(header: ThreadRequestVolume.Header) {
         style = small(Brand.current.muted),
         modifier = Modifier.padding(bottom = 4.dp),
     )
-}
-
-/** Action verb pill drawn inside a collapsed or non-inline thread request row (`2026-12-25-thread-requests-vs-inline`, Variant A). */
-@Composable
-internal fun ThreadRequestVerbPill(
-    verb: ThreadRequestPresentation.Verb,
-    isPrimary: Boolean = false,
-) {
-    val brand = Brand.current
-    val fill = if (isPrimary) brand.ink else brand.tint
-    val textColor = if (isPrimary) brand.page else brand.ink
-    Box(
-        modifier = Modifier
-            .defaultMinSize(minWidth = 64.dp, minHeight = 32.dp)
-            .clip(CircleShape)
-            .background(fill)
-            .padding(horizontal = 14.dp, vertical = 6.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        BasicText(
-            text = verb.label,
-            style = small(textColor),
-            maxLines = 1,
-        )
-    }
 }
 
 /** Seen, but neither tapped nor read aloud. */
@@ -372,9 +349,10 @@ internal fun GroupedThreadRequestRow(
                     isFaded = replacing != null,
                     replacing = replacing,
                     own = app.ownInPlaceOf(ask.ref),
-                    held = app.heldSendOf(card),
-                    onRecover = app::openRecovery,
+                    onCheckWho = { app.pages.open(CardPage(it)) },
+                    heldSendLine = app.heldSendLineOf(card),
                     googleSignIn = { address, close -> GoogleSignIn(app, address, isForDraft = true, close = close) },
+                    allowAutomation = { target, close -> ComputerStepSheet(app, AUTOMATION_STEP, automationTarget = target, close = close) },
                     openRequest = shortCall?.let { { app.pages.open(app.cardPage(ask.ref)) } },
                 )
                 if (onDismiss != null && !showsCompactHeader && !isBusy && replacing == null) {

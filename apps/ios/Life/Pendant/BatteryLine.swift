@@ -49,7 +49,10 @@ struct BatteryLine: View {
             BatteryGlyph(
                 percent: battery.percent,
                 tone: battery.isLow ? Palette.flag : battery.isCharging ? Palette.ok : Palette.fg,
-                charging: battery.isCharging, isCurrent: battery.isCurrent)
+                charging: battery.isCharging, isCurrent: battery.isCurrent,
+                trackColor: Palette.tint, dimColor: Palette.faint.opacity(Metrics.Opacity.dim),
+                boltColor: Palette.fg, boltShadowColor: Palette.bg,
+                terminalSpacing: Metrics.Spacing.xs / 4)
             Text(words).font(.line).foregroundStyle(battery.isLow ? Palette.flag : Palette.muted).monospacedDigit()
                 .contentTransition(.numericText())
         }

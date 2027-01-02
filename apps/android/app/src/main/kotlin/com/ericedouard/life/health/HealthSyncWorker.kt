@@ -13,7 +13,6 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.ericedouard.life.Store
-import com.ericedouard.life.settings.phone.PhoneReport
 import java.util.concurrent.TimeUnit
 
 /** Hourly read-only Health Connect sync worker (C149). Stops cleanly when unpaired, opted out, or revoked. */
@@ -35,14 +34,11 @@ class HealthSyncWorker(
             HealthSync.Outcome.Failed -> Result.retry()
         }
         val elapsedMs = (SystemClock.elapsedRealtime() - startedAtMs).coerceAtLeast(0L)
-        store.reportProgress(
-            PhoneReport.workerRun(
-                worker = "health_sync",
-                outcome = if (result is Result.Success) "ok" else "retry",
-                attempt = runAttemptCount + 1,
-                durationMs = elapsedMs,
-                phoneBuild = store.phoneBuild,
-            ),
+        store.reportWorkerRun(
+            worker = "health_sync",
+            outcome = if (result is Result.Success) "ok" else "retry",
+            attempt = runAttemptCount + 1,
+            durationMs = elapsedMs,
         )
         return result
     }
