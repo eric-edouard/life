@@ -82,6 +82,7 @@ import com.ericedouard.life.answers.draftChangedLine
 import com.ericedouard.life.answers.effect
 import com.ericedouard.life.answers.isAboutWho
 import com.ericedouard.life.answers.isHandOver
+import com.ericedouard.life.answers.isMissingCalendar
 import com.ericedouard.life.answers.isPayment
 import com.ericedouard.life.answers.isProofBlocked
 import com.ericedouard.life.answers.isRecipientGuessed
@@ -149,6 +150,7 @@ fun RequestCard(
     onOpenMedia: ((List<RequestMediaItem>, Int) -> Unit)? = null,
     adminRuns: AdminRuns? = null,
     onOpenEncryption: (() -> Unit)? = null,
+    onChooseCalendar: (() -> Unit)? = null,
     onOpenComputerScreen: ((ComputerScreenLaunch) -> Unit)? = null,
     onLocalActivityChanged: ((Boolean) -> Unit)? = null,
     onSignInNetwork: ((String) -> Unit)? = null,
@@ -953,8 +955,18 @@ fun RequestCard(
             }
             }
         }
+        // Under everything else, so nothing moves once the calendar is chosen and it goes.
+        if (card.isMissingCalendar && onChooseCalendar != null && ask.isAnswerable && !isOutOfReach) {
+            Pill(CHOOSE_CALENDAR, primary = card.primaryOption(failedReviewFileIDs, activeLoadedReviewIDs) == null, Modifier.fillMaxWidth().keepsRoomOnly(isAnswering)) {
+                draftEdits?.choosesCalendar(card.ref, card.cardVersion)
+                onChooseCalendar()
+            }
+        }
     }
 }
+
+/** An event card's button while no calendar is set for it. */
+internal const val CHOOSE_CALENDAR = "Choose calendar"
 
 /** A round key beside a draft: his pencil, or the sparkle that asks Life. */
 @Composable

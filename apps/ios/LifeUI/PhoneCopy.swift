@@ -122,6 +122,8 @@ nonisolated public enum PhoneCopy {
     public static let showSignInPIN: String = "Show PIN"
     /// A sign-in fix card's pill: reconnect that network from this phone.
     public static func signInHere(_ device: String) -> String { "Sign in on this \(device)" }
+    /// An event card's pill while no calendar is set for it.
+    public static let chooseCalendar: String = "Choose calendar"
     public static let runFromPhone = "Run this from Life on your phone."
     /// Continue a multi-step flow.
     public static let continueAction: String = "Continue"

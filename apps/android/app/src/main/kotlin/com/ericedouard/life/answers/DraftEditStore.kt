@@ -84,8 +84,20 @@ class DraftEditStore(
         answer = null
     }
     fun cardVersionChanged(ref: String, version: String?) {
-        val open = answer ?: return
-        if (open.ref == ref && (version == null || open.cardVersion != version)) closeAnswer()
+        answer?.let { if (it.ref == ref && (version == null || it.cardVersion != version)) closeAnswer() }
+        val left = calendarSteps[ref] ?: return
+        if (version == null || version == left) return
+        calendarSteps.remove(ref)
+        val old = "answer:$ref:${left.length}:$left:"
+        fields.keys.filter { it.startsWith(old) }.forEach { key ->
+            fields.remove(key)?.let { fields["answer:$ref:${version.length}:$version:" + key.removePrefix(old)] = it }
+        }
+    }
+
+    /** The version of each card he left to choose its calendar: his words for it follow to the next one. */
+    private val calendarSteps = mutableMapOf<String, String>()
+    fun choosesCalendar(ref: String, version: String?) {
+        if (version != null) calendarSteps[ref] = version
     }
 
     private class Active(

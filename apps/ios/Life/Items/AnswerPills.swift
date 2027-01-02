@@ -100,13 +100,15 @@ struct AnswerPills: View {
                     .heldOutOfSight(busy != nil || confirmed != nil)
             }
             if !oneRow, let recommendedAnswer {
-                pillWithCaption(recommendedAnswer, recommendedKind, isPrimarySlot: true)
+                // A press begun on one answer never ends on the one that takes its place.
+                pillWithCaption(recommendedAnswer, recommendedKind, isPrimarySlot: true).id(recommendedAnswer.id)
             }
             if oneRow {
                 HStack(alignment: .top, spacing: Metrics.Spacing.s) {
                     ForEach(rest, id: \.id) { pillWithCaption($0, .quiet, isPrimarySlot: false) }
                     if let recommendedAnswer {
                         pillWithCaption(recommendedAnswer, recommendedKind, isPrimarySlot: false)
+                            .id(recommendedAnswer.id)
                     }
                 }
             } else {

@@ -193,6 +193,8 @@ public final class ThreadRequests {
     /// What he had begun asking Life to change, by card: back when he asks again.
     private var heldChanges: [String: String] = [:]
     private var heldAnswers: [String: String] = [:]
+    /// The version of each card he left to choose its calendar: his words for it follow to the next one.
+    private var calendarSteps: [String: String] = [:]
     /// What he wrote in a draft that went meanwhile, by chat: shown over its composer to copy, never put in it.
     public private(set) var strandedEdits: [ChatPageTarget: String] = [:]
 
@@ -298,11 +300,22 @@ public final class ThreadRequests {
 
     /// A card's version changed or it is no longer answerable: an open card-answer bar closes and sets its words aside.
     public func cardVersionChanged(_ ref: String, cardVersion: String?) {
-        guard let open = draftEdits[ref], open.edit.isAnsweringCard else { return }
-        if cardVersion == nil || open.edit.cardVersion != cardVersion {
+        if let open = draftEdits[ref], open.edit.isAnsweringCard,
+            cardVersion == nil || open.edit.cardVersion != cardVersion
+        {
             setAsideDraftEdit(ref)
         }
+        guard let cardVersion, let left = calendarSteps[ref], left != cardVersion else { return }
+        calendarSteps[ref] = nil
+        let (prefix, old) = ("\(ref):answer:", ":\(left.utf8.count):\(left)")
+        for (key, words) in heldAnswers where key.hasPrefix(prefix) && key.hasSuffix(old) {
+            heldAnswers[key] = nil
+            heldAnswers[String(key.dropLast(old.count)) + ":\(cardVersion.utf8.count):\(cardVersion)"] = words
+        }
     }
+
+    /// He leaves card `ref` to choose its calendar, which changes its version: what he wrote for it is still his answer.
+    public func choosesCalendar(_ ref: String, cardVersion: String?) { calendarSteps[ref] = cardVersion }
 
     /// A refusal leaves the exact submitted text editable. A later receipt cannot clear a different answer.
     @discardableResult
@@ -441,6 +454,7 @@ public final class ThreadRequests {
         inFlightQueuedRefs.removeAll()
         (naming, namingWords, namedVoices, draftEdits, sentChange, shownRows) = (nil, "", [], [:], nil, [])
         (savedEdits, keptEdits, heldChanges, heldAnswers, asked) = ([:], [:], [:], [:], nil)
+        calendarSteps = [:]
         strandedEdits = [:]
     }
 

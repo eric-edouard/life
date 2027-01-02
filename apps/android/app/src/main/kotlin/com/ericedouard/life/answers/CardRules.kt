@@ -373,6 +373,10 @@ private fun closureEffect(closure: Closure, isNoReply: Boolean, isDebt: Boolean)
 fun RequestForOwner.laterEffect(now: Instant, clock: HisClock): String? =
     (options.firstOrNull { it.isPutOff }?.askAgainAt ?: askAgainAt)?.let { clock.back(it, now) }
 
+/** An event to add with no calendar to go in: only Life's typed word for it, never the event's line. */
+val RequestForOwner.isMissingCalendar: Boolean
+    get() = options.any { it.adds } && needs.any { it.kind == Need.Kind.EVENT && it.missingCalendar == true }
+
 /** One muted line on what a tap leads to. */
 val RequestForOwner.needsFoot: String?
     get() = when {
