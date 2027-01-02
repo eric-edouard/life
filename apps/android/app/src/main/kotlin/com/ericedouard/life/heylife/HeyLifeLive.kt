@@ -91,6 +91,7 @@ class HeyLifeLiveCoordinator(
     private var recordingWaitJob: Job? = null
     private var capJob: Job? = null
     private var liveJob: Job? = null
+    private var warmRequestEndJob: Job? = null
     private data class SpeculativeOutcome(
         val snap: HeyLifeAudioWindow,
         val verdict: HeyLifeVerified? = null,
@@ -259,6 +260,7 @@ class HeyLifeLiveCoordinator(
             speechStartMs = current.wakeStartMs,
             wroteAtMs = throughMs,
             isClosed = current.isClosed,
+            byTap = true,
             isPartlyUnconfirmed = false,
         )
         verifyJob = scope.launch {
@@ -699,6 +701,21 @@ class HeyLifeLiveCoordinator(
             candidate?.job?.cancel()
             return
         }
+        warmRequestEndJob?.cancel()
+        warmRequestEndJob = null
+        val previewWords = session.state?.words?.trim()?.takeIf { it.isNotEmpty() }
+        val pTo = previewToMs
+        if (!isContinuation && !closed && previewWords != null && throughMs != null && pTo != null && pTo >= throughMs) {
+            warmRequestEndJob = scope.launch {
+                try {
+                    fetchRequestEnd(listOf(previewWords))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    // Best-effort cache warm only.
+                }
+            }
+        }
         verifyJob?.cancel()
         verifyJob = scope.launch {
             if (isDictating()) {
@@ -862,6 +879,7 @@ class HeyLifeLiveCoordinator(
         silenceJob?.cancel(); silenceJob = null
         capJob?.cancel(); capJob = null
         liveJob?.cancel(); liveJob = null
+        warmRequestEndJob?.cancel(); warmRequestEndJob = null
         verifyJob?.cancel(); verifyJob = null
         requestEndJob?.cancel(); requestEndJob = null
     }

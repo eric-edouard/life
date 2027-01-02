@@ -3705,4 +3705,74 @@ describe("hey-life-send-tap: his tap sends a wake's live words once", () => {
       heyLife.mockRestore();
     }
   });
+
+  test("explicit manual Send tap (byTap: true) and already-closed wakes (closed: true) skip readHeyLifeRequestEnd while auto-sends still screen", async () => {
+    const d = agentServiceOf();
+    const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
+    const heyLife = spyOn(push, "notifyLiveActivity").mockResolvedValue(true);
+    const screen = spyOn(
+      heyLifeRequestEndModule,
+      "readHeyLifeRequestEnd"
+    ).mockResolvedValue({ intent: "no_request", last: null });
+    try {
+      const base = Date.now() - 45_000;
+      const at = (s: number) => new Date(base + s * 1000).toISOString();
+      // 1) Explicit manual Send tap (`byTap: true`) skips screening and runs directly.
+      const tappedPending = askLife(
+        d.s.agentService,
+        {
+          byTap: true,
+          key: "manual-send-tap-key",
+          speechStart: at(0),
+          wakeStart: at(0),
+          words: "Hey Life check my calendar",
+          wroteAt: at(3),
+        },
+        () => undefined
+      );
+      const tapRef = await d.toldMain(1);
+      d.s.fake.hear(tapRef, { kind: "words", text: "Checked." });
+      d.s.fake.exit(tapRef, true);
+      expect((await tappedPending).kind).toBe("reply");
+      expect(screen).not.toHaveBeenCalled();
+
+      // 2) Already-closed wake (`closed: true`) skips redundant screening too.
+      const closedPending = askLife(
+        d.s.agentService,
+        {
+          closed: true,
+          key: "closed-wake-key",
+          speechStart: at(10),
+          wakeStart: at(10),
+          words: "Hey Life remind me at noon",
+          wroteAt: at(13),
+        },
+        () => undefined
+      );
+      const closedRef = await d.toldMain(2);
+      d.s.fake.hear(closedRef, { kind: "words", text: "Reminded." });
+      d.s.fake.exit(closedRef, true);
+      expect((await closedPending).kind).toBe("reply");
+      expect(screen).not.toHaveBeenCalled();
+
+      // 3) Unclosed auto-send without byTap STILL runs readHeyLifeRequestEnd and respects dismissal.
+      const autoRes = await askLife(
+        d.s.agentService,
+        {
+          key: "auto-send-screened-key",
+          speechStart: at(20),
+          wakeStart: at(20),
+          words: "Hey Life random background talk",
+          wroteAt: at(23),
+        },
+        () => undefined
+      );
+      expect(autoRes).toMatchObject({ code: "wake_dismissed", kind: "error" });
+      expect(screen).toHaveBeenCalledTimes(1);
+    } finally {
+      screen.mockRestore();
+      pushes.mockRestore();
+      heyLife.mockRestore();
+    }
+  });
 });

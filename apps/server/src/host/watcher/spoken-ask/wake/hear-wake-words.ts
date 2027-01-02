@@ -202,7 +202,7 @@ export const speechIn = (store: Store, conversation: string, from: string) => {
     return "complete";
   }
   if (isSettledAfter(store, { conversation, jobId: last.jobId })) {
-    return "complete";
+    return wakeRangeOf(store, last.jobId) !== null ? "accelerated" : "complete";
   }
   return isAcceleratedCut(store, last.jobId) ? "accelerated" : "open";
 };
@@ -662,8 +662,14 @@ export const hear = async (
     return tail ? [tail] : [];
   });
   let retryAt: number | undefined;
-  const accelerated = speechIn(store, conversation, from) === "accelerated";
   const last = turns.at(-1);
+  const lastJobId = last ? parseTurnRef(last.ref)?.jobId : undefined;
+  const accelerated =
+    last !== undefined &&
+    last.who !== "other" &&
+    lastJobId !== undefined &&
+    !isSettledAfter(store, { conversation, jobId: lastJobId }) &&
+    isAcceleratedCut(store, lastJobId);
   const holdUntil = (deadline: number) => {
     retryAt = Math.min(retryAt ?? deadline, deadline);
   };

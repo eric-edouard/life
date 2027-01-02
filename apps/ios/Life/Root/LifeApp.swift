@@ -578,10 +578,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                     }
                 },
                 verifiedWords: {
-                    await words.verifiedWords(ask: $0, through: $1, within: $2, onSkip: $3, verify: $4)
+                    await words.verifiedWords(ask: $0, through: $1, speechEnd: $2, within: $3, onSkip: $4, verify: $5)
                 },
                 speculativeVerifiedWords: {
-                    await words.speculativeVerifiedWords(ask: $0, through: $1, within: $2, onSkip: $3, verify: $4)
+                    await words.speculativeVerifiedWords(
+                        ask: $0, through: $1, speechEnd: $2, within: $3, onSkip: $4, verify: $5)
                 },
                 verdict: { await Self.voiceCheck(sync, $0, from: $1, to: $2, isContinuation: $3) },
                 heardLevel: { thread.heardLevel($0, at: $1) },

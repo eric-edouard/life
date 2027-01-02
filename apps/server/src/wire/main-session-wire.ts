@@ -827,6 +827,8 @@ export const MainSessionAskFields = z
   .object({
     /** Only with `stop: true` and `wakeStart`: why the wake was cancelled (`spoken_cancelled` surfaces a calm thread note). */
     cancelReason: z.literal("spoken_cancelled").optional(),
+    /** Only with a "Hey Life" wake's words: he explicitly tapped Send on the preview, so no intent screening is needed. */
+    byTap: z.literal(true).optional(),
     catalog: z.number().int().min(1).optional(),
     /** Only with a "Hey Life" wake's words: his request ended for good because he turned to something else, so its message card waits for his Send. */
     closed: z.literal(true).optional(),
@@ -955,6 +957,12 @@ export const MainSessionAsk = MainSessionAskFields.refine(
   .refine((a) => a.speechStart === undefined || a.wakeStart !== undefined, {
     message: "`speechStart` goes only with `wakeStart`",
   })
+  .refine(
+    (a) =>
+      a.byTap === undefined ||
+      (a.wakeStart !== undefined && a.words !== undefined),
+    { message: "`byTap` goes only with `wakeStart` and `words`" }
+  )
   .refine(
     (a) =>
       a.closed === undefined ||

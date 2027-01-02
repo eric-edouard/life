@@ -161,6 +161,7 @@ class HeyLifeLiveTest {
                         assertEquals("Hey Life, water the ferns", payload.text)
                         assertEquals(1_000L, payload.wakeStartMs)
                         assertEquals(1_600L, payload.wroteAtMs)
+                        assertTrue("manual Send tap sets byTap", payload.byTap)
                         if (action == "refused") {
                             // The same page read again never ends what he just sent.
                             coord.onThreadEntries(listOf(refused), "p1")
@@ -923,6 +924,7 @@ class HeyLifeLiveTest {
             delay(80L)
             assertEquals("must adopt speculative result without a second server call", 1, calls)
             assertEquals(listOf("Check the weather"), sent.map { it.text })
+            assertEquals("auto-send must keep byTap=false", listOf(false), sent.map { it.byTap })
 
             // 2. Resumed speech cancels speculative verify with zero premature sends.
             var resumeCalls = 0

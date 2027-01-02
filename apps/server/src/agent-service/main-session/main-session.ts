@@ -1438,6 +1438,8 @@ export function askLife(
     stored === undefined &&
     ask.wakeStart !== undefined &&
     ask.spoken === undefined &&
+    ask.byTap !== true &&
+    ask.closed !== true &&
     ask.words !== undefined &&
     ask.words !== "" &&
     followUpStartOf({

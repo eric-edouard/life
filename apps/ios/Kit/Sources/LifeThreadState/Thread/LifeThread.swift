@@ -60,6 +60,8 @@ public struct ThreadEntry: Identifiable, Equatable, Sendable, Codable {
     public var wakeStart: Date?
     /// Actual captured audio start of a tapped or verified "Hey Life" send (may precede `wakeStart` by pre-roll).
     public var speechStart: Date?
+    /// He explicitly tapped Send on the "Hey Life" preview, so Life skips intent screening.
+    public var byTap: Bool?
     /// That request ended for good because he turned to something else: Life leaves its message card for his Send.
     public var closed: Bool?
     /// Some kept words after his confirmed "Hey Life" greeting were not in a turn confirmed as his voice: Life leaves its message card for his Send.
@@ -1867,7 +1869,8 @@ public final class LifeThread {
     @discardableResult public func ask(
         _ text: String, files: [ThreadFile] = [], screen: MainSessionScreen, tap: Bool = false,
         input: MainSessionRequest.Input? = nil, matter: String? = nil, about: ThreadWireEntry.About? = nil,
-        continues: Int? = nil, wakeStart: Date? = nil, speechStart: Date? = nil, closed: Bool = false,
+        continues: Int? = nil, wakeStart: Date? = nil, speechStart: Date? = nil, byTap: Bool = false,
+        closed: Bool = false,
         isPartlyUnconfirmed: Bool = false,
         at: Date? = nil, key: String? = nil, tapped: ThreadNotification.TappedAnswer? = nil
     ) -> UUID? {
@@ -1879,7 +1882,7 @@ public final class LifeThread {
             files: files.isEmpty ? nil : files,
             key: key ?? UUID().uuidString, phase: .sending, tap: tap ? true : nil,
             input: wakeStart == nil && !tap ? input : nil, matter: matter, continues: continues,
-            wakeStart: wakeStart, speechStart: speechStart, closed: closed ? true : nil,
+            wakeStart: wakeStart, speechStart: speechStart, byTap: byTap ? true : nil, closed: closed ? true : nil,
             isPartlyUnconfirmed: isPartlyUnconfirmed ? true : nil, screen: screen, about: about,
             answersQuestionsOf: answered, tapped: tapped)
         promptSuggestion = nil
@@ -1913,7 +1916,7 @@ public final class LifeThread {
         guard let bounds = heyLife.sent(ask: shown.id, words: preview.words, localKey: key) else { return nil }
         return ask(
             preview.words, screen: screen(ofSpokenAsk: shown.id), wakeStart: bounds.wakeStart,
-            speechStart: min(bounds.start, bounds.wakeStart), closed: heyLife.isClosed(ask: shown.id),
+            speechStart: min(bounds.start, bounds.wakeStart), byTap: true, closed: heyLife.isClosed(ask: shown.id),
             at: bounds.end,
             key: key)
     }
@@ -2685,7 +2688,7 @@ public final class LifeThread {
                         e.words, files: e.files ?? [], screen: e.screen ?? screen, tap: e.tap == true,
                         input: e.input, wroteAt: e.at,
                         phoneChanges: sent, matter: e.matter, continues: e.continues, wakeStart: e.wakeStart,
-                        speechStart: e.speechStart, closed: e.closed == true,
+                        speechStart: e.speechStart, byTap: e.byTap == true, closed: e.closed == true,
                         isPartlyUnconfirmed: e.isPartlyUnconfirmed == true,
                         fromNotification: e.isFromNotification),
                 answerKey: e.key

@@ -409,10 +409,11 @@ public final class HeyLifeLiveWords: Sendable {
     /// Read-only snapshot validation shared by `verifiedWords` (which stops listening) and `speculativeVerifiedWords`
     /// (which leaves live capture and hearings intact so resumed speech is never dropped).
     private func verifySnapshot(
-        ask: UUID, through: Date, stopListening: Bool
+        ask: UUID, through: Date, speechEnd: Date? = nil, stopListening: Bool
     ) -> Result<VerifySnapshot, VerifySkip> {
         let quiet = quietGuard.withLock { $0 }
         let throughMs = Int64((through.timeIntervalSince1970 * 1000).rounded())
+        let speechEndMs = speechEnd.map { Int64(($0.timeIntervalSince1970 * 1000).rounded()) }
         return state.withLock { state -> Result<VerifySnapshot, VerifySkip> in
             guard state.isEnabled else { return .failure(.init("disabled")) }
             guard var now = state.listened else { return .failure(.init("no_listened")) }
@@ -428,6 +429,18 @@ public final class HeyLifeLiveWords: Sendable {
                 return .failure(.init("quiet_cut"))
             }
             if !now.isContinuation { packets = Self.contiguousIntoWake(packets, at: now.since) }
+            // Muxing joins packets without silence. A missing word can reverse an instruction.
+            // Ignore single-packet clock jitter, refuse speech losses past 200 ms, and trim trailing-silence gaps past `speechEnd`.
+            if let speechEndMs {
+                switch SpokenAskLiveAudio.trimTrailingSilenceGaps(packets, speechEndMs: speechEndMs) {
+                case .success(let trimmed):
+                    packets = trimmed
+                case .failure(let gapReason):
+                    return .failure(.init(gapReason))
+                }
+            } else if let gapReason = SpokenAskLiveAudio.gapFailureReason(in: packets) {
+                return .failure(.init(gapReason))
+            }
             guard let bounds = SpokenAskLiveAudio.bounds(of: packets) else { return .failure(.init("empty_packets")) }
             let lastReceivedAt = packets.last?.receivedAt ?? .now
             if quiet?.isActiveDictation(lastReceivedAt) == true { return .failure(.init("active_dictation")) }
@@ -435,11 +448,6 @@ public final class HeyLifeLiveWords: Sendable {
             let audioSpan =
                 CaptureInstant(millis: packets[0].startMs)..<CaptureInstant(millis: packets[packets.count - 1].endMs)
             if let quiet, !quiet.quietRanges(audioSpan).isEmpty { return .failure(.init("quiet_range")) }
-            // Muxing joins packets without silence. A missing word can reverse an instruction.
-            // Ignore single-packet clock jitter, and refuse once real losses add up past 200 ms.
-            if let gapReason = SpokenAskLiveAudio.gapFailureReason(in: packets) {
-                return .failure(.init(gapReason))
-            }
             let generation: Int
             if stopListening {
                 state.nextGeneration += 1
@@ -465,11 +473,12 @@ public final class HeyLifeLiveWords: Sendable {
     /// clears `isListening`, bumps `generation`, or cancels live previews, so resumed speech keeps appending packets.
     @preconcurrency
     public func speculativeVerifiedWords(
-        ask: UUID, through: Date = .distantFuture, within: Duration, onSkip: (@Sendable (String) -> Void)? = nil,
+        ask: UUID, through: Date = .distantFuture, speechEnd: Date? = nil, within: Duration,
+        onSkip: (@Sendable (String) -> Void)? = nil,
         verify: @escaping Verify
     ) async -> VerifiedWords? {
         let snapshot: VerifySnapshot
-        switch verifySnapshot(ask: ask, through: through, stopListening: false) {
+        switch verifySnapshot(ask: ask, through: through, speechEnd: speechEnd, stopListening: false) {
         case .success(let value):
             snapshot = value
         case .failure(let skip):
@@ -537,11 +546,12 @@ public final class HeyLifeLiveWords: Sendable {
     /// is neither checked nor a reason to skip; it stays kept for his follow-up.
     @preconcurrency
     public func verifiedWords(
-        ask: UUID, through: Date = .distantFuture, within: Duration, onSkip: (@Sendable (String) -> Void)? = nil,
+        ask: UUID, through: Date = .distantFuture, speechEnd: Date? = nil, within: Duration,
+        onSkip: (@Sendable (String) -> Void)? = nil,
         verify: @escaping Verify
     ) async -> VerifiedWords? {
         let snapshot: VerifySnapshot
-        switch verifySnapshot(ask: ask, through: through, stopListening: true) {
+        switch verifySnapshot(ask: ask, through: through, speechEnd: speechEnd, stopListening: true) {
         case .success(let value):
             snapshot = value
         case .failure(let skip):

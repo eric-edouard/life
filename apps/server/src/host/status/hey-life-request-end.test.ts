@@ -11,6 +11,10 @@ import { failureOf } from "../../models/contract/model-call";
 import { claude } from "../../models/providers/claude";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 import { expectWire } from "../../test-data/connector/wire-fixture";
+import {
+  clearHeyLifeRequestEndCache,
+  readHeyLifeRequestEnd,
+} from "./hey-life-request-end";
 
 const LINES = [
   "Hey Life, tell Ana the table is booked",
@@ -53,7 +57,10 @@ const provider = (ask: (c: ModelCall) => Promise<Answer>) => {
   return asked;
 };
 const says = (text: string) => () => Promise.resolve({ text });
-afterEach(() => asked?.mockRestore());
+afterEach(() => {
+  asked?.mockRestore();
+  clearHeyLifeRequestEndCache();
+});
 
 const runFolders = () => {
   const runs = join(OUT, "runs");
@@ -99,6 +106,7 @@ test("classifies spoken cancellation and accidental no-request wakes cleanly", a
     text: '{"intent":"cancelled","last":null}',
   });
   asked?.mockRestore();
+  clearHeyLifeRequestEndCache();
 
   provider(says('{"intent":"no_request"}'));
   expect(await call(await phone(), { lines: LINES })).toEqual({
@@ -106,6 +114,7 @@ test("classifies spoken cancellation and accidental no-request wakes cleanly", a
     text: '{"intent":"no_request","last":null}',
   });
   asked?.mockRestore();
+  clearHeyLifeRequestEndCache();
 
   // Legacy bare {"last":2} without intent fails open as empty result.
   provider(says('{"last":2}'));
@@ -113,6 +122,78 @@ test("classifies spoken cancellation and accidental no-request wakes cleanly", a
     isError: false,
     text: '{"last":null}',
   });
+});
+
+test("caches definite results line-safely, coalesces in-flight calls, and never caches errors or poisons multi-line indices", async () => {
+  // 1) Multi-line request covering all lines populates single-line punctuation-insensitive intent cache.
+  const model = provider(says('{"intent":"request","last":2}'));
+  const twoLines = ["Hey Life, set a timer", "for five minutes"];
+  expect(await readHeyLifeRequestEnd(twoLines)).toEqual({
+    intent: "request",
+    last: 2,
+  });
+  // Exact repeat hits exact cache -> still 1 provider call.
+  expect(await readHeyLifeRequestEnd(twoLines)).toEqual({
+    intent: "request",
+    last: 2,
+  });
+  // Single-line dispatch with minor punctuation drift hits single-line cache -> still 1 call.
+  expect(
+    await readHeyLifeRequestEnd(["Hey Life set a timer for five minutes."])
+  ).toEqual({
+    intent: "request",
+    last: 1,
+  });
+  expect(model).toHaveBeenCalledTimes(1);
+
+  // 2) Single-line cache NEVER poisons a multi-line caller with the same joined text.
+  clearHeyLifeRequestEndCache();
+  asked?.mockRestore();
+  const multiModel = provider((c) => {
+    const count = (c.input as { lines: unknown[] }).lines.length;
+    return Promise.resolve({
+      text: JSON.stringify({ intent: "request", last: count }),
+    });
+  });
+  expect(
+    await readHeyLifeRequestEnd(["Hey Life check weather tomorrow"])
+  ).toEqual({ intent: "request", last: 1 });
+  expect(
+    await readHeyLifeRequestEnd(["Hey Life check weather", "tomorrow"])
+  ).toEqual({ intent: "request", last: 2 });
+  expect(multiModel).toHaveBeenCalledTimes(2);
+
+  // 3) Concurrent identical calls coalesce into one provider call, and errors are never cached.
+  clearHeyLifeRequestEndCache();
+  asked?.mockRestore();
+  const gate = Promise.withResolvers<Answer>();
+  const coalesceModel = provider(() => gate.promise);
+  const p1 = readHeyLifeRequestEnd(["Hey Life check my flights"]);
+  const p2 = readHeyLifeRequestEnd(["Hey Life, check my flights!"]);
+  gate.resolve({ text: '{"intent":"request","last":1}' });
+  expect(await Promise.all([p1, p2])).toEqual([
+    { intent: "request", last: 1 },
+    { intent: "request", last: 1 },
+  ]);
+  expect(coalesceModel).toHaveBeenCalledTimes(1);
+
+  clearHeyLifeRequestEndCache();
+  asked?.mockRestore();
+  let attempt = 0;
+  const retryModel = provider(() => {
+    attempt += 1;
+    return attempt === 1
+      ? Promise.resolve({ text: "not json" })
+      : Promise.resolve({ text: '{"intent":"request","last":1}' });
+  });
+  expect(await readHeyLifeRequestEnd(["Hey Life check trains"])).toEqual({
+    last: null,
+  });
+  expect(await readHeyLifeRequestEnd(["Hey Life check trains"])).toEqual({
+    intent: "request",
+    last: 1,
+  });
+  expect(retryModel).toHaveBeenCalledTimes(2);
 });
 
 test("the model is shown the numbered lines and nothing else, once, on the instant tier; an instruction in a line stays data", async () => {
