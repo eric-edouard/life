@@ -146,7 +146,42 @@ export const VOICE_SERVER_WRITES = [
   "PUT /recording-choice",
   "PUT /switches",
   "PUT /vocabulary",
-];
+] as const;
+
+/** JSON responses from the voice server's push-notification write routes (`POST /notifications`, `live-activity*`, `push-tokens`). */
+export const PushAnswer = z.object({
+  reason: z.string().optional(),
+  sent: z.boolean().optional(),
+});
+export const StoredAnswer = z.object({ stored: z.boolean() });
+export const ClearedAnswer = z.object({ cleared: z.boolean() });
+
+/** What his Live Activity is told of one ask: by voice, named by a wake's start; typed in the app, by his phone's id. */
+export interface LiveActivityPayload<Around, Phase> {
+  around: Around;
+  ask: { wakeStart: string } | { askedAt: string; id: string };
+  asked?: string;
+  isDeleted?: true;
+  isEnd: boolean;
+  /** Worth Apple's budget: a new step or an outcome, never agents alone or a sign of life. */
+  isNews: boolean;
+  phase: Phase;
+}
+
+/** Body of `PUT /notifications/live-activity-token`. */
+export interface LiveActivityTokenInput {
+  askId?: string;
+  clientId: string;
+  token: string;
+}
+
+/** Body of `DELETE /notifications/push-tokens`. */
+export interface ClearPushTokensInput {
+  all?: boolean;
+  keep?: readonly string[];
+  tokens?: readonly string[];
+}
+
 // Twin of the voice server's `opening` (apps/voice-server/src/app.ts): a `{param}` is one path segment. Copied, since
 // Life reads the voice server only through its contract.
 export const voiceRoutePattern = (route: string) =>

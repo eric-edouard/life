@@ -5,7 +5,6 @@ import { digest } from "../core/hash";
 import type { Write } from "./voice-server-call";
 import { writeVoiceServer } from "./voice-server-call";
 
-const SPECIAL = new Set(["unknown", "media"]);
 const seg = (v?: string) => encodeURIComponent(v ?? "");
 
 /** What the owner's correction carries (the connector's `correct_memory` arguments). */
@@ -42,15 +41,21 @@ export const Fix = z.object({
 });
 type Fix = z.infer<typeof Fix>;
 
+export type SpeakerTarget =
+  | { kind: "person"; personId: string }
+  | { id: string; kind: "new"; name: string }
+  | { kind: "unknown" | "media" };
+
 /**
  * Who a voice is, as the voice server takes it: a person, "unknown" or "media", or a new person. The new person's id is ours and
  * comes from the voice and the name (a v5-shaped UUID, as the voice server wants), so a replay makes nobody twice.
  */
-function speakerTarget(a: Fix) {
+function speakerTarget(a: Fix): SpeakerTarget {
+  if (a.to === "unknown" || a.to === "media") {
+    return { kind: a.to };
+  }
   if (a.to !== undefined && a.to !== "") {
-    return SPECIAL.has(a.to)
-      ? { kind: a.to }
-      : { kind: "person", personId: a.to };
+    return { kind: "person", personId: a.to };
   }
   if (a.newName !== undefined && a.newName !== "") {
     const h = digest("sha1", `${a.jobId}|${a.label}|${a.newName}`, 32);
