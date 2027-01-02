@@ -469,7 +469,26 @@ const withReviewer = (who?: string): string =>
 describe("strict work admits an independent reviewer", () => {
   it("reads strict paths from .work-on-code.json, honouring its exclusions", () => {
     expect(isStrictPath("scripts/doors/merge-pr.ts")).toBe(true);
+    expect(isStrictPath("scripts/doors/merge-pr.test.ts")).toBe(true);
+    expect(isStrictPath("scripts/gates/foo.test.ts")).toBe(true);
     expect(isStrictPath(".github/workflows/portable.yml")).toBe(true);
+    expect(isStrictPath("prompts/ask-qr-page.v3.md")).toBe(true);
+    expect(
+      isStrictPath("apps/server/src/agent-service/wakes/wake-order.ts")
+    ).toBe(true);
+    expect(isStrictPath("apps/server/src/host/http/server.ts")).toBe(true);
+    expect(isStrictPath("apps/server/src/host/connector/tools.ts")).toBe(true);
+    expect(isStrictPath("scripts/release/release.ts")).toBe(true);
+    expect(
+      isStrictPath("apps/server/src/agent-service/wakes/wake-order.test.ts")
+    ).toBe(false);
+    expect(isStrictPath("apps/server/src/host/http/server.test.tsx")).toBe(
+      false
+    );
+    expect(isStrictPath("apps/server/src/host/connector/tools.test.ts")).toBe(
+      false
+    );
+    expect(isStrictPath("prompts/rechecks/ask-qr-page.json")).toBe(false);
     expect(isStrictPath("scripts/release/ota-server.ts")).toBe(false);
     expect(isStrictPath("apps/server/src/core/clip-words.ts")).toBe(false);
   });
