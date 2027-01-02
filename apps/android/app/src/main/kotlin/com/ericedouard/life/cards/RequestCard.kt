@@ -56,6 +56,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.answers.ActionState
 import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.Answers
+import com.ericedouard.life.answers.CHECK_WHO_FIRST
 import com.ericedouard.life.answers.CardWord
 import com.ericedouard.life.answers.DraftAnswers
 import com.ericedouard.life.answers.DraftChange
@@ -173,6 +174,8 @@ fun RequestCard(
     /** His own message is on its way, or went, in the draft's place: what its row says, and his words. */
     replacing: DraftAside? = null,
     own: OwnInPlace? = null,
+    /** Opens the question of who its draft goes to, a card of its own. */
+    onCheckWho: ((String) -> Unit)? = null,
 ) {
     val brand = Brand.current
     val card = ask.card
@@ -572,7 +575,11 @@ fun RequestCard(
         val hasLoadingProof = !hasUnavailableProof && card.options.any { card.isProofBlocked(it, failedReviewFileIDs, activeLoadedReviewIDs) }
         if (card.options.any { it.outgoing } && !card.canSend(DRAWN_DRAFT_FIELDS, failedReviewFileIDs, activeLoadedReviewIDs)) {
             if (!hasUnavailableProof) {
-                card.whyNotSend(DRAWN_DRAFT_FIELDS, failedReviewFileIDs, activeLoadedReviewIDs)?.let { Line(CardLine(it)) }
+                card.whyNotSend(DRAWN_DRAFT_FIELDS, failedReviewFileIDs, activeLoadedReviewIDs)?.let { why ->
+                    val who = card.confirm.firstOrNull()?.ref
+                    if (why == CHECK_WHO_FIRST && who != null && onCheckWho != null) CheckWhoLine { onCheckWho(who) }
+                    else Line(CardLine(why))
+                }
             }
         } else if (hasLoadingProof) {
             Line(CardLine("Loading attached files…"))

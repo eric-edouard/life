@@ -3,6 +3,7 @@ package com.ericedouard.life.messaging
 import com.ericedouard.life.connector.OutOfReachReason
 import com.ericedouard.life.answers.ActionState
 import com.ericedouard.life.answers.AnswerRequest
+import com.ericedouard.life.answers.CHECK_WHO_FIRST
 import com.ericedouard.life.answers.Draft
 import com.ericedouard.life.answers.DraftBarState
 import com.ericedouard.life.answers.DraftDelivery
@@ -257,7 +258,7 @@ fun ChatPageDraft.whyNotSend(
     if (stored.sendBlocked != null) return null
     if (isLifeOutOfReach) return (outOfReachReason ?: OutOfReachReason.NotAnswering).draftBlockedLine
     if (revision?.state == RequestForOwner.Revision.State.REDOING) return "Life is changing it. Send waits for the new words."
-    if (isRecipientGuessed) return "Life isn’t sure who this goes to. Say who on your computer, then send."
+    if (isRecipientGuessed) return CHECK_WHO_FIRST
     if (!stored.isShownWhole(drawnFields)) return "Review and send on your computer"
     val channel = if (stored.isMail) null else stored.channel
     if (!MessagingReach.canSendDraft(isLifeOutOfReach, sendsFromHere, networks, channel)) {

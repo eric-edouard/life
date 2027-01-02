@@ -373,7 +373,7 @@ class DraftReplyAndChatDraftsTest {
 
         // Guessed recipient, redoing, and unshown fields block Send; drawn files allow Send.
         assertEquals(
-            "Life isn’t sure who this goes to. Say who on your computer, then send.",
+            "Life isn’t sure who this goes to. Check who it is, then send.",
             draft(isRecipientGuessed = true).whyNotSend(DRAWN_DRAFT_FIELDS, false, true, waOk),
         )
         assertNotNull(draft(revision = RequestForOwner.Revision("2026-12-24T12:00:00Z", "shorter", RequestForOwner.Revision.State.REDOING)).whyNotSend(DRAWN_DRAFT_FIELDS, false, true, waOk))

@@ -66,6 +66,7 @@ import com.ericedouard.life.answers.isDiscarded
 import com.ericedouard.life.blocks.AnswerPart
 import com.ericedouard.life.blocks.AnswerParts
 import com.ericedouard.life.blocks.SealedVisualBlock
+import com.ericedouard.life.cards.CardPage
 import com.ericedouard.life.cards.RequestCard
 import com.ericedouard.life.cards.RequestMediaPagerPage
 import com.ericedouard.life.cards.cardPage
@@ -611,6 +612,7 @@ private fun MatterInlineRequestRow(
                     isFaded = replacing != null,
                     replacing = replacing,
                     own = app.ownInPlaceOf(ask.ref),
+                    onCheckWho = { app.pages.open(CardPage(it)) },
                 )
                 if (rowState.isFullContentExpanded && (isHeld || (!isBusy && !hasCardLocalState))) {
                     // Out of sight while his answer runs, its room kept.

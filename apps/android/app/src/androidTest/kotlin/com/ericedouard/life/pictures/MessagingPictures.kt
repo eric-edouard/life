@@ -26,6 +26,7 @@ import java.io.ByteArrayOutputStream
 import java.time.Instant
 import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 
 class MessagingPictures : Pictures() {
     @Test fun chats() = picture(
@@ -361,6 +362,57 @@ class MessagingPictures : Pictures() {
         seeIcon("Stop editing")
         write("Say I bring dessert too")
         see("Life changes the draft")
+    }
+
+    /** Regression case `guessed-recipient-has-a-way`: no chat change tells of his answer, so the chat reads again as he comes back. */
+    @Test fun draftGuessedThenConfirmed() {
+        val isConfirmed = AtomicBoolean()
+        fun item(ref: String, more: JsonObject) = MadeUpDay.card(
+            ref, "09:30", "Reply to Ben", "Send this?", "Reply to Ben", options = null, recommended = "send", more = more,
+        )
+        picture(
+            "chat-draft-guessed", "A chat, a draft in it", "Life only guesses who the draft goes to: why, Check who, and Send held until he says.", Light, Dark, LargeText,
+            life = {
+                isConfirmed.set(false)
+                guessedChat(isConfirmed, listOf(item("person:inf_kit", MadeUpDay.guess), item("dec_000000000001", buildJsonObject { putJsonArray("confirm") { add(MadeUpDay.guess) } })))
+            },
+        ) {
+            tap("Messaging")
+            tapRow("Ben")
+            see("Check who")
+        }
+        picture(
+            "chat-draft-guessed-confirmed", "A chat, a draft in it", "He said who it is and came back: the draft as it was, Send there, and nothing sent.", Light,
+            life = {
+                isConfirmed.set(false)
+                guessedChat(isConfirmed, listOf(item("person:inf_kit", MadeUpDay.guess), item("dec_000000000001", buildJsonObject { putJsonArray("confirm") { add(MadeUpDay.guess) } })))
+            },
+        ) {
+            tap("Messaging")
+            tapRow("Ben")
+            tap("Check who")
+            see("Is +33600000001 the watchmaker?")
+            tap("Yes")
+            see("Perfect, see you there")
+            waitUntilUnsaid("Check who")
+            see("Send")
+            check(answers.size == 1 && "person:inf_kit" in answers.single()) { "More than who it is was answered: $answers" }
+        }
+    }
+
+    private fun guessedChat(isConfirmed: AtomicBoolean, asks: List<JsonObject>): MadeUpLife {
+        val page = MadeUpLife.fixture("read_messaging_chat_page_draft_quick_edits")!!.replace("2026-12-09T11:40:00.000Z", "2026-12-17T09:20:00.000Z")
+        return MadeUpLife(
+            mapOf("read_chat_list" to MadeUpLife.fixture("read_chat_list_draft_send")!!),
+            onRead = { MadeUpDay.thread(if (isConfirmed.get()) emptyList() else asks) },
+            onTool = { tool, _ ->
+                when (tool) {
+                    PAGE -> (if (isConfirmed.get()) page else page.replace("\"isRecipientGuessed\": false", "\"isRecipientGuessed\": true")) to false
+                    "answer_request_for_owner" -> MadeUpDay.GUESS_ANSWERED.also { isConfirmed.set(true) } to false
+                    else -> null
+                }
+            },
+        )
     }
 
     private fun withDraft(name: String, shows: String, walk: Walk.() -> Unit) = picture(

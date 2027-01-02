@@ -15,6 +15,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.ericedouard.life.answers.ActionFailure
 import com.ericedouard.life.answers.ActionState
+import com.ericedouard.life.answers.CHECK_WHO_FIRST
 import com.ericedouard.life.answers.ChatAnswer
 import com.ericedouard.life.answers.ChatAnswerEnd
 import com.ericedouard.life.answers.Draft
@@ -268,6 +269,36 @@ class DraftComposerTest {
         isFaded = false
         rule.onNodeWithText("Send").performClick()
         assertEquals(listOf("send"), taps)
+    }
+
+    /** Regression case `guessed-recipient-has-a-way`: Send waits for who it is, the row opens that question, and only a new tap sends. */
+    @Test fun aGuessedRecipientOffersItsQuestionAndNeverSends() {
+        var why by mutableStateOf<String?>(CHECK_WHO_FIRST)
+        val taps = mutableListOf<String>()
+        rule.setContent {
+            Column {
+                DraftControlRow(
+                    ChatPageDraft("dec_a", "v1", draft = draft, isRevisable = true), chat = null,
+                    answers = DraftAnswers(listOf(RequestForOwner.Option("send", "Send", outgoing = true), RequestForOwner.Option("discard", "Discard", discards = true))),
+                    barState = DraftBarState.Open(), whyNotSend = why, onCheckWho = { taps += "who" }, isBusy = false, isSavingEdit = false,
+                    isEditing = false, isLifeOutOfReach = false, canEdit = true, isHeld = false, heardAt = null, appName = "WhatsApp", openUrl = null,
+                    onStop = {}, onDiscard = { taps += "discard" }, onEdit = {}, onToggleChange = {}, onUnschedule = {}, onSend = { _, _ -> taps += "send" },
+                )
+            }
+        }
+        rule.onNodeWithText("Send").performClick()
+        assertEquals(emptyList<String>(), taps)
+        rule.onNodeWithText("Check who").performClick()
+        rule.onNodeWithContentDescription("Discard").performClick()
+        assertEquals(listOf("who", "discard"), taps)
+        // Held for anything else, it offers no question.
+        why = "WhatsApp isn’t connected."
+        rule.onNodeWithText("Check who").assertDoesNotExist()
+        why = null
+        rule.waitForIdle()
+        assertEquals(listOf("who", "discard"), taps)
+        rule.onNodeWithText("Send").performClick()
+        assertEquals(listOf("who", "discard", "send"), taps)
     }
 
     /** The editor's only way out for his words is the draft's card. */

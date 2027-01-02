@@ -9,6 +9,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import org.junit.Test
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** A card's draft, drawn as it would go. */
 class DraftPictures : Pictures() {
@@ -40,10 +41,45 @@ class DraftPictures : Pictures() {
     )
 
     @Test fun guessed() = drawn(
-        "draft-guessed", "Life only guesses who it goes to: ~ before the name, no Send, and why.", "isn’t sure who", Light,
-        draft = """{"channel":"whatsapp","to":"Kit Moreau","text":"See you at eight"}""",
-        more = """"confirm":[{"ref":"guess_1","cardVersion":"0000000000000000","group":"guessed person","title":"Who","question":"Who?","asker":"life","options":[],"clips":[],"likelyPeople":[],"links":[]}]""",
+        "draft-guessed", "Life only guesses who it goes to: ~ before the name, no Send, why, and Check who.", "Check who", Light, Dark, LargeText,
+        draft = GUESSED, more = """"confirm":[${MadeUpDay.guess}]""",
     )
+
+    /** Regression case `guessed-recipient-has-a-way`. */
+    @Test fun guessedThenConfirmed() {
+        val isConfirmed = AtomicBoolean()
+        picture(
+            "draft-guessed-confirmed", "A card", "He said who it is and came back: the same draft, its Send there, and nothing sent.", Light,
+            life = {
+                isConfirmed.set(false)
+                MadeUpLife(
+                    onRead = { guessedThread(isConfirmed.get()) },
+                    onTool = { tool, _ -> if (tool != "answer_request_for_owner") null else MadeUpDay.GUESS_ANSWERED.also { isConfirmed.set(true) } to false },
+                )
+            },
+        ) {
+            expandDraft()
+            scrollTo("Check who")
+            check(!has("Send it")) { "Send stands while Life guesses" }
+            tap("Check who")
+            see("Is +33600000001 the watchmaker?")
+            tap("Yes")
+            scrollTo("Send it")
+            see("See you at eight")
+            check(answers.size == 1 && "person:inf_kit" in answers.single()) { "More than who it is was answered: $answers" }
+        }
+    }
+
+    private fun guessedThread(isConfirmed: Boolean): String {
+        fun item(ref: String, more: String) = MadeUpDay.card(
+            ref, "09:30", TITLE, "Send this?", "Asked for an answer today.", options = null, recommended = "send",
+            draft = Json.parseToJsonElement(GUESSED).jsonObject, more = Json.parseToJsonElement(more).jsonObject,
+        )
+        return MadeUpDay.thread(
+            if (isConfirmed) listOf(item("dec_made_up_draft", "{}"))
+            else listOf(item("person:inf_kit", MadeUpDay.guess.toString()), item("dec_made_up_draft", """{"confirm":[${MadeUpDay.guess}]}""")),
+        )
+    }
 
     @Test fun stoppedPartway() = drawn(
         "draft-stopped", "The first message went, the two others did not: only the first lost its dashes, why, and no more answers here.", "1 of 3 sent", Light, Dark, LargeText,
@@ -133,6 +169,7 @@ class DraftPictures : Pictures() {
 
     private companion object {
         const val TITLE = "Answer them today"
+        const val GUESSED = """{"channel":"whatsapp","to":"Kit Moreau","text":"See you at eight"}"""
         const val THREE = """{"channel":"whatsapp","to":"Kit Moreau","bubbles":["On my way","Ten minutes","Want anything from the bakery?"]}"""
 
         fun message(name: String, ref: String, text: String, at: String) =

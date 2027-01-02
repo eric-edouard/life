@@ -50,6 +50,7 @@ import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.answers.ActionState
 import com.ericedouard.life.answers.AnswerRequest
+import com.ericedouard.life.answers.CHECK_WHO_FIRST
 import com.ericedouard.life.answers.ChatAnswer
 import com.ericedouard.life.answers.Draft
 import com.ericedouard.life.answers.DraftAnswers
@@ -65,6 +66,8 @@ import com.ericedouard.life.answers.draftChangedLine
 import com.ericedouard.life.answers.draftNote
 import com.ericedouard.life.answers.isProofBlocked
 import com.ericedouard.life.answers.unavailableProofReason
+import com.ericedouard.life.cards.CardPage
+import com.ericedouard.life.cards.CheckWhoLine
 import com.ericedouard.life.cards.DRAWN_DRAFT_FIELDS
 import com.ericedouard.life.cards.DraftBlock
 import com.ericedouard.life.cards.OptionButton
@@ -411,6 +414,8 @@ internal fun ChatPageSends(
                                     barState = barState,
                                     notice = changedLine?.takeIf { it.first == draft.cardVersion }?.second,
                                     whyNotSend = whyNotSend,
+                                    // The question itself, else the draft's own card, which names who Life guesses.
+                                    onCheckWho = { app.pages.open(CardPage(app.thread.knownPage?.card(ref)?.card?.confirm?.firstOrNull()?.ref ?: ref)) },
                                     isBusy = isBusy,
                                     isSavingEdit = isSavingEdit,
                                     isEditing = activeEdit != null || app.draftEdits.changingRef == ref,
@@ -698,6 +703,8 @@ internal fun DraftControlRow(
     /** What changed since his Send was refused: this draft is the one that goes now. */
     notice: String? = null,
     whyNotSend: String?,
+    /** Opens who it goes to, while that is why Send waits. */
+    onCheckWho: () -> Unit = {},
     isBusy: Boolean,
     isSavingEdit: Boolean,
     isEditing: Boolean,
@@ -747,13 +754,17 @@ internal fun DraftControlRow(
     SideEffect { if (!isHeld) stood = barState to line }
     // Just scheduled: when it goes shows at once, over the tick.
     val keepsStood = isHeld && !isTicking
-    (if (keepsStood) stood?.second else line)?.let { (words, isTrouble) ->
+    val shownLine = if (keepsStood) stood?.second else line
+    val checksWho = whyNotSend == CHECK_WHO_FIRST && !isHeld && !isFaded && !isSavingEdit &&
+        (barState is DraftBarState.Open || barState is DraftBarState.Busy || barState is DraftBarState.NotSent)
+    shownLine?.takeUnless { checksWho && it.first == whyNotSend }?.let { (words, isTrouble) ->
         BasicText(
             words,
             Modifier.fillMaxWidth().keepsRoomOnly(isFaded || keepsStood),
             style = small(if (isTrouble) brand.flag else brand.muted).copy(textAlign = TextAlign.End),
         )
     }
+    if (checksWho) CheckWhoLine(TextAlign.End, onCheckWho)
     val controls = if (isHeld) (stood?.first as? DraftBarState.NotSent ?: DraftBarState.Open()).controls else barState.controls
     if (controls.isEmpty()) return
     var isStillWorking by remember { mutableStateOf(false) }

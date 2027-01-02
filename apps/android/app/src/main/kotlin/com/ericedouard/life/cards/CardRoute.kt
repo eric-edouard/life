@@ -361,6 +361,7 @@ class CardPage(
                             isFaded = isDraftFaded,
                             replacing = replacing,
                             own = app.ownInPlaceOf(activeRef),
+                            onCheckWho = { app.pages.open(CardPage(it)) },
                             dictationHost = app.dictationHost,
                             partyPicture = { party ->
                                 val id = party.picture?.id

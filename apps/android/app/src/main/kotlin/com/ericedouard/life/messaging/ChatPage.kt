@@ -52,6 +52,8 @@ data class ChatPage(val target: ChatTarget, val name: String?, val around: Strin
         var hasOpened by rememberSaveable { mutableStateOf(false) }
         InFront(app, model) {
             if (!hasOpened || !model.isOpen) model.open(around)
+            // Who a draft goes to is answered on a page over this one, and no chat change tells of it.
+            else if (model.drafts.any { it.isRecipientGuessed }) model.refresh()
             hasOpened = true
             // Not left to the poll, which may be held for most of a minute.
             while (model.problem != null) {
