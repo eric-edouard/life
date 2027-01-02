@@ -300,11 +300,25 @@ export const Ask = z
         "The `ask.told` id of {{owner}}'s ask this card answers, when {{owner}} asked to be told this or asked for this work. Checked: a false one is refused. It lets the card push under {{owner}}'s Only what I ask."
       ),
     /** The short imperative line he reads first ("Pick a clinic for the scan"); required of a new card (`askFieldsProblemOf`), absent on cards asked before it. */
-    ask: oneLine(80).optional(),
+    ask: oneLine(80)
+      .optional()
+      .describe(
+        "Short imperative line {{owner}} reads first (at most 80 chars, one line)."
+      ),
     /** On a card that replaces an earlier one on its subject: what changed (`CHANGES`). */
-    changed: z.array(z.enum(CHANGES)).min(1).optional(),
-    context: ContextMarkdown.default(""),
-    deadline: isoDateTime,
+    changed: z
+      .array(z.enum(CHANGES))
+      .min(1)
+      .optional()
+      .describe(
+        'Required with `revises`: what changed (`["edit:words"]` for a requested draft change, or `["condition"]`, `["option"]`, `["deadline"]`, `["message"]` for a work revision; never `"edit:hand"`).'
+      ),
+    context: ContextMarkdown.default("").describe(
+      "Markdown (at most 1200 readable chars; required without a `draft`): why you ask and what you tried, with links. Use `plan` (never a numbered list) for steps; use bullets for non-step lists. Never include internal ids or role names."
+    ),
+    deadline: isoDateTime.describe(
+      "Future ISO-8601 instant (UTC or with offset)."
+    ),
     /** How Life sees the card's step done: `payment` (it looks in his accounts for the `amount` need paid to the payee), `access` (it checks his Mac for each step of the `access` need), or `tap` (only his word). */
     doneSeenBy: z.enum(DONE_SEEN_BY).optional(),
     draft: MessageDraft.optional(),
@@ -337,9 +351,18 @@ export const Ask = z
       .describe(
         "Your call on telling him: `now` (push at once), `good_moment` (push when his moment allows), `none` (the open requests, no push). Unset: `now` when due within 12 h, else `none`. His interruption level, interrupt, quiet, batch and a bad moment still decide (`ask/push`)."
       ),
-    question: oneLine(120),
+    question: oneLine(120).describe(
+      "One line ending in `?` (at most 120 chars)."
+    ),
     /** The id of the option Life recommends, drawn full width; required of a new card. */
-    recommended: z.string().min(1).max(40).optional(),
+    recommended: z
+      .string()
+      .min(1)
+      .max(40)
+      .optional()
+      .describe(
+        "Id of the recommended option (drawn full width, label at most 5 words)."
+      ),
     /** Private review files (kept images or PDFs) attached for the owner to inspect before deciding; never sent outward. */
     reviewFiles: z.array(ReviewFileInput).min(1).max(12).optional(),
     /** The card of yours he asked to change (`requestForOwner.revision_asked`): this one takes its place at once, where it is (`changed`: `edit:words`). */
@@ -353,7 +376,7 @@ export const Ask = z
     sound: SoundInput.optional(),
     /** A matter's id or a step's (it rides on that matter: listed while the matter is open; an id is stored as its newest step), or `project:<id>` or `area:<id>`; none for a task with neither. */
     subject: z.string().min(1).optional(),
-    title: oneLine(80),
+    title: oneLine(80).describe("Short title (at most 80 chars, one line)."),
     /** Optional bespoke HTML/CSS/SVG/local-JS visual (`fetch("ask/visual")`) shown in place of dense prose when a visual makes the decision clearer in 5 seconds. */
     visual: BLOCKS.visual.body.optional(),
   })

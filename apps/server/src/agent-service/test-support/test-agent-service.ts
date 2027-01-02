@@ -16,6 +16,10 @@ import {
 import type { AgentPower } from "../../core/agent-role";
 import { clock, DAY, HOUR, iso } from "../../core/clock";
 import type { ListenedSource } from "../../events/events";
+import {
+  OWNER_REQUEST_ANSWERED,
+  OWNER_REQUEST_REVISION_ASKED,
+} from "../../events/events";
 import type { TurnRules } from "../../host/http/tools/shared-write";
 import * as heyLifeRequestEndModule from "../../host/status/hey-life-request-end";
 import { OWNER } from "../../memory/identity/read-truth";
@@ -255,11 +259,19 @@ export function setup() {
         "select cause, outcome from turn where agent_id = ? order by id"
       )
       .all(id);
-  const queue = (id: string, eventId: string, name = "message.received") =>
-    seeding(agentService.db).run(
-      "insert into event (assignment_id, event_id, name, payload, received_at) values (?, ?, ?, '{}', ?)",
-      [asgOf(agentService, id), eventId, name, clock().toISOString()]
+  const queue = (id: string, eventId: string, name = "message.received") => {
+    const now = clock().toISOString();
+    const payload =
+      name === OWNER_REQUEST_ANSWERED
+        ? { answer: { at: now } }
+        : name === OWNER_REQUEST_REVISION_ASKED
+          ? { revision: { at: now } }
+          : {};
+    return seeding(agentService.db).run(
+      "insert into event (assignment_id, event_id, name, payload, received_at) values (?, ?, ?, ?, ?)",
+      [asgOf(agentService, id), eventId, name, JSON.stringify(payload), now]
     );
+  };
   const eventRow = (id: string, eventId: string) =>
     agentService.db
       .query<

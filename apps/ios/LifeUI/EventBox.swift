@@ -12,10 +12,8 @@ public struct EventBox: View {
         let reminders =
             rows.first { $0.text.hasPrefix("Reminders: ") }
             .map { $0.text.dropFirst("Reminders: ".count).components(separatedBy: ", ") } ?? []
-        // Every fact once: a line another line already says (the place in the time line) is not drawn again, and the
-        // title carries no raw date.
-        let lines = rows.filter { !$0.text.hasPrefix("Reminders: ") }
-        let rest = lines.enumerated().filter { i, row in !lines[..<i].contains { $0.text.contains(row.text) } }
+        // Every fact once, and the title carries no raw date.
+        let rest = NeedRow.eventLines(rows).enumerated()
             .map { i, row in i == 0 ? NeedRow(glyph: row.glyph, text: row.text.withoutRawDate) : row }
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             ForEach(Array(rest.enumerated()), id: \.offset) { index, row in

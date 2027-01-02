@@ -68,6 +68,25 @@ struct SiriLifeTests {
         #expect(await SiriLife(api: life).ask("When?") { false } == MCPError.unreachable.reason)
     }
 
+    @Test("Only a missing pairing says to open Life, and nothing is asked of him or sent")
+    func namesTheMissingPairing() async throws {
+        let unpaired = "\(MCPError.notPaired.reason) Open Life to pair it."
+        for (failure, said) in [
+            (MCPError.notPaired, unpaired), (MCPError.unknownPhone, MCPError.unknownPhone.reason),
+            (MCPError.offline, MCPError.offline.reason), (MCPError.unreachable, MCPError.unreachable.reason),
+        ] {
+            let life = life()
+            life.asked = { _ in throw failure }
+            life.settingsRead = { throw failure }
+            #expect(await SiriLife(api: life).ask("When?") { false } == said)
+            #expect(life.askedRequests.withLock { $0.count } == 1)
+            #expect(
+                try await SiriLife(api: life).remember("A thing") { _ in Issue.record("Asked with no way to Life.") }
+                    == said)
+            #expect(life.told.withLock { $0 }.isEmpty)
+        }
+    }
+
     @Test("Past the wait, or with the line dropped, Life is still on it", .timeLimit(.minutes(1)))
     func stopsWaiting() async {
         let life = life()

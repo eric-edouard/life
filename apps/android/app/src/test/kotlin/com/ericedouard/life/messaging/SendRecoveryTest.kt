@@ -99,6 +99,15 @@ class SendRecoveryTest {
         assertEquals("send", taps.last())
     }
 
+    /** A refused Send's Sign in stands on its own line and only opens its page. */
+    @Test fun signInBesideARefusedSendOnlyOpensItsPage() {
+        var opened = 0
+        rule.setContent { WayOutLine("Not sent: Google refused access", isTrouble = true, label = "Sign in") { opened++ } }
+        rule.onNodeWithText("Not sent: Google refused access", useUnmergedTree = true).assertExists()
+        rule.onNodeWithText("Sign in", useUnmergedTree = true).performClick()
+        assertEquals(1, opened)
+    }
+
     /** Back from signing in, the forward is the message and the chat he picked, or nothing once it can't go as he saw it. */
     @Test fun aForwardKeepsItsMessageAndItsChat() {
         val at = Instant.parse("2026-12-09T12:00:00Z")

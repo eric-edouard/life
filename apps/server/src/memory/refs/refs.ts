@@ -47,6 +47,8 @@ export type Ref = { id: string } & (
   | { entryId: number; index: number; kind: "visual" }
 );
 export type RefKind = Ref["kind"];
+/** The kinds a phone is told of a card's links (`lifeLinksOf`). */
+export type LifeLinkKind = Exclude<RefKind, "question">;
 
 const LIFE = "life:";
 /** A matter's thread: `<matter or step id>/thread[/before/<day>]` (`readMatterThread`). */
@@ -280,11 +282,11 @@ export function lifeRefsOf(markdown: string) {
   return [...refs];
 }
 
-/** A card's `life:` links with their kinds, for the phone; worked out when read, never stored. A malformed one is left out. */
+/** A card's `life:` links with their kinds, for the phone; worked out when read, never stored. A malformed one is left out, and a `question:` ref, which agents alone open. */
 export const lifeLinksOf = (context: string | null) =>
   lifeRefsOf(context ?? "").flatMap((ref) => {
     const r = parseRef(ref);
-    return "error" in r ? [] : [{ kind: r.kind, ref }];
+    return "error" in r || r.kind === "question" ? [] : [{ kind: r.kind, ref }];
   });
 
 /** A card as he is shown it: its `life:` links (`lifeLinksOf`), each option's answer icon (`answerIconOf`) and role (`optionRoleOf`) and its draft's chat by a name, never an account id (`shownRecipientOf`), worked out when read. Pure. */

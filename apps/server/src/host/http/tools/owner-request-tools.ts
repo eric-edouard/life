@@ -16,7 +16,10 @@ import {
   readRequestRules,
 } from "../../../memory/owner-requests/requests-for-owner";
 import { isOwnerComposedMessage } from "../../../memory/owner-requests/submitted-request-events";
-import { readAll } from "../../../memory/owner-requests/submitted-request-state";
+import {
+  readAll,
+  RESERVED_LIFE_OPTION_IDS,
+} from "../../../memory/owner-requests/submitted-request-state";
 import { MAX_PAGE } from "../../../memory/store/page-cursor";
 import {
   consumePluginActionProposal,
@@ -24,7 +27,11 @@ import {
   submitPluginAction,
 } from "../../../plugins/plugin-actions";
 import { isoDateTime } from "../../../records/fields";
-import { ANSWER_ICONS, isLifeActIcon } from "../../../wire/answer-icon";
+import {
+  ANSWER_ICONS,
+  isLifeActIcon,
+  LIFE_ACT_ICONS,
+} from "../../../wire/answer-icon";
 import { isOwnersApp, refuseHiddenToAgent } from "../../connector/tool-call";
 import { agentPageOf, agentPageWithin } from "../../life-thread/agent-page";
 import { readLifeConversation } from "../../life-thread/life-thread";
@@ -62,11 +69,12 @@ export const SUBMIT_REQUEST_FOR_OWNER = sharedWrite({
   },
   // His phone's typed card is the connector's alone (`submitRequestAtConnector`); the agent tool server's `submitRequestForOwner` refuses one forced in.
   agentTool: { omit: ["typed"] },
+  omitForRole: { reader: ["withdraw"] },
   allowedAgentRoles: ["main", "reader", "worker"],
   isLoadedAtStart: ["main", "reader", "worker"],
   input: OwnerRequestSubmission.extend({
     options: OwnerRequestSubmission.shape.options.describe(
-      `2 or 3 \`{id, label, icon?}\`. \`icon\`: ${ANSWER_ICONS.filter((i) => !isLifeActIcon(i)).join(", ")}; none on an option Life acts on. At most one mark each, for what the pick does: \`outgoing: true\` (sends the draft, or you act outside Life), \`ends: "step"\` or \`"matter"\`, \`looks: true\`, \`adds: true\`, \`takes: "note"\`, \`showsComputer: true\`.`
+      `2 or 3 \`{id, label, icon?}\` (up to 4 with \`multiSelect\`). Recommended \`label\`: at most 5 words; other options' \`label\`: at most 14 chars (they share the row below it); \`multiSelect\`: at most 5 words each. Never use reserved ids (${[...RESERVED_LIFE_OPTION_IDS].map((id) => `\`${id}\``).join(", ")}: Life adds Discard / No reply needed on draft cards). \`icon\`: ${ANSWER_ICONS.filter((i) => !isLifeActIcon(i)).join(", ")}; never Life's icons (${LIFE_ACT_ICONS.join(", ")}) and none on an option Life acts on. At most one mark each: \`outgoing: true\` (sends the draft, or you act outside Life), \`ends: "step"\` or \`"matter"\`, \`looks: true\`, \`adds: true\`, \`takes: "note"\`, \`showsComputer: true\`.`
     ),
     acknowledgeRecentMail: z
       .boolean()
@@ -176,6 +184,7 @@ export const SUBMIT_REQUEST_FOR_OWNER = sharedWrite({
         "Send withdraws it. Behind a card {{owner}} asked the main session for, yours waits until that one settles or passes its deadline. The main session's card waits on none: other askers' drafts there are withdrawn for it (not one {{owner}} edited by hand), its own other open cards stay (`alsoOpen`), and the same draft again in one turn returns the first card with its outcome (`alreadyAsked`). Another card waiting on yours: yield (`withdraw` yours), merge (one card for both: `merges` its id; yours is withdrawn and its asker hears {{owner}}'s answer too) or keep (`keep` its id, with `why`: it waits until yours settles, and its asker reads why). A worker only: `draft.contested` wakes it to read that card first (`read_contested_request`); `draft.kept` (the holder kept its card against yours) wakes it to read why (`read_contested_request` yours), then withdraw yours or let it wait. Returns its id and `shown` (what {{owner}}'s phone",
         "actually renders, hidden buttons and footers included); at the connector also `deepLink` (`life://open?…`, opens this card in the Life app) and, to a paired agent, a `cursor`: poll `read_events_since_cursor` from it for `requestForOwner.answered` ({{owner}}'s answer) and `requestForOwner.lapsed` (no answer by the deadline: take `onSilence`). A registered agent's card: {{owner}}'s answer wakes it. {{owner}}'s card also shows in the nightly report.",
         "Stuck on {{owner}}'s computer where only {{owner}}'s hands can go on (a CAPTCHA, a sign-in, an approval)? Give one option `showsComputer: true` (\"See my computer\", optionally with `computerFocus: { x, y, width, height }` in 0..1 screen fractions to zoom straight onto the widget): it opens that screen on {{owner}}'s phone and answers nothing, so another option says {{owner}} is done (or `withdraw` the card with a short `why` once it clears).",
+        "Before asking {{owner}} to try or confirm a fix or release on a device, check `read_life_status` first and ask only once that version is installed on the device it concerns.",
         // The two pages every card led to: said here, so asking one takes one lookup.
         `The pages \`options\` and \`draft\` are below, whole.\n\n## options\n${readAskPage("ask/options") ?? ""}\n\n## draft\n${readAskPage("ask/draft") ?? ""}`,
       ].join(" "),

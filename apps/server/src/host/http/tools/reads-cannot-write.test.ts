@@ -246,9 +246,10 @@ describe("reads cannot write", () => {
         expect(await strayReadsOf(dirs)).toStrictEqual({});
         expect(await strayOfOwnerVoiceProbe(dirs)).toStrictEqual([]);
         expect(counts).toStrictEqual({
-          auth: 1,
+          // `read_integrations` calls `readAgentIntegrations()` for non-app callers, bypassing cache once (#7002).
+          auth: 2,
           launchctl: WINDOWS ? 0 : VOICE_CHILDREN.length,
-          reachability: 1,
+          reachability: 2,
           voiceHealth: 1,
         });
       } finally {

@@ -111,6 +111,12 @@ test("live-voice wire schemas enforce speed, end reasons and strict bounds", () 
   expect(
     LiveVoiceEvent.safeParse({ kind: "ended", reason: "unknown" }).success
   ).toBe(false);
+  for (const field of [{ provider: "unknown" }, { setup: "blocked" }]) {
+    expect(
+      LiveVoiceEvent.safeParse({ kind: "ended", reason: "failed", ...field })
+        .success
+    ).toBe(false);
+  }
   expect(
     LiveVoiceInputRequest.safeParse({ conversation: "lv_1", n: 0 }).success
   ).toBe(false);

@@ -145,4 +145,19 @@ class WatchSnapshotStoreTest {
         assertNull(snapshot.visibleWaitingCount(t13h))
         assertNull(nextRefreshMillis(snapshot, t13h))
     }
+
+    @Test fun anEmptyListIsNewsButAnAgedOutOrUnreadOneIsNot() {
+        val t0 = 10_000_000L
+        val empty = WatchSnapshot(sequence = 1L, sentAtMillis = t0, cardsReadAtMillis = t0, waitingCount = 0)
+        assertFalse(empty.hasNoNews(t0))
+        assertTrue(empty.hasNoNews(t0 + WatchSnapshot.DROPPED_AFTER_MILLIS))
+        assertTrue(WatchSnapshot(sequence = 1L, sentAtMillis = t0).hasNoNews(t0))
+        assertTrue(WatchSnapshot.cleared(sequence = 2L, sentAtMillis = t0).hasNoNews(t0))
+
+        // A pendant's last known status still shows; a phone with no pendant has none to show.
+        val pendant = WatchRecordingGlance(connected = false)
+        assertFalse(empty.copy(recording = pendant).hasNoNews(t0 + WatchSnapshot.DROPPED_AFTER_MILLIS))
+        val none = pendant.copy(statusHeadline = "No pendant")
+        assertTrue(empty.copy(recording = none).hasNoNews(t0 + WatchSnapshot.DROPPED_AFTER_MILLIS))
+    }
 }

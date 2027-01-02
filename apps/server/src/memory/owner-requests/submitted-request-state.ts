@@ -1,6 +1,7 @@
 import type { z } from "zod";
 
 import { MIN } from "../../core/clock";
+import { automationPermissionStep } from "../../core/platform";
 import { refusalDetailOf } from "../../core/refused";
 import type { Cursor } from "../asks/draft";
 import {
@@ -929,29 +930,49 @@ export const blockedByOf = (
 
 /** `notSentOf` while the card waits on him again: his next answer, whatever comes of it, is no longer "not sent". */
 export const openNotSentOf = (
-  d: Pick<SubmittedRequestForOwner, "answer" | "deadline" | "notSent">
+  d: Pick<
+    SubmittedRequestForOwner,
+    "answer" | "deadline" | "notSent" | "withdrawn"
+  >
 ) => (d.answer ? null : notSentOf(d));
 
 /** What his last answer's failed send left, for the app: when, why, and whether another tap could work (not when the card's deadline passed before it ended); null when nothing is left. */
 export const notSentOf = (
-  d: Pick<SubmittedRequestForOwner, "deadline" | "notSent">,
+  d: Pick<
+    SubmittedRequestForOwner,
+    "answer" | "deadline" | "notSent" | "withdrawn"
+  >,
   n = d.notSent
-) =>
-  n
-    ? {
-        at: n.at,
-        canRetry: n.canRetry !== false && n.at < d.deadline,
-        ...(n.googleAddress !== undefined &&
-        n.canRetry !== false &&
-        n.at < d.deadline &&
-        isNothingSentOf(n)
-          ? { googleAddress: n.googleAddress }
-          : {}),
-        // Its state already says not sent: the reason is the detail alone, which the app shows as is.
-        reason: refusalDetailOf(n.error),
-        // When, by whom, its words: never its read ids, which are the send cursor's alone.
-        wrote: n.wrote
-          ? { at: n.wrote.at, by: n.wrote.by, text: n.wrote.text }
-          : null,
-      }
-    : null;
+) => {
+  if (!n) return null;
+  const canRetry =
+    n.canRetry !== false && Date.parse(n.at) < Date.parse(d.deadline);
+  const canRepair =
+    canRetry && n.eventId === undefined && !n.stopped && isNothingSentOf(n);
+  // A dropped reply can be reread by its old answer key after another answer, withdrawal or edit.
+  const isCurrent =
+    !d.answer &&
+    !d.withdrawn &&
+    d.notSent?.at === n.at &&
+    d.notSent.automationTarget === n.automationTarget &&
+    d.notSent.googleAddress === n.googleAddress;
+  return {
+    at: n.at,
+    canRetry,
+    ...(canRepair &&
+    isCurrent &&
+    automationPermissionStep !== undefined &&
+    n.automationTarget !== undefined
+      ? { automationTarget: n.automationTarget }
+      : {}),
+    ...(canRepair && isCurrent && n.googleAddress !== undefined
+      ? { googleAddress: n.googleAddress }
+      : {}),
+    // Its state already says not sent: the reason is the detail alone, which the app shows as is.
+    reason: refusalDetailOf(n.error),
+    // When, by whom, its words: never its read ids, which are the send cursor's alone.
+    wrote: n.wrote
+      ? { at: n.wrote.at, by: n.wrote.by, text: n.wrote.text }
+      : null,
+  };
+};

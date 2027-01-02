@@ -952,9 +952,11 @@ const agentsReadinessOf = (engine, overview) => {
     return notReady(
       !row.enabled
         ? `${row.label} is turned off for agents. Open AI accounts to turn it on.`
-        : !row.signedIn
+        : row.canSignIn
           ? `Sign in to ${row.label} in AI accounts so Ask Life can run.`
-          : (row.note ?? `${row.label} is not ready for agents yet.`)
+          : row.signedIn
+            ? (row.note ?? `${row.label} is not ready for agents yet.`)
+            : `Life couldn’t confirm ${row.label} is ready. Check it in AI accounts.`
     );
   }
   if (status !== "") {
@@ -974,9 +976,7 @@ const agentsReadinessOf = (engine, overview) => {
     return { kind: "checking", label: "Checking agent account…" };
   }
   return notReady(
-    hasNoAccount
-      ? "No agent account is ready yet. Open AI accounts to sign in."
-      : "No ready agent account found yet. Open AI accounts to check status."
+    "No ready agent account found yet. Open AI accounts to check status."
   );
 };
 

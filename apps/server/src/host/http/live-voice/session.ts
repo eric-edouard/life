@@ -154,6 +154,7 @@ export abstract class LiveVoiceSession {
   /** The provider's name, as he reads it when a connection fails. */
   protected abstract readonly providerName: string;
   protected abstract openSocket(): WebSocket;
+  protected abstract isKeyRefused(message: Record<string, unknown>): boolean;
   /** One message before the session is set up: `ready` once it is, or why it failed. */
   protected abstract setUp(
     socket: WebSocket,
@@ -221,10 +222,16 @@ export abstract class LiveVoiceSession {
       });
       socket.addEventListener("message", (event) => {
         this.guarded(() => {
+          if (this.socket !== socket && this.opening !== socket) return;
           const message = parseFrame(event.data);
           if (message === undefined) return;
+          if (this.isKeyRefused(message)) {
+            if (!isSetUp) fail("refused_key");
+            this.finish("failed", undefined, "refused_key");
+            return;
+          }
           if (isSetUp) {
-            if (this.socket === socket) this.handleMessage(message);
+            this.handleMessage(message);
             return;
           }
           const state = this.setUp(socket, message);
@@ -297,7 +304,8 @@ export abstract class LiveVoiceSession {
 
   protected finish(
     reason: "failed" | "goodbye" | "provider",
-    message?: string
+    message?: string,
+    setup?: "refused_key"
   ): void {
     if (this.closed) return;
     this.end();
@@ -305,6 +313,7 @@ export abstract class LiveVoiceSession {
       kind: "ended",
       ...(message === undefined ? {} : { message }),
       reason,
+      ...(setup === undefined ? {} : { setup }),
     });
   }
 

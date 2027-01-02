@@ -73,6 +73,7 @@ import com.ericedouard.life.screen.ComputerScreenPage
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.openSettings
+import com.ericedouard.life.settings.privacy.GoogleSignIn
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Motion
 import com.ericedouard.life.ui.NetworkMarkIcon
@@ -373,6 +374,7 @@ internal fun GroupedThreadRequestRow(
                     own = app.ownInPlaceOf(ask.ref),
                     held = app.heldSendOf(card),
                     onRecover = app::openRecovery,
+                    googleSignIn = { address, close -> GoogleSignIn(app, address, isForDraft = true, close = close) },
                     openRequest = shortCall?.let { { app.pages.open(app.cardPage(ask.ref)) } },
                 )
                 if (onDismiss != null && !showsCompactHeader && !isBusy && replacing == null) {
