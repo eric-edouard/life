@@ -7,6 +7,7 @@ import { answerSubmittedRequest } from "../../memory/needs-owner/answer-submitte
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import { readAll } from "../../memory/owner-requests/submitted-request-state";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
+import { expectWire } from "../../test-data/connector/wire-fixture";
 import { APP_ACTS } from "../open-requests/card-for-app";
 import { offerEncryption } from "./encryption-ask";
 
@@ -28,6 +29,7 @@ const Read = z.object({
   unchanged: z.literal(true).optional(),
   version: z.string(),
 });
+const Whole = z.object({ requestsForOwner: z.array(z.unknown()) });
 /** The open requests as his phone's app reads them, naming `carriesOut`. */
 const readAsPhone = async (carriesOut?: unknown, ifNot?: string) => {
   const reply = await rpc(
@@ -41,7 +43,7 @@ const readAsPhone = async (carriesOut?: unknown, ifNot?: string) => {
   );
   const [{ text }] = Reply.parse(reply.json).result.content;
   const read = Read.parse(JSON.parse(text));
-  return { ...read, card: read.requestsForOwner?.[0] };
+  return { ...read, card: read.requestsForOwner?.[0], text };
 };
 
 test("the one offer opens settings only, and encryption settles it", async () => {
@@ -79,6 +81,12 @@ test("the one offer opens settings only, and encryption settles it", async () =>
     { id: "decline" },
   ]);
   expect(updated.card?.cardVersion).toBe(old.card?.cardVersion);
+  const { requestsForOwner } = Whole.parse(JSON.parse(updated.text));
+  expectWire(
+    "read_pending_owner_requests_encryption",
+    { requestsForOwner },
+    true
+  );
 
   await offerEncryption(() => ({ state: "on" }));
   expect(cards()[0]?.withdrawn).toBeDefined();
