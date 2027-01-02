@@ -367,6 +367,19 @@ test("signed callers on the public port: both tool doors, device powers, revoke 
         "only his phone"
       );
     }
+    const ordinary = await bearer("ordinary", {});
+    for (const args of [
+      { fromNotification: true, words: "Hello" },
+      {
+        cancelReason: "spoken_cancelled",
+        stop: true,
+        wakeStart: clock().toISOString(),
+      },
+    ]) {
+      expect((await call(ordinary, "ask_life", args)).wire.join(" ")).toContain(
+        "only his phone"
+      );
+    }
     const settings = readSettings();
     // What the Mac app sends with every typed ask: refused, no ask from a Mac was ever answered.
     const passed = globalThis.fetch;
