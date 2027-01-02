@@ -47,12 +47,12 @@ import com.ericedouard.life.cards.cardToAnswerWithMatter
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.settings.MacStep
 import com.ericedouard.life.settings.OnComputer
-import com.ericedouard.life.settings.PairPage
+import com.ericedouard.life.settings.hub.PairPage
 import com.ericedouard.life.settings.SettingSave
 import com.ericedouard.life.settings.SettingsMap
 import com.ericedouard.life.settings.SettingsPath
-import com.ericedouard.life.settings.SettingsPathPage
-import com.ericedouard.life.settings.phone.ComputerStepSheet
+import com.ericedouard.life.settings.hub.SettingsPathPage
+import com.ericedouard.life.settings.ComputerStepSheet
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.signin.OutOfRecents
 import com.ericedouard.life.toasts.Toast

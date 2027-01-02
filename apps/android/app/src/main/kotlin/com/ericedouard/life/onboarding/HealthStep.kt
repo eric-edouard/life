@@ -15,7 +15,9 @@ import com.ericedouard.life.App
 import com.ericedouard.life.health.HealthAvailability
 import com.ericedouard.life.health.HealthConnectReader
 import com.ericedouard.life.health.HealthPermissions
+import com.ericedouard.life.health.HealthStatus
 import com.ericedouard.life.health.HealthSyncWorker
+import com.ericedouard.life.health.rememberHealthRequest
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
 import kotlinx.coroutines.launch

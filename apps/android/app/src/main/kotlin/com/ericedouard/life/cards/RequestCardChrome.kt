@@ -37,7 +37,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ericedouard.life.R
 import com.ericedouard.life.answers.Answers
-import com.ericedouard.life.answers.CardLine
 import com.ericedouard.life.answers.HisClock
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.RequestForOwner.Option

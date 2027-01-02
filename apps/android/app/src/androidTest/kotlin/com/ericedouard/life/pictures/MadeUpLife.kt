@@ -1,7 +1,7 @@
 package com.ericedouard.life.pictures
 
 import androidx.test.platform.app.InstrumentationRegistry
-import com.ericedouard.life.Pairing
+import com.ericedouard.life.maclink.Pairing
 import com.ericedouard.life.connector.LifeCredentials
 import com.ericedouard.life.connector.LifeEndpoint
 import com.ericedouard.life.connector.LifeTokens
