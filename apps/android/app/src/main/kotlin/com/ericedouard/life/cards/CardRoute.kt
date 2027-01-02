@@ -83,6 +83,8 @@ import com.ericedouard.life.screen.ComputerScreenPage
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.openSettings
+import com.ericedouard.life.settings.phone.AUTOMATION_STEP
+import com.ericedouard.life.settings.phone.ComputerStepSheet
 import com.ericedouard.life.settings.privacy.GoogleSignIn
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
@@ -372,6 +374,7 @@ class CardPage(
                                 ?.let { if (chatPage != null && it.recovery == SendRecovery.Pair) it.copy(recovery = null) else it },
                             onRecover = app::openRecovery,
                             googleSignIn = { address, close -> GoogleSignIn(app, address, isForDraft = true, close = close) },
+                            allowAutomation = { target, close -> ComputerStepSheet(app, AUTOMATION_STEP, automationTarget = target, close = close) },
                             dictationHost = app.dictationHost,
                             partyPicture = { party ->
                                 val id = party.picture?.id

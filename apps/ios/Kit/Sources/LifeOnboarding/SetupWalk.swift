@@ -99,7 +99,9 @@ public struct SetupWalk: Equatable, Sendable {
     }
 
     /// The sources the computer may read now and doesn't: what the past page offers, ticked.
-    public var offeredSources: [Integration] { sources.filter { $0.state == .off && !$0.needsFullDiskAccess } }
+    public var offeredSources: [Integration] {
+        sources.filter { $0.state == .off && !$0.needsFullDiskAccess && !$0.isFullDiskAccessUnread }
+    }
 
     /// The first pass at the computer turns no source on.
     public var isReadingNothing: Bool { sources.allSatisfy { $0.state == .off } }

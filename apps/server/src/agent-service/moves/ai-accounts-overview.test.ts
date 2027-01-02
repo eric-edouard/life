@@ -687,10 +687,14 @@ test("D4: independent memory-ok / agent-down and inverse memory-paused / agent-r
   });
   expect(memoryOkAgentDown.memory.provider).toBe("Claude");
   expect(memoryOkAgentDown.memory.isPausedReserve).toBeUndefined();
-  expect(memoryOkAgentDown.agents.status).toContain("Not ready on your agents");
-  expect(memoryOkAgentDown.askLife.status).toContain(
-    "Not ready on your agents"
-  );
+  // The list of ready accounts never says why one is missing: no sign-in is advised.
+  for (const { status } of [
+    memoryOkAgentDown.agents,
+    memoryOkAgentDown.askLife,
+  ]) {
+    expect(status).toContain("couldn’t confirm this account is ready");
+    expect(status).not.toMatch(/sign/i);
+  }
 
   // Inverse: Memory paused over reserve while Claude agent is ready in T3 catalog.
   const claudeQuotaSpy = spyOn(PROVIDERS.claude, "quota").mockResolvedValue({

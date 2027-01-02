@@ -34,7 +34,7 @@ Asking Life, saving words, adding a reminder and looking up a person through Sir
 | Lock Screen, Control Center, Action button | **Open Life**, **Talk to Life** and **Pendant Recording** | No |
 | Quick Settings | No | Two tiles: one opens Life, one pauses or resumes a Limitless Pendant once the phone is unlocked |
 
-Widgets show what the app last read. Tapping opens Life; no widget tap sends a message or changes data.
+Widgets show what the app last read. Tapping opens Life; no widget tap sends a message or changes data. With no pendant paired, **Pendant Recording** on the iPhone Home Screen opens pairing, unless you chose **No pendant**. The control cannot open pairing itself and says **Pair in Life**.
 
 ## Live progress
 

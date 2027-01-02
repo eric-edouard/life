@@ -231,7 +231,11 @@ test("pending decisions distinguish an active Later from a lapse that still allo
   const past = card("dec_past", 8, { deadline: at(20) });
   expect(readPendingCards([])).toBeUndefined();
   expect(readPendingCards([paused])).toContain(`"laterUntil":"${at(45)}"`);
+  expect(readPendingCards([paused])).toContain(`"title":"${paused.title}"`);
+  expect(readPendingCards([paused])).toContain('"age":"23m"');
+  expect(readPendingCards([paused])).toContain('"pastDeadline":false');
   expect(readPendingCards([past])).toContain(`"deadline":"${at(20)}"`);
+  expect(readPendingCards([past])).toContain('"pastDeadline":true');
   expect(readPendingCards([past])).toContain(
     "lapsed unanswered, still his to answer"
   );

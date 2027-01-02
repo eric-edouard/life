@@ -1,3 +1,4 @@
+import Foundation
 import LifeMessaging
 import LifeNavigation
 import LifeWire
@@ -145,7 +146,7 @@ struct NetworkSignInStageTests {
     }
 
     /// Messages is ticked only once found, and an old answer never reads as connected when the computer is away.
-    @Test func lookingClaimsNothing() {
+    @Test func lookingClaimsNothing() throws {
         let first = NetworkSignInStage(messages: .notSetUp, label: "iMessage")
         #expect(first.button == "Check again" && first.lines.map(\.mark) == [.now, .next, .next])
         let looking = NetworkSignInStage(messages: .notSetUp, look: .looking, label: "iMessage")
@@ -153,6 +154,13 @@ struct NetworkSignInStageTests {
         let away = NetworkSignInStage(messages: .found, look: .looked("No answer."), label: "iMessage")
         #expect(away.link == .apart && away.lead == "No answer.")
         #expect(NetworkSignInStage.Messages(nil) == .unknown(nil))
+        // Access it couldn't check: neither "needs access" nor "no messages".
+        let unread = #"""
+            {"id":"source:imessage","name":"iMessage","icon":"x","privacy":"","group":"sources","state":"connecting",
+             "requirements":[{"kind":"permission","check":"full_disk_access","done":false,"isUnread":true}]}
+            """#
+        let unsure = try JSONDecoder().decode(Integration.self, from: Data(unread.utf8))
+        #expect(NetworkSignInStage.Messages(unsure) == .unknown(nil))
     }
 
     /// A number or a password it refused is no step done; the network waiting, or its own page signed in on, is.

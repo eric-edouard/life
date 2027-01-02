@@ -185,6 +185,17 @@ class ChatComposerNetworkTest {
         assertEquals("Network down", refused.text)
     }
 
+    /** His own message macOS refused: the app to allow beside why, never when it may have gone or can't be tried again. */
+    @Test fun outgoingEndDisplayNamesTheAppToAllow() {
+        val refused = ActionFailure("Not sent", isRetryAllowed = true, automationTarget = AnswerResult.AutomationTarget.MESSAGES)
+        fun target(failure: ActionFailure) = outgoingEndDisplay(failure, "imessage", "Messages", canSendOnChannel = true).automationTarget
+        assertEquals(AnswerResult.AutomationTarget.MESSAGES, target(refused))
+        assertNull(target(refused.copy(automationTarget = null)))
+        assertNull(target(refused.copy(automationTarget = AnswerResult.AutomationTarget.UNKNOWN)))
+        assertNull(target(refused.copy(isRetryAllowed = false)))
+        assertNull(target(refused.copy(mayHaveHappened = true)))
+    }
+
     @Test fun targetConvertsToPageTarget() {
         assertEquals(ChatPageTarget.Chat(wa), ChatTarget(chat = wa.description).toPageTarget())
         assertEquals(ChatPageTarget.Person("person:ben"), ChatTarget(person = "person:ben").toPageTarget())

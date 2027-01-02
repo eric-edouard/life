@@ -3,6 +3,7 @@ import { rm } from "node:fs/promises";
 import { join } from "node:path";
 
 import { McpServer } from "@modelcontextprotocol/server";
+import { z } from "zod";
 
 import { writeJson } from "../../../core/files";
 import { LIFE_STATE_DIR } from "../../../core/paths";
@@ -10,7 +11,7 @@ import { pushIdOf } from "../../../core/push-id";
 import { CONNECTOR_WRITES } from "../../../core/write-allowlists";
 import { rpc, token } from "../../../test-data/connector/mcp-test-harness";
 import { CONNECTOR_TOOLS } from "../mcp";
-import { lifeServerOf, tool } from "../mcp-tool";
+import { compiledToolOf, lifeServerOf, tool } from "../mcp-tool";
 
 test("the send guard's list (`CONNECTOR_WRITES`) is exactly the connector's tools that are not reads, those switched off included", () => {
   expect(
@@ -315,4 +316,46 @@ describe("exact alert pushId fetch resolution", (): void => {
       await rm(storePath, { force: true });
     }
   });
+});
+
+test("date-time and date schemas drop Zod's leap-year pattern while keeping format, description, and strict runtime validation", () => {
+  const readChat = CONNECTOR_TOOLS.find((t) => t.name === "read_chat_history");
+  expect(readChat).toBeDefined();
+  if (!readChat) return;
+  const compiled = compiledToolOf(readChat);
+  const SchemaProps = z.object({
+    properties: z.record(
+      z.string(),
+      z.object({
+        description: z.string().optional(),
+        format: z.string().optional(),
+        pattern: z.string().optional(),
+      })
+    ),
+  });
+  const props = SchemaProps.parse(
+    compiled.schema["~standard"].jsonSchema.input({ target: "draft-2020-12" })
+  ).properties;
+  expect(props.before?.format).toBe("date-time");
+  expect(typeof props.before?.description).toBe("string");
+  expect(props.before?.pattern).toBeUndefined();
+  expect(props.from).toMatchObject({
+    description: "Earliest day",
+    format: "date",
+  });
+  expect(props.from?.pattern).toBeUndefined();
+  // Runtime validation still refuses the exact same bad date and date-time.
+  expect(compiled.parse({ from: "2026-02-30", who: "Sam" }).success).toBe(
+    false
+  );
+  expect(
+    compiled.parse({ before: "2026-02-30T10:00:00Z", who: "Sam" }).success
+  ).toBe(false);
+  expect(
+    compiled.parse({
+      before: "2026-02-28T10:00:00Z",
+      from: "2026-02-28",
+      who: "Sam",
+    }).success
+  ).toBe(true);
 });

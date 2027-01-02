@@ -13,8 +13,8 @@ sealed interface DraftBarState {
     data object Writing : DraftBarState
     /** Every answer; `failure` says why his last tap that sends nothing did not go. */
     data class Open(val failure: String? = null) : DraftBarState
-    /** Nothing went, or not the rest: why, and Try again in Send's place. */
-    data class NotSent(val why: String) : DraftBarState
+    /** Nothing went, or not the rest: why, and Try again in Send's place. `automationTarget`: the Mac app Life must be allowed to use first. */
+    data class NotSent(val why: String, val automationTarget: AnswerResult.AutomationTarget? = null) : DraftBarState
     data object Redrafting : DraftBarState
     data class Later(val until: Instant?) : DraftBarState
     /** He approved it and it goes at its time: Cancel, or Send now. `failure`: why his Cancel did not go through. */
@@ -58,7 +58,7 @@ sealed interface DraftBarState {
                 !isAnswerable -> Done
                 isRedrafting -> Redrafting
                 notSent == null || notSent.wrote != null -> Open()
-                else -> if (notSent.canRetry) NotSent(notSent.line) else Open(notSent.line)
+                else -> if (notSent.canRetry) NotSent(notSent.line, notSent.automationTarget?.known) else Open(notSent.line)
             }
             val isSend = tapped == send
             val delivery = DraftDelivery.of(action)
@@ -79,7 +79,7 @@ sealed interface DraftBarState {
                     // Someone wrote first: the card says who (`blockedBy`), with every answer.
                     isSend && action.failure.wrote != null && action.failure.stopped == null -> Open()
                     // The same tap could not work (the draft changed): why, over every answer, as for Life's own record.
-                    isSend && (action.failure.canTryAgain || action.failure.stopped != null) -> NotSent(action.failure.reason)
+                    isSend && (action.failure.canTryAgain || action.failure.stopped != null) -> NotSent(action.failure.reason, action.failure.automationToAllow)
                     else -> Open(action.failure.reason)
                 }
             }

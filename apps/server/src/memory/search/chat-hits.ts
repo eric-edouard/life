@@ -39,15 +39,17 @@ export async function chatHits(
   words: string,
   range: DayRange = {},
   vector?: number[],
-  ranking?: PassageRanking
+  ranking?: PassageRanking,
+  limit?: number
 ) {
   const candidates =
     ranking?.candidates ??
     readPassageCandidates(words, range, false, undefined, !!vector);
   const { held } = candidates;
   const near = ranking?.near ?? readNearest(vector, () => candidates.hashes);
+  const max = limit === undefined ? 10 : Math.min(10, limit);
   const best = fuse([near, held])
-    .slice(0, 10)
+    .slice(0, max)
     .map(([id]) => id);
   const rows = boundedPassagesOf(
     readPassages(range, false, undefined, best),
@@ -78,7 +80,8 @@ export async function mailHits(
   words: string,
   range: DayRange = {},
   vector?: number[],
-  ranking?: PassageRanking
+  ranking?: PassageRanking,
+  limit?: number
 ) {
   const candidates =
     ranking?.candidates ??
@@ -109,8 +112,9 @@ export async function mailHits(
   ];
   const heldUnits = unitsOf(held);
   const nearUnits = unitsOf(near);
+  const max = limit === undefined ? MAIL_HITS : Math.min(MAIL_HITS, limit);
   const top = fuse([nearUnits, heldUnits])
-    .slice(0, MAIL_HITS)
+    .slice(0, max)
     .flatMap(([id]) => shown.get(id) ?? []);
   if (!top.length) {
     return ["(nothing found)"];

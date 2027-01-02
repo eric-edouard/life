@@ -99,6 +99,7 @@ export function workToolsOf(
       access: "write",
       allowedAgentRoles: ["reminders"],
       input: ReminderSettlement,
+      isLoadedAtStart: ["reminders"],
       name: "settle_reminder",
       run: (c, s, turn) => settleReminder(agentService, s, turn, c),
       says: "Ends your turn on the owner's reminder: `tell` it now, let it go `quiet`, or `wait`. Life tells it under the reminder's own title, with your line on what `happened` if you give one. Once a turn.",
@@ -107,6 +108,7 @@ export function workToolsOf(
       access: "write",
       allowedAgentRoles: ["reader", "worker"],
       input: AgentWaitAsk.extend(QuietLine.shape),
+      isLoadedAtStart: ["reader", "worker"],
       name: "set_assignment_wake_conditions",
       run: async ({ doing, eta, ...w }, s) => {
         const at = quietLineAt({ doing, eta });
@@ -139,6 +141,7 @@ export function workToolsOf(
       access: "write",
       allowedAgentRoles: ["reader", "worker"],
       input: z.object({ outcome: z.string().min(1).max(300) }),
+      isLoadedAtStart: ["reader", "worker"],
       name: "finish_assignment",
       run: async ({ outcome }, s) => {
         const { db } = agentService;
@@ -170,6 +173,7 @@ export function workToolsOf(
         proof: z.array(z.string().trim().min(1).max(400)).min(1).max(6),
         steps: z.array(z.string().trim().min(1).max(200)).min(1).max(20),
       }),
+      isLoadedAtStart: ["worker"],
       name: "end_matter_steps",
       run: ({ proof, steps }, s) => {
         admitAssignmentCall(agentService, id, ENDS_WORK, s.id);
@@ -189,6 +193,7 @@ export function workToolsOf(
         opId: z.string().trim().min(1).max(120).optional(),
         text: z.string().min(1),
       }),
+      isLoadedAtStart: ["reader", "worker"],
       name: "replace_matter_work_notes",
       run: async ({ doing, eta, expectedRevision, opId, text: notes }, s) => {
         const at = quietLineAt({ doing, eta });
@@ -223,6 +228,7 @@ export function workToolsOf(
         text: z.string().trim().min(1).max(20_000),
         update: z.boolean().optional(),
       }),
+      isLoadedAtStart: ["worker"],
       name: "report_work_result",
       run: (result, s) =>
         reportWorkResult(agentService, s, result, () =>

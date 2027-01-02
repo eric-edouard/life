@@ -124,9 +124,37 @@ test("Life's questions still open are told as data, with the entry to settle, an
   entry("And Sunday", "Nothing planned.");
   const asked = openItemsDigestOf(db).text;
   expect(blockOf(asked, label)).toContain(
+    '{"asked":"Train or car?","entry":1}'
+  );
+  expect(blockOf(asked, label)).not.toContain('"answers"');
+  expect(asked).toContain('fetch("question:<entry>")');
+  // Stored reply (tap or spoken) puts the full question beside his reply using ownKey.
+  const tapKey = "00000000-0000-4000-8000-000000000001";
+  entry("Train", "", tapKey);
+  const tapPrompt = messageOf(
+    db,
+    { key: tapKey, tap: true, words: "Train" },
+    3
+  ).text;
+  expect(tapPrompt).toContain("Question he is answering");
+  expect(tapPrompt).toContain(
     '{"answers":["Train","Car"],"asked":"Train or car?","entry":1}'
   );
-  entry("Train", "", "00000000-0000-4000-8000-000000000001");
+  const spokenPrompt = messageOf(
+    db,
+    { input: "dictated", key: tapKey, words: "Train" },
+    3
+  ).text;
+  expect(spokenPrompt).toContain("Question he is answering");
+  expect(spokenPrompt).toContain(
+    '{"answers":["Train","Car"],"asked":"Train or car?","entry":1}'
+  );
+  // His retry or changed answer comes under a new key after the first reply closed the question.
+  const againKey = "00000000-0001-4000-8000-000000000001";
+  entry("Car", "", againKey);
+  expect(
+    messageOf(db, { key: againKey, tap: true, words: "Car" }, 4).text
+  ).toContain('{"answers":["Train","Car"],"asked":"Train or car?","entry":1}');
   expect(openItemsDigestOf(db).text).not.toContain(label);
 });
 

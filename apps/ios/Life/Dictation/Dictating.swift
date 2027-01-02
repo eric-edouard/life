@@ -114,7 +114,9 @@ struct Dictating: ViewModifier {
                 restorePendingRecovery()
             }
             .onChange(of: scenePhase) { _, phase in
-                if ownsRun, phase == .active { run.dictation.pruneExpiredProblem() }
+                guard ownsRun, phase == .active else { return }
+                run.dictation.pruneExpiredProblem()
+                run.dictation.recheckPermission()
             }
             .onChange(of: dictation.phase) { _, now in if ownsRun, now == .rest { run.keepUnsure(text) } }
             .onChange(of: text) { _, now in if ownsRun { run.textChanged(to: now) } }

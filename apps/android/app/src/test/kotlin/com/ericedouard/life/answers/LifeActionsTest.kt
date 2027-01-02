@@ -80,6 +80,21 @@ class LifeActionsTest {
         assertFalse(unsure.canTryAgain)
     }
 
+    /** macOS's refusal carries the app Life named; an unconfirmed send never does, whatever it holds. */
+    @Test fun aNotSentMacOSRefusedCarriesItsApp() {
+        fun refused(state: String, target: String) = failure(run(ScriptedCall({
+            fixture("answer_request_for_owner_not_sent.json")
+                .replace("\"wrote\": null", "\"wrote\": null, \"automationTarget\": \"$target\"")
+                .replace("\"state\": \"not_sent\"", "\"state\": \"$state\"")
+        })))
+        assertEquals(AnswerResult.AutomationTarget.MESSAGES, refused("not_sent", "messages").automationTarget)
+        assertEquals(AnswerResult.AutomationTarget.MAIL, refused("not_sent", "mail").automationTarget)
+        assertEquals(AnswerResult.AutomationTarget.UNKNOWN, refused("not_sent", "calendar").automationTarget)
+        val unsure = refused("may_have_gone", "messages")
+        assertEquals(null, unsure.automationTarget)
+        assertFalse(unsure.canTryAgain)
+    }
+
     private fun sentAs(state: String) = sent.replace("\"state\": \"sent\"", "\"state\": \"$state\"").also { assertNotEquals(sent, it) }
 
     @Test fun aSendThatMayHaveGoneIsNeverRetried() {
