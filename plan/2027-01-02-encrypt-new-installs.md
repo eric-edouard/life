@@ -61,7 +61,7 @@ recovery key, as today for both the files and the backup, and puts the copies aw
 | Where a copy goes | When | What it needs |
 | --- | --- | --- |
 | Mac: iCloud Keychain, by Life.app | with the volume, before any phone | a new signing right, below |
-| iPhone: iCloud Keychain | by itself at pairing, and at any later connection while the key is unconfirmed | `BackupKeys.swift`, as today |
+| iPhone: iCloud Keychain | by itself at pairing, and at any later connection until that phone confirms it | `BackupKeys.swift`, as today |
 | Android: Keystore, on that phone | the same | nothing new |
 
 iCloud Keychain is end-to-end encrypted by Apple.
@@ -82,7 +82,7 @@ Two questions are one today and must be split, or "Start backup" would answer th
   moved to one or the other. `startFromPhone` starts a backup whenever none is set.
 
 **Who can be told the key.** One new route, for the phone's app over the Mac link alone. Pairing a phone gives that pairing one grant: it can
-ask until it confirms, for one day at most, then never again. An older pairing, an unpaired phone and the Mac app get nothing. This is how a new phone gets a key an old one already confirmed.
+ask until it confirms, then never again. A phone away for a week still gets it, so the grant has no end date, but it dies with the pairing. An older pairing, an unpaired phone and the Mac app get nothing. This is how a new phone gets a key an old one already confirmed.
 It replaces "then never again" in `docs/SECURITY.md`. A paired phone can already read all of Life and control the computer, so the grant adds one thing: the key still
 opens an old backup after that phone is unpaired. The computer's Settings say which phones were given it.
 
@@ -165,7 +165,7 @@ macOS), not an administrator, Windows Home, a disk that isn't NTFS. Setup goes o
 - No phone, a backup on: the key page shows. A phone paired later: the key goes to it and the page never returns.
 - The key route answers the phone app over the Mac link alone: never the web address, the Mac app, a connector tool, an agent or another paired app. A phone
   unpaired meanwhile gets nothing. No log, event or error holds the key.
-- A grant used, a day old, or of another pairing gets nothing.
+- A grant already used, of an older pairing or of an unpaired phone gets nothing.
 - iCloud Keychain off, or Android: the key is on that phone alone, and the words say only that.
 - Start a backup with a key already made: a backup starts, with that key. No backup: setup never opens the key page.
 - The same key in the iPhone's old and shared groups shows once.
