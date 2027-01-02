@@ -356,6 +356,8 @@ it("main-session.v48 settles what is quick, hands on what takes digging or is to
     recipientRule: "",
   });
   expect(brief).toContain("settle what you can settle quickly");
+  expect(brief).toContain("check current state before acting");
+  expect(brief).toContain("otherwise say it is unchecked");
   expect(brief).toContain("hand on what takes digging");
   expect(brief).toContain("is a worker's, the small and urgent ones too");
   expect(brief).toContain("a project's owner when the project has one");

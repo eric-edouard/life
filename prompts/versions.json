@@ -1,7 +1,7 @@
 {
   "agent-service-brief.v34.md": {
     "receipt": "prompts/rechecks/agent-service-brief.json",
-    "rechecked": "pending coordinator live run and Lane P replays (plan/2027-01-02-ask-life-one-owner.md lane B): unified send rule, reads part without full-power contract, verify before claiming due/confirmed/open/done, worker asks cards itself and report_work_result is handed-work only, withdraw stale own cards, check read_life_status before device test asks",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage agent-service-brief: 47/47 passed (live claude/haiku, fabricated inputs, 2 Jan 2027). v34: one send rule, a read-only turn without the full-power contract, a state checked where it is decided, a worker asks its own cards",
     "sha256": "6416458fcfd6c6e7e42c9ac877aec4d2285f9c3e0cf52cd7ea7e09ac5688f2e4"
   },
   "answer-first.v3.md": {
@@ -95,7 +95,7 @@
   },
   "host-access.v5.md": {
     "receipt": "prompts/rechecks/host-access.json",
-    "rechecked": "pending coordinator live run and Lane P replays (plan/2027-01-02-ask-life-one-owner.md lane B): split by role (main vs worker parts) so workers are not told to use a worker and main session is not told to go all in",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage host-access: 31/31 passed (live claude/haiku, fabricated inputs, 2 Jan 2027), on the second run; the first stopped on host-access-reconnect-in-the-app, which passes 3 of 4 runs on v4 too. v5: split by role, so a worker is not told to use a worker and the main session is not told to go all in",
     "sha256": "886fba1e4c9374bd4d6600280fa8e4884f5eda8342d78077cb930d3188b6b095"
   },
   "import-keep.v1.md": {
@@ -134,8 +134,8 @@
   },
   "main-session.v48.md": {
     "receipt": "prompts/rechecks/main-session.json",
-    "rechecked": "pending coordinator live run and Lane P replays (plan/2027-01-02-ask-life-one-owner.md lane B): unified send rule, quick-vs-hand-on trade-off replacing noun list, invisible one-owner staffing, verify before claiming due/confirmed/open/done, never offer to tell owner when handed work finishes",
-    "sha256": "eb5756404f434f20102fd1fe26e6dd239c2bf7f64bac45cbe3e4a723ce545f2a"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session: 88/88 passed (live claude/sonnet, fabricated inputs, 2 Jan 2027). v48: v47 whole, plus a project's owner, when no card is needed, checking where a state is decided, and staffing kept out of sight. A shorter rewrite was measured and dropped: on 22 disputed cases it was worse than v47, and \"anything to make is a worker's\" had to stay",
+    "sha256": "026ee663c55b9b108c1fa87e1614bd980de35abda623dc0b305b8418f07fa0e7"
   },
   "matter-briefing.v2.md": {
     "receipt": "prompts/rechecks/matter-briefing.json",
