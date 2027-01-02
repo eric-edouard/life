@@ -6828,9 +6828,6 @@
     }
   },
   "apps/server/src/memory/units/period-writer.ts": {
-    "typescript/no-unnecessary-condition": {
-      "count": 2
-    },
     "typescript/no-unsafe-argument": {
       "count": 1
     },
@@ -6847,7 +6844,7 @@
       "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 7
+      "count": 5
     },
     "typescript/strict-void-return": {
       "count": 2

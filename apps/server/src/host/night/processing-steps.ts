@@ -416,7 +416,7 @@ const PROCESSING_STEPS: readonly ProcessingStep[] = [
     name: "communication-styles",
     nightName: "communication styles",
     perNight:
-      "The chat directory's moved cells, the moved months' messages for the paged people whose chats moved (every month of a person's chats only when their stored sample can't tell its newest), and the stored samples (`style_targets`): an unchanged night reads no source.",
+      "The chat directory's moved cells, the moved months' messages for the paged people whose chats moved (a person's chats from the newest month back, until the sample is full, only when their stored one can't tell its newest), and the stored samples (`style_targets`): an unchanged night reads no source.",
     run: () => communicationStyles({ sentDrafts: sentDraftsNow }),
   }),
   defineStep({

@@ -5,6 +5,7 @@ import { clock } from "../../core/clock";
 import { writeJson } from "../../core/files";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
+import type { SourceEvent } from "../../records/source";
 import { eventKey } from "../../records/source";
 import { begin } from "../runs/run";
 import { mentionsPath, READ_REPLIES } from "../store/memory-paths";
@@ -15,7 +16,7 @@ import {
   nextMonthOf,
   prevMonthOf,
   readChangedPeriods,
-  readPeriodEvents,
+  visitPeriodEvents,
 } from "../units/changed-periods";
 import { prepareChangedPeriods } from "../units/period-writer";
 import type { ExchangeReadWork } from "./exchange-reads";
@@ -98,14 +99,29 @@ export function writeMentions(deps?: PeriodDeps) {
         m,
         nextMonthOf(m),
       ]);
-      const read = readPeriodEvents(around, deps);
-      if (read.failed.length > 0) {
-        throw new Error(`sources failed: ${read.failed.join(", ")}`);
+      const replies = readRepliesOfMonths(around, "mentions").flat();
+      const named = new Set(
+        replies.flatMap((l) => ("messages" in l ? l.messages : []))
+      );
+      const events = new Map<string, SourceEvent>();
+      const failed = visitPeriodEvents(
+        around,
+        (month) => {
+          for (const e of month) {
+            const key = eventKey(e);
+            if (named.has(key)) {
+              events.set(key, e);
+            }
+          }
+        },
+        deps
+      );
+      if (failed.length > 0) {
+        throw new Error(`sources failed: ${failed.join(", ")}`);
       }
-      const mentions = mentionsOf(
-        readRepliesOfMonths(around, "mentions").flat(),
-        new Map(read.events.map((e) => [eventKey(e), e]))
-      ).filter((m) => months.has(monthOf(m.at)));
+      const mentions = mentionsOf(replies, events).filter((m) =>
+        months.has(monthOf(m.at))
+      );
       kept = mentions.length;
       writeMonths(months, mentions);
     }

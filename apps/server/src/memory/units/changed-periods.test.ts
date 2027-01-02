@@ -10,6 +10,7 @@ import {
   monthSlicesOf,
   readChangedPeriods,
   readChatDirectory,
+  readChatMonths,
   readPeriodEventsForChats,
 } from "./changed-periods";
 import { prepareChangedPeriods } from "./period-writer";
@@ -106,14 +107,54 @@ describe("prepared directory purity", (): void => {
     const w = world([ev("a", "2024-03-10T10:00:00.000Z")]);
     const prepared = prepareChangedPeriods("purity", {}, w.deps);
     prepared.db.run("pragma query_only = on");
+    w.reads.length = 0;
     w.rows.push(ev("b", "2025-03-10T10:00:00.000Z"));
     const periods = readChangedPeriods("purity", prepared);
     expect([...periods.months]).toStrictEqual(["2024-03"]);
     expect(readChatDirectory((): string => "", prepared).failed).toStrictEqual(
       []
     );
-    expect(w.reads).toHaveLength(1);
+    expect(w.reads).toEqual([]);
   });
+});
+
+test("a whole read holds one month at a time and tells each chat from all of them", () => {
+  const rows = [
+    // Old, at two months' edge, and dated after now: each is in the directory once.
+    { ...ev("old", "1999-06-10T10:00:00.000Z"), chatName: "First name" },
+    ev("edge", "2024-03-31T23:59:59.000Z"),
+    { ...ev("next", "2024-04-01T00:00:00.000Z"), chatName: "Later name" },
+    { ...ev("mine", "2024-05-02T10:00:00.000Z"), fromMe: true },
+    ev("ahead", "2099-01-05T10:00:00.000Z"),
+  ];
+  const w = world(rows);
+  let most = 0;
+  const deps: PeriodDeps = {
+    ...w.deps,
+    read: (...args) => {
+      const got = w.deps.read(...args);
+      most = Math.max(most, got.length);
+      return got;
+    },
+  };
+  const { db, failed } = prepareChangedPeriods("test", {}, deps);
+  expect(failed).toEqual([]);
+  // A month with its day of slack, never the whole history.
+  expect(most).toBe(2);
+  const months = readChatMonths(db).get("whatsapp|+10") ?? [];
+  expect(months).toHaveLength(new Set(months).size);
+  expect(months).toContain("1999-06");
+  expect(months).toContain("2099-01");
+  expect(
+    db.query("select chat_name, first_at, he_wrote, senders from chats").all()
+  ).toEqual([
+    {
+      chat_name: "First name",
+      first_at: "1999-06-10T10:00:00.000Z",
+      he_wrote: 1,
+      senders: '["+10"]',
+    },
+  ]);
 });
 
 test("month slices cover ranges without gaps or overlap", () => {
