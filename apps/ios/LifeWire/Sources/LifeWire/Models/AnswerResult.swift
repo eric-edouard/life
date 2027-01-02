@@ -19,6 +19,8 @@ public struct AnswerResult: Decodable, Sendable, Equatable {
         public let canRetry: Bool?
         /// A `not sent` because someone wrote in the chat since the card was asked: the message that refused it (`submitted-requests.ts`'s `notSentOf`).
         public let wrote: ActionFailure.Wrote?
+        /// A `not sent` because Google refused this account, the draft's own sender: the one to sign in to again.
+        public let googleAddress: String?
         public let channel: String?, to: String?
     }
 

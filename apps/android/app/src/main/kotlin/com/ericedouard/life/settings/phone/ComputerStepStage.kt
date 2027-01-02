@@ -71,17 +71,18 @@ data class ComputerStepStage(
     }
 
     companion object {
-        /** Where `id` stands from what Life read (pure). */
+        /** Where `id` stands from what Life read (pure). `asksAgain`: it is done, and he asks to do it again (the iPhone's). */
         fun of(
             id: String, view: SettingsView?, isRepair: Boolean = false,
             didNotHold: Boolean = false, isOutOfReach: Boolean,
             outOfReachReason: OutOfReachReason? = null,
+            asksAgain: Boolean = false,
         ): ComputerStepStage {
             val step = view?.macStep(id)
             val isNetwork = id.startsWith("network:")
             val isLocked = view?.hostUnlock?.let { it.isLocked != false } == true
             val state = when {
-                step?.status == MacStep.Status.Done && view.isStopped(id).not() -> FinishStage.State.Done
+                step?.status == MacStep.Status.Done && view.isStopped(id).not() && !asksAgain -> FinishStage.State.Done
                 isOutOfReach -> FinishStage.State.NoAnswer
                 step?.status == MacStep.Status.Waiting -> if (isLocked) FinishStage.State.Locked else FinishStage.State.Open
                 step?.status in setOf(MacStep.Status.Needed, MacStep.Status.Broken, MacStep.Status.Done) -> FinishStage.State.Ask

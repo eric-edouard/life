@@ -41,6 +41,8 @@ import java.time.Instant
         val canRetry: Boolean? = null,
         /** The message someone wrote since the card was asked, which refused it. */
         val wrote: Wrote? = null,
+        /** A `not_sent` because Google refused this account, the draft's own sender: the one to sign in to again. */
+        val googleAddress: String? = null,
         val channel: String? = null,
         val to: String? = null,
     )

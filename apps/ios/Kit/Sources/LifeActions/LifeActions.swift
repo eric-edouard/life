@@ -78,6 +78,7 @@ public struct LifeActions: Sendable {
         case .notSent:
             var failure = ActionFailure(reason: notSentLine(send.reason), retry: send.canRetry == true ? .allowed : .no)
             failure.wrote = send.wrote
+            failure.googleAddress = send.googleAddress
             return .failed(failure)
         case .mayHaveGone:
             let reason = send.reason?.trimmingCharacters(in: .whitespacesAndNewlines)

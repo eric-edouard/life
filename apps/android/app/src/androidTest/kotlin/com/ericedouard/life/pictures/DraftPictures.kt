@@ -55,6 +55,43 @@ class DraftPictures : Pictures() {
         draft = THREE, answer = "not_sent",
     )
 
+    @Test fun googleRefused() = picture(
+        "draft-google-refused", "A card", "Google refused the account this mail goes from: why, Sign in beside it, and Try again still there.", Light, Dark, LargeText,
+        life = { googleRefusedLife() },
+    ) {
+        refuseSend()
+        see("Try again")
+    }
+
+    @Test fun googleRefusedSignIn() = picture(
+        "draft-google-sign-in", "A card", "Sign in tapped: Google's sign-in for that very account. Nothing more was sent.", Light,
+        life = { googleRefusedLife() },
+    ) {
+        refuseSend()
+        tap("Sign in")
+        see("Finish at my computer")
+        see("me@example.test")
+        seeNo("Your Google address")
+        check(answers.size == 1) { "Sign in sent something: $answers" }
+    }
+
+    private fun Walk.refuseSend() {
+        expandDraft()
+        scrollTo("Send it")
+        tap("Send it")
+        scrollTo("Google refused access")
+        see("Sign in")
+    }
+
+    /** The computer's own read suggests another account, which the draft's must win over. */
+    private fun googleRefusedLife() = withDraft(
+        """{"channel":"gmail","from":"me@example.test","to":"helene@example.test","subject":"Re: Lease","text":"Signed copy attached tomorrow."}""",
+        null, "not_sent", plain = mapOf("/computer-sign-in" to MadeUpLife.fixture("computer-sign-in")!!),
+    ) {
+        it.replace("someone wrote in Kit Moreau since this draft was written", "Google refused access")
+            .replace("\"wrote\": null", "\"wrote\": null, \"googleAddress\": \"me@example.test\"")
+    }
+
     @Test fun notSentEarlier() = drawn(
         "draft-not-sent-earlier", "His Send failed before the app started again: why, and Try again, from Life's own record.", "Try again", Light, Dark, LargeText,
         draft = THREE,
@@ -119,15 +156,19 @@ class DraftPictures : Pictures() {
         }
     }
 
-    private fun withDraft(draft: String, more: String?, answer: String?, state: String? = null): MadeUpLife {
+    private fun withDraft(
+        draft: String, more: String?, answer: String?, state: String? = null, plain: Map<String, String> = emptyMap(),
+        said: (String) -> String = { it },
+    ): MadeUpLife {
         val card = MadeUpDay.card(
             "dec_made_up_draft", "09:30", TITLE, "Send this?", "Asked for an answer today.", options = null, recommended = "send",
             draft = Json.parseToJsonElement(draft).jsonObject, more = Json.parseToJsonElement("{${more.orEmpty()}}").jsonObject,
         ).let { if (state == null) it else JsonObject(it + ("state" to JsonPrimitive(state))) }
-        val said = answer?.let { MadeUpLife.fixture("answer_request_for_owner_$it")!!.replace("dec_000000000001", "dec_made_up_draft") }
+        val answered = answer?.let { MadeUpLife.fixture("answer_request_for_owner_$it")!!.replace("dec_000000000001", "dec_made_up_draft").let(said) }
         return MadeUpLife(
             mapOf("read_life_conversation" to MadeUpDay.thread(listOf(card))) +
-                listOfNotNull(said?.let { "answer_request_for_owner" to it }),
+                listOfNotNull(answered?.let { "answer_request_for_owner" to it }),
+            plain = plain,
         )
     }
 

@@ -187,6 +187,10 @@ private func setup(
         FinishStage(
             .backup, view: try view(["backup": "done"], ["backup": "true"]), isOutOfReach: false
         ).state == .done)
+    // Asked again for an account Google refused, a step the last read calls done still asks.
+    let healthy = try view(["google": "done"])
+    #expect(ComputerStepStage("google", view: healthy, asksAgain: true, isOutOfReach: false).state == .ask)
+    #expect(ComputerStepStage("google", view: healthy, isOutOfReach: false).state == .done)
     let google = try view(["google": "broken"], atComputer: ["google": "done"])
     #expect(ComputerStepStage("google", view: google, isRepair: true, isOutOfReach: false).state == .ask)
 }

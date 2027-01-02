@@ -83,6 +83,7 @@ internal fun ComputerStepSheet(
     opensAtOnce: Boolean = false,
     isRepair: Boolean = false,
     didNotHold: Boolean = false,
+    asksAgain: Boolean = false,
     close: () -> Unit,
 ) {
     val model = app.store.settingsModel
@@ -105,6 +106,7 @@ internal fun ComputerStepSheet(
         hasOpened = hasOpened,
         isRepair = isRepair,
         didNotHold = didNotHold,
+        asksAgain = asksAgain,
         system = system,
         isOpening = isOpening,
         outOfReachReason = app.thread.outOfReachReason,
@@ -193,7 +195,7 @@ internal fun ComputerStepSheet(
                     else openOnComputer()
                 }
             }
-            if (!isRepair) {
+            if (!isRepair && !asksAgain) {
                 SkipSetupStep(app, Landing.ComputerStep(stepId), onSkip = close)
             }
         }
@@ -221,6 +223,7 @@ internal fun resolveStepSheetStage(
     system: ComputerSystem,
     isOpening: Boolean,
     outOfReachReason: OutOfReachReason? = null,
+    asksAgain: Boolean = false,
 ): StepSheetStage {
     val finishStep = FinishStep.of(stepId)
     return if (finishStep != null) {
@@ -235,7 +238,7 @@ internal fun resolveStepSheetStage(
             finishStage = stage,
         )
     } else {
-        val stage = ComputerStepStage.of(stepId, view, isRepair, didNotHold, isOutOfReach, outOfReachReason)
+        val stage = ComputerStepStage.of(stepId, view, isRepair, didNotHold, isOutOfReach, outOfReachReason, asksAgain)
         StepSheetStage(
             state = stage.state,
             title = stage.title,

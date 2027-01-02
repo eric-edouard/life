@@ -59,6 +59,11 @@ class ComputerStepStageTest {
         assertEquals(FinishStage.State.NoAnswer, noAnswer.state)
         assertEquals("Try again", noAnswer.button(false))
 
+        // Asked again for an account Google refused, a step the last read calls done still asks.
+        val healthy = view("google", MacStep.Status.Done)
+        assertEquals(FinishStage.State.Ask, ComputerStepStage.of("google", healthy, isOutOfReach = false, asksAgain = true).state)
+        assertEquals(FinishStage.State.Done, ComputerStepStage.of("google", healthy, isOutOfReach = false).state)
+
         val unknown = ComputerStepStage.of("google", null, isOutOfReach = false)
         assertEquals(FinishStage.State.Unknown, unknown.state)
         assertNull(unknown.button(false))
