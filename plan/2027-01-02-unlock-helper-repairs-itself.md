@@ -16,7 +16,7 @@ Done when Life notices such a helper, no screen or agent is told it works, and L
 - An update does not cause it: 1.6.0, 1.7.0, 1.10.0 and 1.11.0 in turn, helper running each time (run 53251804566, macOS 26.7.3).
 - A helper that launchd has dropped stays gone when Life opens again or updates, because `syncLoginItem` stops at `.enabled`. Unregistering and registering it brings it back with no new approval (run 53252976639, macOS 26.7.3).
 - The same `EX_CONFIG` was met in #5627: macOS kept the signature rule of an older program under the same label. A new label got past it.
-- Open: whether registering again also clears a refused signature rule. Being tested on a hosted Mac before this plan is reviewed.
+- Not shown: that registering again clears the failure on that one Mac. A hosted Mac could not recreate it, since it runs with System Integrity Protection off and accepted a helper signed by someone else (run 53255977418). Registering again is still the right first repair: it makes macOS resolve the program and its signature rule afresh, it is what switching Unlock off and on does, and it brought the helper back in every case that could be made. If it fails there, Life says so instead of showing Unlock as working, and a new label as in #5627 is the next step.
 
 ## Approach
 
@@ -39,12 +39,11 @@ Not built: a new status on the phone, a count of failures, a log reader, a new l
 - Swift: enabled and running is left alone; enabled and missing under 30 seconds is left alone; past it, one unregister and one register, then no more this launch; off never registers; a repair that needs approval shows the menu's line.
 - Setup page: a stopped helper offers "Set up unlock", and a running one goes on.
 - Server: the setup step and `computer_now`, on with and without the helper, and off.
-- Hosted Mac, packaged app: a helper made to fail as on that one Mac, then the app with this change put in its place, and the helper running again with no tap.
+- Hosted Mac, packaged app: a helper launchd has dropped while macOS calls it enabled, and the helper running again with no tap. The same case on 1.11.0 stays broken.
 - The owner's own Mac: only after release, and told to the release thread first, since macOS 27 may ask for the approval again.
 
 ## Milestones
 
-- [ ] Evidence · registering again clears a refused signature
 - [ ] Review · plan
 - [ ] Build · app, setup page, server, tests
 - [ ] Proof · hosted repair, review, landing
