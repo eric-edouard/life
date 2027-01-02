@@ -14,16 +14,15 @@ import { isHisOwn } from "../../agent-service-reads/wake-policy";
 import { isAutoSignInOn } from "../../core/settings";
 import { text } from "../../host/connector/connector-http";
 import { callAutoSignIn } from "../../host/site-sign-in/signed-in-site-call";
-import { signInNeedOf } from "../../memory/asks/needs";
 import { agentQuestionVersionOf } from "../../memory/needs-owner/owner-request-model";
 import { OwnerRequestSubmission } from "../../memory/owner-requests/request-submission";
 import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-requests";
-
-type AskSubmission = z.infer<typeof OwnerRequestSubmission>;
 import { activeTurnOf } from "../agent-turns/active-turns";
 import { admissionOf } from "../runtimes/agent-tool-port-requests";
 import { activeTurnCredentialOf } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
+
+type AskSubmission = z.infer<typeof OwnerRequestSubmission>;
 
 // Turn provenance check for unattended 1Password sign-in (`plan/2027-01-02-life-signs-in-by-itself.md` Decision 3):
 // evaluated when a worker submits a new read-only `signin` card, and again before typing.
@@ -96,7 +95,7 @@ export function isNewReadOnlySignInAsk(ask: AskSubmission): boolean {
   if (ask.revises !== undefined) {
     return false;
   }
-  const need = signInNeedOf(ask.needs);
+  const need = ask.needs?.find((n) => n.kind === "signin");
   return need !== undefined && need.interactive !== true;
 }
 

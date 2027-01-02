@@ -66,19 +66,24 @@ const MatchesWithWaitingSchema = z.object({
 const fakeSessionOf = (
   overrides: {
     close?: () => Promise<void>;
-    enterCode?: () => Promise<{ outcome: "refused" | "signedIn"; why: string }>;
+    enterCode?: () => Promise<{ outcome: "failed" | "signedIn"; why: string }>;
   } = {}
 ): SiteSession => ({
-  approveRedirect: () => Promise.resolve({ outcome: "refused", why: "no" }),
+  approveRedirect: () => Promise.resolve({ outcome: "failed", why: "no" }),
   close: overrides.close ?? (() => Promise.resolve()),
   confirmAccount: () => Promise.resolve(false),
   currentOrigin: () => Promise.resolve("https://accounts.example.com"),
   enterCode:
     overrides.enterCode ??
-    (() => Promise.resolve({ outcome: "refused", why: "no" })),
-  handleCaptcha: () => Promise.resolve({ outcome: "refused", why: "no" }),
+    (() => Promise.resolve({ outcome: "failed", why: "no" })),
+  handleCaptcha: () => Promise.resolve({ outcome: "failed", why: "no" }),
   origin: "https://accounts.example.com",
-  page: {} as SiteSession["page"],
+  page: {
+    isClosed: (): boolean => false,
+    origin: "https://accounts.example.com",
+    send: (): Promise<unknown> => Promise.resolve({}),
+    session: "fake-session",
+  },
 });
 
 afterEach(async () => {
