@@ -12,7 +12,7 @@ request can be read. On the live log: 2,667 lines, 3 refused, all for this icon,
 
 ## Change (category C, `.claude/rules/memory.md`)
 
-1. `memory/owner-requests/convert-retired-plugin-icons.ts`: an `asked` line's `plugin.facts[].icon` of `microphone` becomes
+1. `host/updates/convert-retired-plugin-icons.ts`: an `asked` line's `plugin.facts[].icon` of `microphone` becomes
    `chat`. The row's words stay: what the card said he agreed to is a record. Every other line stays byte for byte, in
    order, a cut last line included.
 2. Before writing, every whole line of the result must parse as `SubmittedRequestEvent`; else nothing is written, since a

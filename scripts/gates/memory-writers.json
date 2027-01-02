@@ -49,7 +49,7 @@
       "memory/owner-requests/owner-request-send.ts:appendOutcome",
       "memory/owner-requests/owner-request-send.ts:sendInTurn",
       "memory/needs-owner/hand-edit.ts:editDraftByHand",
-      "memory/owner-requests/convert-retired-plugin-icons.ts:convertRetiredPluginIcons"
+      "host/updates/convert-retired-plugin-icons.ts:convertRetiredPluginIcons"
     ]
   },
   {

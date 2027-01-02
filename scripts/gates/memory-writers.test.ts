@@ -53,7 +53,7 @@ const NOT_APPENDS: Record<string, string> = {
   "memory/matters/convert-instructions-v2.ts:convertInstructionsToV2":
     "one-time v2 conversion under the lock",
   // His yes of 2 Jan 2027: one retired icon on stored cards, whole, under both locks, with a backup.
-  "memory/owner-requests/convert-retired-plugin-icons.ts:convertRetiredPluginIcons":
+  "host/updates/convert-retired-plugin-icons.ts:convertRetiredPluginIcons":
     "one-time icon conversion under the lock",
 };
 /** The modules that may hold the deletion door (`deleteFromMemory`): the CLI, the connector's door and the main session. */

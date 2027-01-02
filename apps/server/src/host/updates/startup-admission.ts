@@ -45,10 +45,6 @@ import {
 } from "../../memory/matters/convert-instructions-v2";
 import { INSTRUCTIONS_FILE } from "../../memory/matters/instructions";
 import { convertDailyTodoLimit } from "../../memory/matters/matter-direct";
-import {
-  convertRetiredPluginIcons,
-  needsPluginIconConversion,
-} from "../../memory/owner-requests/convert-retired-plugin-icons";
 import { readVoiceArchiveSeq as readArchiveSequence } from "../../voice-server/voice-archive-seq";
 import { readSettingWords } from "../health/owner-changes";
 import {
@@ -66,6 +62,10 @@ import {
   needsLiveVoiceConversion,
   sweepLiveVoiceBackups,
 } from "./convert-live-voice-plugins";
+import {
+  convertRetiredPluginIcons,
+  needsPluginIconConversion,
+} from "./convert-retired-plugin-icons";
 import { reportParkedUpdate } from "./host-update-report";
 import { checkMacLoginMigration } from "./mac-login-preflight";
 import {

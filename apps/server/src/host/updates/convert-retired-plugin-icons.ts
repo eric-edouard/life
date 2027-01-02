@@ -7,9 +7,9 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { isPathInAppMachineDir, isPathInAppState } from "../../core/platform";
 import { writePrivate } from "../../core/secret";
-import { commitMemory } from "../store/commit-memory";
-import { memoryLockPath } from "../store/memory-lock";
-import { SubmittedRequestEvent } from "./submitted-request-events";
+import { isObject } from "../../core/settings-schema";
+import { SubmittedRequestEvent } from "../../memory/owner-requests/submitted-request-events";
+import { commitMemory, memoryLockPath } from "../../memory/store/memory-lock";
 
 // One-time (his yes of 2 Jan 2027): the approval cards of the two live voice plugins were stored with a `microphone`
 // icon, which the strict record refuses since 31 Dec 2026, and one refused line makes the whole log unreadable from its
@@ -17,26 +17,25 @@ import { SubmittedRequestEvent } from "./submitted-request-events";
 
 const RETIRED = "microphone";
 
-interface StoredCard {
-  kind?: unknown;
-  plugin?: { facts?: { icon?: unknown }[] };
-}
-
 const fileOf = (dataDir: string) =>
   join(dataDir, "memory", "requests-for-owner.jsonl");
 
 /** `line` with the icon replaced; the same string when it holds none, or can't be read. */
 function convertedLineOf(line: string): string {
   if (!line.includes(RETIRED)) return line;
-  let card: StoredCard | null;
+  let card: unknown;
   try {
-    card = JSON.parse(line) as StoredCard | null;
+    card = JSON.parse(line);
   } catch {
     return line;
   }
-  const facts = card?.kind === "asked" ? card.plugin?.facts : undefined;
-  if (!Array.isArray(facts)) return line;
-  const retired = facts.filter((f) => f?.icon === RETIRED);
+  if (!isObject(card) || card.kind !== "asked" || !isObject(card.plugin)) {
+    return line;
+  }
+  const { facts } = card.plugin;
+  const retired = (Array.isArray(facts) ? facts : [])
+    .filter(isObject)
+    .filter((fact) => fact.icon === RETIRED);
   for (const fact of retired) fact.icon = "chat";
   return retired.length === 0 ? line : JSON.stringify(card);
 }
