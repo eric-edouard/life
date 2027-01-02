@@ -230,12 +230,12 @@ test("recovery-key: each newly paired phone is told it until that phone confirms
   }
 });
 
-test("backup-routes-key-empty: an empty key file is no key, so a backup mints one", async () => {
+test("backup-routes-key-empty: an empty key file refuses start without replacing or marking it", async () => {
   writeFileSync(SECRETS.backupKey, "\n");
-  const { key } = z
-    .object({ key: z.string().min(43) })
-    .parse(await (await call(PHONE, START, { folder })).json());
-  expect(readFileSync(SECRETS.backupKey, "utf8")).toBe(key);
+  expect((await call(PHONE, START, { folder })).status).toBe(409);
+  expect(readFileSync(SECRETS.backupKey, "utf8")).toBe("\n");
+  expect(existsSync(KEY_UNSAVED)).toBe(false);
+  expect(settings().backup?.repository).toBeUndefined();
 });
 
 test("backup-routes refuses confirmation of an empty or missing key", async () => {

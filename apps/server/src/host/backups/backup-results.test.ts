@@ -15,6 +15,7 @@ import { dirname, join } from "node:path";
 
 import { STORE_VERSION } from "../../agent-service-reads/agent-service-shape";
 import { HOUR } from "../../core/clock";
+import * as files from "../../core/files";
 import { writeJson } from "../../core/files";
 import { rowsOf } from "../../core/jsonl";
 import { releasePath, takeOwned } from "../../core/lock";
@@ -31,7 +32,9 @@ import { OWNER_CHANGES } from "../health/owner-changes";
 import {
   isBackupKeyUnsaved,
   isRecoveryKeyUnconfirmed,
+  KEY_UNSAVED,
   readBackupTarget,
+  UNTIL_PAIRED,
 } from "../platform/backup-target";
 import {
   BACKUP_LOCK,
@@ -44,7 +47,9 @@ import {
   isLocalRepository,
   makeKeyForEncryptedMac,
   passwordOf,
+  readRecoveryKey,
   readUnsavedKey,
+  recoveryKeyForNewInstall,
   saidKeySaved,
   startBackup,
 } from "./backup";
@@ -869,5 +874,64 @@ test("verified backup writes active-host.json, refuses when another host is acti
     clearParkedState();
     setSettings({ backup: before ?? null });
     rmSync(dir, { force: true, recursive: true });
+  }
+});
+
+test("readRecoveryKey fails closed on empty key file and recoveryKeyForNewInstall marks KEY_UNSAVED only when creating backup.key", (): void => {
+  const prevKey = existsSync(SECRETS.backupKey)
+    ? readFileSync(SECRETS.backupKey)
+    : undefined;
+  const prevUnsaved = existsSync(KEY_UNSAVED)
+    ? readFileSync(KEY_UNSAVED)
+    : undefined;
+  try {
+    rmSync(SECRETS.backupKey, { force: true });
+    rmSync(KEY_UNSAVED, { force: true });
+    expect(readRecoveryKey()).toBeUndefined();
+
+    // Empty / whitespace file must throw instead of returning undefined and getting overwritten.
+    mkdirSync(dirname(SECRETS.backupKey), { recursive: true });
+    writeFileSync(SECRETS.backupKey, "  \n");
+    expect(() => readRecoveryKey()).toThrow("empty");
+    expect(() => recoveryKeyForNewInstall()).toThrow("empty");
+    expect(existsSync(KEY_UNSAVED)).toBe(false);
+    expect(readFileSync(SECRETS.backupKey, "utf8")).toBe("  \n");
+
+    // Creating a new key writes KEY_UNSAVED with flag wx (preserving an existing UNTIL_PAIRED mark).
+    rmSync(SECRETS.backupKey, { force: true });
+    writeFileSync(KEY_UNSAVED, UNTIL_PAIRED);
+    const created = recoveryKeyForNewInstall();
+    expect(created).toMatch(PRINTED_KEY);
+    expect(readFileSync(SECRETS.backupKey, "utf8")).toBe(created);
+    expect(readFileSync(KEY_UNSAVED, "utf8")).toBe(UNTIL_PAIRED);
+
+    // Once saved, a second call reads the existing key and never recreates KEY_UNSAVED.
+    saidKeySaved();
+    expect(recoveryKeyForNewInstall()).toBe(created);
+    expect(existsSync(KEY_UNSAVED)).toBe(false);
+
+    // Concurrent race: another writer creates backup.key before linkSync -> winner is returned and KEY_UNSAVED is not written.
+    rmSync(SECRETS.backupKey, { force: true });
+    const raceSpy = spyOn(files, "isThere").mockImplementationOnce((path) => {
+      writeFileSync(path, "concurrent-winner-key\n");
+      return false;
+    });
+    try {
+      expect(recoveryKeyForNewInstall()).toBe("concurrent-winner-key");
+      expect(existsSync(KEY_UNSAVED)).toBe(false);
+    } finally {
+      raceSpy.mockRestore();
+    }
+  } finally {
+    if (prevKey === undefined) {
+      rmSync(SECRETS.backupKey, { force: true });
+    } else {
+      writeFileSync(SECRETS.backupKey, prevKey);
+    }
+    if (prevUnsaved === undefined) {
+      rmSync(KEY_UNSAVED, { force: true });
+    } else {
+      writeFileSync(KEY_UNSAVED, prevUnsaved);
+    }
   }
 });

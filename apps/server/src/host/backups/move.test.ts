@@ -64,6 +64,7 @@ import {
   parkedStatePath,
   readActiveHostLease,
   readOrCreateHostId,
+  readParkedState,
   writeActiveHostLease,
   writeMoveGate,
   writeParkedState,
@@ -737,15 +738,55 @@ describe("recordings that wait in the holding store", () => {
     async () => {
       const support = voiceFolder();
       chmodSync(join(support, "holding"), 0o500);
-      const { machineDir, prepared, repository } = prepareOver(support, true);
-      await expect(prepared).rejects.toMatchObject({
-        code: "voice_backup_failed",
-      });
-      chmodSync(join(support, "holding"), 0o700);
-      expect(isMoveParked(machineDir)).toBe(false);
-      expect(readActiveHostLease(repository)?.state).toBe("active");
+      try {
+        const { machineDir, prepared, repository } = prepareOver(support, true);
+        await expect(prepared).rejects.toMatchObject({
+          code: "voice_backup_failed",
+        });
+        expect(isMoveParked(machineDir)).toBe(false);
+        expect(readActiveHostLease(repository)?.state).toBe("active");
+      } finally {
+        for (const name of ["holding", "holding.deleting"]) {
+          const path = join(support, name);
+          if (existsSync(path)) chmodSync(path, 0o700);
+        }
+      }
     }
   );
+
+  test("holding.sqlite removal failure rolls back holding.deleting to holding and preserves all held audio", async () => {
+    const support = voiceFolder();
+    const realOnceReleased = files.onceReleased;
+    let calls = 0;
+    let sawRenamed = false;
+    let sawAudioMoved = false;
+    using spy = spyOn(files, "onceReleased").mockImplementation((act, ms) => {
+      calls += 1;
+      if (calls === 2) {
+        // Rename to holding.deleting already happened before holding.sqlite removal is attempted.
+        sawRenamed = !existsSync(join(support, "holding"));
+        sawAudioMoved = existsSync(join(support, "holding.deleting", "a.ogg"));
+        return Promise.reject(new Error("holding.sqlite locked"));
+      }
+      return realOnceReleased(act, ms);
+    });
+    const { machineDir, prepared, repository } = prepareOver(support, true);
+    await expect(prepared).rejects.toMatchObject({
+      code: "voice_backup_failed",
+    });
+    expect(sawRenamed).toBe(true);
+    expect(sawAudioMoved).toBe(true);
+    expect(spy.mock.calls.length).toBeGreaterThanOrEqual(3);
+    expect(isMoveParked(machineDir)).toBe(false);
+    expect(readActiveHostLease(repository)?.state).toBe("active");
+    expect(existsSync(join(support, "holding.deleting"))).toBe(false);
+    expect(existsSync(join(support, "holding", "a.ogg"))).toBe(true);
+    expect(
+      existsSync(join(support, "holding", "pages", "pendant", "0-a.bin"))
+    ).toBe(true);
+    expect(existsSync(join(support, "holding.sqlite"))).toBe(true);
+    expect(existsSync(join(support, "holding.sqlite-wal"))).toBe(true);
+  });
 
   test("a move that can't say in the cloud folder that this computer is parked leaves them too", async () => {
     const support = voiceFolder();
@@ -2946,5 +2987,184 @@ describe("B1: quiesce-before-snapshot, crash-safe gates, layer-clean voice resto
     expect(failResult.lifeSnapshotId).toBe("snap-life-2");
     expect(isMoveParked(machineDir2)).toBe(true);
     expect(readActiveHostLease(repoDir2)?.state).toBe("parked");
+  });
+
+  test("prepareMove records vaultItemsSha256 and parked-return Move succeeds when Vault items changed V1 -> V2 on the other computer", async () => {
+    const cloud = makeTemp("life-vault-return-cloud-");
+    const repo = repositoryPathOf(cloud);
+    mkdirSync(repo, { recursive: true });
+    writeFileSync(join(repo, "config"), "{}", "utf8");
+    const machineDir = makeTemp("life-vault-return-machine-");
+    const targetRoot = makeTemp("life-vault-return-target-");
+    const install: Install = {
+      archive: join(targetRoot, "archive"),
+      data: join(targetRoot, "data"),
+      state: join(targetRoot, "state"),
+    };
+    mkdirSync(install.data, { recursive: true });
+    mkdirSync(install.archive, { recursive: true });
+    mkdirSync(install.state, { recursive: true });
+    writeFileSync(join(install.data, "marker.txt"), "old-data", "utf8");
+
+    const vault = "a".repeat(64);
+    const save1 = {
+      id: "1".repeat(32),
+      sealed: Buffer.alloc(48, 1).toString("base64"),
+    };
+    const save2 = {
+      id: "2".repeat(32),
+      sealed: Buffer.alloc(48, 2).toString("base64"),
+    };
+    const v1 = { vault, records: [save1], deleted: [] };
+    const v2 = { vault, records: [save1, save2], deleted: [] };
+    replaceVaultItems(
+      { expected: null, replacement: v1 },
+      install.state,
+      machineDir
+    );
+    const v1Sha = await sha256Of(codeSavesPath(install.state, "items"));
+
+    const voiceDir = makeTemp("life-vault-return-voice-");
+    await prepareMove({
+      backup: () =>
+        Promise.resolve({
+          at: "2026-12-26T12:00:00.000Z",
+          snapshotId: "life-snap-v1",
+          state: "ok",
+        }),
+      exec: makeFakeResticExec({ validKey: "pw" }).fakeExec,
+      isBackupReady: () => Promise.resolve(true),
+      machineDir,
+      notifyPhoneHostMoving: () => Promise.resolve(false),
+      platform: "darwin",
+      readBackupTarget: () =>
+        Promise.resolve({ password: "pw", repository: repo }),
+      resticBin: "restic",
+      stateDir: install.state,
+      stopHelpers: () => Promise.resolve(),
+      voicePaths: {
+        helpers: voiceDir,
+        resources: voiceDir,
+        serverEnv: join(voiceDir, "server.env"),
+        support: voiceDir,
+      },
+    });
+    expect(readParkedState(machineDir)?.vaultItemsSha256).toBe(v1Sha);
+
+    // Other computer updated Vault items V1 -> V2 and parked.
+    const lifeExportV2 = makeTemp("life-vault-return-exp-");
+    makeFakeLifeExport(lifeExportV2, "new-data-v2");
+    replaceVaultItems(
+      { expected: null, replacement: v2 },
+      join(lifeExportV2, "state"),
+      makeTemp("other-machine-")
+    );
+    writeActiveHostLease(repo, {
+      hostId: "other-computer-v2",
+      parkedAt: "2026-12-26T13:00:00.000Z",
+      platform: "win32",
+      state: "parked",
+      updatedAt: "2026-12-26T13:00:00.000Z",
+      version: 1,
+    });
+
+    const { fakeExec } = makeFakeResticExec({
+      lifeExportDir: lifeExportV2,
+      validKey: "my-key",
+    });
+    await restoreFromMove(
+      { folder: cloud, key: "my-key" },
+      {
+        exec: fakeExec,
+        install,
+        isSetUp: () => true,
+        machineDir,
+        platform: "darwin",
+        resticBin: "restic",
+        restore: (staged, to) => {
+          if (to) {
+            cpSync(join(staged, "data"), to.data, { recursive: true });
+            cpSync(join(staged, "state"), to.state, { recursive: true });
+            cpSync(join(staged, "archive"), to.archive, { recursive: true });
+          }
+          return Promise.resolve({
+            files: 2,
+            kept: null,
+            leftOut: EMPTY_LEFT_OUT,
+            notRestored: null,
+          });
+        },
+        startVoiceAfterRestore: false,
+        stopHelpers: () => Promise.resolve(),
+      }
+    );
+
+    expect(isMoveParked(machineDir)).toBe(false);
+    expect(readCodeSaves(install.state, "items")).toEqual(v2);
+    expect(readFileSync(join(install.data, "marker.txt"), "utf8")).toBe(
+      "new-data-v2"
+    );
+  });
+
+  test("prepareMove aborts with active_elsewhere without clobbering a concurrent --takeover lease", async () => {
+    const repo = join(makeTemp("life-takeover-repo-"), "Life backup", "restic");
+    mkdirSync(repo, { recursive: true });
+    const machineDir = makeTemp("life-takeover-machine-");
+    const voiceDir = makeTemp("life-takeover-voice-");
+    mkdirSync(join(voiceDir, "holding"), { recursive: true });
+    writeFileSync(join(voiceDir, "archive.sqlite"), "voice");
+    writeFileSync(join(voiceDir, "holding.sqlite"), "held-db");
+    writeFileSync(join(voiceDir, "holding", "a.ogg"), "held-audio");
+
+    const takeoverLease = {
+      hostId: "concurrent-takeover-host",
+      platform: "win32" as const,
+      state: "active" as const,
+      updatedAt: "2026-12-26T14:00:00.000Z",
+      version: 1 as const,
+    };
+    let restarted = false;
+
+    await expect(
+      prepareMove({
+        backup: () =>
+          Promise.resolve({
+            at: "2026-12-26T13:59:00.000Z",
+            snapshotId: "life-snap-1",
+            state: "ok",
+          }),
+        exec: makeFakeResticExec({ validKey: "pw" }).fakeExec,
+        isBackupReady: () => Promise.resolve(true),
+        machineDir,
+        notifyPhoneHostMoving: () => Promise.resolve(false),
+        platform: "darwin",
+        readBackupTarget: () =>
+          Promise.resolve({ password: "pw", repository: repo }),
+        restartHelpers: () => {
+          restarted = true;
+          return Promise.resolve();
+        },
+        resticBin: "restic",
+        stopHelpers: () => Promise.resolve(),
+        voiceExport: (staging) => {
+          makeFakeVoiceExport(staging);
+          // Another computer runs --takeover while voice backup is in flight.
+          writeActiveHostLease(repo, takeoverLease);
+          return Promise.resolve();
+        },
+        voicePaths: {
+          helpers: voiceDir,
+          resources: voiceDir,
+          serverEnv: join(voiceDir, "server.env"),
+          support: voiceDir,
+        },
+      })
+    ).rejects.toMatchObject({ code: "active_elsewhere" });
+
+    expect(readActiveHostLease(repo)).toEqual(takeoverLease);
+    expect(restarted).toBe(false);
+    expect(isMovePreparing(machineDir)).toBe(false);
+    expect(existsSync(join(voiceDir, "holding", "a.ogg"))).toBe(true);
+    expect(existsSync(join(voiceDir, "holding.sqlite"))).toBe(true);
   });
 });
