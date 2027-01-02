@@ -30,7 +30,6 @@ struct BrowserTurnList: View {
                         .autocorrectionDisabled()
                         .padding(.horizontal, Metrics.Spacing.m).frame(minHeight: Metrics.tapTarget)
                         .background(Palette.tint, in: .capsule)
-                        .onTapGesture { isSearching = true }
                 }
                 ViewThatFits(in: .vertical) {
                     if options.count <= Self.searchFrom { VStack(spacing: 0) { rows } }

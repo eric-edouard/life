@@ -24,12 +24,30 @@ struct BrowserTurnPage: View {
 
     let presentation: BrowserTurnPresentation
     /// The Life the page was opened for: every look, card and answer goes there or nowhere.
-    @State var paired: PairedLife?
+    @State private var paired: PairedLife?
     let savedCards: BrowserTurnSavedCards
     let send: @MainActor (BrowserTurn.LookRequest, PairedLife) async throws -> BrowserTurn.Answer
     let sendCard: @MainActor (BrowserTurn.CardWrite, PairedLife) async -> BrowserTurn.CardFillOutcome
     let answerRequest: Answer
     let close: () -> Void
+
+    init(
+        presentation: BrowserTurnPresentation,
+        paired: PairedLife?,
+        savedCards: BrowserTurnSavedCards,
+        send: @escaping @MainActor (BrowserTurn.LookRequest, PairedLife) async throws -> BrowserTurn.Answer,
+        sendCard: @escaping @MainActor (BrowserTurn.CardWrite, PairedLife) async -> BrowserTurn.CardFillOutcome,
+        answerRequest: @escaping Answer,
+        close: @escaping () -> Void
+    ) {
+        self.presentation = presentation
+        _paired = State(initialValue: paired)
+        self.savedCards = savedCards
+        self.send = send
+        self.sendCard = sendCard
+        self.answerRequest = answerRequest
+        self.close = close
+    }
 
     @Environment(ThreadRequests.self) private var cards
     @Environment(OutsideThreadDoor.self) private var door

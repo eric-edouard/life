@@ -1,7 +1,6 @@
 // The real isolated browser, launched as Life launches it and driven as an agent drives it, on made-up local pages.
 // Run: bun run e2e:browser-sessions <absolute path of Life's Chrome for Testing>.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,7 +8,6 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import { clock } from "../../../apps/server/src/core/clock";
-import { setSettings } from "../../../apps/server/src/core/settings";
 import type { IsolatedBrowserSession } from "../../../apps/server/src/host/platform/browser-broker";
 import {
   launchIsolatedBrowser,
