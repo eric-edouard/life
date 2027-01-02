@@ -884,7 +884,7 @@ test("list and calendar access are checked independently on both hosts, only on 
   ).mockResolvedValue("refused");
   const disk = spyOn(
     await import("../../core/file-access"),
-    "hasFullDiskAccessFor"
+    "readFullDiskAccessFor"
   ).mockReturnValue(true);
   const row = async (key: string, windows: boolean) =>
     (
@@ -914,6 +914,8 @@ test("list and calendar access are checked independently on both hosts, only on 
     expect(apple).toHaveBeenCalledWith(2000);
     apple.mockResolvedValue([]);
     expect(await access("todoList")).toEqual({ state: "no_list" });
+    disk.mockReturnValue(null);
+    expect(await access("todoList")).toEqual({ state: "unknown" });
     disk.mockReturnValue(false);
     expect(await access("todoList")).toEqual({
       state: "full_disk_access",
