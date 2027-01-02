@@ -11,8 +11,9 @@ import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
-import { DAY } from "../../core/clock";
+import { clock, DAY } from "../../core/clock";
 import { AGENT_SERVICE_STORE } from "../../core/paths";
+import { isMac } from "../../core/platform";
 import { notSent, mayHaveGone } from "../../core/refused";
 import { setSettings } from "../../core/settings";
 import { readCorrections } from "../../memory/corrections/corrections";
@@ -292,8 +293,73 @@ it("Google sign-in follows the refused mail account through an answer and a rere
     state: "may_have_gone",
   });
   expect(uncertain.send).not.toHaveProperty("googleAddress");
+  expect(
+    notSentOf(readAll().get(id) ?? { deadline: "" }, stored?.notSent)
+  ).not.toHaveProperty("googleAddress");
   expect(sends).toHaveBeenCalledTimes(2);
 });
+
+it.each(["messages", "mail"])(
+  "Automation denial for %s survives a reread, never a later ambiguous send",
+  async (target) => {
+    const message =
+      target === "messages"
+        ? { channel: "imessage", text: "Friday works.", to: "+15550100" }
+        : {
+            channel: "mail",
+            from: "sender@example.com",
+            subject: "Meeting",
+            text: "Friday works.",
+            to: "reader@example.com",
+          };
+    const { id } = await submitOwnerRequest(
+      "planner",
+      {
+        context: "A reply",
+        deadline: new Date(clock().getTime() + DAY).toISOString(),
+        draft: { ...message, styleDigest: "none" },
+        onSilence: "wait",
+        options: OPTIONS,
+        question: "Send the reply?",
+        title: "Reply",
+      },
+      undefined,
+      () => Promise.resolve({ ...message, chat: message.to })
+    );
+    const reason = `${target}_automation`;
+    sends.mockRejectedValueOnce(notSent("Blocked", { reason }));
+    const denied = await call(id, ["send"], "tap-missing").result;
+    const stored = readAll().get(id);
+    if (!stored?.notSent) throw new Error("Missing failed send");
+    expect(stored.draft?.text).toBe(message.text);
+    expect(stored.notSent.automationTarget).toBe(target);
+    expect(denied.send).toMatchObject({ canRetry: true, state: "not_sent" });
+    for (const shown of [denied.send, notSentOf(stored)]) {
+      const offered =
+        typeof shown === "object" &&
+        shown !== null &&
+        "automationTarget" in shown
+          ? shown.automationTarget
+          : undefined;
+      expect(offered).toBe(isMac ? target : undefined);
+    }
+    expect(
+      notSentOf({ ...stored, deadline: stored.notSent.at })
+    ).not.toHaveProperty("automationTarget");
+    expect(
+      notSentOf({ ...stored, notSent: undefined }, stored.notSent)
+    ).not.toHaveProperty("automationTarget");
+    expect(sends).toHaveBeenCalledTimes(1);
+    sends.mockRejectedValueOnce(mayHaveGone("Unknown", { reason }));
+    const uncertain = await call(id, ["send"], "tap-again").result;
+    expect(uncertain.send).toMatchObject({
+      canRetry: false,
+      state: "may_have_gone",
+    });
+    expect(uncertain.send).not.toHaveProperty("automationTarget");
+    expect(sends).toHaveBeenCalledTimes(2);
+  }
+);
 
 it("a late not-sent, after the card's deadline, cannot be retried", async () => {
   const { id } = await card();
