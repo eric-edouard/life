@@ -505,8 +505,14 @@ internal struct AppleThenHostTests {
                 hear: { _ in Self.strong }))
         #expect(try await arriving.words(Self.voice) == .init(text: Self.sure.text))
 
-        // Strong initial doubt, then an arriving model yields fuller mild-doubt words: a shorter unsure computer
-        // answer must not overwrite them regardless of arrival order.
+        // Strong initial doubt (even with more sound-alike words), then an arriving model yields mild-doubt words:
+        // a shorter unsure computer answer must not overwrite them regardless of arrival order.
+        let longStrong = Heard(
+            text: "one two three four five six seven eight",
+            words: [
+                .init(start: 0, end: 1.5, confidence: 0.25),
+                .init(start: 1.5, end: 3.0, confidence: 0.25),
+            ])
         let phoneFirst = AppleThenHost(
             host: Computer().host {
                 try await Task.sleep(for: .milliseconds(40))
@@ -515,7 +521,7 @@ internal struct AppleThenHostTests {
             phone: .init(
                 hearOnceReady: { _, _, _ in mildPhone },
                 prepare: { ["fr"] },
-                hear: { _ in Self.strong }))
+                hear: { _ in longStrong }))
         #expect(try await phoneFirst.words(Self.voice) == .init(text: mildPhone.text, isUnsure: true))
 
         let computerFirst = AppleThenHost(
@@ -526,7 +532,7 @@ internal struct AppleThenHostTests {
                     return mildPhone
                 },
                 prepare: { ["fr"] },
-                hear: { _ in Self.strong }))
+                hear: { _ in longStrong }))
         #expect(try await computerFirst.words(Self.voice) == .init(text: mildPhone.text, isUnsure: true))
     }
 }
