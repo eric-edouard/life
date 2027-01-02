@@ -458,35 +458,25 @@ export function readerOf(auth?: AuthInfo): Reader {
  * Strips Zod's generated leap-year `pattern` from `format: "date-time"` and `"date"` nodes in the JSON schema shown to
  * models, keeping `format` and `description` intact. Runtime Zod validation is untouched. Pure.
  */
-export function withoutDatePatternOf(value: unknown): unknown {
-  if (Array.isArray(value)) {
-    return value.map(withoutDatePatternOf);
-  }
-  if (value === null || typeof value !== "object") {
-    return value;
-  }
-  const entries: [string, unknown][] = Object.entries(value);
-  const format = entries.find(([k]) => k === "format")?.[1];
-  const isDate = format === "date-time" || format === "date";
+export function withoutDatePatternOf(
+  schema: Record<string, unknown>
+): Record<string, unknown> {
+  const isDate = schema.format === "date-time" || schema.format === "date";
   return Object.fromEntries(
-    entries
+    Object.entries(schema)
       .filter(([k]) => !(isDate && k === "pattern"))
-      .map(([k, v]) => [k, withoutDatePatternOf(v)])
+      .map(([k, v]) => [k, withoutDatePatternIn(v)])
   );
 }
 
-const stripDatePatternsFromObject = (
-  schema: Record<string, unknown>
-): Record<string, unknown> => {
-  const entries = Object.entries(schema);
-  const format = entries.find(([k]) => k === "format")?.[1];
-  const isDate = format === "date-time" || format === "date";
-  return Object.fromEntries(
-    entries
-      .filter(([k]) => !(isDate && k === "pattern"))
-      .map(([k, v]) => [k, withoutDatePatternOf(v)])
-  );
-};
+function withoutDatePatternIn(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(withoutDatePatternIn);
+  }
+  return typeof value === "object" && value !== null
+    ? withoutDatePatternOf({ ...value })
+    : value;
+}
 
 /**
  * The schema clients see, its JSON made once per target; every call reaches `tool()`, which validates it: invalid
@@ -504,10 +494,7 @@ const standardSchemaOf = (s: z.ZodObject): StandardSchemaWithJSON => {
     const key = `${io} ${options.target} ${owner}`;
     const known =
       made.get(key) ??
-      namingOwnerIn(
-        stripDatePatternsFromObject(std.jsonSchema[io](options)),
-        owner
-      );
+      namingOwnerIn(withoutDatePatternOf(std.jsonSchema[io](options)), owner);
     made.set(key, known);
     return known;
   };
