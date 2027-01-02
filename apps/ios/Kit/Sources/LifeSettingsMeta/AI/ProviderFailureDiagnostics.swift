@@ -276,7 +276,8 @@ public enum ProviderFailureDiagnostics {
         // Life's own typed refusal names what stopped this ask; another account's quota, or Memory AI's, did not.
         if context.failureAction == .signInOnComputer {
             return ProviderDiagnosis(
-                summary: "Your AI provider is signed out on your computer. Sign in again there, then ask again.",
+                summary:
+                    "Your AI account was signed out when you asked. Once you’re signed in on your computer, ask again.",
                 settingsSlug: "computer/setup",
                 actionLabel: "Open computer setup",
                 source: .fallback

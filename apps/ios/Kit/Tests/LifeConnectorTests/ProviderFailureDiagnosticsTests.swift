@@ -147,7 +147,10 @@ private func settingsViewWithAI(
 /// Only Life's own sign-in action proves a sign-out: an error's words, or an account to check, never do.
 @Test func onlyAProvenSignOutAdvisesSigningIn() {
     let proven = ProviderFailureDiagnostics.fallback(for: ProviderFailureContext(failureAction: .signInOnComputer))
-    #expect(proven.summary.contains("signed out"))
+    // The refusal proves the past only: the words stay true once he has signed in again.
+    #expect(proven.summary.contains("was signed out when you asked"))
+    #expect(!proven.summary.contains("is signed out"))
+    #expect(proven.summary.contains("Once you’re signed in on your computer, ask again."))
     #expect(proven.settingsSlug == "computer/setup")
     for context in [
         ProviderFailureContext(failureAction: .openAIAccounts),
